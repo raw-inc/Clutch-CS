@@ -28,7 +28,7 @@ dotnet restore Clutch-CS.slnx
 ./build.ps1 -Configuration Release
 ~~~
 
-ビルドでは、共通 SourceCodeQuality Core Analyzer、Blazor 用の Razor Analyzer、Avalonia 用の MVVM Analyzer の **1.1.0** を使用します。
+ビルドでは、共通 SourceCodeQuality Core Analyzer、Blazor 用の Razor Analyzer、Avalonia 用の MVVM Analyzer の **1.2.0** を使用します。
 アナライザーは restore 時に[公開リポジトリ](https://github.com/raw-inc/ReArtWord.CSharp.SourceCodeQuality.Analyzers)の `main` から取得され、[accepted-commit.txt](../../eng/analyzers/source-quality-core/accepted-commit.txt) に記録したコミットが使用されます。専用の認証情報は不要です。
 取得エラーや診断が出た場合は、アナライザーを有効にしたまま原因を解消してください。
 
