@@ -135,7 +135,7 @@ public static class WorkflowConnectionTypes
         {
             kind = EPortValueKind.Json;
         }
-        if (kind == EPortValueKind.Any && inferred is not null)
+        else if (kind == EPortValueKind.Any && inferred is not null)
         {
             string binary = "binary";
             kind = EPortValueKind.Json;

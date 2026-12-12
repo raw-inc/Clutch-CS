@@ -38,18 +38,16 @@ internal static class IterationCompiler
         }
         foreach (IterationRegion region in regions)
         {
-            if (16 <= regions.Count(parent => region.Members.IsProperSubsetOf(parent.Members)))
-            {
-                issues.Add(new("iteration.depth", "Iteration nesting is limited to 16 levels.", region.Start.Id));
-            }
+            WorkflowIssues.AddIf(issues,
+                16 <= regions.Count(parent => region.Members.IsProperSubsetOf(parent.Members)),
+                "iteration.depth", "Iteration nesting is limited to 16 levels.", region.Start.Id);
             if (region.End is not null && regions.Any(inner => inner.Members.IsProperSubsetOf(region.Members) && inner.Members.Contains(region.End.Id)))
             {
                 issues.Add(new("iteration.endScope", "An inner iteration cannot collect directly into an outer End. Add an inner End before collecting its results in the outer loop.", region.End.Id));
             }
-            if (regions.Any(other => !ReferenceEquals(region, other) && region.Members.Overlaps(other.Members) && !region.Members.IsProperSubsetOf(other.Members) && !other.Members.IsProperSubsetOf(region.Members)))
-            {
-                issues.Add(new("iteration.crossing", "Iteration bodies must be separate or fully nested; they cannot overlap partially.", region.Start.Id));
-            }
+            WorkflowIssues.AddIf(issues,
+                regions.Any(other => !ReferenceEquals(region, other) && region.Members.Overlaps(other.Members) && !region.Members.IsProperSubsetOf(other.Members) && !other.Members.IsProperSubsetOf(region.Members)),
+                "iteration.crossing", "Iteration bodies must be separate or fully nested; they cannot overlap partially.", region.Start.Id);
         }
         workflow = workflow with
         {

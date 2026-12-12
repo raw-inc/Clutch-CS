@@ -65,7 +65,7 @@ public sealed class ExtractNode : IRuntimeValueNode
         {
             issues.Add(new ValidationIssue("extract.pointer.invalid", "パスはJSON Pointerで指定してください。", definition.Id, "path"));
         }
-        if (string.Equals(mode, FieldRegex, StringComparison.Ordinal) && settings.ReadText(FieldPattern) is string pattern)
+        else if (string.Equals(mode, FieldRegex, StringComparison.Ordinal) && settings.ReadText(FieldPattern) is string pattern)
         {
             try
             {

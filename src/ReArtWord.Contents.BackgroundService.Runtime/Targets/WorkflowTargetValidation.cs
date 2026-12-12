@@ -1,5 +1,6 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 
 namespace ReArtWord.Contents.BackgroundService.Runtime.Targets;
 
@@ -17,18 +18,15 @@ internal static class WorkflowTargetValidation
                 issues.Add(new ValidationIssue("target.invalid", "有効な実行範囲と空ではない識別子を指定してください。", node.Id));
             }
             int count = (target.Peers?.Count ?? 0) + (target.Groups?.Count ?? 0);
-            if (target.SourcePeer && (target.Scope != EExecutionScope.One || count != 0))
-            {
-                issues.Add(new ValidationIssue("target.source", "SourcePeerはOneと組み合わせ、Peer/Group一覧を併用しないでください。", node.Id));
-            }
-            if ((!target.SourcePeer && count == 0) || (target.Peers?.Count != 0 && target.Groups?.Count != 0 && target.Peers is not null && target.Groups is not null))
-            {
-                issues.Add(new ValidationIssue("target.invalid", "Peer集合またはHost Group集合の一方を指定してください。", node.Id));
-            }
-            if (!target.SourcePeer && target.Scope == EExecutionScope.One && (target.Peers?.Count != 1 || 0 < target.Groups?.Count))
-            {
-                issues.Add(new ValidationIssue("target.one", "Oneは一つのPeerを指定してください。", node.Id));
-            }
+            WorkflowIssues.AddIf(issues,
+                target.SourcePeer && (target.Scope != EExecutionScope.One || count != 0),
+                "target.source", "SourcePeerはOneと組み合わせ、Peer/Group一覧を併用しないでください。", node.Id);
+            WorkflowIssues.AddIf(issues,
+                (!target.SourcePeer && count == 0) || (target.Peers?.Count != 0 && target.Groups?.Count != 0 && target.Peers is not null && target.Groups is not null),
+                "target.invalid", "Peer集合またはHost Group集合の一方を指定してください。", node.Id);
+            WorkflowIssues.AddIf(issues,
+                !target.SourcePeer && target.Scope == EExecutionScope.One && (target.Peers?.Count != 1 || 0 < target.Groups?.Count),
+                "target.one", "Oneは一つのPeerを指定してください。", node.Id);
         }
     }
 }
