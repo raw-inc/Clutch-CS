@@ -35,7 +35,7 @@ internal static class SettingChoiceValues
     internal static JsonElement ParseListenPorts(string raw)
     {
         JsonElement value = JsonSerializer.SerializeToElement(raw);
-        if (raw.TrimStart().StartsWith('['))
+        if (raw.TrimStart().StartsWith('[', StringComparison.Ordinal))
         {
             value = JsonSerializer.Deserialize<JsonElement>(raw);
         }

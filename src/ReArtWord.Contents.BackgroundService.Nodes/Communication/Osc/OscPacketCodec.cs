@@ -52,7 +52,7 @@ public static class OscPacketCodec
             return;
         }
         string address = packet.GetProperty("address").GetString() ?? string.Empty;
-        if (!address.StartsWith('/'))
+        if (!address.StartsWith('/', StringComparison.Ordinal))
         {
             throw new FormatException("OSC addressは/で始めてください。");
         }
@@ -151,7 +151,7 @@ public static class OscPacketCodec
             }
             return new JsonObject { ["timetag"] = timetag, ["elements"] = elements };
         }
-        if (!address.StartsWith('/'))
+        if (!address.StartsWith('/', StringComparison.Ordinal))
         {
             throw new FormatException("OSC addressが不正です。");
         }
@@ -162,7 +162,7 @@ public static class OscPacketCodec
             return new JsonObject { ["address"] = address, ["arguments"] = new JsonArray() };
         }
         string tags = ReadString(packet, ref offset);
-        if (!tags.StartsWith(','))
+        if (!tags.StartsWith(',', StringComparison.Ordinal))
         {
             throw new FormatException("OSC型タグがありません。");
         }

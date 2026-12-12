@@ -23,7 +23,7 @@ public static class AiServiceConnection
     /// <returns>指定リージョンの基点、または未設定・不正な場合はnullです。</returns>
     private static Uri? WorkspaceEndpoint(string region, string? workspaceId)
     {
-        if (string.IsNullOrWhiteSpace(workspaceId) || 63 < workspaceId.Length || workspaceId.StartsWith('-') || workspaceId.EndsWith('-')
+        if (string.IsNullOrWhiteSpace(workspaceId) || 63 < workspaceId.Length || workspaceId.StartsWith('-', StringComparison.Ordinal) || workspaceId.EndsWith('-', StringComparison.Ordinal)
             || workspaceId.Any(character => !char.IsAsciiLetterOrDigit(character) && character != '-'))
         {
             return null;

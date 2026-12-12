@@ -61,7 +61,7 @@ internal static class ScriptRuntimeArchive
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = entry.FullName.Replace('\\', '/');
-            if (name.StartsWith('/') || name.Contains(':', StringComparison.Ordinal) || name.Split('/').Any(part => string.Equals(part, parent, StringComparison.Ordinal) || string.Equals(part, current, StringComparison.Ordinal)) || ((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000
+            if (name.StartsWith('/', StringComparison.Ordinal) || name.Contains(':', StringComparison.Ordinal) || name.Split('/').Any(part => string.Equals(part, parent, StringComparison.Ordinal) || string.Equals(part, current, StringComparison.Ordinal)) || ((entry.ExternalAttributes >> 16) & 0xf000) == 0xa000
                 || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 || !name.StartsWith(prefix, StringComparison.Ordinal))
             {
                 throw new InvalidDataException("script.runtime.archivePath");
@@ -81,7 +81,7 @@ internal static class ScriptRuntimeArchive
             {
                 throw new InvalidDataException("script.runtime.archivePath");
             }
-            if (name.EndsWith('/'))
+            if (name.EndsWith('/', StringComparison.Ordinal))
             {
                 Directory.CreateDirectory(destination);
                 continue;
