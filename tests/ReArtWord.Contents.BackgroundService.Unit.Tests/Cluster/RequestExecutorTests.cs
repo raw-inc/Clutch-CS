@@ -19,6 +19,63 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
 /// <summary>永続受付の遅延と保存例外を、副作用の再実行や定期照会増幅なしで扱います。</summary>
 public sealed class RequestExecutorTests
 {
+    /// <summary>保存済み受付の確認中も同じ要求の照会を追跡し、新規受付の期限は延長しません。</summary>
+    /// <returns>期限内の一回だけの実行と、期限切れ時の未実行を確認します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DurableLookupIsVisibleUntilAdmissionIsDecidedAsync(bool expire)
+    {
+        ManagementTransport.AdmissionTestClock clock = new();
+        RequestRepository repository = new() { HeldReads = 2 };
+        RequestExecutor executor = new(repository, "p", clock);
+        TimeSpan lifetime = TimeSpan.FromSeconds(30);
+        ClusterRequest request = ClusterRequest.StartDurable("file.gate.acquire", "p", Guid.NewGuid(), lifetime, NodeValue.Null, clock);
+        RequestQuery query = new(request.Id, ContractJson.Hash(request));
+        int effects = 0;
+        Task<ClusterResponse> Handler(ClusterRequest _, CancellationToken token)
+        {
+            Interlocked.Increment(ref effects);
+            return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
+        }
+        using CancellationTokenSource stop = new();
+        Task<ClusterResponse> pending = executor.ExecuteAsync(request, Handler, true, false);
+        Task<ClusterResponse> duplicate = executor.ExecuteAsync(request, Handler, true, false, stop.Token);
+        ClusterResponse result;
+        try
+        {
+            Assert.Equal(2, repository.Reads);
+            await stop.CancelAsync().ConfigureAwait(true);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => duplicate);
+            Assert.Equal(0, effects);
+            Assert.True((await executor.ReadStatusAsync(query)).Running);
+            Assert.False((await executor.ReadStatusAsync(query with { Fingerprint = "different" })).Running);
+            if (expire)
+            {
+                clock.Advance(lifetime);
+            }
+        }
+        finally
+        {
+            repository.ReadGate.TrySetResult();
+            result = await pending.ConfigureAwait(true);
+        }
+        ClusterRequestStatus status = await executor.ReadStatusAsync(query);
+        Assert.False(status.Running);
+        if (expire)
+        {
+            Assert.Equal("Execution.Expired", result.Reason);
+            Assert.Equal("Execution.ReceiptMissing", status.Reason);
+            Assert.Equal(0, effects);
+        }
+        else
+        {
+            Assert.Equal(EOutcome.Succeeded, result.Outcome);
+            Assert.Equal(EOutcome.Succeeded, status.Response!.Outcome);
+            Assert.Equal(1, effects);
+        }
+    }
+
     /// <summary>短い遠隔処理は次の定期照会を待たず、保存した確定結果を最初の応答に含めます。</summary>
     /// <returns>完了保存後の結果と、一回だけの実行です。</returns>
     [Fact]
@@ -212,6 +269,16 @@ public sealed class RequestExecutorTests
         private int writes;
         private int remainingReadFailures;
 
+        internal int HeldReads
+        {
+            get; init;
+        }
+
+        internal TaskCompletionSource ReadGate
+        {
+            get;
+        } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         internal bool DelayClaim
         {
             get; init;
@@ -250,6 +317,10 @@ public sealed class RequestExecutorTests
         public override ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default)
         {
             Reads++;
+            if (Reads <= HeldReads)
+            {
+                return ResumeReadAsync(scope, key, cancellationToken);
+            }
             string receiptScope = "receipts:second";
             if (string.Equals(scope, receiptScope, StringComparison.Ordinal) && 0 <= Interlocked.Decrement(ref remainingReadFailures))
             {
@@ -257,6 +328,14 @@ public sealed class RequestExecutorTests
                 throw new IOException("fixture transient read failure");
             }
             return base.ReadAsync(scope, key, cancellationToken);
+        }
+
+        /// <summary>指定した件数の読取りだけを保留し、それ以降の照会はそのまま通します。</summary>
+        /// <returns>保留を解除してから取得した保存値です。</returns>
+        private async ValueTask<DurableEntry?> ResumeReadAsync(string scope, string key, CancellationToken cancellationToken = default)
+        {
+            await ReadGate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await base.ReadAsync(scope, key, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>指定した保存境界で例外を注入します。</summary>
