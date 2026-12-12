@@ -75,14 +75,7 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         {
             request.Content = JsonContent.Create(body, options: ContractJson.Options);
         }
-        if (clusterId is not null)
-        {
-            request.Headers.Add("X-Contents-Cluster", clusterId);
-        }
-        if (peerId is not null)
-        {
-            request.Headers.Add("X-Contents-Peer", peerId);
-        }
+        SetTargetHeaders(request, clusterId, peerId);
         if (requestId is not null)
         {
             request.Headers.Add("X-Contents-Request", requestId.Value.ToString("D"));
@@ -112,5 +105,18 @@ internal sealed class ClientHostProcess : IAsyncDisposable
     {
         await StopAsync().ConfigureAwait(false);
         client.Dispose();
+    }
+
+    /// <summary>明示された接続先だけを要求に含めます。</summary>
+    private static void SetTargetHeaders(HttpRequestMessage request, string? clusterId, string? peerId)
+    {
+        if (clusterId is not null)
+        {
+            request.Headers.Add("X-Contents-Cluster", clusterId);
+        }
+        if (peerId is not null)
+        {
+            request.Headers.Add("X-Contents-Peer", peerId);
+        }
     }
 }

@@ -78,11 +78,11 @@ public sealed class WorkflowHookTests
             {
                 Assert.Equal("original", entry.Data.GetProperty("message").GetString());
             }
-            if (string.Equals(eventName, nodeEvent, StringComparison.Ordinal))
+            else if (string.Equals(eventName, nodeEvent, StringComparison.Ordinal))
             {
                 Assert.Equal("succeeded", entry.Data.GetProperty("result").GetProperty("outcome").GetString());
             }
-            if (string.Equals(eventName, workflowEvent, StringComparison.Ordinal))
+            else if (string.Equals(eventName, workflowEvent, StringComparison.Ordinal))
             {
                 Assert.Equal("producer", entry.Data.GetProperty("report").GetProperty("workflowId").GetString());
             }
