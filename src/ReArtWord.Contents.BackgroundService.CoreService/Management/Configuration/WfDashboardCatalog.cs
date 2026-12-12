@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow.Dashboards;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
@@ -13,7 +14,7 @@ internal sealed class WfDashboardCatalog(WorkflowStore workflows, NodeRegistry r
     /// <returns>名前一致を優先した有限ページです。</returns>
     internal async Task<WfDashboardCatalogPage> ReadAsync(WfDashboardCatalogQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Search is null || 256 < query.Search.Length || query.Offset is < 0 or > 100000 || query.Limit is < 1 or > 100)
+        if (query.Search is null || 256 < query.Search.Length || !IntegerRange.Contains(query.Offset, 0, 100000) || !IntegerRange.Contains(query.Limit, 1, 100))
         {
             throw new ArgumentException("Invalid WFDashboard catalog query.", nameof(query));
         }
@@ -60,7 +61,7 @@ internal sealed class WfDashboardCatalog(WorkflowStore workflows, NodeRegistry r
     /// <returns>検索候補用の短い表記です。</returns>
     private static string Short(string? text)
     {
-        if (text is { Length: > 256 })
+        if (256 < text?.Length)
         {
             return text[..256] + "…";
         }

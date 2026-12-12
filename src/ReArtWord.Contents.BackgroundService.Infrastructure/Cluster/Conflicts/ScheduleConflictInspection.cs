@@ -33,7 +33,7 @@ internal static class ScheduleConflictInspection
                 {
                     workflows.Add(candidate.Scope[ScheduleCursorStore.ScopePrefix.Length..]);
                     ScheduleProgressRecord? progress = candidate.Value?.Json.Deserialize<ScheduleProgressRecord>(ContractJson.Options);
-                    valid &= progress?.Cursor is { } cursor && cursor.Count is >= 0 && string.Equals(cursor.Key, first.Key, StringComparison.Ordinal);
+                    valid &= progress?.Cursor is { } cursor && 0 <= cursor.Count && string.Equals(cursor.Key, first.Key, StringComparison.Ordinal);
                 }
                 else
                 {

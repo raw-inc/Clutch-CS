@@ -45,8 +45,8 @@ internal static class DisplayText
             for (int i = 0; i < count; i++)
             {
                 byte value = data[offset + i];
-                result.Append(value is >= 32 and <= 126 ? (char)value
-                                                        : '.');
+                result.Append(32 <= value && value <= 126 ? (char)value
+                                                          : '.');
             }
 
             result.AppendLine();

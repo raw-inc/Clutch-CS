@@ -1,5 +1,6 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes.Groups;
 
@@ -11,9 +12,9 @@ internal static class ProcessGroupRules
     internal static string? Validate(ProcessGroupDefinition definition, IReadOnlyList<RegisteredProcess> applications)
     {
         if (string.IsNullOrWhiteSpace(definition.Id) || 160 < definition.Id.Length || string.IsNullOrWhiteSpace(definition.Name) || 160 < definition.Name.Length
-            || definition.Members is null || definition.Members.Count is < 2 or > 32
+            || definition.Members is null || !IntegerRange.Contains(definition.Members.Count, 2, 32)
             || !Enum.IsDefined(definition.RecoveryMode) || !Enum.IsDefined(definition.StopPolicy)
-            || definition.RecoveryDelayMilliseconds is < 0 or > 3600000 || definition.StopTimeoutMilliseconds is < 1 or > 3600000)
+            || !IntegerRange.Contains(definition.RecoveryDelayMilliseconds, 0, 3600000) || !IntegerRange.Contains(definition.StopTimeoutMilliseconds, 1, 3600000))
         {
             return "processGroup.invalidDefinition";
         }
@@ -21,7 +22,7 @@ internal static class ProcessGroupRules
         foreach (ProcessGroupMember member in definition.Members)
         {
             if (member is null || string.IsNullOrWhiteSpace(member.ApplicationId) || !ids.Add(member.ApplicationId)
-                || member.DelayMilliseconds is < 0 or > 3600000
+                || !IntegerRange.Contains(member.DelayMilliseconds, 0, 3600000)
                 || !applications.Any(application => string.Equals(application.Definition.Id, member.ApplicationId, StringComparison.Ordinal) && application.Definition.Mode == EProcessMode.Managed))
             {
                 return "processGroup.invalidMember";

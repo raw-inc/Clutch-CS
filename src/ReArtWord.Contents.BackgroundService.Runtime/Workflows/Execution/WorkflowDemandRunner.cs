@@ -290,7 +290,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
             }
         };
         ExecutionFrame[] frames;
-        if (workflow.Iterations?.Regions.Count is > 0)
+        if (0 < workflow.Iterations?.Regions.Count)
         {
             IterationRunner runner = new(workflow,
                 (node, parents, entry, initial, read, iterationScope, stopped) => RunAsync(node, parents, entry, initial,

@@ -38,7 +38,7 @@ internal sealed class DesktopAnnotations(DesktopMonitor[] monitors, string? grou
         }
         int monitor = BinaryPrimitives.ReadInt32BigEndian(message[4..]), x = BinaryPrimitives.ReadInt32BigEndian(message[8..]),
             y = BinaryPrimitives.ReadInt32BigEndian(message[12..]), phase = BinaryPrimitives.ReadInt32BigEndian(message[16..]), line = BinaryPrimitives.ReadInt32BigEndian(message[20..]);
-        if (phase is < 0 or > 2 || line < 0 || (phase == 0 && (monitor != 0 || x != 0 || y != 0 || line != 0)))
+        if (phase is not (0 or 1 or 2) || line < 0 || (phase == 0 && (monitor != 0 || x != 0 || y != 0 || line != 0)))
         {
             throw new InvalidDataException("Invalid viewer annotation phase.");
         }

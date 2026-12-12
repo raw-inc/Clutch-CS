@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.SignalScope;
 
@@ -56,7 +57,9 @@ internal sealed class SignalScopeHistory
     /// <summary>全設定を検証してから、同じ保持領域へ反映します。</summary>
     internal void Configure(SignalScopeRequest request)
     {
-        if (request.MaximumCount is < 1 or > 250000 || request.MaximumBytes is < 65536 or > 1073741824 || 256 < request.HostName?.Length)
+        if ((request.MaximumCount is int count && !IntegerRange.Contains(count, 1, 250000))
+            || (request.MaximumBytes is long size && !IntegerRange.Contains(size, 65536, 1073741824))
+            || 256 < request.HostName?.Length)
         {
             throw new ArgumentException("Capture history limits are out of range.");
         }
@@ -149,7 +152,8 @@ internal sealed class SignalScopeHistory
                                                                                                        : "tcp";
                 string? address = value.GetProperty("address").GetString();
                 int port = value.GetProperty("port").GetInt32();
-                if (256 <= replacement.Count || (!string.Equals(transport, tcp, StringComparison.Ordinal) && !string.Equals(transport, udp, StringComparison.Ordinal)) || !IPAddress.TryParse(address, out IPAddress? parsed) || port is < 1 or > 65535)
+                if (256 <= replacement.Count || (!string.Equals(transport, tcp, StringComparison.Ordinal) && !string.Equals(transport, udp, StringComparison.Ordinal))
+                    || !IPAddress.TryParse(address, out IPAddress? parsed) || port < 1 || 65535 < port)
                 {
                     throw new ArgumentException("Invalid capture exclusion.");
                 }

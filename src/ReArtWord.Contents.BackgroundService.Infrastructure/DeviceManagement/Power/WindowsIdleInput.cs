@@ -19,7 +19,7 @@ public static partial class WindowsIdleInput
         }
         try
         {
-            if (count is < 0 or > 1024)
+            if (count < 0 || 1024 < count)
             {
                 return null;
             }

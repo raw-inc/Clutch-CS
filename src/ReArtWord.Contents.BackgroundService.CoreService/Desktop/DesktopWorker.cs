@@ -150,7 +150,7 @@ internal static class DesktopWorker
                 DesktopVideoSettings settings = DesktopVideoSettings.FromWire(BinaryPrimitives.ReadInt32BigEndian(message.AsSpan(20)), codec == 1) with { CodecDetails = codecDetails };
                 codecDetails?.Validate(codec == 1);
                 settings.Validate();
-                if (selected < -1 || monitors.Length <= selected || codec is < 0 or > 2)
+                if (selected < -1 || monitors.Length <= selected || codec is not (0 or 1 or 2))
                 {
                     throw new InvalidDataException("Unknown desktop monitor.");
                 }

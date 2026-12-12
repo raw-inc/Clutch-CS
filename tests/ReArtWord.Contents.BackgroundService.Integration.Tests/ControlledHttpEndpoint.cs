@@ -47,7 +47,7 @@ internal sealed class ControlledHttpEndpoint : IDisposable
                 length = int.Parse(line.AsSpan(prefix.Length), CultureInfo.InvariantCulture);
             }
         }
-        if (length is < 0 or > 1024)
+        if (length < 0 || 1024 < length)
         {
             throw new InvalidDataException("Unexpected fixture request length.");
         }

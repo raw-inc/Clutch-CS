@@ -32,7 +32,7 @@ internal sealed class AvailabilityFallbackStore(IDurableRepository journal, stri
             {
                 continue;
             }
-            if (pointer.Slot is < 0 or > 1)
+            if (pointer.Slot is not (0 or 1))
             {
                 throw new InvalidDataException("代替候補の採用slotが不正です。");
             }

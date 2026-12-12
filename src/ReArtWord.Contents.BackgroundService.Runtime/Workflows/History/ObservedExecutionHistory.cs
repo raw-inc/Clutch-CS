@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.History;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.History;
 
@@ -14,7 +15,7 @@ public static class ObservedExecutionHistory
     {
         ArgumentNullException.ThrowIfNull(reports);
         ArgumentNullException.ThrowIfNull(query);
-        if (instanceId == Guid.Empty || query.Limit is < 1 or > 100 || query.MaximumBytes is < 16384 or > 1048576)
+        if (instanceId == Guid.Empty || !IntegerRange.Contains(query.Limit, 1, 100) || !IntegerRange.Contains(query.MaximumBytes, 16384, 1048576))
         {
             throw new ArgumentException("観測元・件数・応答容量が不正です。", nameof(query));
         }

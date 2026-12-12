@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
@@ -23,7 +24,7 @@ public sealed class WorkflowCompatibilityInspection(WorkflowStore workflows, Sna
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentException.ThrowIfNullOrWhiteSpace(query.WorkflowId);
-        if (query.Limit is < 1 or > 50)
+        if (!IntegerRange.Contains(query.Limit, 1, 50))
         {
             throw new ArgumentException("一ページのスナップショット数は1から50を指定してください。", nameof(query));
         }

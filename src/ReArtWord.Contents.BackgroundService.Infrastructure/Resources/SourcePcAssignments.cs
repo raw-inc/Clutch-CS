@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Resources;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Replication;
@@ -74,7 +75,7 @@ public sealed class SourcePcAssignments
     /// <returns>反映済みの継続入力についての担当確認。</returns>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        CompiledWorkflow[] plans = sources.GetEffectiveWorkflows().Where(plan => plan.Definition.Enabled && plan.PcSelections?.Count is > 0).ToArray();
+        CompiledWorkflow[] plans = sources.GetEffectiveWorkflows().Where(plan => plan.Definition.Enabled && 0 < plan.PcSelections?.Count).ToArray();
         if (plans.Length == 0)
         {
             attempts.Clear();
@@ -249,7 +250,8 @@ public sealed class SourcePcAssignments
     public static bool Valid(SourcePcAssignment assignment, string workflowId, string nodeId)
         => assignment is not null && assignment.OperationId != Guid.Empty && string.Equals(assignment.WorkflowId, workflowId, StringComparison.Ordinal)
             && string.Equals(assignment.NodeId, nodeId, StringComparison.Ordinal) && assignment.ChoiceRevision.Length == 64
-            && assignment.Targets.Count is > 0 and <= 128 && assignment.Targets.All(peer => peer.InstanceId != Guid.Empty && !string.IsNullOrWhiteSpace(peer.PeerId) && !string.IsNullOrWhiteSpace(peer.HostId))
+            && IntegerRange.Contains(assignment.Targets.Count, 1, 128)
+            && assignment.Targets.All(peer => peer.InstanceId != Guid.Empty && !string.IsNullOrWhiteSpace(peer.PeerId) && !string.IsNullOrWhiteSpace(peer.HostId))
             && assignment.Targets.Select(peer => peer.HostId).Distinct(StringComparer.Ordinal).Count() == assignment.Targets.Count;
 
     /// <summary>同じ確認条件で失敗を量産せず、設定・参加実体の変化では直ちに再確認する期限です。</summary>

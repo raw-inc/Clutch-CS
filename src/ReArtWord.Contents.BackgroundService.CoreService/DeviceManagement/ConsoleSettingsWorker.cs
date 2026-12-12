@@ -62,7 +62,7 @@ internal static class ConsoleSettingsWorker
         byte[] header = new byte[4];
         await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
         int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length is < 1 or > 2097152)
+        if (length < 1 || 2097152 < length)
         {
             throw new InvalidDataException("Device.InvalidCommandOutput");
         }

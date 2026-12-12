@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transfers;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Files;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Runtime.Files;
@@ -21,7 +22,7 @@ internal static class BrowserFileUploads
         app.MapPost("/client/browser-files/write", WriteAsync);
         app.MapPost("/client/browser-files/manifest", (FileManifestEntry[] entries) =>
         {
-            if (entries.Length is < 1 or > 4096 || entries.Any(entry => entry is null || entry.RelativePath is null || 1024 < entry.RelativePath.Length))
+            if (!IntegerRange.Contains(entries.Length, 1, 4096) || entries.Any(entry => entry is null || entry.RelativePath is null || 1024 < entry.RelativePath.Length))
             {
                 throw new ArgumentException("The browser transfer manifest is too large.", nameof(entries));
             }

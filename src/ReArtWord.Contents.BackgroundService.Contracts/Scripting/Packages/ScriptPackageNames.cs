@@ -14,7 +14,7 @@ public static class ScriptPackageNames
         {
             pattern = "\\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\\z";
         }
-        return Enum.IsDefined(kind) && id is { Length: > 0 and <= 214 } && Regex.IsMatch(id, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        return Enum.IsDefined(kind) && !string.IsNullOrEmpty(id) && id.Length <= 214 && Regex.IsMatch(id, pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>NuGetの大文字小文字とPython配布名の区切りを統一します。</summary>

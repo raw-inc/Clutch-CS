@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
@@ -18,7 +19,7 @@ internal static class ProcessDefinitionValidation
         {
             invalid = true;
         }
-        if (definition.RestartDetection is { } detection && (detection.TimeoutMilliseconds is < 0 or > 3600000 || !Enum.IsDefined(detection.Match)))
+        if (definition.RestartDetection is { } detection && (!IntegerRange.Contains(detection.TimeoutMilliseconds, 0, 3600000) || !Enum.IsDefined(detection.Match)))
         {
             invalid = true;
         }
@@ -26,7 +27,7 @@ internal static class ProcessDefinitionValidation
         {
             invalid = true;
         }
-        if (definition.LogicalName is { Length: > 160 } || 32 < definition.Schedules?.Count
+        if (160 < definition.LogicalName?.Length || 32 < definition.Schedules?.Count
             || (definition.Schedules ?? []).Select(schedule => schedule.Id).Distinct(StringComparer.Ordinal).Count() != (definition.Schedules?.Count ?? 0))
         {
             invalid = true;

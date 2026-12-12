@@ -19,11 +19,11 @@ internal static class SessionRelay
         {
             // 最初に終了した方向の成否は呼出元がawait済みです。残り方向の解放取消しだけを回収します。
         }
-        catch (Exception) when (completion.Exception is { InnerExceptions.Count: > 1 })
+        catch (Exception) when (1 < completion.Exception?.InnerExceptions.Count)
         {
             // WhenAllの先頭例外だけにすると、別方向の致命的障害を隠すため全件を上位境界へ渡します。
         }
-        if (completion.Exception is { InnerExceptions.Count: > 1 } failures)
+        if (completion.Exception is { } failures && 1 < failures.InnerExceptions.Count)
         {
             throw failures;
         }

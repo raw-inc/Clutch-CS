@@ -67,7 +67,7 @@ public sealed class PeriodicHeartbeatProbeTests(ITestOutputHelper output)
             .Count(peer => peer.GetProperty("status").GetString() is "ready") == peerCount, cancellationToken).ConfigureAwait(true);
         int historyRows = 0;
         string? historySetting = Environment.GetEnvironmentVariable("CONTENTS_PROBE_HISTORY_ROWS");
-        if (int.TryParse(historySetting, out int configured) && configured is > 0 and <= 2500000)
+        if (int.TryParse(historySetting, out int configured) && 0 < configured && configured <= 2500000)
         {
             historyRows = configured;
         }

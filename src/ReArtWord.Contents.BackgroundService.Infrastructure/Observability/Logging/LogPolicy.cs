@@ -1,6 +1,7 @@
 using System.Globalization;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Observability.Logging;
 
@@ -15,7 +16,8 @@ internal sealed class LogPolicy
     internal LogPolicy(LogOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(options.PeerId);
-        if (!Path.IsPathFullyQualified(options.Directory) || options.QueueBytes is < 1024 or > 268435456 || options.ListenPort is < 0 or > 65535)
+        if (!Path.IsPathFullyQualified(options.Directory) || !IntegerRange.Contains(options.QueueBytes, 1024, 268435456)
+            || (options.ListenPort is int listenPort && !IntegerRange.Contains(listenPort, 0, 65535)))
         {
             throw new ArgumentException("ログ保存先、queue byte上限またはportが不正です。", nameof(options));
         }
@@ -45,7 +47,7 @@ internal sealed class LogPolicy
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(target.PeerId);
             ArgumentException.ThrowIfNullOrWhiteSpace(target.RemoteAddress);
-            if (!targetPeers.Add(target.PeerId) || target.Port is < 1 or > 65535)
+            if (!targetPeers.Add(target.PeerId) || !IntegerRange.Contains(target.Port, 1, 65535))
             {
                 throw new ArgumentException("ログ転送先が不正です。", nameof(options));
             }

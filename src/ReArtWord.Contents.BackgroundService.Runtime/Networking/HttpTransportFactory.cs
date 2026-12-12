@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Runtime.Networking;
 
@@ -15,7 +16,7 @@ public static class HttpTransportFactory
     public static SocketsHttpHandler Create(LocalNetworkBinding binding, int localPort = 0)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        if (localPort is < 0 or > 65535)
+        if (!IntegerRange.Contains(localPort, IPEndPoint.MinPort, IPEndPoint.MaxPort))
         {
             throw new ArgumentOutOfRangeException(nameof(localPort));
         }

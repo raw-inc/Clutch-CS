@@ -1,4 +1,5 @@
 using System.Globalization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Contracts.Retention;
 
@@ -31,7 +32,7 @@ public sealed record DataRetentionSettings(int RawDays = 7, int? TotalDays = 30,
     public void Validate()
     {
         new RetentionWindow(RawDays, TotalDays).Validate();
-        if (CheckpointEvents is < 1 or > 1000000 || CheckpointDays is < 1 or > 36500)
+        if (!IntegerRange.Contains(CheckpointEvents, 1, 1000000) || !IntegerRange.Contains(CheckpointDays, 1, 36500))
         {
             throw new ArgumentOutOfRangeException(nameof(DataRetentionSettings), "基準点は1件以上、1日以上の有限条件で作成してください。");
         }

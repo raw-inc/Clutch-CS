@@ -14,7 +14,7 @@ public sealed record DesktopAudioSettings(int Codec = 0, int BitrateKbps = 0)
     /// <summary>未対応方式や任意の符号化負荷を受け付けません。</summary>
     public void Validate()
     {
-        if (Codec is < 0 or > 1 || Codec == 0 && BitrateKbps != 0 || Codec == 1 && !OpusBitrates.Contains(BitrateKbps))
+        if (Codec is not (0 or 1) || Codec == 0 && BitrateKbps != 0 || Codec == 1 && !OpusBitrates.Contains(BitrateKbps))
         {
             throw new ArgumentException("Invalid desktop audio settings.");
         }

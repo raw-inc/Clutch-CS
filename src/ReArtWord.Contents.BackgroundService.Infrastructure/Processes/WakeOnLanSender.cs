@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Overview;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
@@ -54,7 +55,7 @@ public sealed class WakeOnLanSender
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.HostId);
-        if (request.OperationId == Guid.Empty || 120 < request.HostId.Length || request.MacAddresses is null || request.MacAddresses.Count is < 1 or > 128)
+        if (request.OperationId == Guid.Empty || 120 < request.HostId.Length || request.MacAddresses is null || !IntegerRange.Contains(request.MacAddresses.Count, 1, 128))
         {
             throw new ArgumentException("wake.invalidRequest", nameof(request));
         }
@@ -122,7 +123,7 @@ public sealed class WakeOnLanSender
         {
             foreach (UnicastIPAddressInformation item in adapter.GetIPProperties().UnicastAddresses)
             {
-                if (item.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(item.Address) || item.PrefixLength is < 1 or > 30)
+                if (item.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(item.Address) || !IntegerRange.Contains(item.PrefixLength, 1, 30))
                 {
                     continue;
                 }

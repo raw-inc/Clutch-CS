@@ -140,7 +140,7 @@ public sealed class UiText
     public string PortName(string? nodeType, string port, bool outbound)
     {
         ArgumentNullException.ThrowIfNull(port);
-        if (nodeType is not null && IterationNodeTypes.IsEnd(nodeType) && ValuePortPairs.Index(port) is > 1 and var resultIndex)
+        if (nodeType is not null && IterationNodeTypes.IsEnd(nodeType) && ValuePortPairs.Index(port) is var resultIndex && 1 < resultIndex)
         {
             string format = "Item result {0}";
             if (outbound)
@@ -149,7 +149,7 @@ public sealed class UiText
             }
             return Format(format, resultIndex);
         }
-        if (string.Equals(nodeType, ButtonValuePorts.NodeType, StringComparison.Ordinal) && ButtonValuePorts.Index(port) is > 0 and var valueIndex)
+        if (string.Equals(nodeType, ButtonValuePorts.NodeType, StringComparison.Ordinal) && ButtonValuePorts.Index(port) is var valueIndex && 0 < valueIndex)
         {
             return Format(outbound ? "Pressed value {0}"
                                    : "Value on press {0}", valueIndex);
@@ -158,11 +158,12 @@ public sealed class UiText
         {
             return scriptArgument;
         }
-        if (!outbound && string.Equals(nodeType, OscPorts.PacketNodeType, StringComparison.Ordinal) && ConcatPorts.Index(port) is > 0 and var packetIndex)
+        if (!outbound && string.Equals(nodeType, OscPorts.PacketNodeType, StringComparison.Ordinal) && ConcatPorts.Index(port) is var packetIndex && 0 < packetIndex)
         {
             return Format("Argument {0}", packetIndex);
         }
-        if (!outbound && (string.Equals(nodeType, ConcatPorts.NodeType, StringComparison.Ordinal) || nodeType is not null && EventMergePorts.IsNode(nodeType)) && ConcatPorts.Index(port) is > 0 and var inputIndex)
+        if (!outbound && (string.Equals(nodeType, ConcatPorts.NodeType, StringComparison.Ordinal) || nodeType is not null && EventMergePorts.IsNode(nodeType))
+            && ConcatPorts.Index(port) is var inputIndex && 0 < inputIndex)
         {
             return Format("Input {0}", inputIndex);
         }

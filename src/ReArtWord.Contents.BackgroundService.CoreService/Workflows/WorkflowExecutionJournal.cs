@@ -160,7 +160,7 @@ internal sealed class WorkflowExecutionJournal(IDurableRepository repository, st
         foreach (DurableEntry entry in saved.Take(256))
         {
             WorkflowHistoryRecord? record = entry.Value?.Json.Deserialize<WorkflowHistoryRecord>(ContractJson.Options);
-            if (record is { Sequence: > 0, View: not null } && Identity(record.View) != Guid.Empty)
+            if (0 < record?.Sequence && record.View is not null && Identity(record.View) != Guid.Empty)
             {
                 headers.Add((entry, record));
             }

@@ -2,6 +2,7 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transfers;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.Logs;
@@ -64,7 +65,7 @@ internal sealed class LogExportJobs : Microsoft.Extensions.Hosting.BackgroundSer
         Dictionary<LogSearchSource, FileTransferPeer> targets = discover().SelectMany(cluster => cluster.Peers.Select(peer =>
             new KeyValuePair<LogSearchSource, FileTransferPeer>(new(cluster.ClusterId, peer.PeerId), new(cluster.ClusterId, peer.PeerId, peer.InstanceId))))
             .Where(pair => request.Source is null || pair.Key == request.Source).DistinctBy(pair => pair.Key).ToDictionary();
-        if (targets.Count is 0 or > 256)
+        if (!IntegerRange.Contains(targets.Count, 1, 256))
         {
             throw new ArgumentException("Select between 1 and 256 observed peers.", nameof(request));
         }

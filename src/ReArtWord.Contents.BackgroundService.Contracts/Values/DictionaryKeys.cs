@@ -31,7 +31,7 @@ public static class DictionaryKeys
                 bool signedInteger = type.Type is "integer" or "int64";
                 if (long.TryParse(name, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer)
                     && string.Equals(name, integer.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-                    && (signedInteger || integer is >= 0 and <= 255))
+                    && (signedInteger || (byte.MinValue <= integer && integer <= byte.MaxValue)))
                 {
                     return PathTypeMetadata.Apply(NodeValue.FromObject(integer), type);
                 }

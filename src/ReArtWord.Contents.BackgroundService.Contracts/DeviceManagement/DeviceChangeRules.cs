@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Display;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Firewall;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Hosts;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Network;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement;
 
@@ -25,8 +26,8 @@ public static class DeviceChangeRules
         {
             filterLimit = 8192;
         }
-        if (!Enum.IsDefined(request.Area) || request.ResourceId?.Length is > 512 || request.Offset is < 0 or > 100000
-            || filterLimit < request.Filter?.Length || !scopes.Contains(request.Scope, StringComparer.Ordinal) || request.UserSid?.Length is > 184)
+        if (!Enum.IsDefined(request.Area) || 512 < request.ResourceId?.Length || !IntegerRange.Contains(request.Offset, 0, 100000)
+            || filterLimit < request.Filter?.Length || !scopes.Contains(request.Scope, StringComparer.Ordinal) || 184 < request.UserSid?.Length)
         {
             throw new ArgumentException("Device.InvalidRequest", nameof(request));
         }
@@ -167,7 +168,7 @@ public static class DeviceChangeRules
         string? name = read.ResourceId;
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (255 < name.Length || name.Any(character => char.IsControl(character) || character == '=')
-            || (!change.Delete && change.Value is null) || (change.Delete && change.Value is not null) || change.Value?.Length is > 32767
+            || (!change.Delete && change.Value is null) || (change.Delete && change.Value is not null) || 32767 < change.Value?.Length
             || change.Value?.Contains('\0', StringComparison.Ordinal) == true)
         {
             throw new ArgumentException("Device.InvalidEnvironmentVariable", nameof(change));
@@ -178,7 +179,7 @@ public static class DeviceChangeRules
     private static void ValidateVirtualNic(DeviceChangeRequest request)
     {
         DeviceVirtualNicChange change = DeviceSnapshots.Read<DeviceVirtualNicChange>(request.Change);
-        if (change.VlanId is < 1 or > 4094 || (request.Action != EDeviceAction.VirtualNicCreate
+        if ((change.VlanId is int vlanId && !IntegerRange.Contains(vlanId, 1, 4094)) || (request.Action != EDeviceAction.VirtualNicCreate
             && (request.Read.ResourceId is null || !request.Read.ResourceId.StartsWith(VirtualNicPrefix, StringComparison.Ordinal))))
         {
             throw new ArgumentException("Device.InvalidVirtualNic", nameof(request));

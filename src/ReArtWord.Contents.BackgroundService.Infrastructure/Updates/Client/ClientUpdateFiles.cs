@@ -2,6 +2,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates.Client;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Runtime.Files;
@@ -18,7 +19,7 @@ public sealed class ClientUpdateFiles
     {
         ArgumentNullException.ThrowIfNull(job);
         if (job.OperationId == Guid.Empty || !Path.IsPathFullyQualified(job.InstallationRoot) || !Path.IsPathFullyQualified(job.StateDirectory)
-            || job.TimeoutMilliseconds is < 1000 or > 120000 || job.PreviousProcess.ProcessId < 1
+            || !IntegerRange.Contains(job.TimeoutMilliseconds, 1000, 120000) || job.PreviousProcess.ProcessId < 1
             || !job.Listen.IsLoopback || !string.Equals(job.Listen.Scheme, Uri.UriSchemeHttp, StringComparison.Ordinal)
             || job.Listen.AbsolutePath.Length != 1 || job.Listen.Query.Length != 0 || job.Listen.Fragment.Length != 0 || job.Listen.UserInfo.Length != 0)
         {

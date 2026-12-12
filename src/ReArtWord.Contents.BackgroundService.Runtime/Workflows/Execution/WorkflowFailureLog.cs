@@ -65,7 +65,7 @@ internal static class WorkflowFailureLog
     /// <returns>長さを制限した値です。</returns>
     private static string? Short(string? value)
     {
-        if (value is { Length: > 256 })
+        if (256 < value?.Length)
         {
             return value[..256] + "…";
         }

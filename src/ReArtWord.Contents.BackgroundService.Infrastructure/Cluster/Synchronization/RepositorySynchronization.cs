@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Replication;
@@ -51,7 +52,7 @@ internal sealed class RepositorySynchronization : IAsyncDisposable
     {
         if (options.SyncSessionLifetime < TimeSpan.FromSeconds(1) || TimeSpan.FromHours(1) < options.SyncSessionLifetime
             || options.MaximumSyncSnapshotBytes < 65536 || 1024L * 1024 * 1024 * 1024 < options.MaximumSyncSnapshotBytes
-            || options.MaximumSyncSessions is < 1 or > 32)
+            || !IntegerRange.Contains(options.MaximumSyncSessions, 1, 32))
         {
             throw new ArgumentException("同期作業の期限・容量・同時数が不正です。", nameof(options));
         }

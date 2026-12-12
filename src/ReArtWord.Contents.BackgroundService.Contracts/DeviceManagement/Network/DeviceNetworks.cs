@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Network;
 
@@ -13,7 +14,7 @@ public static class DeviceNetworks
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
         if (family is not (4 or 6) || value.Contains('%', StringComparison.Ordinal) || !IPAddress.TryParse(value, out IPAddress? address)
             || (family == 4 && (address.AddressFamily != AddressFamily.InterNetwork || value.Split('.').Length != 4
-                || value.Split('.').Any(part => part.Length is 0 or > 3 || !part.All(char.IsAsciiDigit) || (1 < part.Length && part[0] == '0'))))
+                || value.Split('.').Any(part => part.Length is not (1 or 2 or 3) || !part.All(char.IsAsciiDigit) || (1 < part.Length && part[0] == '0'))))
             || (family == 6 && address.AddressFamily != AddressFamily.InterNetworkV6))
         {
             throw new ArgumentException("Device.InvalidAddress", nameof(value));
@@ -56,10 +57,11 @@ public static class DeviceNetworks
     public static void Validate(DeviceNetworkChange change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        if (change.Family is not (4 or 6) || change.Metric is < 0 or > 9999 || (change.AutomaticMetric != false && change.Metric is not null)
-            || (change.AutomaticMetric == false && change.Metric is null) || (change.AutomaticDns == true && change.Dns is { Count: > 0 })
+        if (change.Family is not (4 or 6) || (change.Metric is int metric && !IntegerRange.Contains(metric, 0, 9999))
+            || (change.AutomaticMetric != false && change.Metric is not null)
+            || (change.AutomaticMetric == false && change.Metric is null) || (change.AutomaticDns == true && 0 < change.Dns?.Count)
             || (change.AutomaticDns == false && change.Dns is null) || (change.Dns is not null && change.AutomaticDns is null)
-            || (change.Dhcp == true && (change.Addresses is { Count: > 0 } || change.Gateways is { Count: > 0 })) || (change.Family == 4 && change.RouterDiscovery is not null))
+            || (change.Dhcp == true && (0 < change.Addresses?.Count || 0 < change.Gateways?.Count)) || (change.Family == 4 && change.RouterDiscovery is not null))
         {
             throw new ArgumentException("Device.InvalidNetworkChange", nameof(change));
         }
@@ -68,7 +70,7 @@ public static class DeviceNetworks
         {
             throw new ArgumentException("Device.NoChanges", nameof(change));
         }
-        if (change.Addresses is { Count: > 32 } || change.Dns is { Count: > 16 } || change.Gateways is { Count: > 8 })
+        if (32 < change.Addresses?.Count || 16 < change.Dns?.Count || 8 < change.Gateways?.Count)
         {
             throw new ArgumentException("Device.TooManyValues", nameof(change));
         }

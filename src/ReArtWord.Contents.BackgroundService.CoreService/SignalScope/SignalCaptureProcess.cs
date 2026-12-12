@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.SignalScope;
 using ReArtWord.Contents.BackgroundService.Runtime.Processes;
@@ -92,7 +93,7 @@ internal static class SignalCaptureProcess
             }
             if (string.Equals(kind, startKind, StringComparison.Ordinal))
             {
-                if (value[sourcesName] is not JsonArray sources || sources.Count is < 1 or > 16)
+                if (value[sourcesName] is not JsonArray sources || !IntegerRange.Contains(sources.Count, 1, 16))
                 {
                     throw new InvalidDataException("Select between 1 and 16 capture sources.");
                 }

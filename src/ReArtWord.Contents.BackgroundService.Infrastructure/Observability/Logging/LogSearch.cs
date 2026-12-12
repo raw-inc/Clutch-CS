@@ -4,6 +4,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ZLinq;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Observability.Logging;
@@ -27,7 +28,8 @@ internal static class LogSearch
     /// <returns>日時とIDで並べた一ページです。</returns>
     internal static async Task<LogQueryResult> ScanAsync(LogStore store, IReadOnlyList<LogSegment> segments, LogQuery query, IReadOnlyList<string> patterns, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 1000 || query.MaximumBytes is < 16384 or > 1048576 || (query.From is not null && query.Until is not null && query.Until < query.From))
+        if (!IntegerRange.Contains(query.Limit, 1, 1000) || !IntegerRange.Contains(query.MaximumBytes, 16384, 1048576)
+            || (query.From is not null && query.Until is not null && query.Until < query.From))
         {
             throw new ArgumentException("ログ検索範囲または件数が不正です。", nameof(query));
         }
@@ -38,7 +40,7 @@ internal static class LogSearch
         foreach (LogSegment segment in segments.AsValueEnumerable().Where(segment => !query.UncompressedOnly || !segment.Compressed)
             .OrderByDescending(segment => segment.LastTime ?? DateTimeOffset.MaxValue).ToArray())
         {
-            if (query.Levels is { Count: > 0 } && !query.Levels.Contains(segment.Level, StringComparer.OrdinalIgnoreCase))
+            if (0 < query.Levels?.Count && !query.Levels.Contains(segment.Level, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -137,7 +139,7 @@ internal static class LogSearch
         {
             return false;
         }
-        if (query.Peers is { Count: > 0 } && !query.Peers.Contains(entry.PeerId, StringComparer.Ordinal))
+        if (0 < query.Peers?.Count && !query.Peers.Contains(entry.PeerId, StringComparer.Ordinal))
         {
             return false;
         }

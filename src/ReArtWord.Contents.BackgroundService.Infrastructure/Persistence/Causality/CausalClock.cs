@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 
@@ -17,7 +18,7 @@ internal static class CausalClock
         }
         SortedDictionary<string, long> clock = JsonSerializer.Deserialize<SortedDictionary<string, long>>(value)
             ?? throw new InvalidDataException("因果情報がありません。");
-        if (clock.Count is < 1 or > 1024 || clock.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || 128 < pair.Key.Length || pair.Value <= 0))
+        if (!IntegerRange.Contains(clock.Count, 1, 1024) || clock.Any(pair => string.IsNullOrWhiteSpace(pair.Key) || 128 < pair.Key.Length || pair.Value <= 0))
         {
             throw new InvalidDataException("因果情報が不正です。");
         }

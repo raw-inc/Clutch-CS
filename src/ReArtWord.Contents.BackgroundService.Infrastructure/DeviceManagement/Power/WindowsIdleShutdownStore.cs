@@ -29,7 +29,7 @@ internal static class WindowsIdleShutdownStore
             throw new InvalidOperationException("Device.PowerReadFailed");
         }
         DeviceIdleShutdownPolicy? policy = JsonSerializer.Deserialize<DeviceIdleShutdownPolicy>(json, ContractJson.Options);
-        if (policy is null || policy.AcSeconds is > 604800 || policy.DcSeconds is > 604800 || policy.Version == Guid.Empty || policy.EnabledAt == default)
+        if (policy is null || 604800 < policy.AcSeconds || 604800 < policy.DcSeconds || policy.Version == Guid.Empty || policy.EnabledAt == default)
         {
             throw new InvalidOperationException("Device.PowerReadFailed");
         }

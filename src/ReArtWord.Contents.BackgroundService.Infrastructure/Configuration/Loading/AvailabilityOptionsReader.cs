@@ -15,7 +15,7 @@ internal static class AvailabilityOptionsReader
         Known(table, "maximumItems", "maximumBytes", "configuration", "runtime", "processes", "diagnostics");
         int items = Integer(table, "maximumItems", 256);
         int bytes = Integer(table, "maximumBytes", 1048576);
-        if (items is < 1 or > 10000 || bytes is < 1024 or > 67108864)
+        if (items < 1 || 10000 < items || bytes < 1024 || 67108864 < bytes)
         {
             throw new FormatException("保存候補の保持上限が範囲外です。");
         }

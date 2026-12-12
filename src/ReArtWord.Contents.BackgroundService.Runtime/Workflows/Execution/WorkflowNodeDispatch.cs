@@ -94,7 +94,7 @@ internal sealed class WorkflowNodeDispatch(IRemoteNodeDispatcher dispatcher, Wor
     /// <returns>対応していない配送先の拒否、またはnullです。</returns>
     private ValueTask<NodeResult?> CheckScopeAsync(RemoteExecutionRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.SourceScopes is not { Count: > 0 })
+        if (request.SourceScopes is null or { Count: <= 0 })
         {
             return ValueTask.FromResult<NodeResult?>(null);
         }

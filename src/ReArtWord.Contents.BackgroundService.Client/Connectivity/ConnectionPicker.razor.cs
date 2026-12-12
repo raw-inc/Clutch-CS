@@ -179,17 +179,22 @@ public sealed partial class ConnectionPicker : IAsyncDisposable
         message = interfaceId.Length == 0 ? "Select a network interface."
                                           : !Ipv4(bindAddress) ? "Select an IPv4 address on this interface."
                                                                : !Ipv4(broadcast) ? "Enter a valid IPv4 broadcast address."
-                                                                                  : !int.TryParse(portText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int parsedPort) || parsedPort is < 1 or > 65535 ? "Enter a UDP port from 1 to 65535."
-                                                                                                                                                                                                                                                           : string.Empty;
+                                                                                  : string.Empty;
         if (message.Length != 0)
         {
+            return;
+        }
+        if (!int.TryParse(portText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int parsedPort)
+            || parsedPort < 1 || 65535 < parsedPort)
+        {
+            message = "Enter a UDP port from 1 to 65535.";
             return;
         }
 
         busy = true;
         try
         {
-            ClientNetworkBinding? request = new ClientNetworkBinding(interfaceId, bindAddress, broadcast, int.Parse(portText, System.Globalization.CultureInfo.InvariantCulture));
+            ClientNetworkBinding? request = new ClientNetworkBinding(interfaceId, bindAddress, broadcast, parsedPort);
             ClientNetworkBinding[]? bindings = new[]
             {
                 request

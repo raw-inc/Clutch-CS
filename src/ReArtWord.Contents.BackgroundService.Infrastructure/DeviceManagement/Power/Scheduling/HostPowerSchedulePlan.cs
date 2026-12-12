@@ -12,15 +12,15 @@ internal static class HostPowerSchedulePlan
     internal static SchedulePlan Create(HostPowerSchedule schedule, DateTimeOffset activatedAt)
     {
         ArgumentNullException.ThrowIfNull(schedule);
-        if (schedule.Id == Guid.Empty || !Enum.IsDefined(schedule.Action) || schedule.Weekdays?.Any(day => day is < 0 or > 6) == true
+        if (schedule.Id == Guid.Empty || !Enum.IsDefined(schedule.Action) || schedule.Weekdays?.Any(day => day < 0 || 6 < day) == true
             || schedule.Weekdays?.Distinct().Count() != schedule.Weekdays?.Count)
         {
             throw new ArgumentException("powerSchedule.invalid", nameof(schedule));
         }
         ArgumentException.ThrowIfNullOrWhiteSpace(schedule.TimeZoneId);
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
-        string mode = schedule.Weekdays is { Count: > 0 } ? "weekdays"
-                                                          : "daily";
+        string mode = 0 < schedule.Weekdays?.Count ? "weekdays"
+                                                   : "daily";
         return new(JsonSerializer.SerializeToElement(new { mode, time = schedule.Time, weekdays = schedule.Weekdays }), zone, activatedAt);
     }
 

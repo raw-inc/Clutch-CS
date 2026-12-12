@@ -142,7 +142,7 @@ internal sealed class ScheduledTargetReadiness(IPeerDirectory peers, TimeProvide
             PeerInfo? current = peers.GetPeers().FirstOrDefault(peer => string.Equals(peer.PeerId, original.PeerId, StringComparison.Ordinal) && Available(peer));
             if (current is not null)
             {
-                if (schedule.MissedPolicy == EScheduleMissedPolicy.Within && schedule.Allowance?.Earliest is not { Ticks: >= 0 })
+                if (schedule.MissedPolicy == EScheduleMissedPolicy.Within && schedule.Allowance?.Earliest is null or { Ticks: < 0 })
                 {
                     return Reject(request, "schedule.targetTimingUnconfirmed", "元の予定回の許容時間内に開始できることを確認できません。");
                 }

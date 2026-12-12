@@ -37,7 +37,10 @@ internal static class Program
 
         int demoRate = 10;
         bool demo = args.Length is 2 or 4 && string.Equals(args[0], pipeOption, StringComparison.Ordinal) && string.Equals(args[1], demoOption, StringComparison.Ordinal);
-        bool rateValid = args.Length != 4 || string.Equals(args[2], demoRateOption, StringComparison.Ordinal) && int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out demoRate) && demoRate is >= 1 and <= 100000;
+        bool rateValid = args.Length != 4
+            || string.Equals(args[2], demoRateOption, StringComparison.Ordinal)
+                && int.TryParse(args[3], NumberStyles.None, CultureInfo.InvariantCulture, out demoRate)
+                && 1 <= demoRate && demoRate <= 100000;
         if (!rateValid || !demo && (args.Length != 1 || !string.Equals(args[0], pipeOption, StringComparison.Ordinal)))
         {
             await Console.Error.WriteLineAsync("Use SignalCapture --pipe [--demo [--demo-rate 1..100000]].".AsMemory(), cancellationToken).ConfigureAwait(false);

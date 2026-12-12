@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
@@ -242,7 +243,7 @@ internal sealed class SyncExportStore : IAsyncDisposable
     internal async Task<SyncChunk> ReadAsync(SyncReadRequest request, string peerId, Guid instanceId, CancellationToken cancellationToken = default)
     {
         SyncExport export = Get(request.Id, peerId, instanceId);
-        if (request.Offset < 0 || request.Length is < 1 or > 65536 || export.Manifest.Length <= request.Offset)
+        if (request.Offset < 0 || !IntegerRange.Contains(request.Length, 1, 65536) || export.Manifest.Length <= request.Offset)
         {
             throw new SyncFailureException("Sync.Range");
         }

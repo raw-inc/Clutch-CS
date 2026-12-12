@@ -14,14 +14,16 @@ internal sealed class PktMonSourceFilter
         virtualInterface = matches.Any(source => source.IsSwitchPort);
         foreach (PktMonSourceIdentity source in matches)
         {
-            if (source.Id is > 0 and <= ushort.MaxValue)
+            uint id = source.Id;
+            if (0 < id && id <= ushort.MaxValue)
             {
-                componentIds.Add(source.Id);
+                componentIds.Add(id);
             }
 
-            if (source.SecondaryId is > 0 and <= ushort.MaxValue)
+            uint secondaryId = source.SecondaryId;
+            if (0 < secondaryId && secondaryId <= ushort.MaxValue)
             {
-                componentIds.Add(source.SecondaryId);
+                componentIds.Add(secondaryId);
             }
         }
 

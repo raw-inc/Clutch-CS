@@ -6,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.History;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
@@ -159,7 +160,7 @@ internal sealed class WorkflowRunService : IAsyncDisposable
     /// <returns>実行中の処理と次ページの位置。</returns>
     internal async Task<ActiveRunsPage> ActiveAsync(ActiveRunsQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 100)
+        if (!IntegerRange.Contains(query.Limit, 1, 100))
         {
             throw new ArgumentException("実行一覧の件数は1から100を指定してください。", nameof(query));
         }

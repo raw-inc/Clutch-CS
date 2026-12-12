@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -19,7 +20,7 @@ internal static class LocalSnapshotBatches
     internal static RepositoryDocument Own(IReadOnlyList<LocalSnapshotWrite> snapshots, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(snapshots);
-        if (snapshots.Count is < 1 or > 512)
+        if (!IntegerRange.Contains(snapshots.Count, 1, 512))
         {
             throw new ArgumentException("診断snapshotの件数は1から512件です。", nameof(snapshots));
         }

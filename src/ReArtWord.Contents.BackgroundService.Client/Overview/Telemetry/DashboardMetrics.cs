@@ -37,7 +37,7 @@ internal static class DashboardMetrics
         {
             double? used = Value(sample, "gpu.memory.used", target);
             double? total = Value(sample, "gpu.memory.total", target);
-            if (used is >= 0 && total is > 0 && used <= total)
+            if (0 <= used && 0 < total && used <= total)
             {
                 return 100 * (used.Value / total.Value);
             }
@@ -51,7 +51,7 @@ internal static class DashboardMetrics
     {
         double? left = Value(sample, first, target);
         double? right = Value(sample, second, target);
-        if (left is >= 0 && right is >= 0 && double.IsFinite(left.Value + right.Value))
+        if (0 <= left && 0 <= right && double.IsFinite(left.Value + right.Value))
         {
             return left.Value + right.Value;
         }
@@ -64,9 +64,9 @@ internal static class DashboardMetrics
     {
         string capacity = "gpu.memory.total";
         return sample?.Metrics.Where(metric => string.Equals(metric.Name, capacity, StringComparison.Ordinal)
-                && metric.Value is >= 0 && double.IsFinite(metric.Value.Value))
+                && metric.Value is double bytes && 0 <= bytes && double.IsFinite(bytes))
             .OrderByDescending(metric => metric.Value)
-            .ThenByDescending(metric => Value(sample, "gpu.usage", metric.Target) is >= 0 and <= 100)
+            .ThenByDescending(metric => Value(sample, "gpu.usage", metric.Target) is double usage && 0 <= usage && usage <= 100)
             .ThenByDescending(metric => Value(sample, "gpu.memory.used", metric.Target) is double used && 0 <= used && used <= metric.Value)
             .ThenBy(metric => metric.Target, StringComparer.Ordinal).FirstOrDefault();
     }

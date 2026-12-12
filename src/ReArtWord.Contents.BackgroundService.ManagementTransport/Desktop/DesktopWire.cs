@@ -50,7 +50,8 @@ public static class DesktopWire
         {
             maximumFlags = 3;
         }
-        if (kind is < 1 or > 15 || monitor is < 0 or > 31 || length < 1 || MaximumFrameBytes < length || (kind == 9 && length != 8) || (kind == 10 && (length < 9 || 1283 < length))
+        if (kind < 1 || 15 < kind || monitor < 0 || 31 < monitor || length < 1 || MaximumFrameBytes < length
+            || (kind == 9 && length != 8) || (kind == 10 && (length < 9 || 1283 < length))
             || (kind == 11 && (length != 4 || flags != 0))
             || (kind == 12 && (monitor != 0 || flags != 0))
             || (kind == 13 && (monitor != 0 || flags != 0 || length != 24))

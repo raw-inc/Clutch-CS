@@ -161,7 +161,7 @@ internal sealed class AiRequestSession : IDisposable
         if (!response.IsSuccessStatusCode)
         {
             int status = (int)response.StatusCode;
-            if (mutation && status is >= 400 and < 500 and not 408)
+            if (mutation && 400 <= status && status < 500 && status != 408)
             {
                 TerminalKnown = true;
             }

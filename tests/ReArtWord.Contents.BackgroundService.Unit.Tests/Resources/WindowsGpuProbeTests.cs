@@ -73,7 +73,7 @@ public sealed class WindowsGpuProbeTests(ITestOutputHelper output)
             // GPUを持つ実機の確認では、ホステッドCIの欠測を許容する条件を適用しません。
             Assert.Contains(next, metric => metric.Value is not null);
             Assert.Contains(next, metric => string.Equals(metric.Name, "gpu.memory.used", StringComparison.Ordinal) && metric.Value is not null);
-            Assert.Contains(next, metric => string.Equals(metric.Name, "gpu.memory.total", StringComparison.Ordinal) && metric.Value is > 0);
+            Assert.Contains(next, metric => string.Equals(metric.Name, "gpu.memory.total", StringComparison.Ordinal) && 0 < metric.Value);
             Assert.Contains(next, metric => string.Equals(metric.Name, "gpu.memory.shared.used", StringComparison.Ordinal) && metric.Value is not null);
         }
         Assert.All(next, metric =>

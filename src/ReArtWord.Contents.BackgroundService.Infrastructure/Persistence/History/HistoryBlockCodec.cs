@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ZstdSharp;
 
@@ -14,7 +15,7 @@ internal static class HistoryBlockCodec
     /// <returns>検証済みの圧縮本文・元サイズ・圧縮本文のチェックサムです。</returns>
     internal static (byte[] Data, int Length, string Hash) Encode(IReadOnlyList<HistoryRow> rows)
     {
-        if (rows.Count is < 1 or > 10000)
+        if (!IntegerRange.Contains(rows.Count, 1, 10000))
         {
             throw new InvalidDataException("履歴ブロックの件数が範囲外です。");
         }
@@ -61,7 +62,7 @@ internal static class HistoryBlockCodec
             throw new InvalidDataException("履歴アーカイブの展開サイズが一致しません。");
         }
         HistoryRow[] rows = JsonSerializer.Deserialize<HistoryRow[]>(raw) ?? throw new InvalidDataException("履歴アーカイブの本文がありません。");
-        if (rows.Length is < 1 or > 10000)
+        if (!IntegerRange.Contains(rows.Length, 1, 10000))
         {
             throw new InvalidDataException("履歴アーカイブの件数が範囲外です。");
         }
