@@ -22,7 +22,7 @@ internal static class HistoryMaintenanceCommand
         };
         Contracts.Persistence.History.HistoryArchiveStatus result = await HistoryOfflineMaintenance.RunAsync(configuration.DataDirectory, configuration.Cluster.PeerId,
             configuration.Persistence, expand, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(result, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(result, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         return 0;
     }
 }

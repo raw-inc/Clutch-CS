@@ -71,7 +71,7 @@ internal sealed class RuntimeWorker : Microsoft.Extensions.Hosting.BackgroundSer
             runtime.StartupProblem = "Peerの起動に必要な保存状態・所有identity・設定反映を確認できません。";
             try
             {
-                await Console.Error.WriteLineAsync(runtime.StartupProblem).ConfigureAwait(false);
+                await Console.Error.WriteLineAsync(runtime.StartupProblem, CancellationToken.None).ConfigureAwait(false);
             }
             finally
             {

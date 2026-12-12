@@ -116,7 +116,7 @@ internal static class Program
             repository = new SqliteRepository(job.RepositoryPath);
         }
         ClusterUpdateStatus status = await new ClusterUpdateCoordinator(repository, transport, job.CoordinatorPeerId).ExecuteAsync(job.Request, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(status, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(status, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         if (status.Outcome == EOutcome.Succeeded)
         {
             return 0;

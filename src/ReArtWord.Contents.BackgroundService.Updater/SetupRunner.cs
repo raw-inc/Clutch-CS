@@ -16,7 +16,7 @@ internal static class SetupRunner
         WebClientUpdateJob job = JsonSerializer.Deserialize<WebClientUpdateJob>(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), ContractJson.Options)
             ?? throw new InvalidDataException("Missing web client update.");
         SetupResult result = await new WebClientUpdateExecutor(new InstallationPlatform()).ExecuteAsync(job, Path.GetDirectoryName(path)!, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         return result.Outcome switch { EOutcome.Succeeded => 0, EOutcome.Unknown => 3, _ => 1 };
     }
 
@@ -26,7 +26,7 @@ internal static class SetupRunner
     {
         WebClientSetupJob job = JsonSerializer.Deserialize<WebClientSetupJob>(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), ContractJson.Options) ?? throw new InvalidDataException("Missing web client operation.");
         SetupResult result = await new WebClientSetup(new InstallationPlatform()).ExecuteAsync(job, Path.GetDirectoryName(path)!, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         if (result.Outcome == EOutcome.Succeeded)
         {
             return 0;
@@ -40,7 +40,7 @@ internal static class SetupRunner
     {
         WebClientRemovalJob job = JsonSerializer.Deserialize<WebClientRemovalJob>(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), ContractJson.Options) ?? throw new InvalidDataException("Missing web client operation.");
         SetupResult result = await new WebClientRemoval(new InstallationPlatform()).ExecuteAsync(job, Path.GetDirectoryName(path)!, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         if (result.Outcome == EOutcome.Succeeded)
         {
             return 0;
@@ -63,7 +63,7 @@ internal static class SetupRunner
         {
             result = await new SetupExecutor(new InstallationPlatform()).ExecuteAsync(job, workspace, cancellationToken).ConfigureAwait(false);
         }
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(result, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         if (result.Outcome == EOutcome.Succeeded)
         {
             return 0;
