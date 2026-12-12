@@ -6,6 +6,9 @@
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
 発行ツールの実行には、SDKに加えて .NET Runtime 11.0.1 以降の11.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)をインストールしてください。
 
+Windows・Linux の x64 版では、[.NET 11 の最小命令セットは x86-64-v2、ReadyToRun の既定の対象は x86-64-v3](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements) です。v2 のみをサポートする CPU では、起動時に一部のコードを JIT コンパイルするため、起動に時間がかかる場合があります。
+最低要件での動作は、ゲストに公開する命令セットを v2 に制限した仮想環境か、同等の実機で確認してください。`DOTNET_EnableAVX2=0` の試験だけでは、ネイティブコードを含む配布物全体の CPU 要件は確認できません。
+
 ## Windows の配布物を生成する
 
 [バージョン管理](versioning.md)に従ってリリースするバージョンを設定し、リポジトリのルートから実行してください。出力先には、まだ存在しないフォルダーを指定してください。
