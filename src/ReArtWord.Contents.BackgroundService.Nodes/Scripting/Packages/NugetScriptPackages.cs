@@ -17,12 +17,15 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting.Packages;
 /// <summary>SDKやMSBuildの実行を必要とせず、現在の.NETとOS向けの依存関係を復元します。</summary>
 internal static class NugetScriptPackages
 {
+    /// <summary>復元と構成 ID の両方に使う NuGet の対象です。</summary>
+    internal static string TargetFramework => "net11.0";
+
     /// <summary>固定版の直接依存と推移依存を、一つの互換性検査済み環境にまとめます。</summary>
     /// <returns>コンパイル用参照と実行時資産を分離した構成です。</returns>
     internal static async Task<ScriptPackageEnvironment> InstallAsync(IReadOnlyList<ScriptPackageReference> packages, string directory,
         string cacheDirectory, string source, CancellationToken cancellationToken = default)
     {
-        NuGetFramework framework = NuGetFramework.ParseFolder("net10.0");
+        NuGetFramework framework = NuGetFramework.ParseFolder(TargetFramework);
         TargetFrameworkInformation information = new()
         {
             FrameworkName = framework,
@@ -52,7 +55,7 @@ internal static class NugetScriptPackages
                 ProjectName = "ContentsScripts",
                 ProjectPath = project,
                 OutputPath = directory,
-                OriginalTargetFrameworks = ["net10.0"],
+                OriginalTargetFrameworks = [TargetFramework],
                 TargetFrameworks = [new ProjectRestoreMetadataFrameworkInfo(framework)],
             },
         };

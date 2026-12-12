@@ -14,7 +14,7 @@ C# の `long`／`System.Int64` は、`int64`（64 bit 整数）として扱い�
 
 既定値のある引数は、元の型がnull非許容でも任意入力になります。未入力・明示的な `null` は関数に定義した既定値を使用します。`0`・`false`・空文字はそのまま渡します。C#の `params T[]`、Pythonの `*args`、JavaScriptの `...args` は単一値または配列を受け取り、単一値は1要素、未入力・`null` は空の可変長引数として扱います。これらの規則は両入力方式に共通です。既定値式を解析時に実行することはありません。
 
-## .NET10／C#14
+## .NET 11／C# 14
 
 コード欄には次のように `public static Run` を一つ記述します。
 
@@ -25,6 +25,8 @@ public static long Run(long left, long right) => left + right;
 個別入力の `left` へ2、`right` へ3を渡すと、`value` は5です。一括入力では `arguments` へ `{"left":2,"right":3}` を渡します。`System`、`System.Collections.Generic`、`System.Linq`、`System.Threading.Tasks` はあらかじめ参照されます。コード先頭の `using`、別名、`using static` に対応します。
 
 NuGetパッケージはDashboardの「スクリプトパッケージ」から導入します。`#r` による個別DLL参照は扱いません。
+新しく復元するときは .NET 11 向けの資産を優先し、なければ互換性のある資産を使います。
+更新前に保存したワークフローは、引き続き保存時のパッケージ構成を参照します。
 
 専用Roslyn アナライザーは引数・返却型を検査し、WorkflowEditorの既存型に対応付けます。基本スカラー、nullable、一次元配列、List、string-key Dictionary、公開get/setプロパティと生成可能な既定コンストラクターを持つPOCOに対応します。ポート直下の`byte[]`はバイナリ、日時とGUIDはJSON文字列です。JSONオブジェクトや配列の内部にある`byte[]`はBase64文字列のまま扱います。
 

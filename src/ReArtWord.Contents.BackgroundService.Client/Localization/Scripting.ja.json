@@ -1,7 +1,7 @@
 {
-  "node.script.csharp-source.name": "C# 継続待受（.NET 10）",
+  "node.script.csharp-source.name": "C# 継続待受（.NET 11）",
   "node.script.csharp-source.description": "IAsyncEnumerable<T>のyield returnごとに型付きの値とSignalを送出します。CancellationToken引数でWF停止時の通信や待機を終了できます。",
-  "node.script.csharp.name": "C# スクリプト（.NET 10）",
+  "node.script.csharp.name": "C# スクリプト（.NET 11）",
   "node.script.csharp.description": "public static Run(...)へ型付きJSON引数を渡し、型付きの結果を返します。専用Analyzerが保存前・実行前に現在のコードを検査します。",
   "node.script.python.name": "Python スクリプト",
   "node.script.python.description": "指定ピアでdef run(...)を実行します。引数ごとの入力と一括JSON入力を選択でき、型ヒントと単純な式から推定できない型はanyで受け取ります。",

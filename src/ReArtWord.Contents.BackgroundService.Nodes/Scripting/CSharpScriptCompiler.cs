@@ -10,7 +10,7 @@ using ReArtWord.Contents.BackgroundService.Nodes.Scripting.Packages;
 
 namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 
-/// <summary>実行せずに.NET10/C#14の構文と専用Analyzerを適用します。</summary>
+/// <summary>実行せずに.NET 11/C#14の構文と専用Analyzerを適用します。</summary>
 public static class CSharpScriptCompiler
 {
     private static readonly Lazy<ImmutableArray<MetadataReference>> references = new(References);
@@ -161,7 +161,7 @@ public static class CSharpScriptCompiler
             .Select(group => (MetadataReference)MetadataReference.CreateFromFile(group.MaxBy(item => item.Name.Version).Path));
     }
 
-    /// <summary>.NET10実行環境のBCLだけをスクリプトの参照対象にします。</summary>
+    /// <summary>.NET 11実行環境のBCLだけをスクリプトの参照対象にします。</summary>
     /// <returns>一度だけロードする標準アセンブリ参照です。</returns>
     private static ImmutableArray<MetadataReference> References()
     {

@@ -38,7 +38,7 @@ ClientHost は複数の NIC から独立したクラスターを観測し、Dash
 
 全ピア更新の並列数は 1〜3、既定は 2 です。同じ PC や同じクラスターを同時に更新せず、3 ピア以上のクラスターでは、更新中も Ready の過半数を維持します。詳しい手順と失敗時の動作は[更新](update-process.md)を参照してください。
 
-DB 接続は SQLite・PostgreSQL・Redis、コードを記述するノードは .NET 10 の C#・Python・Node.js の JavaScript に対応します。C# は専用アナライザー、Python と JavaScript は静的解析で、WorkflowEditor が扱える引数・戻り値の型を確認します。推定できない型は利用者が選択します。型の確認のためにコードを実行することはありません。
+DB 接続は SQLite・PostgreSQL・Redis、コードを記述するノードは .NET 11 の C#・Python・Node.js の JavaScript に対応します。C# は専用アナライザー、Python と JavaScript は静的解析で、WorkflowEditor が扱える引数・戻り値の型を確認します。推定できない型は利用者が選択します。型の確認のためにコードを実行することはありません。
 
 依存パッケージは Dashboard からピアごとに管理します。NuGet・pip・npm のバージョンと依存関係を解析時に保存し、実行時にも同じ構成を使用します。パッケージの更新をワークフローへ取り込むには、再解析して保存してください。利用方法は[DB 接続](nodes/databases.md)と[スクリプト](nodes/scripting.md)に記載しています。
 

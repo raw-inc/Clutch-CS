@@ -70,9 +70,19 @@ internal static class ScriptPackageRules
     /// <returns>SHA-256の16進表記かです。</returns>
     internal static bool Revision(string value) => value.Length == 64 && value.All(char.IsAsciiHexDigit);
 
-    /// <summary>PC固有の配置先を含めず、直接・推移依存の構成とPython版を識別します。</summary>
+    /// <summary>PC固有の配置先を含めず、直接・推移依存と対象の実行環境を識別します。</summary>
     /// <returns>同じ構成を実行先で照会する識別子です。</returns>
     internal static string Identity(EScriptPackageKind kind, IReadOnlyList<ScriptPackageReference> packages, IReadOnlyList<ScriptPackageReference> installed, string? pythonVersion = null)
-        => ContractJson.Hash(new { Kind = kind, Packages = packages.OrderBy(package => package.Id, StringComparer.Ordinal).ToArray(),
-            Installed = installed.OrderBy(package => package.Id, StringComparer.Ordinal).ToArray(), PythonVersion = pythonVersion });
+    {
+        var configuration = new { Kind = kind, Packages = packages.OrderBy(package => package.Id, StringComparer.Ordinal).ToArray(),
+            Installed = installed.OrderBy(package => package.Id, StringComparer.Ordinal).ToArray(), PythonVersion = pythonVersion };
+
+        // NuGet は同じ版でも対象フレームワークごとに異なる DLL を選びます。
+        // RID は実行先の PC によって異なるため、PC 間で共有する構成 ID には含めません。
+        if (kind == EScriptPackageKind.Nuget)
+        {
+            return ContractJson.Hash(new { Configuration = configuration, NugetScriptPackages.TargetFramework });
+        }
+        return ContractJson.Hash(configuration);
+    }
 }
