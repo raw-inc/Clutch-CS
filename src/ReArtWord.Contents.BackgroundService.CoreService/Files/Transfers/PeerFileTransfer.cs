@@ -99,7 +99,11 @@ internal sealed class PeerFileTransfer : IPeerFileTransfer
     {
         cluster.RegisterHandler(kind, async (request, cancellation) =>
         {
-            TRequest payload = request.Payload.Json.Deserialize<TRequest>() ?? throw new InvalidDataException("要求型が一致しません。");
+            // 値型の要求も、参照型と同じく JSON の null を不正な要求として扱います。
+            if (request.Payload.Json.ValueKind == JsonValueKind.Null || request.Payload.Json.Deserialize<TRequest>() is not { } payload)
+            {
+                throw new InvalidDataException("要求型が一致しません。");
+            }
             TResponse result = await handler(payload, cancellation).ConfigureAwait(false);
             return new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(result));
         });
@@ -119,5 +123,6 @@ internal sealed class PeerFileTransfer : IPeerFileTransfer
     /// <param name="Path">明示パス。</param>
     /// <param name="Continuation">確認済みページの継続位置。</param>
     /// <param name="Operational">取得開始時に固定した共通運用版です。</param>
-    private sealed record PathRequest(string Path, string? Continuation = null, ClusterOperationalSnapshot? Operational = null);
+    [method: System.Text.Json.Serialization.JsonConstructor]
+    private readonly record struct PathRequest(string Path, string? Continuation = null, ClusterOperationalSnapshot? Operational = null);
 }

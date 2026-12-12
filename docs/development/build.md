@@ -36,6 +36,12 @@ dotnet restore Clutch-CS.slnx
 
 ## 変更に対応するテストを実行する
 
+更新試験で使う .NET 11 を標準の場所とは別にインストールした場合は、試験用プロセスを起動する `dotnet` の絶対パスを環境変数 `CONTENTS_TEST_DOTNET` に指定してください。`PATH` 上の `dotnet` を使う場合は、PowerShell で次のように指定できます。
+
+~~~powershell
+$env:CONTENTS_TEST_DOTNET = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+~~~
+
 ~~~powershell
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'
 dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'

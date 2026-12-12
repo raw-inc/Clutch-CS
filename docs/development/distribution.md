@@ -2,7 +2,8 @@
 
 [ドキュメント一覧](../README.md) · [開発環境とビルド](build.md) · [バージョン管理](versioning.md)
 
-配布物には Installer、CoreService、ClientHost、Updater、CLI、通信キャプチャ用プログラム、ライセンス表記を含めます。
+配布物には Installer、CoreService、ClientHost、Updater、CLI、ライセンス表記を含めます。
+`linux-arm` 以外では、通信キャプチャ用の SignalCapture も同梱します。
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
 発行ツールの実行には、SDKに加えて .NET Runtime 11.0.1 以降の11.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)をインストールしてください。
 
@@ -46,7 +47,7 @@ SQLiteは、`Directory.Packages.props`で指定したNuGetの`SQLite`パッケ�
 Skia は、DNG SDK と piex を無効にした固定版のソースからビルドします。
 初回のビルドには Git、Python 3、C++ ツールチェーン、Ninja が必要です。
 
-生成済みの DLL を再利用する場合は、対応するビルド記録があるフォルダーを `-NativeSkiaDirectory` に指定してください。
+生成済みの Skia ライブラリを再利用する場合は、対応するビルド記録があるフォルダーを `-NativeSkiaDirectory` に指定してください。
 版・対象 OS・ハッシュ・ビルド記録が一致しない場合は配布物を生成しません。
 
 ## 公開ソースから生成する場合
@@ -147,7 +148,15 @@ Windows の検証は、次の2つのジョブで順に実行します。リポ�
 ## OS ごとの確認範囲
 
 Windows は必須対応環境です。Linux・macOS は Best-Effort とし、配布に必要なネイティブビルド環境と、OS 固有機能の動作をそれぞれ確認してください。
-対象 RID の指定が受け付けられることだけでは、その OS での導入・稼働確認が済んだことにはなりません。
+Linux・macOS 向けの配布物は、対象と同じ OS・CPU アーキテクチャの環境で作成してください。Windows から各アプリを発行できても、配布用の Skia や Native AOT 版 SignalCapture は生成できません。
+
+| 対象 RID | 配布時の確認事項 |
+| --- | --- |
+| `linux-x64`、`linux-arm64` | CoreService に `libporta_pty.so`、Installer に `libSkiaSharp.so` が含まれること |
+| `linux-arm`（32 ビット） | SignalCapture と Terminal 用の `libporta_pty.so` は同梱されません |
+| `osx-arm64` | CoreService に `libporta_pty.dylib`、Installer に `libSkiaSharp.dylib` が含まれること |
+
+配布先で実行権限と依存ライブラリを確認し、隔離した環境で起動・停止・更新・切り戻しを検証してください。
 
 ## 第三者ライブラリの表記を更新する
 

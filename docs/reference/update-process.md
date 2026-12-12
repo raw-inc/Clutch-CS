@@ -242,7 +242,7 @@ Updater は固定対象全てへ実 RID を照会し、それぞれの成果物�
 
 Unit Tests の Updates は実子プロセスと UDP 稼働確認による正常更新・壊れたペイロード・旧版実再起動・途中状態非再実行・単独実行実行を検証します。`UdpCoreUpdateTests` は二つの実 CoreService の UDP 発見、独立 Updater からの全ファイル転送、要求元を含む両サービスの実停止・入替・新実体起動、maintenance 解除を確認します。
 
-`Test-Installer.ps1` は三 OS 用成果物の生成、内容チェックサム、PowerShell / XML 構文、破損ペイロードの導入前拒否を確認します。
+`Test-Installer.ps1` は試験用ファイルを使い、5 種類の RID についてマニフェストとサービス登録用ファイルの生成、チェックサム、破損ファイルの導入前拒否を確認します。サービスの登録・起動は模擬処理です。
 
 ```powershell
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests/ReArtWord.Contents.BackgroundService.Unit.Tests.csproj --no-restore --filter FullyQualifiedName~Updates --logger 'console;verbosity=normal'

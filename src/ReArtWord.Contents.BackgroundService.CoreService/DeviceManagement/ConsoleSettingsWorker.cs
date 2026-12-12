@@ -57,7 +57,7 @@ internal static class ConsoleSettingsWorker
 
     /// <summary>長さの上限を持つJSONフレームを読みます。</summary>
     /// <returns>固定契約へ変換した要求または応答です。</returns>
-    internal static async Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellationToken = default)
+    internal static async Task<T> ReadAsync<T>(Stream stream, CancellationToken cancellationToken = default) where T : struct
     {
         byte[] header = new byte[4];
         await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
@@ -68,7 +68,7 @@ internal static class ConsoleSettingsWorker
         }
         byte[] bytes = new byte[length];
         await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<T>(bytes, ContractJson.Options) ?? throw new InvalidDataException("Device.InvalidCommandOutput");
+        return JsonSerializer.Deserialize<T?>(bytes, ContractJson.Options) ?? throw new InvalidDataException("Device.InvalidCommandOutput");
     }
 
     /// <summary>外部文字列をコードやコマンド引数へ展開せずJSONで渡します。</summary>
@@ -88,8 +88,10 @@ internal static class ConsoleSettingsWorker
     }
 
     /// <summary>表示領域だけに限定した要求です。</summary>
-    internal sealed record Request(DeviceReadRequest Read, DeviceChangeRequest? Change = null, DeviceSnapshot? Before = null, bool ReadInput = false);
+    [method: System.Text.Json.Serialization.JsonConstructor]
+    internal readonly record struct Request(DeviceReadRequest Read, DeviceChangeRequest? Change = null, DeviceSnapshot? Before = null, bool ReadInput = false);
 
     /// <summary>実取得した設定、操作結果、または開始できない理由です。</summary>
-    internal sealed record Reply(DeviceSnapshot? Snapshot = null, DeviceChangeResult? Result = null, string? Problem = null, DeviceUserActivity? Activity = null);
+    [method: System.Text.Json.Serialization.JsonConstructor]
+    internal readonly record struct Reply(DeviceSnapshot? Snapshot = null, DeviceChangeResult? Result = null, string? Problem = null, DeviceUserActivity? Activity = null);
 }
