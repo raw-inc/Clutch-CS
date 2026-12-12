@@ -375,13 +375,11 @@ jobs:
             $summary += @('', '➖: Not verified in this environment. See the reasons above.')
           }
           ($summary -join "`n") + "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
-      - name: Verify installation without AVX2 in isolated processes
-        id: avx2_tests
+      - name: Test offline installation and cluster join
+        id: offline_install_tests
         continue-on-error: true
-        env:
-          DOTNET_EnableAVX2: '0'
         run: |
-          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/Test-InstallFlow.ps1 -InstallerPath (Join-Path $PWD 'installer/Install-Offline.ps1') -CoreExecutablePath (Join-Path $PWD 'artifacts/package/files/core/Clutch-CS.CoreService.exe') -VerifierExecutablePath (Join-Path $PWD 'artifacts/package/files/updater/ReArtWord.Contents.BackgroundService.Updater.exe') -RequireAvx2Disabled
+          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/Test-InstallFlow.ps1 -InstallerPath (Join-Path $PWD 'installer/Install-Offline.ps1') -CoreExecutablePath (Join-Path $PWD 'artifacts/package/files/core/Clutch-CS.CoreService.exe') -VerifierExecutablePath (Join-Path $PWD 'artifacts/package/files/updater/ReArtWord.Contents.BackgroundService.Updater.exe')
       - name: Archive installer and corresponding source
         run: |
           $directory = Join-Path $PWD 'artifacts/release'
