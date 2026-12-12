@@ -32,18 +32,9 @@ internal static class ProcessSchedulePlan
         ArgumentException.ThrowIfNullOrWhiteSpace(schedule.TimeZoneId);
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
         Dictionary<string, object?> settings = new(StringComparer.Ordinal) { ["mode"] = schedule.Mode };
-        if (schedule.At is not null)
-        {
-            settings["at"] = schedule.At;
-        }
-        if (schedule.Time is not null)
-        {
-            settings["time"] = schedule.Time;
-        }
-        if (schedule.Weekdays is not null)
-        {
-            settings["weekdays"] = schedule.Weekdays;
-        }
+        AddSetting(settings, "at", schedule.At);
+        AddSetting(settings, "time", schedule.Time);
+        AddSetting(settings, "weekdays", schedule.Weekdays);
         JsonElement json = JsonSerializer.SerializeToElement(settings);
         return (new SchedulePlan(json, zone, activatedAt), ScheduleTimeline.Key(json, zone));
     }
@@ -70,5 +61,14 @@ internal static class ProcessSchedulePlan
         }
         DateTimeOffset due = now + TimeSpan.FromMilliseconds(schedule.BootDelayMilliseconds) - observed.Uptime;
         return new(schedule.Id, due, cursor?.ScheduledAt, cursor?.Outcome, cursor?.Reason);
+    }
+
+    /// <summary>指定された項目だけをスケジュールの設定に含めます。</summary>
+    private static void AddSetting(Dictionary<string, object?> settings, string key, object? value)
+    {
+        if (value is not null)
+        {
+            settings[key] = value;
+        }
     }
 }

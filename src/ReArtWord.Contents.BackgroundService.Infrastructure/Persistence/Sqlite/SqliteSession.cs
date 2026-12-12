@@ -82,11 +82,11 @@ internal sealed class SqliteSession : IDisposable
                 SqliteRetentionSchema.Initialize(connection, transaction);
                 SqliteSharedChanges.Initialize(connection, transaction);
                 SqlitePreparations.Initialize(connection, transaction);
-            }
-            if (initialize && !File.Exists(markerPath))
-            {
-                using FileStream marker = new(markerPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.WriteThrough);
-                marker.Flush(true);
+                if (!File.Exists(markerPath))
+                {
+                    using FileStream marker = new(markerPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.WriteThrough);
+                    marker.Flush(true);
+                }
             }
             records = new(connection, transaction, loaded, conflictKeys, version is long archiveVersion && 2 <= archiveVersion, write, version is 4L or 6L);
             historyHeads = new(connection, transaction, address => Read<DurableEntry>("entry", address));

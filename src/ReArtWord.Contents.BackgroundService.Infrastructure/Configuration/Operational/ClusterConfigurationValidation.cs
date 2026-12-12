@@ -74,14 +74,7 @@ public static class ClusterConfigurationValidation
         {
             issues.Add(new("cluster.timeZone.invalid", "解決可能な共通timezone識別子が必要です。"));
         }
-        if (!Enum.IsDefined(settings.FileConflictPolicy) || !Enum.IsDefined(settings.FileInternalFailurePolicy))
-        {
-            issues.Add(new("cluster.filePolicy.invalid", "定義されたCluster共通ファイル方針が必要です。"));
-        }
-        if (!Enum.IsDefined(settings.SafetyConfirmation))
-        {
-            issues.Add(new("cluster.safetyConfirmation.invalid", "定義された一時操作前確認方針が必要です。"));
-        }
+        ValidatePolicies(settings, issues);
         if (settings.HostGroups is null || settings.HostGroups.Any(group => string.IsNullOrWhiteSpace(group.Key) || group.Value is null || group.Value.Any(string.IsNullOrWhiteSpace) || group.Value.Distinct(StringComparer.Ordinal).Count() != group.Value.Count))
         {
             issues.Add(new("cluster.hostGroups.invalid", "Group名と重複のないHost識別子集合が必要です。"));
@@ -96,5 +89,18 @@ public static class ClusterConfigurationValidation
         ConfigurationPhaseResult value = new(outcome, reason);
         ConfigurationPhaseResult none = new(EOutcome.NotExecuted);
         return new(id, null, [], value, value, none, none);
+    }
+
+    /// <summary>ファイルの競合・失敗時の方針と操作確認の設定を検証します。</summary>
+    private static void ValidatePolicies(ClusterOperationalSettings settings, List<ValidationIssue> issues)
+    {
+        if (!Enum.IsDefined(settings.FileConflictPolicy) || !Enum.IsDefined(settings.FileInternalFailurePolicy))
+        {
+            issues.Add(new("cluster.filePolicy.invalid", "定義されたCluster共通ファイル方針が必要です。"));
+        }
+        if (!Enum.IsDefined(settings.SafetyConfirmation))
+        {
+            issues.Add(new("cluster.safetyConfirmation.invalid", "定義された一時操作前確認方針が必要です。"));
+        }
     }
 }

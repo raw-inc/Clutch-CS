@@ -122,16 +122,8 @@ internal sealed class WindowsLoopbackCapture : IDisposable
         {
             _ = WindowsCom.Method<WindowsAudioNative.Control>(client, 11)(client);
         }
-        if (capture != IntPtr.Zero)
-        {
-            Marshal.Release(capture);
-            capture = IntPtr.Zero;
-        }
-        if (client != IntPtr.Zero)
-        {
-            Marshal.Release(client);
-            client = IntPtr.Zero;
-        }
+        ReleaseInterface(ref capture);
+        ReleaseInterface(ref client);
         ready.Dispose();
         if (apartment)
         {
@@ -162,6 +154,16 @@ internal sealed class WindowsLoopbackCapture : IDisposable
         finally
         {
             Marshal.Release(enumerator);
+        }
+    }
+
+    /// <summary>取得済みの COM インターフェイスだけを解放します。</summary>
+    private static void ReleaseInterface(ref IntPtr pointer)
+    {
+        if (pointer != IntPtr.Zero)
+        {
+            Marshal.Release(pointer);
+            pointer = IntPtr.Zero;
         }
     }
 }

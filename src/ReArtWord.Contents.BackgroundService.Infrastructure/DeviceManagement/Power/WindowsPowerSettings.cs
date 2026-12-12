@@ -48,17 +48,7 @@ internal sealed class WindowsPowerSettings(IWindowsPowerAccess access)
                 access.Activate(state.SchemeId);
                 steps.Add("power.planApplied");
             }
-            if (change.FastStartup is bool fast)
-            {
-                access.SetFastStartup(fast);
-                steps.Add("power.fastStartupSaved");
-            }
-            if (change.IdleShutdownAcSeconds is not null || change.IdleShutdownDcSeconds is not null)
-            {
-                access.SetIdleShutdown(new(change.IdleShutdownAcSeconds ?? state.IdleShutdown.AcSeconds,
-                    change.IdleShutdownDcSeconds ?? state.IdleShutdown.DcSeconds, Guid.NewGuid(), DateTimeOffset.UtcNow));
-                steps.Add("power.idleShutdownSaved");
-            }
+            ApplyShutdownSettings(change, state, steps);
             return new(request.OperationId, EOutcome.Succeeded, CompletedSteps: steps);
         }
         catch (Exception exception) when (exception is Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -80,6 +70,22 @@ internal sealed class WindowsPowerSettings(IWindowsPowerAccess access)
             string supply = ac ? "ac"
                                : "dc";
             steps.Add($"power.{supply}.{name}");
+        }
+    }
+
+    /// <summary>電源プランの反映後に、高速スタートアップとアイドル時の終了設定を適用します。</summary>
+    private void ApplyShutdownSettings(DevicePowerChange change, DevicePowerState state, List<string> steps)
+    {
+        if (change.FastStartup is bool fast)
+        {
+            access.SetFastStartup(fast);
+            steps.Add("power.fastStartupSaved");
+        }
+        if (change.IdleShutdownAcSeconds is not null || change.IdleShutdownDcSeconds is not null)
+        {
+            access.SetIdleShutdown(new(change.IdleShutdownAcSeconds ?? state.IdleShutdown.AcSeconds,
+                change.IdleShutdownDcSeconds ?? state.IdleShutdown.DcSeconds, Guid.NewGuid(), DateTimeOffset.UtcNow));
+            steps.Add("power.idleShutdownSaved");
         }
     }
 }

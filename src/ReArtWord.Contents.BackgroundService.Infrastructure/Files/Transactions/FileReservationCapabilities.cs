@@ -57,7 +57,7 @@ internal sealed class FileReservationCapabilities(PeerCluster cluster)
         {
             supported = true;
         }
-        if (response.Outcome == EOutcome.NotExecuted && string.Equals(response.Reason, unsupported, StringComparison.Ordinal))
+        else if (response.Outcome == EOutcome.NotExecuted && string.Equals(response.Reason, unsupported, StringComparison.Ordinal))
         {
             supported = false;
         }

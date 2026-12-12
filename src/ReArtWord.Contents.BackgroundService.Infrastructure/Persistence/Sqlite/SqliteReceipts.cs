@@ -143,11 +143,12 @@ internal static class SqliteReceipts
             {
                 selected = receipt.Entries.Any(entry => localScopes.Contains(entry.Scope));
             }
-            if (selected)
+            if (!selected)
             {
-                remember(reader.GetString(0), payload);
-                receipts.Add(receipt);
+                continue;
             }
+            remember(reader.GetString(0), payload);
+            receipts.Add(receipt);
         }
         return receipts;
     }
