@@ -191,7 +191,7 @@ internal sealed class ClientUpdateInstallation : IAsyncDisposable
     private static async Task CopyBuildAsync(string component, string destination, CancellationToken cancellationToken = default)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService." + component + "/bin/" + configuration + "/net10.0", AppContext.BaseDirectory);
+        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService." + component + "/bin/" + configuration + "/net11.0", AppContext.BaseDirectory);
         foreach (string path in TestApplicationOutput.EnumerateFiles(source, AssemblyName(component)))
         {
             string relative = Path.GetRelativePath(source, path).Replace(Path.DirectorySeparatorChar, '/');

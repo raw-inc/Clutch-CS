@@ -7,7 +7,7 @@ param(
     [string] $RuntimeIdentifier = 'win-x64',
     [string[]] $CompatibleReleaseIds = @(),
     [string] $Version,
-    [string] $RuntimeVersion = '10.0.16',
+    [string] $RuntimeVersion = '11.0.1',
     [string] $NativeSkiaDirectory
 )
 $ErrorActionPreference = 'Stop'

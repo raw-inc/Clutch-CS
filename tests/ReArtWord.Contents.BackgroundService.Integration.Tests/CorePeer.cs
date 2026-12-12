@@ -38,7 +38,7 @@ internal sealed class CorePeer : IAsyncDisposable
             suffix = ".exe";
         }
         executable = executablePath ?? Environment.GetEnvironmentVariable("CONTENTS_TEST_CORE")
-            ?? Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net10.0", "Clutch-CS.CoreService" + suffix);
+            ?? Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net11.0", "Clutch-CS.CoreService" + suffix);
         DirectoryPath = Path.Combine(root, ".work", "integration", clusterId, peerId);
         Directory.CreateDirectory(DirectoryPath);
         configurationPath = Path.Combine(DirectoryPath, "contents.toml");

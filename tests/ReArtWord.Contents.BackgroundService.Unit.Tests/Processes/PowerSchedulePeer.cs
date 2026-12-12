@@ -50,7 +50,7 @@ internal sealed class PowerSchedulePeer : IAsyncDisposable
         {
             name += ".exe";
         }
-        string executable = Path.GetFullPath("../../../../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/bin/" + build + "/net10.0/" + name, AppContext.BaseDirectory);
+        string executable = Path.GetFullPath("../../../../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/bin/" + build + "/net11.0/" + name, AppContext.BaseDirectory);
         Assert.True(File.Exists(executable), "Build the isolated power schedule fixture before running this test.");
         File.Delete(Path.Combine(DirectoryPath, "stop"));
 

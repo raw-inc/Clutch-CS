@@ -4,7 +4,7 @@
 
 配布物には Installer、CoreService、ClientHost、Updater、CLI、通信キャプチャ用プログラム、ライセンス表記を含めます。
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
-発行ツールの実行には、SDKに加えて .NET Runtime 10.0.16 以降の10.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)をインストールしてください。
+発行ツールの実行には、SDKに加えて .NET Runtime 11.0.1 以降の11.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)をインストールしてください。
 
 ## Windows の配布物を生成する
 
@@ -140,7 +140,7 @@ Windows の検証は、次の2つのジョブで順に実行します。リポ�
 
 配布物生成のジョブも同じコミットを取得し、必要なツールと実インストール試験の実行物を用意します。前のジョブの試験結果を引き継いで集計し、テスト失敗を最終結果に残します。`skip_package=true` の手動実行では、配布物生成のジョブを起動しません。
 
-変更する場合は、組織の Actions 設定で `Windows Server 2025 with VS2026` イメージの Windows x64 ランナーを作成し、このリポジトリに利用を許可してください。そのラベルを対象の Actions 変数に設定すると、次回から使用されます。ランナーには `global.json` に対応する .NET SDK が必要です。
+変更する場合は、組織の Actions 設定で `Windows Server 2025 with VS2026` イメージの Windows x64 ランナーを作成し、このリポジトリに利用を許可してください。そのラベルを対象の Actions 変数に設定すると、次回から使用されます。ランナーに `global.json` に対応する .NET SDK がない場合は、ワークフローがインストールします。
 
 ## OS ごとの確認範囲
 
@@ -153,7 +153,7 @@ Windows は必須対応環境です。Linux・macOS は Best-Effort とし、配
 
 ~~~powershell
 dotnet restore Clutch-CS.slnx
-dotnet restore src/ReArtWord.Contents.BackgroundService.ClientHost -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RuntimeFrameworkVersion=10.0.16
+dotnet restore src/ReArtWord.Contents.BackgroundService.ClientHost -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RuntimeFrameworkVersion=11.0.1
 ./installer/Update-OssNotices.ps1
 ~~~
 

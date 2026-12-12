@@ -192,7 +192,7 @@ public sealed class SessionFailureProcessTests
     {
         string root = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net10.0");
+        string source = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net11.0");
         string destination = Path.Combine(root, ".work", "integration", cluster, "application");
         string[] runtimePrefixes = ["win-", "linux-", "osx-"];
         foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
@@ -208,7 +208,7 @@ public sealed class SessionFailureProcessTests
         }
         string worker = Path.Combine(destination, "tools", "signal-capture");
         Directory.CreateDirectory(worker);
-        string capture = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.SignalCapture", "bin", configuration, "net10.0");
+        string capture = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.SignalCapture", "bin", configuration, "net11.0");
         foreach (string file in Directory.EnumerateFiles(capture))
         {
             File.Copy(file, Path.Combine(worker, Path.GetFileName(file)), overwrite: true);

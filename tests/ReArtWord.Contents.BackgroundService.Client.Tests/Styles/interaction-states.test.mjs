@@ -11,7 +11,7 @@ before(async () =>
 {
     const client = fileURLToPath(new URL('../../../src/ReArtWord.Contents.BackgroundService.Client/', import.meta.url));
     const config = process.env.CONTENTS_TEST_CONFIGURATION ?? 'Debug';
-    styles = await loadStylesAsync(path.join(client, 'wwwroot'), path.join(client, 'obj', config, 'net10.0/scopedcss/bundle/ReArtWord.Contents.BackgroundService.Client.styles.css'));
+    styles = await loadStylesAsync(path.join(client, 'wwwroot'), path.join(client, 'obj', config, 'net11.0/scopedcss/bundle/ReArtWord.Contents.BackgroundService.Client.styles.css'));
     browser = await chromium.launch();
 });
 after(async () => browser?.close());

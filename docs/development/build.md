@@ -9,7 +9,7 @@
 
 | ツール | 用途 |
 | --- | --- |
-| .NET 10 SDK・wasm-tools | C#、Web クライアントのビルド |
+| .NET 11 SDK（11.0.101 以降）・wasm-tools | C#、Web クライアントのビルド |
 | PowerShell 7 | ビルド・配布スクリプト |
 | Node.js 24 | JavaScript・CSS の静的解析とテスト |
 | Git | ソース管理、共通アナライザーの取得 |

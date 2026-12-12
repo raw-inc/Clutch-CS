@@ -15,7 +15,7 @@ foreach ($name in @('Version.props', 'version.ps1', 'build.ps1')) {
 foreach ($name in @('a', 'b')) {
     $directory = Join-Path $root $name
     [void][IO.Directory]::CreateDirectory($directory)
-    [IO.File]::WriteAllText((Join-Path $directory ('Fixture.' + $name + '.csproj')), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>VersionFixture.' + $name + '</AssemblyName></PropertyGroup></Project>')
+    [IO.File]::WriteAllText((Join-Path $directory ('Fixture.' + $name + '.csproj')), '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><AssemblyName>VersionFixture.' + $name + '</AssemblyName></PropertyGroup></Project>')
     [IO.File]::WriteAllText((Join-Path $directory 'Value.cs'), 'public static class Value { public static int Number => 1; }')
 }
 function Assert-Same($Expected, $Actual, [string] $Reason) {
@@ -28,7 +28,7 @@ function Invoke-Dotnet([string[]] $Arguments) {
     if ($code -ne 0) { throw ($output | Out-String) }
 }
 function Assert-Assembly([string] $Name, [string] $Version, [int] $Revision = 0) {
-    $assembly = Join-Path $root "$Name/bin/Debug/net10.0/VersionFixture.$Name.dll"
+    $assembly = Join-Path $root "$Name/bin/Debug/net11.0/VersionFixture.$Name.dll"
     $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly)
     $numeric = ($Version -split '-')[0] + ".$Revision"
     Assert-Same $numeric $info.FileVersion 'File version.'

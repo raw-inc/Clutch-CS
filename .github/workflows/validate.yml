@@ -299,7 +299,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_SHA: ${{ inputs.sha || github.sha }}
-      PACKAGE_RUNTIME_VERSION: '10.0.16'
+      PACKAGE_RUNTIME_VERSION: '11.0.1'
     defaults:
       run:
         shell: pwsh

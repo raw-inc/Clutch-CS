@@ -159,9 +159,9 @@ public sealed class UdpCoreUpdateTests
         Directory.CreateDirectory(root);
         string repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         string configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
-        string core = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net10.0");
+        string core = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net11.0");
         string updaterName = "ReArtWord.Contents.BackgroundService.Updater";
-        string updaterSource = Path.Combine(repository, "src", updaterName, "bin", configuration, "net10.0");
+        string updaterSource = Path.Combine(repository, "src", updaterName, "bin", configuration, "net11.0");
         string updaterRoot = Path.Combine(root, "updater");
         string updater = Path.Combine(updaterRoot, Executable(updaterName));
         using UdpClient reservation = new(new IPEndPoint(IPAddress.Any, 0));

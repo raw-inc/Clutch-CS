@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/MediaFactAttribute.cs" Link="Shared/MediaFactAttribute.cs" />
     <Compile Include="../Shared/MediaTheoryAttribute.cs" Link="Shared/MediaTheoryAttribute.cs" />

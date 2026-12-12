@@ -29,7 +29,7 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         {
             suffix = ".exe";
         }
-        executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.ClientHost", "bin", configuration, "net10.0", "Clutch-CS.ClientHost" + suffix);
+        executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.ClientHost", "bin", configuration, "net11.0", "Clutch-CS.ClientHost" + suffix);
         client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{CorePeer.AvailablePort(tcp: true)}/"), Timeout = TimeSpan.FromSeconds(20) };
     }
 
