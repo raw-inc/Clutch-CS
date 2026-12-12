@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
@@ -9,7 +8,8 @@ namespace ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 /// <summary>送信先Coreへ経過時間を照会し、その時計で表した受付期限を作成します。要求本文とIDは変更しません。</summary>
 public sealed class RequestClockClient(TimeProvider clock)
 {
-    private readonly ConcurrentDictionary<Guid, Calibration> clocks = [];
+    private readonly Dictionary<Guid, Calibration> clocks = [];
+    private readonly Dictionary<Guid, TaskCompletionSource<Calibration?>> pending = [];
     private readonly Lock timeGate = new();
     private DateTimeOffset originNow = clock.GetUtcNow();
     private long originTimestamp = clock.GetTimestamp();
@@ -24,35 +24,7 @@ public sealed class RequestClockClient(TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(inspect);
-        if (!clocks.TryGetValue(request.TargetInstanceId, out Calibration? calibration) || CalibrationLifetime <= clock.GetElapsedTime(calibration.ReceivedAt))
-        {
-            ClusterRequest probe = new(Guid.NewGuid(), RequestClockSnapshot.Capability, request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.Null);
-            ClusterResponse response = await inspect(probe, cancellationToken).ConfigureAwait(false);
-            long receivedAt = clock.GetTimestamp();
-            RequestClockSnapshot? snapshot = null;
-            string unavailable = "Cluster.InspectionTargetUnavailable";
-            if (response.Outcome == EOutcome.Succeeded)
-            {
-                snapshot = response.Value?.Json.Deserialize<RequestClockSnapshot>(ContractJson.Options);
-                if (snapshot is null || snapshot.InstanceId != request.TargetInstanceId || snapshot.ElapsedTicks < 0)
-                {
-                    throw new InvalidDataException("The admission clock could not be verified.");
-                }
-            }
-            else if (response.Outcome != EOutcome.NotExecuted || !string.Equals(response.Reason, unavailable, StringComparison.Ordinal))
-            {
-                throw new IOException("The admission clock response is unconfirmed.");
-            }
-            calibration = new(snapshot, receivedAt);
-            foreach (Guid expired in clocks.Where(pair => CalibrationLifetime <= clock.GetElapsedTime(pair.Value.ReceivedAt)).Select(pair => pair.Key))
-            {
-                clocks.TryRemove(expired, out _);
-            }
-            if (clocks.Count < 256)
-            {
-                clocks[request.TargetInstanceId] = calibration;
-            }
-        }
+        Calibration calibration = await CalibrateAsync(request, inspect, cancellationToken).ConfigureAwait(false);
         if (calibration.Snapshot is not { } target)
         {
             return null;
@@ -74,6 +46,109 @@ public sealed class RequestClockClient(TimeProvider clock)
             throw new InvalidDataException("The admission clock is outside its supported range.");
         }
         return new(request, target.InstanceId, (long)startBy, sourceNow);
+    }
+
+    /// <summary>同じ実体への一斉送信で照会が集中しないよう、応答を待つ間だけ結果を共有します。</summary>
+    /// <returns>送信先の時計と応答を受信した時点です。受付期限は各要求の残り時間から別々に計算します。</returns>
+    private async Task<Calibration> CalibrateAsync(ClusterRequest request,
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default)
+    {
+        Guid instance = request.TargetInstanceId;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            TaskCompletionSource<Calibration?> completion;
+            bool owner;
+            using (timeGate.EnterScope())
+            {
+                if (clocks.TryGetValue(instance, out Calibration? cached) && clock.GetElapsedTime(cached.ReceivedAt) < CalibrationLifetime)
+                {
+                    return cached;
+                }
+                owner = !pending.TryGetValue(instance, out completion!);
+                if (owner)
+                {
+                    completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    pending.Add(instance, completion);
+                }
+            }
+            if (!owner)
+            {
+                try
+                {
+                    return await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false)
+                        ?? throw new IOException("The admission clock response is unconfirmed.");
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // 照会元だけが取り消された場合は、残った要求が読み取り専用の照会を引き継ぎます。
+                    continue;
+                }
+            }
+            Calibration? result = null;
+            try
+            {
+                result = await InspectClockAsync(request, inspect, cancellationToken).ConfigureAwait(false);
+                return result;
+            }
+            finally
+            {
+                using (timeGate.EnterScope())
+                {
+                    pending.Remove(instance);
+                    if (result is not null)
+                    {
+                        Remember(instance, result);
+                    }
+                }
+                if (result is null && cancellationToken.IsCancellationRequested)
+                {
+                    completion.TrySetCanceled(cancellationToken);
+                }
+                else
+                {
+                    completion.TrySetResult(result);
+                }
+            }
+        }
+        throw new OperationCanceledException(cancellationToken);
+    }
+
+    /// <summary>照会の通信失敗と、旧版が未対応と明示した場合を区別します。</summary>
+    /// <returns>同じ実体の応答を検証した結果です。</returns>
+    private async Task<Calibration> InspectClockAsync(ClusterRequest request,
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default)
+    {
+        ClusterRequest probe = new(Guid.NewGuid(), RequestClockSnapshot.Capability, request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.Null);
+        ClusterResponse response = await inspect(probe, cancellationToken).ConfigureAwait(false);
+        long receivedAt = clock.GetTimestamp();
+        RequestClockSnapshot? snapshot = null;
+        string unavailable = "Cluster.InspectionTargetUnavailable";
+        if (response.Outcome == EOutcome.Succeeded)
+        {
+            snapshot = response.Value?.Json.Deserialize<RequestClockSnapshot>(ContractJson.Options);
+            if (snapshot is null || snapshot.InstanceId != request.TargetInstanceId || snapshot.ElapsedTicks < 0)
+            {
+                throw new InvalidDataException("The admission clock could not be verified.");
+            }
+        }
+        else if (response.Outcome != EOutcome.NotExecuted || !string.Equals(response.Reason, unavailable, StringComparison.Ordinal))
+        {
+            throw new IOException("The admission clock response is unconfirmed.");
+        }
+        return new(snapshot, receivedAt);
+    }
+
+    /// <summary>期限を過ぎた時計を除き、直近の照会結果だけを保持します。</summary>
+    private void Remember(Guid instance, Calibration calibration)
+    {
+        foreach (Guid expired in clocks.Where(pair => CalibrationLifetime <= clock.GetElapsedTime(pair.Value.ReceivedAt)).Select(pair => pair.Key))
+        {
+            clocks.Remove(expired);
+        }
+        if (clocks.Count < 256)
+        {
+            clocks[instance] = calibration;
+        }
     }
 
     /// <summary>OSの時計が戻っても期限切れの要求を再び有効にしないよう、経過時間から求めた日時より前には戻しません。</summary>
