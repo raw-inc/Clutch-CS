@@ -45,16 +45,7 @@ internal sealed class SqliteHistoryReader(SqliteConnection connection, SqliteTra
             command.CommandText += " AND scope=$scope";
             command.Parameters.AddWithValue("$scope", scope);
         }
-        if (valueScopes is not null)
-        {
-            command.CommandText += " AND EXISTS(SELECT 1 FROM json_each(history_index.value_scopes) WHERE value IN (SELECT value FROM json_each($scopes)))";
-            command.Parameters.AddWithValue("$scopes", System.Text.Json.JsonSerializer.Serialize(valueScopes));
-        }
-        if (keys is not null)
-        {
-            command.CommandText += " AND key IN (SELECT value FROM json_each($keys))";
-            command.Parameters.AddWithValue("$keys", System.Text.Json.JsonSerializer.Serialize(keys));
-        }
+        FilterEntries(command, valueScopes, keys);
         command.CommandText += " ORDER BY block_id,ordinal";
         using SqliteDataReader reader = command.ExecuteReader();
         while (reader.Read())
@@ -185,4 +176,19 @@ internal sealed class SqliteHistoryReader(SqliteConnection connection, SqliteTra
 
     /// <summary>Reader一個につき一つだけ所有する、検証済みブロックです。</summary>
     private sealed record LoadedBlock(string Id, HistoryRow[] Rows);
+
+    /// <summary>履歴を値のスコープとキーの両方で絞り込みます。</summary>
+    private static void FilterEntries(SqliteCommand command, IReadOnlySet<string>? valueScopes, IReadOnlyCollection<string>? keys)
+    {
+        if (valueScopes is not null)
+        {
+            command.CommandText += " AND EXISTS(SELECT 1 FROM json_each(history_index.value_scopes) WHERE value IN (SELECT value FROM json_each($scopes)))";
+            command.Parameters.AddWithValue("$scopes", System.Text.Json.JsonSerializer.Serialize(valueScopes));
+        }
+        if (keys is not null)
+        {
+            command.CommandText += " AND key IN (SELECT value FROM json_each($keys))";
+            command.Parameters.AddWithValue("$keys", System.Text.Json.JsonSerializer.Serialize(keys));
+        }
+    }
 }

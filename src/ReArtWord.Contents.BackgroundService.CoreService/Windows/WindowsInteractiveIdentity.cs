@@ -87,14 +87,7 @@ internal static class WindowsInteractiveIdentity
                 token.Dispose();
                 token = linked;
             }
-            if (restricted)
-            {
-                AllowUserOwnedObjects(token, identity.User!);
-            }
-            if (strictUserToken && !elevated)
-            {
-                SetMediumIntegrity(token);
-            }
+            ConfigureUserAccess(token, identity, restricted, strictUserToken && !elevated);
             using WindowsIdentity user = new(token.DangerousGetHandle());
             if (user.IsSystem && !systemFallback || IsElevated(token) != elevated || new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator) != elevated)
             {
@@ -227,4 +220,16 @@ internal static class WindowsInteractiveIdentity
         }
     }
 
+    /// <summary>制限トークンのアクセス権と、一般ユーザーで起動する場合の整合性レベルを設定します。</summary>
+    private static void ConfigureUserAccess(SafeAccessTokenHandle token, WindowsIdentity identity, bool restricted, bool mediumIntegrity)
+    {
+        if (restricted)
+        {
+            AllowUserOwnedObjects(token, identity.User!);
+        }
+        if (mediumIntegrity)
+        {
+            SetMediumIntegrity(token);
+        }
+    }
 }

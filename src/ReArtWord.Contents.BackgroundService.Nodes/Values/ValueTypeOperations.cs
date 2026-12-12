@@ -129,17 +129,18 @@ internal static class ValueTypeOperations
             }
             ValidateDefinition(type.ValueType, depth + 1);
         }
-        if (type.Properties is not null)
+        if (type.Properties is null)
         {
-            if (256 < type.Properties.Count)
-            {
-                throw new FormatException("type.properties.limit");
-            }
-            foreach ((string key, ValueTypeDefinition property) in type.Properties)
-            {
-                ValidateUnicode(key);
-                ValidateDefinition(property, depth + 1);
-            }
+            return;
+        }
+        if (256 < type.Properties.Count)
+        {
+            throw new FormatException("type.properties.limit");
+        }
+        foreach ((string key, ValueTypeDefinition property) in type.Properties)
+        {
+            ValidateUnicode(key);
+            ValidateDefinition(property, depth + 1);
         }
     }
 
@@ -234,33 +235,32 @@ internal static class ValueTypeOperations
         {
             throw new FormatException("value.depth");
         }
-        if (value.ValueKind == JsonValueKind.Number)
+        switch (value.ValueKind)
         {
-            _ = ScalarNumbers.Parse(value.GetRawText());
-        }
-        if (value.ValueKind == JsonValueKind.String)
-        {
-            ValidateUnicode(value.GetString()!);
-        }
-        if (value.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in value.EnumerateArray())
-            {
-                CheckJson(item, depth + 1);
-            }
-        }
-        if (value.ValueKind == JsonValueKind.Object)
-        {
-            HashSet<string> keys = new(StringComparer.Ordinal);
-            foreach (JsonProperty property in value.EnumerateObject())
-            {
-                if (!keys.Add(property.Name))
+            case JsonValueKind.Number:
+                _ = ScalarNumbers.Parse(value.GetRawText());
+                break;
+            case JsonValueKind.String:
+                ValidateUnicode(value.GetString()!);
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in value.EnumerateArray())
                 {
-                    throw new FormatException("value.property.duplicate");
+                    CheckJson(item, depth + 1);
                 }
-                ValidateUnicode(property.Name);
-                CheckJson(property.Value, depth + 1);
-            }
+                break;
+            case JsonValueKind.Object:
+                HashSet<string> keys = new(StringComparer.Ordinal);
+                foreach (JsonProperty property in value.EnumerateObject())
+                {
+                    if (!keys.Add(property.Name))
+                    {
+                        throw new FormatException("value.property.duplicate");
+                    }
+                    ValidateUnicode(property.Name);
+                    CheckJson(property.Value, depth + 1);
+                }
+                break;
         }
     }
 

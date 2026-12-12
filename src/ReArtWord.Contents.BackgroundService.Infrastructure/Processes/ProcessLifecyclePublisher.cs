@@ -25,11 +25,11 @@ internal sealed class ProcessLifecyclePublisher(string peerId, IWorkflowEvents? 
             kind = current.RestartRequested ? "restarted"
                                             : "started";
         }
-        if (kind is null && current.RestartRequested && previous.Identity is not null && current.Identity is not null && previous.Identity != current.Identity && !current.LaunchPending)
+        else if (current.RestartRequested && previous.Identity is not null && current.Identity is not null && previous.Identity != current.Identity && !current.LaunchPending)
         {
             kind = "restarted";
         }
-        if (kind is null && !current.ExitUnobserved && previous.ExitedAt is null && current.ExitedAt is not null && previous.InstanceId == current.InstanceId)
+        else if (!current.ExitUnobserved && previous.ExitedAt is null && current.ExitedAt is not null && previous.InstanceId == current.InstanceId)
         {
             kind = "stopped";
         }

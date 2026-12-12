@@ -39,21 +39,12 @@ internal static class SqliteReceiptFingerprint
             }
         }
         string fingerprint = "operation_fingerprint", outcome = "outcome", reason = "reason";
-        if (!columns.Contains(fingerprint))
-        {
-            command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN operation_fingerprint TEXT";
-            command.ExecuteNonQuery();
-        }
-        if (!columns.Contains(outcome))
-        {
-            command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN outcome INTEGER";
-            command.ExecuteNonQuery();
-        }
-        if (!columns.Contains(reason))
-        {
-            command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN reason TEXT";
-            command.ExecuteNonQuery();
-        }
+        command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN operation_fingerprint TEXT";
+        AddMissingColumn(command, columns, fingerprint);
+        command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN outcome INTEGER";
+        AddMissingColumn(command, columns, outcome);
+        command.CommandText = "ALTER TABLE receipt_fingerprints ADD COLUMN reason TEXT";
+        AddMissingColumn(command, columns, reason);
     }
 
     /// <summary>共有範囲だけを保存し、旧版が後から更新した本文に古い指紋を流用しません。</summary>
@@ -111,5 +102,14 @@ internal static class SqliteReceiptFingerprint
         command.Parameters.AddWithValue("$outcome", (int)receipt.Outcome);
         command.Parameters.AddWithValue("$reason", (object?)receipt.Reason ?? DBNull.Value);
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>旧形式のデータベースに不足している列だけを追加します。</summary>
+    private static void AddMissingColumn(SqliteCommand command, HashSet<string> columns, string name)
+    {
+        if (!columns.Contains(name))
+        {
+            command.ExecuteNonQuery();
+        }
     }
 }

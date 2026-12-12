@@ -265,13 +265,11 @@ public sealed partial class NodeGraph
         {
             ports.Add(common);
         }
-
         if (outbound && descriptor?.Kind == ENodeKind.Source)
         {
             ports.Add("source");
         }
-
-        if (!outbound && nodeId is not null)
+        else if (!outbound && nodeId is not null)
         {
             ports.AddRange(GraphSettingPorts.Collapsed(Model.Draft.Document, nodeId, descriptor, ShowDetails));
         }

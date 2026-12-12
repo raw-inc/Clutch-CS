@@ -119,14 +119,7 @@ internal sealed class SqliteRecordAccess(SqliteConnection connection, SqliteTran
             command.CommandText += " AND scope=$scope";
             command.Parameters.AddWithValue("$scope", scope);
         }
-        if (sharedOnly)
-        {
-            command.CommandText += " AND " + SqliteSharedFingerprint.ScopeFilter;
-        }
-        if (excludeRetired)
-        {
-            command.CommandText += " AND NOT EXISTS(SELECT 1 FROM retired_keys retired WHERE retired.scope=records.scope AND retired.key=json_extract(records.payload,'$.Key'))";
-        }
+        FilterSharedRecords(command, sharedOnly, excludeRetired);
         HashSet<string>? remaining = null;
         if (keys is not null)
         {
@@ -247,6 +240,19 @@ internal sealed class SqliteRecordAccess(SqliteConnection connection, SqliteTran
         if (string.Equals(kind, conflict, StringComparison.Ordinal))
         {
             conflictKeys.Add(key);
+        }
+    }
+
+    /// <summary>共有対象と廃止済みキーの除外条件を組み合わせます。</summary>
+    private static void FilterSharedRecords(SqliteCommand command, bool sharedOnly, bool excludeRetired)
+    {
+        if (sharedOnly)
+        {
+            command.CommandText += " AND " + SqliteSharedFingerprint.ScopeFilter;
+        }
+        if (excludeRetired)
+        {
+            command.CommandText += " AND NOT EXISTS(SELECT 1 FROM retired_keys retired WHERE retired.scope=records.scope AND retired.key=json_extract(records.payload,'$.Key'))";
         }
     }
 }

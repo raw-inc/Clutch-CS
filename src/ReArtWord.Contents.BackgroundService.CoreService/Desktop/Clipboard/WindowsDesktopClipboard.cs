@@ -114,14 +114,7 @@ internal static partial class WindowsDesktopClipboard
         }
         finally
         {
-            if (opened)
-            {
-                _ = CloseClipboard();
-            }
-            if (window != IntPtr.Zero)
-            {
-                _ = DestroyWindow(window);
-            }
+            CloseOwner(opened, window);
             if (data != IntPtr.Zero)
             {
                 _ = GlobalFree(data);
@@ -204,4 +197,17 @@ internal static partial class WindowsDesktopClipboard
     [LibraryImport("user32.dll"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool DestroyWindow(IntPtr window);
+
+    /// <summary>クリップボードを閉じてから、所有者として作成したウィンドウを破棄します。</summary>
+    private static void CloseOwner(bool opened, IntPtr window)
+    {
+        if (opened)
+        {
+            _ = CloseClipboard();
+        }
+        if (window != IntPtr.Zero)
+        {
+            _ = DestroyWindow(window);
+        }
+    }
 }

@@ -280,10 +280,11 @@ public static class BoundedProcessRunner
                 {
                     await limitReached().ConfigureAwait(false);
                 }
-                if (retain && result.Length < limits.OutputCharacters)
+                if (!retain || limits.OutputCharacters <= result.Length)
                 {
-                    result.Append(buffer, 0, Math.Min(count, limits.OutputCharacters - result.Length));
+                    continue;
                 }
+                result.Append(buffer, 0, Math.Min(count, limits.OutputCharacters - result.Length));
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

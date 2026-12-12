@@ -207,6 +207,7 @@ public static class PathTypeMetadata
                     array[index] = next;
                 }
             }
+            return node;
         }
         if (node is JsonObject obj && type.Properties is not null)
         {

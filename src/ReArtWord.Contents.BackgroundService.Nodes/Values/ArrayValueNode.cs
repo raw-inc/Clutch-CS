@@ -50,10 +50,8 @@ public sealed class ArrayValueNode : PureValueNode
         {
             candidates.Add(item.DataType);
         }
-        if (array.Count == 0)
-        {
-            element ??= items?.DataType?.ElementType;
-        }
+        element ??= array.Count == 0 ? items?.DataType?.ElementType
+                                     : null;
         return PathTypeMetadata.Apply(value, PathTypeMetadata.ArrayType(candidates, element));
     }
 }

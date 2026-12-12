@@ -289,11 +289,12 @@ public sealed partial class EditorWorkflowTabs
             layoutNeedsSave = false;
             await SaveLayoutAsync(UiCancellation).ConfigureAwait(true);
         }
-        if (focusMenu)
+        if (!focusMenu)
         {
-            focusMenu = false;
-            await menu.FocusAsync().ConfigureAwait(true);
+            return;
         }
+        focusMenu = false;
+        await menu.FocusAsync().ConfigureAwait(true);
     }
 
     /// <summary>ドラッグまたはメニューからの並替えを保存します。</summary>

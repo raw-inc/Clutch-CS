@@ -48,28 +48,21 @@ public static class NodeSchemaValidator
             issues.Add(new ValidationIssue("schema.invalid", "ノードの設定スキーマが不正です。", nodeId, path));
             return;
         }
-        bool valid = true;
-        if (rule.TryGetProperty(Type, out JsonElement type))
-        {
-            valid = MatchesType(value, type);
-        }
+        bool valid = !rule.TryGetProperty(Type, out JsonElement type) || MatchesType(value, type);
         if (valid && rule.TryGetProperty(Options, out JsonElement options))
         {
             valid = options.ValueKind == JsonValueKind.Array
                 && options.EnumerateArray().Any(option => JsonElement.DeepEquals(option, value));
         }
-        if (valid && value.ValueKind == JsonValueKind.Number)
+        if (valid)
         {
-            valid = ValidNumber(value, rule);
-        }
-        if (valid && value.ValueKind == JsonValueKind.String)
-        {
-            int length = value.GetString()!.Length;
-            valid = ValidLength(length, rule, MinimumLength, MaximumLength);
-        }
-        if (valid && value.ValueKind == JsonValueKind.Array)
-        {
-            valid = ValidLength(value.GetArrayLength(), rule, MinimumItems, MaximumItems);
+            valid = value.ValueKind switch
+            {
+                JsonValueKind.Number => ValidNumber(value, rule),
+                JsonValueKind.String => ValidLength(value.GetString()!.Length, rule, MinimumLength, MaximumLength),
+                JsonValueKind.Array => ValidLength(value.GetArrayLength(), rule, MinimumItems, MaximumItems),
+                _ => true,
+            };
         }
         if (!valid)
         {

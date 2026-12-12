@@ -49,14 +49,7 @@ public sealed class SchedulePlan
             anchor = ParseInstant(start, timeZone);
             validStart = anchor;
         }
-        if (settings.ReadText(SettingEnd) is string endText)
-        {
-            end = ParseInstant(endText, timeZone);
-            if (validStart is not null && end < validStart)
-            {
-                throw new FormatException("終了が開始より前です。");
-            }
-        }
+        end = ReadEnd(settings, timeZone, validStart);
         if (string.Equals(mode, OnceMode, StringComparison.Ordinal))
         {
             anchor = ParseInstant(settings.ReadText("at") ?? throw new FormatException("実行日時が必要です。"), timeZone);
@@ -246,5 +239,21 @@ public sealed class SchedulePlan
             dates.Add(DateOnly.ParseExact(item.GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture));
         }
         return dates;
+    }
+
+    /// <summary>開始日時が指定された場合は、終了日時がそれより前でないことを確認します。</summary>
+    /// <returns>終了日時です。指定がない場合は null を返します。</returns>
+    private static DateTimeOffset? ReadEnd(NodeSettings settings, TimeZoneInfo timeZone, DateTimeOffset? validStart)
+    {
+        if (settings.ReadText(SettingEnd) is not string endText)
+        {
+            return null;
+        }
+        DateTimeOffset end = ParseInstant(endText, timeZone);
+        if (validStart is not null && end < validStart)
+        {
+            throw new FormatException("終了が開始より前です。");
+        }
+        return end;
     }
 }

@@ -138,13 +138,7 @@ internal sealed class PktMonCaptureDangerous : ICaptureSource
                 error = $"Packet Monitor stop: 0x{result:X8}";
             }
         }
-
-        if (stream != 0)
-        {
-            PktMonNativeDangerous.CloseStream(stream);
-            stream = 0;
-        }
-
+        CloseStream();
         if (session != 0)
         {
             PktMonNativeDangerous.CloseSession(session);
@@ -169,5 +163,15 @@ internal sealed class PktMonCaptureDangerous : ICaptureSource
         handle = 0;
         GC.KeepAlive(dataCallback);
         GC.KeepAlive(eventCallback);
+    }
+
+    /// <summary>セッションを閉じる前に、開いている受信ストリームを解放します。</summary>
+    private void CloseStream()
+    {
+        if (stream != 0)
+        {
+            PktMonNativeDangerous.CloseStream(stream);
+            stream = 0;
+        }
     }
 }

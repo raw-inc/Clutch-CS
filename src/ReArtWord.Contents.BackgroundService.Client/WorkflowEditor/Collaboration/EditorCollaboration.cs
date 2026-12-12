@@ -144,17 +144,7 @@ internal sealed class EditorCollaboration(EditorDocument model, ManagementApi ap
                 rejectedHash = null;
                 validation.Clear();
             }
-            if (rejectedHash is not null && !string.Equals(rejectedHash, WorkflowDraftOrder.Revision(model.Draft.Document), StringComparison.Ordinal))
-            {
-                model.ClearRejectedRequest();
-                rejectedHash = null;
-                validation.Clear();
-            }
-            if (buffered is not null && CanAccept(buffered, bufferedBasis!, canApply))
-            {
-                model.Accept(buffered, bufferedBasis!);
-                buffered = null;
-            }
+            ReconcilePendingDraft(canApply);
             if (buffered is null && (rejectedHash is null || !string.Equals(rejectedHash, WorkflowDraftOrder.Revision(model.Draft.Document), StringComparison.Ordinal)))
             {
                 if (model.Draft.NeedsBaseline)
@@ -335,4 +325,20 @@ internal sealed class EditorCollaboration(EditorDocument model, ManagementApi ap
     /// <summary>値の精度と構造を共通契約で比較します。</summary>
     /// <returns>同一の内容かです。</returns>
     private static bool Same(WorkflowDefinition first, WorkflowDefinition second) => WorkflowDraftOrder.Same(first, second);
+
+    /// <summary>編集後に古い拒否情報を破棄し、適用可能な受信済み草稿を反映します。</summary>
+    private void ReconcilePendingDraft(bool canApply)
+    {
+        if (rejectedHash is not null && !string.Equals(rejectedHash, WorkflowDraftOrder.Revision(model.Draft.Document), StringComparison.Ordinal))
+        {
+            model.ClearRejectedRequest();
+            rejectedHash = null;
+            validation.Clear();
+        }
+        if (buffered is not null && CanAccept(buffered, bufferedBasis!, canApply))
+        {
+            model.Accept(buffered, bufferedBasis!);
+            buffered = null;
+        }
+    }
 }

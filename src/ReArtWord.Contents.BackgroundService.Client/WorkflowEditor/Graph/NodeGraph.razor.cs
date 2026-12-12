@@ -133,17 +133,15 @@ public sealed partial class NodeGraph : IAsyncDisposable
                 }
 
                 connections = await connectionModule.InvokeAsync<IJSObjectReference>("attachGraphConnections", canvas, gestureReference).ConfigureAwait(true);
-                if (disposed)
-                {
-                    return;
-                }
             }
-
+            if (disposed)
+            {
+                return;
+            }
             if (gestures is not null)
             {
                 await gestures.InvokeVoidAsync("update", UiCancellation, Zoom).ConfigureAwait(true);
             }
-
             if (connections is not null)
             {
                 await connections.InvokeVoidAsync("update", UiCancellation).ConfigureAwait(true);
@@ -203,26 +201,17 @@ public sealed partial class NodeGraph : IAsyncDisposable
             {
                 try
                 {
-                    if (connections is not null)
+                    foreach ((IJSObjectReference? binding, IJSObjectReference? module) in new[] { (connections, connectionModule), (gestures, gestureModule) })
                     {
-                        await connections.InvokeVoidAsync("dispose").ConfigureAwait(true);
-                        await connections.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (connectionModule is not null)
-                    {
-                        await connectionModule.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (gestures is not null)
-                    {
-                        await gestures.InvokeVoidAsync("dispose").ConfigureAwait(true);
-                        await gestures.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (gestureModule is not null)
-                    {
-                        await gestureModule.DisposeAsync().ConfigureAwait(true);
+                        if (binding is not null)
+                        {
+                            await binding.InvokeVoidAsync("dispose").ConfigureAwait(true);
+                            await binding.DisposeAsync().ConfigureAwait(true);
+                        }
+                        if (module is not null)
+                        {
+                            await module.DisposeAsync().ConfigureAwait(true);
+                        }
                     }
                 }
                 catch (JSDisconnectedException)

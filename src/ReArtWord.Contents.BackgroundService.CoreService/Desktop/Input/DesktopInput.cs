@@ -187,7 +187,7 @@ internal sealed partial class DesktopInput : IDisposable
             Marshal.WriteInt16(input, offset + 2, (short)(code - 256));
             flags = 8;
         }
-        if ((0x21 <= code && code <= 0x2e) || (0x5b <= code && code <= 0x5d) || code is 0x6f or 0x90 or 0xa3 or 0xa5)
+        else if ((0x21 <= code && code <= 0x2e) || (0x5b <= code && code <= 0x5d) || code is 0x6f or 0x90 or 0xa3 or 0xa5)
         {
             flags = 1;
         }

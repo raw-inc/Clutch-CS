@@ -120,27 +120,7 @@ public sealed class ProcessAutomation
                     return;
                 }
             }
-            if (definition.Mode == EProcessMode.Managed)
-            {
-                foreach (ProcessSchedule schedule in definition.Schedules ?? [])
-                {
-                    if (service.IsScheduleDue(definition, schedule, application.Schedules[schedule.Id], initialRead))
-                    {
-                        ProcessScheduleStatus next = await service.RunScheduleAsync(application.Registration, schedule, activatedAt!.Value, cancellationToken).ConfigureAwait(false);
-                        string groupBusy = "process.groupOperationInProgress";
-                        if (string.Equals(next.Reason, groupBusy, StringComparison.Ordinal))
-                        {
-                            continue;
-                        }
-                        application.Schedules[schedule.Id] = next;
-                        if (application.Schedules[schedule.Id].Outcome == EOutcome.Unknown)
-                        {
-                            await ReportAsync(application, application.Schedules[schedule.Id].Reason ?? "process.scheduleUnconfirmed", cancellationToken).ConfigureAwait(false);
-                            return;
-                        }
-                    }
-                }
-            }
+            await RunDueSchedulesAsync(application, definition, initialRead, cancellationToken).ConfigureAwait(false);
             application.Failure = null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException && !cancellationToken.IsCancellationRequested)
@@ -233,6 +213,33 @@ public sealed class ProcessAutomation
         {
             get;
             set;
+        }
+    }
+
+    /// <summary>監視による復旧判定の後で、実行時刻に達した予定を順に処理します。</summary>
+    /// <returns>対象の予定を処理するまでの待機です。</returns>
+    private async ValueTask RunDueSchedulesAsync(Application application, ProcessDefinition definition, bool initialRead, CancellationToken cancellationToken = default)
+    {
+        if (definition.Mode == EProcessMode.Managed)
+        {
+            foreach (ProcessSchedule schedule in definition.Schedules ?? [])
+            {
+                if (service.IsScheduleDue(definition, schedule, application.Schedules[schedule.Id], initialRead))
+                {
+                    ProcessScheduleStatus next = await service.RunScheduleAsync(application.Registration, schedule, activatedAt!.Value, cancellationToken).ConfigureAwait(false);
+                    string groupBusy = "process.groupOperationInProgress";
+                    if (string.Equals(next.Reason, groupBusy, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+                    application.Schedules[schedule.Id] = next;
+                    if (application.Schedules[schedule.Id].Outcome == EOutcome.Unknown)
+                    {
+                        await ReportAsync(application, application.Schedules[schedule.Id].Reason ?? "process.scheduleUnconfirmed", cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
+                }
+            }
         }
     }
 }

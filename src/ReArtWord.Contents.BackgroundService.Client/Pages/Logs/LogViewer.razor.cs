@@ -316,10 +316,11 @@ public sealed partial class LogViewer : IAsyncDisposable
                     await SearchAsync(0, refresh: true).ConfigureAwait(true);
                     changed = true;
                 }
-                if (changed)
+                if (!changed)
                 {
-                    await InvokeAsync(StateHasChanged).ConfigureAwait(true);
+                    continue;
                 }
+                await InvokeAsync(StateHasChanged).ConfigureAwait(true);
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested)

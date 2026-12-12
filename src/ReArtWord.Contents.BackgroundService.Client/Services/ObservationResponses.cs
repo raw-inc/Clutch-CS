@@ -29,13 +29,14 @@ internal static class ObservationResponses
         {
             ApplyPresence(presence, receive);
         }
-        if (value is IList<NodePreviewSnapshot> previews)
+        if (value is not IList<NodePreviewSnapshot> previews)
         {
-            for (int index = 0; index < previews.Count; index++)
-            {
-                NodePreviewSnapshot preview = previews[index];
-                previews[index] = preview with { CaptureAge = Read(preview.CaptureAgeTicks, receive) };
-            }
+            return value;
+        }
+        for (int index = 0; index < previews.Count; index++)
+        {
+            NodePreviewSnapshot preview = previews[index];
+            previews[index] = preview with { CaptureAge = Read(preview.CaptureAgeTicks, receive) };
         }
         return value;
     }

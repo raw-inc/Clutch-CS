@@ -159,4 +159,12 @@ public sealed class TextNodeTests
     /// <returns>通常入力の辞書です。</returns>
     private static Dictionary<string, NodeValue> Inputs(string text, string pattern)
         => new(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(text), ["pattern"] = NodeValue.FromObject(pattern) };
+
+    /// <summary>行ごとの照合、大文字小文字の区別なし、改行を含む任意文字の指定を同時に適用します。</summary>
+    [Fact]
+    public void RegexOptionsCanBeCombined()
+    {
+        RegexTextPattern pattern = new("^ab.c$", ignoreCase: true, multiline: true, singleline: true);
+        Assert.Equal("AB\nC", pattern.Expression.Match("prefix\nAB\nC\nsuffix").Value);
+    }
 }

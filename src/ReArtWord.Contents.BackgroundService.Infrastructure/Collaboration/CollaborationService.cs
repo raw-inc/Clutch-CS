@@ -61,15 +61,7 @@ public sealed class CollaborationService : ISnapshotEditor
         using (gate.EnterScope())
         {
             Prune();
-            query = !queried.TryGetValue(workflowId, out ObservationAge age) || TimeSpan.FromSeconds(5) <= age.Elapsed;
-            if (query)
-            {
-                if (!queried.ContainsKey(workflowId) && options.MaximumDrafts <= queried.Count)
-                {
-                    queried.Remove(queried.MaxBy(item => item.Value.Elapsed).Key);
-                }
-                queried[workflowId] = new(clock);
-            }
+            query = TryBeginQuery(workflowId);
             if (!drafts.ContainsKey(workflowId) && saved is not null)
             {
                 AddDraft(new DraftSession(saved.Definition, saved.Revision, clock.GetUtcNow(), clock));
@@ -341,5 +333,21 @@ public sealed class CollaborationService : ISnapshotEditor
         {
             throw new ArgumentException("編集者表示が不正です。", nameof(update));
         }
+    }
+
+    /// <summary>同じ草稿への照会が重ならないよう、ロック内で前回からの経過時間を確認して起点を更新します。</summary>
+    /// <returns>他のピアに照会する場合は true を返します。</returns>
+    private bool TryBeginQuery(string workflowId)
+    {
+        if (queried.TryGetValue(workflowId, out ObservationAge age) && age.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            return false;
+        }
+        if (!queried.ContainsKey(workflowId) && options.MaximumDrafts <= queried.Count)
+        {
+            queried.Remove(queried.MaxBy(item => item.Value.Elapsed).Key);
+        }
+        queried[workflowId] = new(clock);
+        return true;
     }
 }

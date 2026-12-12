@@ -46,69 +46,69 @@ internal static class WizardSummary
                 text.AppendLine("  " + target.Installation.Settings.Root);
             }
         }
-        if (settings.Operation == EInstallerOperation.Uninstall)
+        switch (settings.Operation)
         {
-            if (settings.Components.RemoveService)
-            {
-                text.AppendLine(settings.Text("Saved data: ", "保存データ：") + Retention(settings, settings.KeepDatabase));
-            }
-            if (settings.Components.RemoveWebClient)
-            {
-                text.AppendLine(settings.Text("Remove the web client on this computer", "このPCの Web クライアントを削除する"));
-                text.AppendLine(settings.Components.Existing!.Root);
-            }
-            text.AppendLine(settings.Text("Settings: ", "設定：") + Retention(settings, settings.KeepConfiguration));
-        }
-        if (settings.Operation == EInstallerOperation.Repair)
-        {
-            if (settings.Repair.RestoreArchive)
-            {
-                text.AppendLine(labels["ArchiveRestore"]);
-                text.AppendLine(settings.Repair.Archive.Path);
-                if (settings.Repair.Archive.Preview is { } preview)
+            case EInstallerOperation.Uninstall:
+                if (settings.Components.RemoveService)
                 {
-                    text.AppendLine(labels["ArchiveSource"] + ": " + preview.SourceCluster + " / " + preview.SourcePeer);
-                    text.AppendLine(labels["ArchiveAdded"] + ": " + string.Join(", ", preview.Added));
-                    text.AppendLine(labels["ArchiveReplaced"] + ": " + string.Join(", ", preview.Replaced));
-                    text.AppendLine(labels["ArchiveDeleted"] + ": " + string.Join(", ", preview.Deleted));
-                    text.AppendLine(labels["ArchiveLogs"] + ": " + preview.LogEntries.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                    text.AppendLine(labels["ArchiveRestoreHelp"]);
+                    text.AppendLine(settings.Text("Saved data: ", "保存データ：") + Retention(settings, settings.KeepDatabase));
                 }
-                return text.ToString();
-            }
-            if (settings.Repair.Reinstall)
-            {
-                text.AppendLine(labels["Reinstall"]);
-                string data = labels["KeepDb"];
-                if (!settings.KeepDatabase)
+                if (settings.Components.RemoveWebClient)
                 {
-                    data = labels["Resync"];
+                    text.AppendLine(settings.Text("Remove the web client on this computer", "このPCの Web クライアントを削除する"));
+                    text.AppendLine(settings.Components.Existing!.Root);
                 }
-                text.AppendLine(data);
-            }
-            else
-            {
-                text.AppendLine(labels["AutoRepair"]);
-            }
-        }
-        if (settings.Operation == EInstallerOperation.Update)
-        {
-            foreach (ObservedWebClient client in settings.SelectedWebClients)
-            {
-                text.AppendLine(client.DisplayName(settings.Japanese));
-            }
-            if (settings.SelectedWebClients.Count != 0)
-            {
-                text.AppendLine(settings.Text("Web client settings and startup method are kept. The management page disconnects briefly during the update.",
-                    "Webクライアントの設定と起動方法は保持します。更新中は管理画面への接続が一時的に切れます。"));
-            }
-            string mode = settings.UpdateMode switch
-            {
-                EInstallerUpdateMode.StopActive => "UpdateStopActive",
-                EInstallerUpdateMode.Fleet => "UpdateFleet",
-                _ => "UpdateSkipActive",
-            };
-            text.AppendLine(labels[mode]);
+                text.AppendLine(settings.Text("Settings: ", "設定：") + Retention(settings, settings.KeepConfiguration));
+                break;
+            case EInstallerOperation.Repair:
+                if (settings.Repair.RestoreArchive)
+                {
+                    text.AppendLine(labels["ArchiveRestore"]);
+                    text.AppendLine(settings.Repair.Archive.Path);
+                    if (settings.Repair.Archive.Preview is { } preview)
+                    {
+                        text.AppendLine(labels["ArchiveSource"] + ": " + preview.SourceCluster + " / " + preview.SourcePeer);
+                        text.AppendLine(labels["ArchiveAdded"] + ": " + string.Join(", ", preview.Added));
+                        text.AppendLine(labels["ArchiveReplaced"] + ": " + string.Join(", ", preview.Replaced));
+                        text.AppendLine(labels["ArchiveDeleted"] + ": " + string.Join(", ", preview.Deleted));
+                        text.AppendLine(labels["ArchiveLogs"] + ": " + preview.LogEntries.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        text.AppendLine(labels["ArchiveRestoreHelp"]);
+                    }
+                    return text.ToString();
+                }
+                if (settings.Repair.Reinstall)
+                {
+                    text.AppendLine(labels["Reinstall"]);
+                    string data = labels["KeepDb"];
+                    if (!settings.KeepDatabase)
+                    {
+                        data = labels["Resync"];
+                    }
+                    text.AppendLine(data);
+                }
+                else
+                {
+                    text.AppendLine(labels["AutoRepair"]);
+                }
+                break;
+            case EInstallerOperation.Update:
+                foreach (ObservedWebClient client in settings.SelectedWebClients)
+                {
+                    text.AppendLine(client.DisplayName(settings.Japanese));
+                }
+                if (settings.SelectedWebClients.Count != 0)
+                {
+                    text.AppendLine(settings.Text("Web client settings and startup method are kept. The management page disconnects briefly during the update.",
+                        "Webクライアントの設定と起動方法は保持します。更新中は管理画面への接続が一時的に切れます。"));
+                }
+                string mode = settings.UpdateMode switch
+                {
+                    EInstallerUpdateMode.StopActive => "UpdateStopActive",
+                    EInstallerUpdateMode.Fleet => "UpdateFleet",
+                    _ => "UpdateSkipActive",
+                };
+                text.AppendLine(labels[mode]);
+                break;
         }
         return text.ToString();
     }
