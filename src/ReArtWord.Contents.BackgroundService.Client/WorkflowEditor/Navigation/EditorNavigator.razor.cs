@@ -179,11 +179,12 @@ public sealed partial class EditorNavigator
                     await InvokeAsync(StateHasChanged).ConfigureAwait(true);
                 }
             }
-            if (focusSearch)
+            if (!focusSearch)
             {
-                focusSearch = false;
-                await searchInput.FocusAsync().ConfigureAwait(true);
+                return;
             }
+            focusSearch = false;
+            await searchInput.FocusAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (ComponentDisposed)
         {

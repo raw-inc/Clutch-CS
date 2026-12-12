@@ -40,12 +40,13 @@ internal sealed class PypiIndexReader
                 pendingArray = false;
                 projects = reader.TokenType == JsonTokenType.StartArray;
                 SeenProjects |= projects;
+                continue;
             }
             if (reader.TokenType == JsonTokenType.EndArray && reader.CurrentDepth == 1)
             {
                 projects = false;
             }
-            if (reader.TokenType == JsonTokenType.PropertyName)
+            else if (reader.TokenType == JsonTokenType.PropertyName)
             {
                 pendingArray = reader.CurrentDepth == 1 && reader.ValueTextEquals("projects"u8);
                 pendingName = projects && reader.CurrentDepth == 3 && reader.ValueTextEquals("name"u8);

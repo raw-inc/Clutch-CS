@@ -64,10 +64,7 @@ internal sealed record GraphPortPresentation(string Name, string Key, string Lab
         {
             label = text.Format("port.type.arrayOf", TypeName(text, element, depth + 1));
         }
-        if (type.Optional)
-        {
-            label = text.Format("port.type.optional", label);
-        }
-        return label;
+        return type.Optional ? text.Format("port.type.optional", label)
+                             : label;
     }
 }

@@ -172,14 +172,7 @@ internal sealed record CliCommand(Uri BaseAddress, string Name, string Path, Htt
                 throw new ArgumentException("select JSON body or YAML source", nameof(args));
             }
         }
-        if (operation)
-        {
-            allowed.Add("--operation-id");
-        }
-        if (secret)
-        {
-            allowed.UnionWith(["--name", "--stdin", "--env"]);
-        }
+        AllowOperationOptions(allowed, operation, secret);
         if (options.Keys.Any(option => !allowed.Contains(option)))
         {
             throw new ArgumentException("unsupported option", nameof(args));
@@ -225,5 +218,18 @@ internal sealed record CliCommand(Uri BaseAddress, string Name, string Path, Htt
             throw new ArgumentException("empty operation", nameof(options));
         }
         return value.ToString("D");
+    }
+
+    /// <summary>操作の種類に応じて実行IDとシークレットの指定を許可します。</summary>
+    private static void AllowOperationOptions(HashSet<string> allowed, bool operation, bool secret)
+    {
+        if (operation)
+        {
+            allowed.Add("--operation-id");
+        }
+        if (secret)
+        {
+            allowed.UnionWith(["--name", "--stdin", "--env"]);
+        }
     }
 }

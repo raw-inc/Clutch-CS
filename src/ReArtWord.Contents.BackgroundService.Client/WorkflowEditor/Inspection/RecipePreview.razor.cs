@@ -154,10 +154,11 @@ public sealed partial class RecipePreview
                     await activity.RefreshAsync(ClusterId, observed, Peers, true, cancellationToken).ConfigureAwait(true);
                     await previews.RefreshAsync(ClusterId, observed.Document, Peers, cancellationToken).ConfigureAwait(true);
                 }
-                if (!ComponentDisposed)
+                if (ComponentDisposed)
                 {
-                    StateHasChanged();
+                    return;
                 }
+                StateHasChanged();
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

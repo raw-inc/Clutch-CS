@@ -65,12 +65,7 @@ internal static class CommandLineApplication
                 request.Headers.Add("X-Contents-Display-Name", displayName);
             }
             Guid? requestId = null;
-            string clusterOption = "--cluster";
-            if (command.Options.TryGetValue(clusterOption, out string? cluster))
-            {
-                request.Headers.Add("X-Contents-Cluster", cluster);
-                request.Headers.Add("X-Contents-Peer", command.Options["--peer"]);
-            }
+            SetTargetHeaders(request, command);
             if (command.Method != HttpMethod.Get)
             {
                 requestId = operationId ?? Guid.NewGuid();
@@ -266,6 +261,17 @@ internal static class CommandLineApplication
         catch (JsonException)
         {
             return default;
+        }
+    }
+
+    /// <summary>クラスタを指定した場合は対応するピアも同じ要求に含めます。</summary>
+    private static void SetTargetHeaders(HttpRequestMessage request, CliCommand command)
+    {
+        string clusterOption = "--cluster";
+        if (command.Options.TryGetValue(clusterOption, out string? cluster))
+        {
+            request.Headers.Add("X-Contents-Cluster", cluster);
+            request.Headers.Add("X-Contents-Peer", command.Options["--peer"]);
         }
     }
 }
