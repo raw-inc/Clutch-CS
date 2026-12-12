@@ -19,6 +19,29 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Scripting;
 /// <summary>継続C#の実worker・実UDP・取消と型付き要素の境界を検証します。</summary>
 public sealed class CSharpSourceTests
 {
+    /// <summary>開始通知に失敗した場合は未実行、最初の値を渡す際に失敗した場合は結果不明として扱います。</summary>
+    /// <returns>実行前と実行後の障害が呼び出し元に通知されるまでの処理です。</returns>
+    [Theory]
+    [InlineData(true, EOutcome.NotExecuted, 0)]
+    [InlineData(false, EOutcome.Unknown, 1)]
+    public async Task DeliveryFailureDistinguishesDispatchAsync(bool failOnStart, EOutcome expected, int expectedItems)
+    {
+        const string code = "public static async IAsyncEnumerable<int> Run() { await Task.Yield(); yield return 1; }";
+        NodeExecutionContext initial = Context(code, new { });
+        int items = 0;
+        NodeSourceContext source = new(initial, () => initial, (_, _) =>
+        {
+            items++;
+            throw new IOException("Item delivery failed.");
+        }, () => false, reportStatus: (_, _) => failOnStart ? throw new IOException("Start notification failed.")
+                                                            : ValueTask.CompletedTask);
+
+        NodeResult result = await Node().RunAsync(source).ConfigureAwait(true);
+        Assert.Equal(expected, result.Outcome);
+        Assert.Equal("script.operationUnconfirmed", result.ReasonCode);
+        Assert.Equal(expectedItems, items);
+    }
+
     /// <summary>注入tokenは入力に出さず、yieldの要素型と単発解析を分離します。</summary>
     [Fact]
     public void InfersItemsAndExcludesInjectedCancellation()

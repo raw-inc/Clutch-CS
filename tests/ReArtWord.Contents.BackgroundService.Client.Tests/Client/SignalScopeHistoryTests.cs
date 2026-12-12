@@ -9,6 +9,27 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>外向け配送量、原本寿命と取得側検索の境界を検証します。</summary>
 public sealed class SignalScopeHistoryTests
 {
+    /// <summary>件数と容量は指定した項目だけを変更し、範囲外の指定があれば変更全体を取り消します。</summary>
+    [Fact]
+    public void UnspecifiedLimitsArePreservedAndInvalidChangesAreRejected()
+    {
+        SignalScopeHistory history = new();
+        history.Configure(new("configure", MaximumCount: 250000, MaximumBytes: 1073741824));
+        history.Configure(new("configure", MaximumCount: 1, MaximumBytes: 65536));
+        history.Configure(new("configure", HostName: "host"));
+        Assert.Throws<ArgumentException>(() => history.Configure(new("configure", MaximumCount: 250001)));
+        Assert.Throws<ArgumentException>(() => history.Configure(new("configure", MaximumCount: 2, MaximumBytes: 65535)));
+        Assert.Throws<ArgumentException>(() => history.Configure(new("configure", MaximumCount: 2, MaximumBytes: 1073741825)));
+
+        byte[] packet = Packet([1], "details");
+        history.Add(packet);
+        history.Add(packet);
+        Assert.Equal(1, history.Usage.Count);
+        history.Configure(new("configure", MaximumCount: 2));
+        history.Add(packet);
+        Assert.Equal(2, history.Usage.Count);
+    }
+
     /// <summary>原本9000bytesを一万件受けても、一覧へ混ぜず有限量だけ保持します。</summary>
     [Fact]
     public void SummariesExcludeContentsAndRawRetentionRollsByMemory()
