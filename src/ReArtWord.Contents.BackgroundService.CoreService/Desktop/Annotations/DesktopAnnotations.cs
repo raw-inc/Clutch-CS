@@ -118,7 +118,9 @@ internal sealed class DesktopAnnotations(DesktopMonitor[] monitors, string? grou
             int previousEpoch = -1;
             while (!cancellationToken.IsCancellationRequested)
             {
-                long now = Environment.TickCount64;
+                // 旧版の Core と同じ共有メモリーを使います。スリープ中も進む起動時計に揃え、
+                // 復帰後に古い軌跡や終了済みの描画担当が残らないようにします。
+                long now = Infrastructure.Processes.WindowsUptime.Milliseconds;
                 int currentEpoch = Volatile.Read(ref epoch);
                 if (previousEpoch != currentEpoch)
                 {
