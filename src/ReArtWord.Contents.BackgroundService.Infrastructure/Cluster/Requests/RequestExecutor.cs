@@ -17,6 +17,7 @@ internal sealed class RequestExecutor
     private readonly string localPeerId;
     private readonly TimeProvider clock;
     private readonly RuntimeRequestExecutor runtime;
+    private readonly PendingReceiptReads lookups = new();
     private readonly ConcurrentDictionary<string, byte> bufferedKinds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> deferredKinds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, RequestOperation> running = [];
@@ -167,6 +168,13 @@ internal sealed class RequestExecutor
                 return new ClusterRequestStatus(true);
             }
         }
+
+        // 保存済みの受付を調べている間は running にも永続記録にも現れないことがあります。
+        // この間に「記録なし」を返し続けると、送信側は実際の受付より先に結果の照会を打ち切ります。
+        if (lookups.Contains(query))
+        {
+            return new ClusterRequestStatus(true);
+        }
         DurableEntry? entry = await BoundedRequestReceipts.ReadAsync(repository, scope, query.Id, cancellationToken).ConfigureAwait(false);
         RequestReceipt? receipt = entry?.Value?.Json.Deserialize<RequestReceipt>();
         if (receipt is null)
@@ -200,13 +208,21 @@ internal sealed class RequestExecutor
         }
         string fingerprint = ContractJson.Hash(request);
         DurableEntry? entry;
+        if (mayStart)
+        {
+            lookups.Begin(request.Id, fingerprint);
+        }
         try
         {
             entry = await BoundedRequestReceipts.ReadAsync(repository, scope, request.Id, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            runtime.ReleaseDurableAdmission(request.Id);
+            if (mayStart)
+            {
+                lookups.End(request.Id, fingerprint);
+                runtime.ReleaseDurableAdmission(request.Id);
+            }
         }
         if (entry?.Value is not null)
         {
