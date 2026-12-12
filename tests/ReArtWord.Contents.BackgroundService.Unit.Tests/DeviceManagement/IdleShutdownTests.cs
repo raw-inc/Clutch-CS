@@ -71,6 +71,44 @@ public sealed class IdleShutdownTests
         Assert.Equal(EOutcome.Succeeded, (await controller.CheckAsync())?.Outcome);
     }
 
+    /// <summary>停止直前にセッションを見失うか、接続し直した場合は、確認が取れてから改めて無操作時間を測ります。</summary>
+    /// <returns>再接続後の無操作時間に基づく停止判定です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SessionChangeDuringFinalCheckRestartsObservationAsync(bool unavailable)
+    {
+        ManagementTransport.AdmissionTestClock clock = new();
+        DeviceIdleShutdownPolicy policy = new(60, 60, Guid.NewGuid(), clock.GetUtcNow());
+        DeviceUserActivity before = new(1, clock.GetUtcNow(), "first") { InputSample = "connected" };
+        DeviceUserActivity reconnected = new(1, clock.GetUtcNow().AddMinutes(1), "second") { InputSample = "reconnected" };
+        DeviceUserActivity? sample = before;
+        HashSet<string> claims = [];
+        IdleShutdownController controller = new(() => policy, () => true, _ => Task.FromResult<DeviceUserActivity?>(sample), episode =>
+        {
+            if (claims.Count == 0)
+            {
+                sample = unavailable ? null
+                                     : reconnected;
+            }
+            return claims.Add(episode);
+        }, _ => Task.FromResult(NodeResult.Success()), clock, _ => TimeSpan.FromHours(1));
+        Assert.Null(await controller.CheckAsync());
+        clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Null(await controller.CheckAsync());
+        Assert.Single(claims);
+        if (unavailable)
+        {
+            clock.Advance(TimeSpan.FromMinutes(1));
+        }
+        sample = reconnected;
+        Assert.Null(await controller.CheckAsync());
+        clock.Advance(TimeSpan.FromSeconds(59));
+        Assert.Null(await controller.CheckAsync());
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(EOutcome.Succeeded, (await controller.CheckAsync())?.Outcome);
+    }
+
     /// <summary>別Coreの受付と再起動後の監視でも、結果不明の同じ停止を再送しません。</summary>
     /// <returns>共有した開始記録の検証です。</returns>
     [Fact]
