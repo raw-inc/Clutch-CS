@@ -435,7 +435,7 @@ Windows の対話型セットアップは、インストール・更新・修復
 
 ### 動作環境と検証
 
-Windows x64 を必須の検証環境とします。Linux x64、Linux Arm、macOS arm64 は Best-Effort とし、OS 固有の機能は対応状況を各機能の資料に記載します。x64 版には x86-64-v2 以上の CPU が必要です。AVX2 は必須とせず、.NET と依存ライブラリが CPU の対応状況に応じて提供する最適化を利用します。実際に検証した OS、デバイス、GPU、実行権限は、試験結果に記録します。
+Windows x64 を必須の検証環境とします。Linux x64、Linux Arm、macOS arm64 は Best-Effort とし、OS 固有の機能は対応状況を各機能の資料に記載します。Windows・Linux の x64 版では、[.NET 11 の最低要件](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements)に加えて AVX2 が必要です。仮想環境ではゲスト OS から AVX2 を利用できることが条件です。実際に検証した OS、デバイス、GPU、実行権限は、試験結果に記録します。
 
 通常ビルドでは共通 SourceCodeQuality アナライザーを有効にし、単体試験・結合試験を実行します。分散機能は複数の実プロセスと実通信で検証します。性能の測定方法は[性能試験](../development/performance-tests.md)、配布の生成方法は[セットアップと配布](../../installer/README.md)を参照してください。
 

@@ -6,8 +6,7 @@
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
 発行ツールの実行には、SDKに加えて .NET Runtime 11.0.1 以降の11.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)をインストールしてください。
 
-Windows・Linux の x64 版では、[.NET 11 の最小命令セットは x86-64-v2、ReadyToRun の既定の対象は x86-64-v3](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements) です。v2 のみをサポートする CPU では、起動時に一部のコードを JIT コンパイルするため、起動に時間がかかる場合があります。
-最低要件での動作は、ゲストに公開する命令セットを v2 に制限した仮想環境か、同等の実機で確認してください。`DOTNET_EnableAVX2=0` の試験だけでは、ネイティブコードを含む配布物全体の CPU 要件は確認できません。
+Windows・Linux の x64 版は、AVX2 を利用できる環境で導入・更新を検証してください。仮想マシンを使う場合は、ゲスト OS からも AVX2 を利用できることを確認してください。
 
 ## Windows の配布物を生成する
 
@@ -139,7 +138,7 @@ Windows の検証は、次の2つのジョブで順に実行します。リポ�
 | ジョブ | 工程 | Actions 変数 |
 | --- | --- | --- |
 | `Regression and performance tests (4 vCPU)` | ビルド・静的解析・スクリプト試験・単体試験・Client試験・Installer通常試験・結合試験・性能試験 | `TEST_WINDOWS_RUNNER` |
-| `Package and installation tests (8 vCPU)` | 配布物生成・実インストール試験・AVX2無効時の検証・配布物の保存 | `RELEASE_WINDOWS_RUNNER` |
+| `Package and installation tests (8 vCPU)` | 配布物生成・実インストール試験・オフライン導入とクラスター参加の検証・配布物の保存 | `RELEASE_WINDOWS_RUNNER` |
 
 配布物生成のジョブも同じコミットを取得し、必要なツールと実インストール試験の実行物を用意します。前のジョブの試験結果を引き継いで集計し、テスト失敗を最終結果に残します。`skip_package=true` の手動実行では、配布物生成のジョブを起動しません。
 
