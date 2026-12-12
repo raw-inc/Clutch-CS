@@ -8,6 +8,7 @@ CoreService の起動設定で、参加するクラスターを指定してく�
 
 ## 1. 配布物とLANを用意する
 
+- 両方の PC で AVX2 が利用できることを確認してください。仮想マシンの場合はゲスト OS で確認してください。
 - 配布担当から、対象PC用の**自己完結型の配布一式**を用意してください。まだない場合は、[配布物を作成する](../development/distribution.md)をビルドPCで実行してください。導入先に.NET SDK／.NET Runtimeを別途インストールする必要はありません。
 - 導入先には **PowerShell 7**を[Microsoftの導入手順](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows)から用意し、インストール時は管理者として起動してください。Windows 標準の PowerShell 5.1 には対応していません。導入スクリプトは、登録前に対象の OS・CPU アーキテクチャ（RID）を検証します。
 - 各PCに、参加先LANの安定した IPv4 アドレスを割り当ててください。PC同士でUDPブロードキャストが届くネットワークを使用してください。異なるサブネット／VLANをルーター越しに指定するだけでは発見できません。

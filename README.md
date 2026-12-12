@@ -31,7 +31,7 @@ Windows を必須対応環境としています。Linux・macOS は Best-Effort 
 | メモリ | 16 GB 以上 |
 | ストレージ | TLC NAND フラッシュメモリを採用した SSD |
 
-x64 版の実行には、[.NET 11 の最低要件](https://learn.microsoft.com/dotnet/core/compatibility/jit/11/minimum-hardware-requirements)を満たす x86-64-v2 以上の CPU が必要です。AVX2 は必須ではありません。
+**Windows・Linux の x64 版では AVX2 が必須です。** 仮想マシンに導入する場合は、ゲスト OS で AVX2 が利用できることを確認してください。
 
 SSD の空き容量は、**20 GB とドライブ容量の 3 分の 1 のうち、大きい方以上**を推奨します。
 
