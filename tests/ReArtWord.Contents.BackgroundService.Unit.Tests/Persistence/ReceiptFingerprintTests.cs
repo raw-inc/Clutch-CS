@@ -173,4 +173,35 @@ public sealed class ReceiptFingerprintTests
         command.CommandText = "SELECT COUNT(*) FROM receipt_fingerprints";
         return (long)command.ExecuteScalar()!;
     }
+
+    /// <summary>旧形式に不足する列を一度の起動ですべて補い、再起動時にも既存の指紋を保持します。</summary>
+    [Fact]
+    public void UpgradeAddsAllMissingRecoveryColumnsWithoutReplacingRows()
+    {
+        using SqliteConnection connection = new("Data Source=:memory:");
+        connection.Open();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            CREATE TABLE records(kind TEXT, key TEXT);
+            CREATE TABLE receipt_fingerprints(operation TEXT PRIMARY KEY,source_hash TEXT NOT NULL,canonical_hash TEXT NOT NULL);
+            INSERT INTO receipt_fingerprints VALUES('existing','source','canonical');
+            """;
+        command.ExecuteNonQuery();
+
+        SqliteReceiptFingerprint.Initialize(connection, transaction);
+        command.CommandText = "UPDATE receipt_fingerprints SET operation_fingerprint='confirmed', outcome=1, reason='saved' WHERE operation='existing'";
+        Assert.Equal(1, command.ExecuteNonQuery());
+        SqliteReceiptFingerprint.Initialize(connection, transaction);
+        command.CommandText = "SELECT source_hash,canonical_hash,operation_fingerprint,outcome,reason FROM receipt_fingerprints";
+        using SqliteDataReader reader = command.ExecuteReader();
+        Assert.True(reader.Read());
+        Assert.Equal("source", reader.GetString(0));
+        Assert.Equal("canonical", reader.GetString(1));
+        Assert.Equal("confirmed", reader.GetString(2));
+        Assert.Equal(1, reader.GetInt32(3));
+        Assert.Equal("saved", reader.GetString(4));
+        Assert.False(reader.Read());
+    }
 }
