@@ -47,6 +47,25 @@ public sealed class DesktopAnnotationTests
         Assert.Equal(1000, payload.RootElement.GetProperty("points")[0][5].GetInt32());
     }
 
+    /// <summary>長い中断後に別の接続が描画を引き継いだ場合、以前の担当が戻っても古い表示を復活させません。</summary>
+    [WindowsFact, SupportedOSPlatform("windows")]
+    public void ReturningViewerCannotReclaimAReusedSlotAfterResume()
+    {
+        string group = "Local\\Contents.Annotation.Test." + Guid.NewGuid().ToString("N");
+        using DesktopAnnotationStore previous = new(group), current = new(group);
+        const long before = uint.MaxValue - 1000;
+        long after = before + (long)TimeSpan.FromHours(2).TotalMilliseconds;
+        previous.Publish(10, 20, 2, 1, before);
+        Assert.True(previous.Read(before)!.Owner);
+
+        current.Publish(30, 40, 2, 1, after);
+        DesktopAnnotationSnapshot resumed = previous.Read(after)!;
+        Assert.False(resumed.Owner);
+        Assert.Equal(30, Assert.Single(resumed.Cursors)[1]);
+        Assert.Equal(after, Assert.Single(resumed.Points)[5]);
+        Assert.True(current.Read(after)!.Owner);
+    }
+
     /// <summary>停止したviewerのcursorとownerは期限で回収し、共有point数は上限を超えません。</summary>
     [WindowsFact, SupportedOSPlatform("windows")]
     public void DeadOwnerExpiresAndTheRingRemainsBounded()
