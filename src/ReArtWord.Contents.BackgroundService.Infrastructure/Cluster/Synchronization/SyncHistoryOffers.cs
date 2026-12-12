@@ -1,5 +1,6 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
 
@@ -18,7 +19,7 @@ internal sealed class SyncHistoryOffers(PeerCluster cluster, RecoveryRepository 
     internal Task<SyncResponse> ReceiveAsync(SyncHistoryRequest request, string peerId, Guid instanceId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (request.Id == Guid.Empty || request.Receipts is null || request.Receipts.Count is < 1 or > 32)
+        if (request.Id == Guid.Empty || request.Receipts is null || !IntegerRange.Contains(request.Receipts.Count, 1, 32))
         {
             throw new SyncFailureException("Sync.Range");
         }

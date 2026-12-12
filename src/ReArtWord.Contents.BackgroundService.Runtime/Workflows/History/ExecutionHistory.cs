@@ -4,6 +4,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.History;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.History;
 
@@ -24,7 +25,7 @@ public static class ExecutionHistory
     {
         ArgumentNullException.ThrowIfNull(reports);
         ArgumentNullException.ThrowIfNull(query);
-        if (query.Limit is < 1 or > 100 || query.MaximumBytes is < 16384 or > 1048576)
+        if (!IntegerRange.Contains(query.Limit, 1, 100) || !IntegerRange.Contains(query.MaximumBytes, 16384, 1048576))
         {
             throw new ArgumentException("履歴の件数またはbyte上限が不正です。", nameof(query));
         }

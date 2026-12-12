@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Firewall;
 
@@ -45,7 +46,7 @@ public static class DeviceFirewallRules
         if (256 < rule.Name.Length || rule.Name.Any(char.IsControl)
             || !directions.Contains(rule.Direction, StringComparer.Ordinal) || !actions.Contains(rule.Action, StringComparer.Ordinal)
             || !protocols.Contains(rule.Protocol, StringComparer.Ordinal) || !Profiles(rule.Profile)
-            || rule.Program.Length is 0 or > 4096 || rule.Program.Any(char.IsControl))
+            || !IntegerRange.Contains(rule.Program.Length, 1, 4096) || rule.Program.Any(char.IsControl))
         {
             throw new ArgumentException("Device.InvalidFirewallRule", nameof(change));
         }
@@ -70,14 +71,15 @@ public static class DeviceFirewallRules
             return true;
         }
         string[] profiles = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        return profiles.Length is > 0 and <= 3 && profiles.All(profile => profileNames.Contains(profile, StringComparer.Ordinal))
+        return profiles.Length is 1 or 2 or 3 && profiles.All(profile => profileNames.Contains(profile, StringComparer.Ordinal))
             && profiles.Distinct(StringComparer.Ordinal).Count() == profiles.Length;
     }
 
     /// <summary>単一ポートと閉区間だけを受け付けます。</summary>
     private static void Ports(IReadOnlyList<string> values)
     {
-        if (values.Count is 0 or > 64)
+        int count = values.Count;
+        if (count == 0 || 64 < count)
         {
             throw new ArgumentException("Device.InvalidPorts", nameof(values));
         }
@@ -88,7 +90,7 @@ public static class DeviceFirewallRules
                 continue;
             }
             string[] parts = value.Split('-');
-            if (parts.Length is < 1 or > 2 || parts.Any(part => !ushort.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+            if (parts.Length is not (1 or 2) || parts.Any(part => !ushort.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _))
                 || (parts.Length == 2 && ushort.Parse(parts[1], CultureInfo.InvariantCulture) < ushort.Parse(parts[0], CultureInfo.InvariantCulture)))
             {
                 throw new ArgumentException("Device.InvalidPorts", nameof(values));
@@ -99,7 +101,8 @@ public static class DeviceFirewallRules
     /// <summary>IP・CIDRと限定したOSキーワードを検証します。</summary>
     private static void Addresses(IReadOnlyList<string> values)
     {
-        if (values.Count is 0 or > 64)
+        int count = values.Count;
+        if (count == 0 || 64 < count)
         {
             throw new ArgumentException("Device.InvalidAddress", nameof(values));
         }
@@ -110,7 +113,7 @@ public static class DeviceFirewallRules
                 continue;
             }
             string[] parts = value.Split('/');
-            if (parts.Length is < 1 or > 2 || !IPAddress.TryParse(parts[0], out IPAddress? address))
+            if (parts.Length is not (1 or 2) || !IPAddress.TryParse(parts[0], out IPAddress? address))
             {
                 throw new ArgumentException("Device.InvalidAddress", nameof(values));
             }

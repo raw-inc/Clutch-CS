@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
+
 namespace ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Login;
 
 /// <summary>ログイン対象と、この一回の操作に暗号で結び付けた資格情報です。</summary>
@@ -15,7 +17,7 @@ public sealed record DeviceLoginChange(bool Enabled, string? UserSid = null, Dev
             return;
         }
         string prefix = "S-1-";
-        if (UserSid is null || UserSid.Length is < 8 or > 184 || !UserSid.StartsWith(prefix, StringComparison.Ordinal)
+        if (UserSid is null || !IntegerRange.Contains(UserSid.Length, 8, 184) || !UserSid.StartsWith(prefix, StringComparison.Ordinal)
             || UserSid.Any(character => !char.IsAsciiDigit(character) && character is not ('S' or '-')) || Credential is null)
         {
             throw new ArgumentException("Device.LoginSelectUser");

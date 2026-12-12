@@ -2,6 +2,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Detached;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 
@@ -31,7 +32,7 @@ internal static class DetachedWorkflowManagement
     /// <returns>比較対象のメタデータページです。</returns>
     private static async Task<DetachedWorkflowListPage> ListAsync(ServiceRuntime runtime, DetachedWorkflowListQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 100 || 100 < query.Cursor?.Length)
+        if (!IntegerRange.Contains(query.Limit, 1, 100) || 100 < query.Cursor?.Length)
         {
             throw new ManagementInputException();
         }

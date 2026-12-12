@@ -122,7 +122,7 @@ public sealed partial class MainLayout : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でlifetime.Tokenを使用します。")]
     protected override async Task OnParametersSetAsync()
     {
-        if (!initialized || !IsEditor || EditorWorkflowLocation.Read(Navigation.Uri) is not { ClusterId: { Length: > 0 } cluster, PeerId: { Length: > 0 } peer }
+        if (!initialized || !IsEditor || EditorWorkflowLocation.Read(Navigation.Uri) is not { ClusterId: { Length: not 0 } cluster, PeerId: { Length: not 0 } peer }
             || (string.Equals(Api.SelectedClusterId, cluster, StringComparison.Ordinal) && string.Equals(Api.SelectedPeerId, peer, StringComparison.Ordinal)))
         {
             return;

@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates.Scheduling;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Runtime.Updates;
@@ -38,7 +39,7 @@ public sealed class UpdateScheduleStore(IDurableRepository repository, string ow
         return ChangeAsync(request.OperationId, request, async token =>
         {
             UpdateSchedulePlan plan = request.Plan;
-            if (plan?.Update is null || plan.Update.OperationId == Guid.Empty || plan.MaximumDelaySeconds is < 0 or > 604800 || plan.StartAt == default)
+            if (plan?.Update is null || plan.Update.OperationId == Guid.Empty || !IntegerRange.Contains(plan.MaximumDelaySeconds, 0, 604800) || plan.StartAt == default)
             {
                 return new(EOutcome.NotExecuted, null, "schedule.invalidPlan");
             }

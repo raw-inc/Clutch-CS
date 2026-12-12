@@ -1,6 +1,7 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.Availability;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 
@@ -19,7 +20,7 @@ internal static class AvailabilityManagement
             {
                 query = ManagementRegistry.Body<AvailabilityListQuery>(value);
             }
-            if (query.Limit is < 1 or > 100 || 100 < query.Cursor?.Length)
+            if (!IntegerRange.Contains(query.Limit, 1, 100) || 100 < query.Cursor?.Length)
             {
                 throw new ManagementInputException();
             }

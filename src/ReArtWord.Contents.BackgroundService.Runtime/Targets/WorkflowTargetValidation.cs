@@ -25,7 +25,7 @@ internal static class WorkflowTargetValidation
             {
                 issues.Add(new ValidationIssue("target.invalid", "Peer集合またはHost Group集合の一方を指定してください。", node.Id));
             }
-            if (!target.SourcePeer && target.Scope == EExecutionScope.One && (target.Peers?.Count != 1 || target.Groups?.Count is > 0))
+            if (!target.SourcePeer && target.Scope == EExecutionScope.One && (target.Peers?.Count != 1 || 0 < target.Groups?.Count))
             {
                 issues.Add(new ValidationIssue("target.one", "Oneは一つのPeerを指定してください。", node.Id));
             }

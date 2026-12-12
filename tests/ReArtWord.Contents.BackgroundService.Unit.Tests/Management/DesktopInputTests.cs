@@ -13,6 +13,54 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class DesktopInputTests
 {
+    /// <summary>仮想キーとスキャンコードの両端を受け付け、拡張キーにだけ拡張フラグを付けます。</summary>
+    [WindowsTheory]
+    [InlineData(1, 0)]
+    [InlineData(0x20, 0)]
+    [InlineData(0x21, 1)]
+    [InlineData(0x2e, 1)]
+    [InlineData(0x2f, 0)]
+    [InlineData(0x5a, 0)]
+    [InlineData(0x5b, 1)]
+    [InlineData(0x5d, 1)]
+    [InlineData(0x5e, 0)]
+    [InlineData(0x6f, 1)]
+    [InlineData(255, 0)]
+    [InlineData(257, 8)]
+    [InlineData(383, 8)]
+    public void KeyBoundariesPreserveNativeFlags(int code, int expectedFlags)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        int offset = Environment.Is64BitProcess ? 8
+                                                : 4;
+        List<int> flags = [];
+        using DesktopInput input = new(Monitors(), (pointer, _) => flags.Add(Marshal.ReadInt32(pointer, offset + 4)));
+        input.Apply(Message(4, 0, 0, 0, code, 1));
+        input.Apply(Message(4, 0, 0, 0, code, 0));
+        Assert.Equal([expectedFlags, expectedFlags | 2], flags);
+    }
+
+    /// <summary>コードだけでなく、入力種別と押下状態も正しい場合に限りキーを送信します。</summary>
+    [WindowsFact]
+    public void InvalidKeyCommandsNeverReachNativeInput()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        int calls = 0;
+        using DesktopInput input = new(Monitors(), (_, _) => calls++);
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 0, 1)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 255, 2)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 257, -1)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(6, 0, 0, 0, 257, 1)));
+        input.Release();
+        Assert.Equal(0, calls);
+    }
+
     /// <summary>長押し中の各押下をOSへ渡し、離脱時の解放は一回だけにします。</summary>
     [WindowsTheory]
     [InlineData(65)]

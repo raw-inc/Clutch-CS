@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Nodes.Communication.ArtNet;
 
@@ -12,7 +13,7 @@ public static class ArtNetDmxCodec
     {
         int universe = value.GetProperty("universe").GetInt32();
         byte[] data = value.GetProperty("data").GetBytesFromBase64();
-        if (universe is < 0 or > 32767 || data.Length is < 2 or > 512 || data.Length % 2 != 0)
+        if (universe < 0 || 32767 < universe || !IntegerRange.Contains(data.Length, 2, 512) || data.Length % 2 != 0)
         {
             throw new FormatException("ArtDMX universeまたは偶数データ長が不正です。");
         }
@@ -46,7 +47,7 @@ public static class ArtNetDmxCodec
         }
         int length = BinaryPrimitives.ReadUInt16BigEndian(packet[16..]);
         int universe = BinaryPrimitives.ReadUInt16LittleEndian(packet[14..]);
-        if (length is < 2 or > 512 || length % 2 != 0 || packet.Length != length + 18 || 32767 < universe)
+        if (length < 2 || 512 < length || length % 2 != 0 || packet.Length != length + 18 || 32767 < universe)
         {
             throw new FormatException("ArtDMXデータ長またはuniverseが不正です。");
         }

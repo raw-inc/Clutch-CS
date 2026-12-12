@@ -7,7 +7,7 @@ public sealed record DevicePowerChange(DevicePowerValues? Ac = null, DevicePower
     /// <summary>未確認や組織ポリシーとの競合を開始前に拒否します。</summary>
     public void Validate(DevicePowerState? current = null)
     {
-        if (IdleShutdownAcSeconds is > 604800 || IdleShutdownDcSeconds is > 604800)
+        if (604800 < IdleShutdownAcSeconds || 604800 < IdleShutdownDcSeconds)
         {
             throw new ArgumentException("Device.InvalidPowerSetting");
         }
@@ -26,8 +26,10 @@ public sealed record DevicePowerChange(DevicePowerValues? Ac = null, DevicePower
         {
             throw new ArgumentException("Device.PowerManagedPolicy");
         }
-        if ((!current.SleepAvailable && (Ac?.SleepSeconds is > 0 || Dc?.SleepSeconds is > 0 || Ac?.PowerButtonAction == 1 || Dc?.PowerButtonAction == 1))
-            || (!current.HibernateAvailable && (Ac?.HibernateSeconds is > 0 || Dc?.HibernateSeconds is > 0 || Ac?.PowerButtonAction == 2 || Dc?.PowerButtonAction == 2 || FastStartup == true)))
+        if ((!current.SleepAvailable && (0 < Ac?.SleepSeconds || 0 < Dc?.SleepSeconds
+                || Ac?.PowerButtonAction == 1 || Dc?.PowerButtonAction == 1))
+            || (!current.HibernateAvailable && (0 < Ac?.HibernateSeconds || 0 < Dc?.HibernateSeconds
+                || Ac?.PowerButtonAction == 2 || Dc?.PowerButtonAction == 2 || FastStartup == true)))
         {
             throw new ArgumentException("Device.PowerSettingUnavailable");
         }

@@ -2,6 +2,7 @@ using System.Globalization;
 using ReArtWord.Contents.BackgroundService.Client.Localization;
 using ReArtWord.Contents.BackgroundService.Client.Services;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Operations.Resources;
 
@@ -78,7 +79,7 @@ internal sealed class ApplicationGroupDraft
     /// <returns>表示順を維持した新しい定義です。</returns>
     internal ProcessGroupDefinition Build()
     {
-        if (string.IsNullOrWhiteSpace(Name) || 160 < Name.Trim().Length || Members.Count is < 2 or > 32
+        if (string.IsNullOrWhiteSpace(Name) || 160 < Name.Trim().Length || !IntegerRange.Contains(Members.Count, 2, 32)
             || Members.Select(member => member.Id).Distinct(StringComparer.Ordinal).Count() != Members.Count)
         {
             throw UiError.InvalidOperation("Enter a group name and select between 2 and 32 distinct applications.");

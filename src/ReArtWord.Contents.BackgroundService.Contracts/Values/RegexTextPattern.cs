@@ -14,7 +14,7 @@ public sealed class RegexTextPattern
     public RegexTextPattern(string pattern, bool ignoreCase = false, bool multiline = false, bool singleline = false, int timeoutMilliseconds = 1000)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        if (8192 < pattern.Length || timeoutMilliseconds is < 1 or > 10000)
+        if (8192 < pattern.Length || timeoutMilliseconds < 1 || 10000 < timeoutMilliseconds)
         {
             throw new FormatException("regex.limits");
         }

@@ -64,8 +64,8 @@ public sealed partial class TracePanel
             state = await Api.GetAsync<TraceView>("/api/trace", cancellationToken: UiCancellation).ConfigureAwait(true);
             if (!state?.States.Any(item => string.Equals(item.WorkflowId, workflow, StringComparison.Ordinal)) ?? true)
             {
-                workflow = state is { States.Count: > 0 } ? state.States[0].WorkflowId
-                                                          : string.Empty;
+                workflow = 0 < state?.States?.Count ? state.States[0].WorkflowId
+                                                    : string.Empty;
             }
 
             message = state?.Loaded == true ? Ui.Deferred("The connected peer state was retrieved.")
@@ -126,7 +126,7 @@ public sealed partial class TracePanel
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
     private async Task StopAsync()
     {
-        if (pendingStop is not { Loaded: true, Targets.Count: > 0 } confirmed)
+        if (pendingStop is not { Loaded: true } confirmed || confirmed.Targets is null or { Count: <= 0 })
         {
             return;
         }

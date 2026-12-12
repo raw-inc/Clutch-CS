@@ -17,7 +17,7 @@ public sealed record DevicePowerValues(uint? DisplaySeconds = null, uint? SleepS
     /// <summary>秒数と短押し動作を検証し、未確認項目を変更しません。</summary>
     public void Validate(DevicePowerValues? current = null)
     {
-        if (DisplaySeconds is > 604800 || SleepSeconds is > 604800 || HibernateSeconds is > 604800 || PowerButtonAction is > 3 || UnattendedSleepSeconds is > 604800)
+        if (604800 < DisplaySeconds || 604800 < SleepSeconds || 604800 < HibernateSeconds || 3 < PowerButtonAction || 604800 < UnattendedSleepSeconds)
         {
             throw new ArgumentException("Device.InvalidPowerSetting");
         }

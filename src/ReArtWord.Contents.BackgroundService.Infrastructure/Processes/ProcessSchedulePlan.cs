@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Runtime.Scheduling;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
@@ -18,8 +19,8 @@ internal static class ProcessSchedulePlan
     internal static (SchedulePlan? Plan, string Timeline) Create(ProcessSchedule schedule, DateTimeOffset activatedAt)
     {
         if (string.IsNullOrWhiteSpace(schedule.Id) || 128 < schedule.Id.Length || !modes.Contains(schedule.Mode, StringComparer.Ordinal)
-            || !Enum.IsDefined(schedule.AlreadyRunning) || schedule.BootDelayMilliseconds is < 0 or > 86400000
-            || schedule.StopTimeoutMilliseconds is < 1 or > 3600000 || schedule.StopPolicy is { } policy && !Enum.IsDefined(policy)
+            || !Enum.IsDefined(schedule.AlreadyRunning) || !IntegerRange.Contains(schedule.BootDelayMilliseconds, 0, 86400000)
+            || !IntegerRange.Contains(schedule.StopTimeoutMilliseconds, 1, 3600000) || schedule.StopPolicy is { } policy && !Enum.IsDefined(policy)
             || schedule.AlreadyRunning == EProcessRunningPolicy.Restart && schedule.StopPolicy is null)
         {
             throw new FormatException("起動予定の種類、識別子、起動済み時の動作または停止方針が不正です。");

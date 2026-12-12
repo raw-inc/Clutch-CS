@@ -25,7 +25,7 @@ public sealed class HistoryArchiveScaleTests(ITestOutputHelper output)
         string setting = "CONTENTS_ARCHIVE_RECORDS";
 
         // 少量ではSQLiteのページ・索引の固定容量が支配的になるため、この容量測定は既定件数以上で行います。
-        if (int.TryParse(Environment.GetEnvironmentVariable(setting), out int requested) && requested is >= 256 and <= 1000000)
+        if (int.TryParse(Environment.GetEnvironmentVariable(setting), out int requested) && 256 <= requested && requested <= 1000000)
         {
             count = requested;
         }

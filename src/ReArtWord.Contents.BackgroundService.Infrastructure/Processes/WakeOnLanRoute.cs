@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Network;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
@@ -13,7 +14,7 @@ public static class WakeOnLanRoute
     public static bool Contains(string address, DeviceIpAddress network)
     {
         ArgumentNullException.ThrowIfNull(network);
-        if (network.PrefixLength is < 1 or > 30 || !IPAddress.TryParse(address, out IPAddress? candidate) || !IPAddress.TryParse(network.Address, out IPAddress? saved)
+        if (!IntegerRange.Contains(network.PrefixLength, 1, 30) || !IPAddress.TryParse(address, out IPAddress? candidate) || !IPAddress.TryParse(network.Address, out IPAddress? saved)
             || candidate.AddressFamily != AddressFamily.InterNetwork || saved.AddressFamily != AddressFamily.InterNetwork)
         {
             return false;

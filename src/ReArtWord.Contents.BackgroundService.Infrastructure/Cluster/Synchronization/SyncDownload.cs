@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
@@ -204,7 +205,7 @@ internal sealed class SyncDownload
         {
             throw new SyncFailureException("Sync.ManifestMismatch");
         }
-        if (manifest.Stream is { } ticket && (ticket.Port is < 1 or > 65535 || ticket.Token == Guid.Empty))
+        if (manifest.Stream is { } ticket && (!IntegerRange.Contains(ticket.Port, 1, 65535) || ticket.Token == Guid.Empty))
         {
             throw new SyncFailureException("Sync.ManifestMismatch");
         }

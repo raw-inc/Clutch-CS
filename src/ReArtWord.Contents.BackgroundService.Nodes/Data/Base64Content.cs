@@ -16,7 +16,7 @@ internal static class Base64Content
         if (text.StartsWith(data, StringComparison.OrdinalIgnoreCase))
         {
             int comma = text.IndexOf(',', StringComparison.Ordinal);
-            if (comma is < 5 or > 1024 || !text.AsSpan(5, comma - 5).EndsWith(marker, StringComparison.OrdinalIgnoreCase))
+            if (comma < 5 || 1024 < comma || !text.AsSpan(5, comma - 5).EndsWith(marker, StringComparison.OrdinalIgnoreCase))
             {
                 throw new FormatException("base64.dataUrl");
             }

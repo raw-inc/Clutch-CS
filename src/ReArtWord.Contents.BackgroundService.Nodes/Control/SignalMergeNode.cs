@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.State;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.State;
@@ -72,7 +73,7 @@ public sealed class SignalMergeNode : IActionNode
         }
         string[] names = declared.EnumerateArray().Select(value => value.GetString() ?? string.Empty).ToArray();
         string[] arrived = context.Inputs.Where(pair => 0 < SignalMergePorts.Index(pair.Key) && pair.Value.Kind == EValueKind.Json && pair.Value.Json.ValueKind == JsonValueKind.True).Select(pair => pair.Key).ToArray();
-        if (names.Length is < 1 or > 64 || names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Any(name => SignalMergePorts.Index(name) == 0)
+        if (!IntegerRange.Contains(names.Length, 1, 64) || names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Any(name => SignalMergePorts.Index(name) == 0)
             || arrived.Length != 1 || !names.Contains(arrived[0], StringComparer.Ordinal)
             || !context.Inputs.TryGetValue(eventKey, out NodeValue? eventValue) || eventValue.Kind != EValueKind.Json || eventValue.Json.ValueKind != JsonValueKind.String
             || !Guid.TryParse(eventValue.GetString(), out Guid eventId) || eventId == Guid.Empty)

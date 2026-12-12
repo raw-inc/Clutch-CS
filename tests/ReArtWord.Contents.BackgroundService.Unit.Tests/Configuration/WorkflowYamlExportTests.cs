@@ -13,6 +13,22 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
 /// <summary>YAMLへの書き出しと再読み込みで、ワークフローの内容が変わらないことを検証します。</summary>
 public sealed class WorkflowYamlExportTests
 {
+    /// <summary>負号や数字で始まる数値は表記を保ち、引用した値と数値でない文字列を区別します。</summary>
+    [Theory]
+    [InlineData("-0.2500")]
+    [InlineData("0.12345678901234567890123456789")]
+    [InlineData("9e+1000")]
+    public void PlainNumbersRetainTheirOriginalText(string literal)
+    {
+        string yaml = $"number: {literal}\nquoted: '{literal}'\nlabel: -draft\n";
+        using JsonDocument json = JsonDocument.Parse(WorkflowYamlNumbers.ReadJson(yaml));
+        JsonElement number = json.RootElement.GetProperty("number");
+        Assert.Equal(JsonValueKind.Number, number.ValueKind);
+        Assert.Equal(literal, number.GetRawText());
+        Assert.Equal(literal, json.RootElement.GetProperty("quoted").GetString());
+        Assert.Equal("-draft", json.RootElement.GetProperty("label").GetString());
+    }
+
     private static readonly string[] yamlLikeStrings = ["true", "null", "001", "yes", "2026-01-01"];
 
     /// <summary>バイト列、型情報、有効状態を含む定義が、再読み込み後も一致することを確認します。</summary>

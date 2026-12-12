@@ -3,6 +3,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
@@ -16,7 +17,7 @@ internal static class WorkflowListing
     /// <returns>全体ハッシュと位置を含むUTF8断片です。</returns>
     internal static async Task<WorkflowDefinitionChunk> ChunkAsync(ServiceRuntime runtime, WorkflowDefinitionChunkRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.Offset < 0 || request.Length is < 1 or > 65536)
+        if (request.Offset < 0 || !IntegerRange.Contains(request.Length, 1, 65536))
         {
             throw new ArgumentException("定義断片の位置または長さが不正です。", nameof(request));
         }
@@ -80,8 +81,8 @@ internal static class WorkflowListing
     /// <returns>軽量な一覧の一ページです。</returns>
     internal static async Task<WorkflowListPage> ReadAsync(ServiceRuntime runtime, WorkflowListQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 100 || query.MaximumBytes is < 16384 or > 1048576 || query.Cursor?.Length is > 64
-            || query.Ids is { Count: > 64 })
+        if (!IntegerRange.Contains(query.Limit, 1, 100) || !IntegerRange.Contains(query.MaximumBytes, 16384, 1048576) || 64 < query.Cursor?.Length
+            || 64 < query.Ids?.Count)
         {
             throw new ArgumentException("Workflow一覧のページ条件が不正です。", nameof(query));
         }

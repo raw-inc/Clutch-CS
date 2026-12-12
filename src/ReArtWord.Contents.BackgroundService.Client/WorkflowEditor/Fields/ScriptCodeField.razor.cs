@@ -253,7 +253,7 @@ public sealed partial class ScriptCodeField
             }
             ScriptAnalysis? report = await Analysis.AnalyzeAsync(NodeId, cancellationToken).ConfigureAwait(true);
             problem = null;
-            if (report is { Diagnostics.Count: > 0 })
+            if (0 < report?.Diagnostics?.Count)
             {
                 problem = report.Diagnostics[0];
             }

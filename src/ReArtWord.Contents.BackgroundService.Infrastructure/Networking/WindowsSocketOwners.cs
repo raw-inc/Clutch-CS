@@ -36,7 +36,7 @@ public static partial class WindowsSocketOwners
         }
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            if (size is < 4 or > 8 * 1024 * 1024)
+            if (size < 4 || 8 * 1024 * 1024 < size)
             {
                 throw new InvalidDataException("Socket table exceeds its limit.");
             }

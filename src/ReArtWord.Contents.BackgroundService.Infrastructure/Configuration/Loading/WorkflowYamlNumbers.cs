@@ -67,7 +67,12 @@ internal static class WorkflowYamlNumbers
         {
             value = null;
             if (expectedType != typeof(object) || parser.Current is not Scalar scalar || scalar.Style != ScalarStyle.Plain
-                || !scalar.Tag.IsEmpty || scalar.Value.Length == 0 || scalar.Value[0] is not ('-' or >= '0' and <= '9'))
+                || !scalar.Tag.IsEmpty || scalar.Value.Length == 0)
+            {
+                return false;
+            }
+            char first = scalar.Value[0];
+            if (first != '-' && !char.IsAsciiDigit(first))
             {
                 return false;
             }

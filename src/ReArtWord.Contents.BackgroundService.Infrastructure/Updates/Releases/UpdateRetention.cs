@@ -190,7 +190,7 @@ public static class UpdateRetention
                     || result.WebClient.InstallationId != installation.InstallationId || !SamePath(result.WebClient.Root, root)
                     || !SamePath(WebClientCatalog.ProgramRoot(result.WebClient), program)
                     || !string.Equals(result.WebClient.EntryPoint, job.Manifest.EntryPoint, StringComparison.Ordinal)
-                    || writer is not { Process.ProcessId: > 0 } || writer.OperationId != id
+                    || writer?.Process is not { } writerProcess || writerProcess.ProcessId <= 0 || writer.OperationId != id
                     || !string.Equals(writer.JobHash, ContractJson.Hash(job), StringComparison.Ordinal)
                     || !string.Equals(started, writer.JobHash, StringComparison.Ordinal) || ProcessOs.IsRunning(writer.Process) != false)
                 {

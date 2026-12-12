@@ -29,7 +29,7 @@ internal sealed class LogPageHistory(LogQuery query, IEnumerable<LogSearchSource
             DiscoveredCluster[] clusters = await api.GetForPeerAsync<DiscoveredCluster[]>("/client/clusters", null, null, cancellationToken).ConfigureAwait(false) ?? [];
             targets = LogSearchSession.Discover(clusters);
         }
-        else if (api.SelectedClusterId is { Length: > 0 } cluster && api.SelectedPeerId is { Length: > 0 } peer)
+        else if (api.SelectedClusterId is { Length: not 0 } cluster && api.SelectedPeerId is { Length: not 0 } peer)
         {
             targets = [new(cluster, peer)];
         }

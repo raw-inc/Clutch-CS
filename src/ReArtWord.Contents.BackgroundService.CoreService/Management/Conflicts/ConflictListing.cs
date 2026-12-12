@@ -2,6 +2,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Conflicts;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 
@@ -16,7 +17,7 @@ internal static class ConflictListing
     /// <returns>値を含まない一ページです。</returns>
     public static async Task<ConflictListPage> ReadAsync(ServiceRuntime runtime, ConflictListQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 100 || 100 < query.Cursor?.Length)
+        if (!IntegerRange.Contains(query.Limit, 1, 100) || 100 < query.Cursor?.Length)
         {
             throw new ManagementInputException();
         }

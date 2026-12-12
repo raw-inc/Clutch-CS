@@ -37,7 +37,7 @@ internal sealed class EndpointFilter
     /// <summary>不特定アドレスへの除外拡大を防ぎ、明示した IP を正規化します。</summary>
     private void Add(byte protocol, string addressText, int port)
     {
-        if (!IPAddress.TryParse(addressText, out IPAddress? address) || port is < 0 or > 65535)
+        if (!IPAddress.TryParse(addressText, out IPAddress? address) || port < 0 || 65535 < port)
         {
             throw new ArgumentException("Invalid excluded endpoint.");
         }

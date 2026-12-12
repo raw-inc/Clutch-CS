@@ -17,7 +17,7 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
     /// <returns>開始拒否、または許可された場合はnullです。</returns>
     internal static async ValueTask<NodeResult?> CheckStartAsync(ISourceScopeControl? control, RemoteExecutionRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.SourceScopes is not { Count: > 0 } scopes)
+        if (request.SourceScopes is not { } scopes || scopes.Count <= 0)
         {
             return null;
         }

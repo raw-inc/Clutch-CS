@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Observability.Events;
@@ -125,7 +126,7 @@ public sealed class WorkflowEventExchange
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            if (value.Kind != EValueKind.Json || value.Json.ValueKind != JsonValueKind.Array || value.Json.GetArrayLength() is < 1 or > 32)
+            if (value.Kind != EValueKind.Json || value.Json.ValueKind != JsonValueKind.Array || !IntegerRange.Contains(value.Json.GetArrayLength(), 1, 32))
             {
                 events.RecordDrop("event.invalid");
                 return Task.CompletedTask;

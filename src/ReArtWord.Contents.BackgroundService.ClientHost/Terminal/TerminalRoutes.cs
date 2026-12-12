@@ -7,6 +7,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transfers;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Terminal;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.Terminal;
@@ -44,7 +45,7 @@ internal static class TerminalRoutes
         // PC間の時計差だけで有効なチケットを拒否してしまいます。
         // 受付期限はCore側のTerminalConnection.RunAsyncが管理します。TCP接続待ちからトークン受信までを
         // 共通の15秒タイマーで打ち切るため、ここではポート番号とトークンの形式だけを検査します。
-        if (ticket.Port is < 1 or > 65535 || ticket.Token.Length != 64)
+        if (!IntegerRange.Contains(ticket.Port, 1, 65535) || ticket.Token.Length != 64)
         {
             throw new InvalidDataException("Invalid terminal ticket.");
         }

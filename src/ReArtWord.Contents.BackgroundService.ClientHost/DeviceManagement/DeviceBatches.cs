@@ -2,6 +2,7 @@ using System.Threading.Channels;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.DeviceManagement;
 
@@ -141,7 +142,7 @@ internal sealed class DeviceBatches(DeviceBatchStore store, IDeviceRemote remote
     internal static void Validate(DeviceBatchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.OperationId == Guid.Empty || request.Changes.Count is < 1 or > 256
+        if (request.OperationId == Guid.Empty || !IntegerRange.Contains(request.Changes.Count, 1, 256)
             || request.Changes.Select(change => change.Request.OperationId).Distinct().Count() != request.Changes.Count)
         {
             throw new ArgumentException("Device.InvalidBatch", nameof(request));

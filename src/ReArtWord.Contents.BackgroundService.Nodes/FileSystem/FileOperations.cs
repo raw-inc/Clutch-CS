@@ -72,7 +72,7 @@ internal static class FileOperations
     /// <returns>独立所有するバイト列です。</returns>
     private static async Task<NodeValue> ReadAsync(string path, int maximum, FileAccessPolicy policy, CancellationToken cancellationToken = default)
     {
-        if (maximum is < 1 or > 16777216)
+        if (maximum < 1 || 16777216 < maximum)
         {
             throw new IOException("file.read.maxBytes.invalid");
         }

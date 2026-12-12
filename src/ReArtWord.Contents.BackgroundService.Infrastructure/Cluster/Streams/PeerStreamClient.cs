@@ -4,6 +4,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using ReArtWord.Contents.BackgroundService.Runtime.Networking;
 
@@ -226,8 +227,8 @@ internal sealed class PeerStreamClient(PeerCluster cluster, Func<LocalNetworkBin
         if (response?.Outcome == EOutcome.Succeeded && response.Value?.Json.ValueKind == JsonValueKind.Object)
         {
             ticket = response.Value.Json.Deserialize<PeerStreamTicket>();
-            if (ticket is null || ticket.InstanceId != peer.InstanceId || ticket.Token == Guid.Empty || ticket.Port is < 1 or > 65535
-                || ticket.MaximumBytes is < 1 or > 536870912)
+            if (ticket is null || ticket.InstanceId != peer.InstanceId || ticket.Token == Guid.Empty || !IntegerRange.Contains(ticket.Port, 1, 65535)
+                || !IntegerRange.Contains(ticket.MaximumBytes, 1, 536870912))
             {
                 return null;
             }

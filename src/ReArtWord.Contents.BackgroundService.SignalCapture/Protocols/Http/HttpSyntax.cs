@@ -19,7 +19,7 @@ internal static class HttpSyntax
 
         if (response)
         {
-            if (parts[1].Length != 3 || parts[1].Any(value => value is < '0' or > '9'))
+            if (parts[1].Length != 3 || parts[1].Any(value => !char.IsAsciiDigit(value)))
             {
                 throw new FormatException("HTTP status code");
             }

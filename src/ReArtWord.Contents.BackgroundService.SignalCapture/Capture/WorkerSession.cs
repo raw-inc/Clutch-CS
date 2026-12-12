@@ -34,7 +34,7 @@ internal sealed class WorkerSession : IDisposable
     internal PipeEvent Start(PipeCommand command)
     {
         SourceRequest[] requested = command.Sources ?? Array.Empty<SourceRequest>();
-        if (requested.Length is < 1 or > 16)
+        if (requested.Length < 1 || 16 < requested.Length)
         {
             throw new ArgumentException("Specify between 1 and 16 sources.");
         }

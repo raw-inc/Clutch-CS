@@ -183,7 +183,7 @@ public sealed partial class ProcessPanel
                 return Ui["If the application does not exit in time, stop it manually."];
             }
 
-            if (int.TryParse(gracefulSeconds, out int seconds) && seconds is >= 1 and <= 3600)
+            if (int.TryParse(gracefulSeconds, out int seconds) && 1 <= seconds && seconds <= 3600)
             {
                 return Ui.Format("If the application does not exit within {0} seconds, it will be terminated. Unsaved data may be lost.", seconds);
             }

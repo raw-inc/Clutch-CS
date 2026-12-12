@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.Concurrency;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
@@ -318,7 +319,7 @@ internal sealed class ConcurrencyAuthority(PeerCluster cluster, IDurableReposito
     {
         WorkflowConcurrencyRequest request = command.Payload.Json.Deserialize<WorkflowConcurrencyRequest>() ?? throw new InvalidDataException("制限区間の要求がありません。");
         if (request.TicketId == Guid.Empty || request.RunId == Guid.Empty || request.OwnerInstanceId == Guid.Empty || string.IsNullOrWhiteSpace(request.OwnerPeerId)
-            || string.IsNullOrWhiteSpace(request.WorkflowId) || string.IsNullOrWhiteSpace(request.NodeId) || request.MaximumConcurrency is < 1 or > 1024 || request.WaitTimeoutMilliseconds < 0)
+            || string.IsNullOrWhiteSpace(request.WorkflowId) || string.IsNullOrWhiteSpace(request.NodeId) || !IntegerRange.Contains(request.MaximumConcurrency, 1, 1024) || request.WaitTimeoutMilliseconds < 0)
         {
             throw new InvalidDataException("制限区間の所有者または設定が不正です。");
         }

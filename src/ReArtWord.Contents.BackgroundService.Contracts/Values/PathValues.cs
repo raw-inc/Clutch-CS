@@ -108,7 +108,7 @@ public static class PathValues
         }
         string stem = name.Split('.')[0].TrimEnd(' ').ToUpperInvariant();
         bool numberedDevice = stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal))
-            && (stem[3] is >= '1' and <= '9' or '¹' or '²' or '³');
+            && (char.IsBetween(stem[3], '1', '9') || stem[3] is '¹' or '²' or '³');
         if (checkDevice && (devices.Contains(stem, StringComparer.Ordinal) || numberedDevice))
         {
             throw new FormatException("path.reservedName");

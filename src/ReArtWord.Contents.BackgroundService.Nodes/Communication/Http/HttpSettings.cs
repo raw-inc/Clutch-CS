@@ -103,7 +103,7 @@ internal static class HttpSettings
     /// <returns>読み取ったバイト列です。</returns>
     internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int maximum, CancellationToken cancellationToken = default)
     {
-        if (maximum is < 1 or > 16777216)
+        if (maximum < 1 || 16777216 < maximum)
         {
             throw new FormatException("HTTPデータ上限が不正です。");
         }

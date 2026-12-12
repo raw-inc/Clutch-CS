@@ -68,7 +68,7 @@ internal sealed partial class DesktopInput : IDisposable
         int state = BinaryPrimitives.ReadInt32BigEndian(message[20..]);
         if (kind == 11)
         {
-            if (monitor is < 0 or > 1 || x != 0 || y != 0 || code != 0 || state != 0)
+            if (monitor is not (0 or 1) || x != 0 || y != 0 || code != 0 || state != 0)
             {
                 throw new InvalidDataException("Invalid desktop input mode.");
             }
@@ -76,7 +76,7 @@ internal sealed partial class DesktopInput : IDisposable
             ViewOnly = monitor == 1;
             return;
         }
-        if (ViewOnly && kind is >= 1 and <= 5 or 10)
+        if (ViewOnly && ((1 <= kind && kind <= 5) || kind == 10))
         {
             return;
         }
@@ -94,13 +94,13 @@ internal sealed partial class DesktopInput : IDisposable
             Release();
             return;
         }
-        if (kind == 4 && code is > 0 and < 256 or > 256 and < 384 && state is 0 or 1)
+        if (kind == 4 && ((0 < code && code < 256) || (256 < code && code < 384)) && state is 0 or 1)
         {
             Key(code, state == 1);
             keys[code] = state == 1;
             return;
         }
-        if (monitor < 0 || monitors.Length <= monitor || kind is < 1 or > 3)
+        if (monitor < 0 || monitors.Length <= monitor || kind is not (1 or 2 or 3))
         {
             throw new InvalidDataException("Invalid desktop input.");
         }
@@ -117,7 +117,7 @@ internal sealed partial class DesktopInput : IDisposable
         int data = 0;
         if (kind == 2)
         {
-            if (code is < 0 or > 2 || state is < 0 or > 1)
+            if (code is not (0 or 1 or 2) || state is not (0 or 1))
             {
                 throw new InvalidDataException("Invalid mouse button.");
             }
@@ -187,7 +187,7 @@ internal sealed partial class DesktopInput : IDisposable
             Marshal.WriteInt16(input, offset + 2, (short)(code - 256));
             flags = 8;
         }
-        if (code is >= 0x21 and <= 0x2e or >= 0x5b and <= 0x5d or 0x6f or 0x90 or 0xa3 or 0xa5)
+        if ((0x21 <= code && code <= 0x2e) || (0x5b <= code && code <= 0x5d) || code is 0x6f or 0x90 or 0xa3 or 0xa5)
         {
             flags = 1;
         }

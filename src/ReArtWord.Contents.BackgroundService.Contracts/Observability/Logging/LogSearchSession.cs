@@ -115,7 +115,7 @@ public sealed class LogSearchSession
                 return;
             }
             source.Retrieved = true;
-            source.Unconfirmed |= !page.Complete || page.UnavailablePeers is { Count: > 0 };
+            source.Unconfirmed |= !page.Complete || 0 < page.UnavailablePeers?.Count;
             if (page.Cursor is not null && (page.Entries.Count == 0 || string.Equals(page.Cursor, source.Cursor, StringComparison.Ordinal)))
             {
                 source.Unconfirmed = source.Exhausted = true;

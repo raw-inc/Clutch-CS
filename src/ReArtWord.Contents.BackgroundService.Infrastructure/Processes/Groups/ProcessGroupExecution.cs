@@ -77,7 +77,7 @@ internal sealed class ProcessGroupExecution(ProcessService processes, string gro
         {
             return Advance(run);
         }
-        if (run.RecoverOnly && observed.Status.RecoveryRemaining is { Ticks: > 0 } delay)
+        if (run.RecoverOnly && observed.Status.RecoveryRemaining is { } delay && TimeSpan.Zero < delay)
         {
             ProcessWaitOrigin origin = processes.WaitClock.Capture();
             return run with { Phase = EProcessGroupPhase.Waiting, NextAt = origin.Wall + delay, WaitOrigin = origin };
