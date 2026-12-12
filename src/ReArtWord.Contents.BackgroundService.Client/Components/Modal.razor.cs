@@ -96,6 +96,7 @@ public sealed partial class Modal : IAsyncDisposable
     private readonly string focusId = Guid.NewGuid().ToString("N");
     private ElementReference dialog;
     private bool focused;
+    private bool discardUnconfirmed;
 
     /// <summary>表示開始時にダイアログへフォーカスし、終了時に元の要素へ戻します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
@@ -103,18 +104,23 @@ public sealed partial class Modal : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (Open && !focused)
+        try
         {
-            focused = true;
-            await Script.InvokeVoidAsync("contentsBrowser.openDialog", UiCancellation, dialog, focusId).ConfigureAwait(true);
-        }
-        else
-        {
-            if (!Open && focused)
+            if (Open && !focused)
+            {
+                discardUnconfirmed = false;
+                await Script.InvokeVoidAsync("contentsBrowser.openDialog", UiCancellation, dialog, focusId).ConfigureAwait(true);
+                focused = true;
+            }
+            else if (!Open && focused)
             {
                 focused = false;
                 await Script.InvokeVoidAsync("contentsBrowser.closeDialog", UiCancellation, focusId).ConfigureAwait(true);
             }
+        }
+        catch (JSDisconnectedException) when (ComponentDisposed)
+        {
+            return;
         }
     }
 
@@ -134,7 +140,16 @@ public sealed partial class Modal : IAsyncDisposable
     /// <returns>確認と終了通知の完了です。</returns>
     private async Task RequestCloseAsync(CancellationToken cancellationToken = default)
     {
-        bool allowed = !ConfirmDiscard || await Script.InvokeAsync<bool>("contentsBrowser.mayDiscardDialog", cancellationToken, dialog, Ui["Discard unapplied changes?"]).ConfigureAwait(true);
+        bool allowed;
+        try
+        {
+            allowed = !ConfirmDiscard || await Script.InvokeAsync<bool>("contentsBrowser.mayDiscardDialog", cancellationToken, dialog, Ui["Discard unapplied changes?"]).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            discardUnconfirmed = true;
+            return;
+        }
         if (allowed)
         {
             await Close.InvokeAsync().ConfigureAwait(true);

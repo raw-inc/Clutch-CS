@@ -170,6 +170,33 @@ public sealed class ClusterArchiveFileTests
         }
     }
 
+    /// <summary>JSON としては読めても CRC が一致しない設定を取り込み対象にしません。</summary>
+    /// <returns>アーカイブの事前検査での拒否を確認します。</returns>
+    [Fact]
+    public async Task ConfigurationWithMismatchedChecksumIsRejected()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".zip");
+        try
+        {
+            using (FileStream output = File.Create(path))
+            {
+                await ClusterArchiveFile.WriteAsync(output, Configuration(false), (_, _) => Task.FromResult(new LogQueryResult([], null, true)));
+            }
+
+            // 展開後の JSON や長さを変えず、中央ディレクトリの CRC32 だけを壊します。
+            byte[] bytes = await File.ReadAllBytesAsync(path);
+            int directory = bytes.AsSpan().LastIndexOf("PK\u0001\u0002"u8);
+            Assert.True(0 <= directory);
+            bytes[directory + 16] ^= 1;
+            await File.WriteAllBytesAsync(path, bytes);
+            await Assert.ThrowsAsync<InvalidDataException>(() => ClusterArchiveFile.InspectAsync(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     /// <summary>保存版と有効版が異なる試験用の設定を作成します。</summary>
     /// <returns>バイト列の入力値を含む設定。</returns>
     private static ClusterArchiveConfiguration Configuration(bool logs)

@@ -70,5 +70,5 @@ public static class ScheduleTimeline
 
     /// <summary>明示した時差がある日時を、地域のタイムゾーンから独立して扱います。</summary>
     /// <returns>日時に時差が明示されているか。</returns>
-    internal static bool HasOffset(string text) => text.EndsWith('Z') || (10 < text.Length && (text[10..].Contains('+', StringComparison.Ordinal) || text[10..].Contains('-', StringComparison.Ordinal)));
+    internal static bool HasOffset(string text) => text.EndsWith('Z', StringComparison.Ordinal) || (10 < text.Length && (text[10..].Contains('+', StringComparison.Ordinal) || text[10..].Contains('-', StringComparison.Ordinal)));
 }

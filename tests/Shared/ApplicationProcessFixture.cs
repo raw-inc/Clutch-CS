@@ -17,7 +17,7 @@ internal sealed class ApplicationProcessFixture : IDisposable
         Directory.CreateDirectory(Root);
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string repository = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
-        string source = Path.Combine(repository, "tests", "ReArtWord.Contents.BackgroundService.Unit.Tests", "CommandLine", "FixtureHost", "bin", configuration, "net10.0");
+        string source = Path.Combine(repository, "tests", "ReArtWord.Contents.BackgroundService.Unit.Tests", "CommandLine", "FixtureHost", "bin", configuration, "net11.0");
         string suffix = string.Empty;
         if (OperatingSystem.IsWindows())
         {

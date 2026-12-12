@@ -11,7 +11,7 @@ test('同梱モジュールの色分けは選択・スクロール・元テキ�
 {
     const client = fileURLToPath(new URL('../../../src/ReArtWord.Contents.BackgroundService.Client/', import.meta.url));
     const webRoot = path.resolve(client, 'wwwroot');
-    const styles = await loadStylesAsync(webRoot, path.join(client, 'obj', process.env.CONTENTS_TEST_CONFIGURATION ?? 'Debug', 'net10.0/scopedcss/bundle/ReArtWord.Contents.BackgroundService.Client.styles.css'));
+    const styles = await loadStylesAsync(webRoot, path.join(client, 'obj', process.env.CONTENTS_TEST_CONFIGURATION ?? 'Debug', 'net11.0/scopedcss/bundle/ReArtWord.Contents.BackgroundService.Client.styles.css'));
     const server = createServer(async (request, response) =>
     {
         try

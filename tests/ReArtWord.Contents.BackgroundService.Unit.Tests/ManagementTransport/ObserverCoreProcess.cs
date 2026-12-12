@@ -62,7 +62,7 @@ internal sealed class ObserverCoreProcess : IAsyncDisposable
         }
         while (directory is not null)
         {
-            string candidate = Path.Combine(directory.FullName, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net10.0", name);
+            string candidate = Path.Combine(directory.FullName, "src", "ReArtWord.Contents.BackgroundService.CoreService", "bin", configuration, "net11.0", name);
             if (File.Exists(candidate))
             {
                 return candidate;

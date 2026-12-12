@@ -13,7 +13,7 @@ public static class JsonPointer
     public static bool IsValid(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (path.Length != 0 && !path.StartsWith('/'))
+        if (path.Length != 0 && !path.StartsWith('/', StringComparison.Ordinal))
         {
             return false;
         }
@@ -77,7 +77,7 @@ public static class JsonPointer
                     break;
                 case JsonValueKind.Array:
                     if (!int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
-                        || (1 < key.Length && key.StartsWith('0')) || value.GetArrayLength() <= index)
+                        || (1 < key.Length && key.StartsWith('0', StringComparison.Ordinal)) || value.GetArrayLength() <= index)
                     {
                         return false;
                     }

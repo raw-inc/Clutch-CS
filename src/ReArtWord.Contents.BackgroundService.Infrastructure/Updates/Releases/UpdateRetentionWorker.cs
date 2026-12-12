@@ -38,7 +38,7 @@ public sealed class UpdateRetentionWorker : Microsoft.Extensions.Hosting.Backgro
             // 整理は補助処理です。未知の検証エラーもHostを停止させず、次の起動で再確認します。
             try
             {
-                await Console.Error.WriteLineAsync($"Update storage cleanup could not complete ({exception.GetType().Name}): {exception.Message}; retained files will be checked at the next start.").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync($"Update storage cleanup could not complete ({exception.GetType().Name}): {exception.Message}; retained files will be checked at the next start.", CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception diagnostic) when (diagnostic is not OutOfMemoryException)
             {

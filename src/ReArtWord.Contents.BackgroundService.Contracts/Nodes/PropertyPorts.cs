@@ -24,7 +24,7 @@ public static class PropertyPorts
     {
         ArgumentNullException.ThrowIfNull(port);
         int separator = port.IndexOf('/', StringComparison.Ordinal);
-        if (separator <= 0 || port.IndexOf('/', separator + 1) != -1 || 4096 < port.Length || !JsonPointer.IsValid(port[separator..]))
+        if (separator <= 0 || port.IndexOf('/', separator + 1, StringComparison.Ordinal) != -1 || 4096 < port.Length || !JsonPointer.IsValid(port[separator..]))
         {
             return null;
         }

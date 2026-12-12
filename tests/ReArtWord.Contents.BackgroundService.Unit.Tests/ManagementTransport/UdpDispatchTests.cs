@@ -58,8 +58,7 @@ public sealed class UdpDispatchTests
         await pair.Receiver.SendAsync(WireMessage.Reply(pair.ToReceiver("expired"), "receiver", pair.ReceiverId, JsonSerializer.SerializeToElement(true))).ConfigureAwait(true);
         WireMessage? reply = await pair.Sender.RequestAsync(pair.ToReceiver("current"), pair.ReceiverId).ConfigureAwait(true);
         Assert.NotNull(reply);
-        await Task.WhenAny(unexpected.Task, Task.Delay(100)).ConfigureAwait(true);
-        Assert.False(unexpected.Task.IsCompleted);
+        await Assert.ThrowsAsync<TimeoutException>(() => unexpected.Task.WaitAsync(TimeSpan.FromMilliseconds(100))).ConfigureAwait(true);
     }
 
     /// <summary>別実体の応答が先着しても、確認中の要求を終了させません。</summary>

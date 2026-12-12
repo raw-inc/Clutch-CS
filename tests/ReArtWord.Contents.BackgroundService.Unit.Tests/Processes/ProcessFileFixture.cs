@@ -21,7 +21,7 @@ internal static class ProcessFileFixture
             suffix = ".exe";
         }
         string executable = Path.GetFullPath("../../../../../tests/ReArtWord.Contents.BackgroundService.Unit.Tests/CommandLine/FixtureHost/bin/" + build
-                                            + "/net10.0/ContentsCommandLineFixture" + suffix, AppContext.BaseDirectory);
+                                            + "/net11.0/ContentsCommandLineFixture" + suffix, AppContext.BaseDirectory);
         ProcessStartInfo start = new(executablePath ?? executable) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("--config");
         start.ArgumentList.Add(configuration);

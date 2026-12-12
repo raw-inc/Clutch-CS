@@ -22,6 +22,7 @@ public sealed partial class RemoteTools : IAsyncDisposable
         get; set;
     } = "terminal";
 
+    private bool mountFailed;
     private ElementReference surface;
     private IJSObjectReference? module;
     private string? mounted;
@@ -39,13 +40,25 @@ public sealed partial class RemoteTools : IAsyncDisposable
             timeZone = iana;
         }
         string version = Mode + Ui.Language + timeZone;
-        if (string.Equals(mounted, version, StringComparison.Ordinal))
+        if (mountFailed || string.Equals(mounted, version, StringComparison.Ordinal))
         {
             return;
         }
-        module ??= await Script.InvokeAsync<IJSObjectReference>("import", lifetime.Token, "./remote-tools.js").ConfigureAwait(true);
-        await module.InvokeVoidAsync("mount", lifetime.Token, surface, Mode, Ui.Language, timeZone).ConfigureAwait(true);
-        mounted = version;
+        try
+        {
+            module ??= await Script.InvokeAsync<IJSObjectReference>("import", lifetime.Token, "./remote-tools.js").ConfigureAwait(true);
+            await module.InvokeVoidAsync("mount", lifetime.Token, surface, Mode, Ui.Language, timeZone).ConfigureAwait(true);
+            mounted = version;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (JSException)
+        {
+            mountFailed = true;
+            RequestRenderFromEvent();
+        }
     }
 
     /// <summary>画面側のイベント・通信だけを終了し、ピアの端末と転送は維持します。</summary>
@@ -55,13 +68,25 @@ public sealed partial class RemoteTools : IAsyncDisposable
     public override async ValueTask DisposeAsync()
     {
         await lifetime.CancelAsync().ConfigureAwait(true);
-        if (module is not null)
+        try
         {
-            await module.InvokeVoidAsync("unmount", surface).ConfigureAwait(true);
-            await module.DisposeAsync().ConfigureAwait(true);
+            if (module is not null)
+            {
+                await using (module.ConfigureAwait(true))
+                {
+                    await module.InvokeVoidAsync("unmount", surface).ConfigureAwait(true);
+                }
+            }
         }
-        lifetime.Dispose();
-        await base.DisposeAsync().ConfigureAwait(true);
-        GC.SuppressFinalize(this);
+        catch (JSDisconnectedException)
+        {
+            // ブラウザーとの接続が切れた後は、画面側の後処理を依頼できません。
+        }
+        finally
+        {
+            lifetime.Dispose();
+            await base.DisposeAsync().ConfigureAwait(true);
+            GC.SuppressFinalize(this);
+        }
     }
 }

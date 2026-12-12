@@ -14,6 +14,29 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.DeviceManagement;
 [SupportedOSPlatform("windows")]
 public sealed class DevicePowerTests
 {
+    /// <summary>復帰直後と32ビットの折り返し直後でも、直前の入力からの経過時間を返します。</summary>
+    [Theory]
+    [InlineData(7200000L)]
+    [InlineData(4320000000L)]
+    [InlineData(4294967297L)]
+    public void ConsoleInputUsesTheBootClockIncludingSleep(long uptime)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        uint last = unchecked((uint)(uptime - 5000));
+        DeviceUserActivity? result = WindowsIdleInput.ConsoleActivity(1, last, uptime, now);
+        Assert.NotNull(result);
+        Assert.Equal(TimeSpan.FromSeconds(5), result.IdleFor);
+        Assert.Equal(now.AddSeconds(-5), result.LastActivity);
+        Assert.Equal($"console:1:{uptime - 5000}", result.Identity);
+    }
+
+    /// <summary>起動前に相当する入力値ではシャットダウンの根拠にしません。</summary>
+    [Fact]
+    public void UnconfirmedConsoleInputIsNotIdle()
+    {
+        Assert.Null(WindowsIdleInput.ConsoleActivity(1, 2000, 1000, DateTimeOffset.UtcNow));
+    }
+
     /// <summary>ACだけの変更でDC・ボタン動作・他の自動タイマーを維持します。</summary>
     [Fact]
     public void ChangesOnlyExplicitValuesAndVerifiesThem()

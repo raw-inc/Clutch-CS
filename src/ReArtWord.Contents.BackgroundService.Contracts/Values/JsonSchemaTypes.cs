@@ -112,7 +112,7 @@ public static class JsonSchemaTypes
             return new("any");
         }
         string reference = "$ref";
-        if (schema.TryGetProperty(reference, out JsonElement link) && link.ValueKind == JsonValueKind.String && link.GetString() is { } path && path.StartsWith('#'))
+        if (schema.TryGetProperty(reference, out JsonElement link) && link.ValueKind == JsonValueKind.String && link.GetString() is { } path && path.StartsWith('#', StringComparison.Ordinal))
         {
             string pointer = Uri.UnescapeDataString(path[1..]);
             if (JsonPointer.IsValid(pointer) && JsonPointer.TrySelect(NodeValue.FromJson(root), pointer, out NodeValue? target))

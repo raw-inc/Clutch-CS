@@ -144,7 +144,7 @@ public sealed class ClusterArchiveProcessTests
         {
             name += ".exe";
         }
-        string executable = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CommandLine/bin/" + configuration + "/net10.0/" + name, AppContext.BaseDirectory);
+        string executable = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CommandLine/bin/" + configuration + "/net11.0/" + name, AppContext.BaseDirectory);
         ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string argument in new[] { "--url", client.Address.AbsoluteUri, "--cluster", cluster, "--peer", "a", "archive" }.Concat(arguments))
         {

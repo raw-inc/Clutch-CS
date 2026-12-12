@@ -36,7 +36,16 @@ public sealed partial class WorkflowEditorPage
     /// <returns>画面幅に応じた開閉状態の反映です。</returns>
     private async Task TogglePanelAsync(bool catalog, CancellationToken cancellationToken = default)
     {
-        bool compact = await Script.InvokeAsync<bool>("contentsBrowser.narrowEditor", cancellationToken).ConfigureAwait(true);
+        bool compact;
+        try
+        {
+            compact = await Script.InvokeAsync<bool>("contentsBrowser.narrowEditor", cancellationToken).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            // 表示幅を取得できなければ、両側のパネルで編集領域を隠さないよう片方だけ開きます。
+            compact = true;
+        }
         navigator?.CloseMap();
         if (catalog)
         {
@@ -166,7 +175,7 @@ public sealed partial class WorkflowEditorPage
 
         int generation = Model.Generation;
         NodePosition? point = await graph.ClientToGraphAsync(request.ClientX, request.ClientY).ConfigureAwait(true);
-        if (generation != Model.Generation)
+        if (point is null || generation != Model.Generation)
         {
             return;
         }
@@ -300,8 +309,8 @@ public sealed partial class WorkflowEditorPage
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
     private async Task ImportAsync() => await GuardAsync(async () =>
     {
-        WorkflowDefinition? definition = importText.TrimStart().StartsWith('{') ? JsonSerializer.Deserialize<WorkflowDefinition>(importText, ContractJson.Options)
-                                                                                : await Api.PostAsync<WorkflowDefinition>("/api/workflows/parse", new WorkflowYamlImport(importText), lifetime.Token).ConfigureAwait(true);
+        WorkflowDefinition? definition = importText.TrimStart().StartsWith('{', StringComparison.Ordinal) ? JsonSerializer.Deserialize<WorkflowDefinition>(importText, ContractJson.Options)
+                                                                                                          : await Api.PostAsync<WorkflowDefinition>("/api/workflows/parse", new WorkflowYamlImport(importText), lifetime.Token).ConfigureAwait(true);
         Model.Import(definition ?? throw new InvalidOperationException(Ui["The workflow could not be parsed."]));
         importOpen = false;
     }).ConfigureAwait(true);

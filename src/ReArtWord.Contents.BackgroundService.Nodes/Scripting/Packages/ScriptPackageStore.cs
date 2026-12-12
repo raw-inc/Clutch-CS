@@ -106,9 +106,11 @@ public sealed class ScriptPackageStore
     {
         using (gate.EnterScope())
         {
+            // 保存時の ID を指定すれば旧構成も読み込めますが、新規の復元には流用しません。
             ScriptPackageEnvironment? existing = Directory.EnumerateFiles(Path.Combine(root, "environments"), "*.json")
                 .Select(ScriptRecordFile.Read<ScriptPackageEnvironment>).OfType<ScriptPackageEnvironment>()
                 .Where(environment => environment.Info is { } info && info.Kind == kind && info.Requested.SequenceEqual(requested)
+                    && (kind != EScriptPackageKind.Nuget || string.Equals(info.Revision, ScriptPackageRules.Identity(kind, requested, info.Installed), StringComparison.Ordinal))
                     && string.Equals(info.PythonPath, pythonPath, StringComparison.Ordinal) && string.Equals(info.PythonVersion, pythonVersion, StringComparison.Ordinal)
                     && string.Equals(info.NodePath, nodePath, StringComparison.Ordinal) && string.Equals(info.NodeVersion, nodeVersion, StringComparison.Ordinal))
                 .MaxBy(environment => environment.Info!.CreatedAt);

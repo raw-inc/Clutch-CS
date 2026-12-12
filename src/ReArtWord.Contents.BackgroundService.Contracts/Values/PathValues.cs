@@ -32,8 +32,8 @@ public static class PathValues
         }
         string prefix = drive ? path[..3]
                               : unc ? "//"
-                                    : path.StartsWith('/') ? "/"
-                                                           : string.Empty;
+                                    : path.StartsWith('/', StringComparison.Ordinal) ? "/"
+                                                                                     : string.Empty;
         string[] parts = path[prefix.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
         bool invalidShare = unc && (parts.Length < 2 || parts[0] is "." or ".." or "?" || parts[1] is "." or "..");
         if (invalidShare)
@@ -45,7 +45,7 @@ public static class PathValues
             ValidateName(parts[index], !unc || 2 <= index);
         }
         string result = prefix + string.Join('/', parts);
-        if (path.EndsWith('/') && !result.EndsWith('/'))
+        if (path.EndsWith('/', StringComparison.Ordinal) && !result.EndsWith('/', StringComparison.Ordinal))
         {
             result += "/";
         }
@@ -60,7 +60,7 @@ public static class PathValues
         string path = Normalize(text);
         bool drive = 1 < path.Length && path[1] == ':';
         bool unc = path.StartsWith("\\\\", StringComparison.Ordinal);
-        if (!windows && (drive || unc) || windows && path.StartsWith('/') && !unc)
+        if (!windows && (drive || unc) || windows && path.StartsWith('/', StringComparison.Ordinal) && !unc)
         {
             throw new FormatException("path.foreignRoot");
         }
@@ -81,7 +81,7 @@ public static class PathValues
         foreach (NodeValue value in values.Skip(1))
         {
             string part = Normalize(value.GetString() ?? throw new FormatException("path.string"));
-            if (part.StartsWith('/') || part.StartsWith('\\') || 1 < part.Length && part[1] == ':')
+            if (part.StartsWith('/', StringComparison.Ordinal) || part.StartsWith('\\', StringComparison.Ordinal) || 1 < part.Length && part[1] == ':')
             {
                 throw new FormatException("path.rootedSegment");
             }
@@ -102,7 +102,7 @@ public static class PathValues
         {
             return;
         }
-        if (name.AsSpan().IndexOfAny(forbidden) != -1 || name.Any(character => character < 32) || name.EndsWith('.') || name.EndsWith(' '))
+        if (name.AsSpan().IndexOfAny(forbidden) != -1 || name.Any(character => character < 32) || name.EndsWith('.', StringComparison.Ordinal) || name.EndsWith(' ', StringComparison.Ordinal))
         {
             throw new FormatException("path.invalidName");
         }

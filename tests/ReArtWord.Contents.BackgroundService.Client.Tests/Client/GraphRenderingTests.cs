@@ -21,6 +21,35 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>不要な親更新を省いても、実際の編集と診断はDOMへ反映されることを確認します。</summary>
 public sealed class GraphRenderingTests
 {
+    /// <summary>親から閉じた場合は、メニュー自体のイベントを待たずに表示を消します。</summary>
+    /// <returns>親から開閉した直後の描画内容を確認します。</returns>
+    [Fact]
+    public async Task ContextMenuClosesWithoutAChildEventAsync()
+    {
+        BrowserTestRuntime script = new();
+        EditorDocument model = new(new(script));
+        WorkflowDefinition document = EditorPresentationCacheTests.Document("{}");
+        await model.LoadAsync(new(document, "base", DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
+        GraphActivator activator = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddSingleton<IComponentActivator>(activator);
+        services.AddSingleton<IJSRuntime>(script);
+        services.AddSingleton(model);
+        services.AddSingleton(new UiText(new(script)));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = renderer.ConfigureAwait(true);
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<GraphContextMenu>().ConfigureAwait(true);
+            activator.Menu!.Open(new MouseEventArgs(), new(10, 20));
+            Assert.Contains("role=\"menu\"", output.ToHtmlString(), StringComparison.Ordinal);
+            activator.Menu.Close();
+            Assert.DoesNotContain("role=\"menu\"", output.ToHtmlString(), StringComparison.Ordinal);
+        }).ConfigureAwait(true);
+    }
+
     /// <summary>ショートカットも既存クリップボード・Undo・ロックと文書世代を尊重します。</summary>
     /// <returns>実コンポーネントからの選択範囲編集の検証です。</returns>
     [Fact]
@@ -196,6 +225,11 @@ public sealed class GraphRenderingTests
     /// <summary>実コンポーネントへ同じ親更新を届けるため、生成したルートだけ保持します。</summary>
     private sealed class GraphActivator : IComponentActivator
     {
+        internal GraphContextMenu? Menu
+        {
+            get; private set;
+        }
+
         internal NodeGraph? Graph
         {
             get; private set;
@@ -206,7 +240,11 @@ public sealed class GraphRenderingTests
         public IComponent CreateInstance(Type componentType)
         {
             IComponent component = (IComponent)Activator.CreateInstance(componentType)!;
-            if (component is NodeGraph graph)
+            if (component is GraphContextMenu menu)
+            {
+                Menu = menu;
+            }
+            else if (component is NodeGraph graph)
             {
                 Graph = graph;
             }

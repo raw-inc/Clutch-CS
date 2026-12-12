@@ -56,7 +56,7 @@ internal static class OscNodeValues
             issues.Add(new("osc.arguments.invalid", "OSC引数型は対応する型タグまたは型定義を順序付きで指定してください。any、decimal、配列、object、任意値の型はOSC引数にできません。", definition.Id, types));
         }
         string? address = settings.ReadText("address");
-        if (!string.IsNullOrEmpty(address) && (!address.StartsWith('/') || address.Contains('\0', StringComparison.Ordinal)))
+        if (!string.IsNullOrEmpty(address) && (!address.StartsWith('/', StringComparison.Ordinal) || address.Contains('\0', StringComparison.Ordinal)))
         {
             issues.Add(new("osc.address.invalid", "OSCアドレスは / から始め、終端文字を含めないでください。", definition.Id, "address"));
         }

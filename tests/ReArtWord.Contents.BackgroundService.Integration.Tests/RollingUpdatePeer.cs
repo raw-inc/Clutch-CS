@@ -45,7 +45,7 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
         Binding = new(nic, "127.0.0.1", "127.255.255.255", port);
         string build = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string repository = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
-        string updater = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", build, "net10.0", Executable("ReArtWord.Contents.BackgroundService.Updater"));
+        string updater = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", build, "net11.0", Executable("ReArtWord.Contents.BackgroundService.Updater"));
         configuration = Path.Combine(directory, "contents.toml");
         File.WriteAllText(configuration, $$"""
             [cluster]
@@ -182,7 +182,7 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
     {
         const string application = "Clutch-CS.CoreService";
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration + "/net10.0", AppContext.BaseDirectory);
+        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration + "/net11.0", AppContext.BaseDirectory);
         List<ReleaseFile> entries = [];
         foreach (string file in TestApplicationOutput.EnumerateFiles(source, application))
         {

@@ -102,7 +102,7 @@ public static class ReleaseVerifier
         string forbidden = "\\:<>\"|?*";
         foreach (string segment in path.Split('/'))
         {
-            bool invalid = segment.Length == 0 || segment is "." or ".." || segment.EndsWith('.') || segment.EndsWith(' ') || segment.Any(character => char.IsControl(character) || forbidden.Contains(character, StringComparison.Ordinal));
+            bool invalid = segment.Length == 0 || segment is "." or ".." || segment.EndsWith('.', StringComparison.Ordinal) || segment.EndsWith(' ', StringComparison.Ordinal) || segment.Any(character => char.IsControl(character) || forbidden.Contains(character, StringComparison.Ordinal));
             string device = segment.Split('.')[0].ToUpperInvariant();
             bool reserved = device is "CON" or "PRN" or "AUX" or "NUL" || (device.Length == 4 && (device.StartsWith("COM", StringComparison.Ordinal) || device.StartsWith("LPT", StringComparison.Ordinal)) && char.IsAsciiDigit(device[3]));
             if (invalid || reserved)

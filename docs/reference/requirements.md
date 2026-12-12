@@ -38,7 +38,7 @@ ClientHost は複数の NIC から独立したクラスターを観測し、Dash
 
 全ピア更新の並列数は 1〜3、既定は 2 です。同じ PC や同じクラスターを同時に更新せず、3 ピア以上のクラスターでは、更新中も Ready の過半数を維持します。詳しい手順と失敗時の動作は[更新](update-process.md)を参照してください。
 
-DB 接続は SQLite・PostgreSQL・Redis、コードを記述するノードは .NET 10 の C#・Python・Node.js の JavaScript に対応します。C# は専用アナライザー、Python と JavaScript は静的解析で、WorkflowEditor が扱える引数・戻り値の型を確認します。推定できない型は利用者が選択します。型の確認のためにコードを実行することはありません。
+DB 接続は SQLite・PostgreSQL・Redis、コードを記述するノードは .NET 11 の C#・Python・Node.js の JavaScript に対応します。C# は専用アナライザー、Python と JavaScript は静的解析で、WorkflowEditor が扱える引数・戻り値の型を確認します。推定できない型は利用者が選択します。型の確認のためにコードを実行することはありません。
 
 依存パッケージは Dashboard からピアごとに管理します。NuGet・pip・npm のバージョンと依存関係を解析時に保存し、実行時にも同じ構成を使用します。パッケージの更新をワークフローへ取り込むには、再解析して保存してください。利用方法は[DB 接続](nodes/databases.md)と[スクリプト](nodes/scripting.md)に記載しています。
 
@@ -435,7 +435,7 @@ Windows の対話型セットアップは、インストール・更新・修復
 
 ### 動作環境と検証
 
-Windows x64 を必須の検証環境とします。Linux x64、Linux Arm、macOS arm64 は Best-Effort とし、OS 固有の機能は対応状況を各機能の資料に記載します。AVX2 は必須とせず、.NET と依存ライブラリが CPU の対応状況に応じて提供する最適化を利用します。実際に検証した OS、デバイス、GPU、実行権限は、試験結果に記録します。
+Windows x64 を必須の検証環境とします。Linux x64、Linux Arm、macOS arm64 は Best-Effort とし、OS 固有の機能は対応状況を各機能の資料に記載します。x64 版には x86-64-v2 以上の CPU が必要です。AVX2 は必須とせず、.NET と依存ライブラリが CPU の対応状況に応じて提供する最適化を利用します。実際に検証した OS、デバイス、GPU、実行権限は、試験結果に記録します。
 
 通常ビルドでは共通 SourceCodeQuality アナライザーを有効にし、単体試験・結合試験を実行します。分散機能は複数の実プロセスと実通信で検証します。性能の測定方法は[性能試験](../development/performance-tests.md)、配布の生成方法は[セットアップと配布](../../installer/README.md)を参照してください。
 

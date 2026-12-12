@@ -25,7 +25,7 @@ internal static class CliArchive
                 id = Guid.Parse(specified);
             }
             ArgumentOutOfRangeException.ThrowIfEqual(id, Guid.Empty);
-            await error.WriteLineAsync("operationId=" + id.ToString("D")).ConfigureAwait(false);
+            await error.WriteLineAsync("operationId=" + id.ToString("D"), cancellationToken).ConfigureAwait(false);
             using SocketsHttpHandler handler = new() { AllowAutoRedirect = false, UseProxy = false };
             using HttpClient client = new(handler) { BaseAddress = command.BaseAddress, Timeout = TimeSpan.FromSeconds(60), MaxResponseContentBufferSize = 2097152 };
             await CommandLineApplication.VerifyClientHostAsync(client, cancellationToken).ConfigureAwait(false);
@@ -161,7 +161,7 @@ internal static class CliArchive
             {
                 code = 130;
             }
-            await error.WriteLineAsync("Archive operation could not be confirmed: " + exception.GetType().Name + "; operationId=" + id.ToString("D") + ". No automatic retry.").ConfigureAwait(false);
+            await error.WriteLineAsync("Archive operation could not be confirmed: " + exception.GetType().Name + "; operationId=" + id.ToString("D") + ". No automatic retry.", CancellationToken.None).ConfigureAwait(false);
             return code;
         }
     }

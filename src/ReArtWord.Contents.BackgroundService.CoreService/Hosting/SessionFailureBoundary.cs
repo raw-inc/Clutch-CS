@@ -101,7 +101,7 @@ internal sealed class SessionFailureBoundary(IWorkflowLog log, string peerId)
         {
             try
             {
-                await Console.Error.WriteLineAsync($"Session.Failed {component} {id:D} {phase} {exceptionType}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync($"Session.Failed {component} {id:D} {phase} {exceptionType}", CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception fallbackError) when (IsRecoverable(fallbackError))
             {

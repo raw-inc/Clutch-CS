@@ -116,7 +116,7 @@ public sealed class DesktopAnnotationProcessTests
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string path = Path.GetFullPath("../../../Management/FixtureHost/bin/" + configuration
-            + "/net10.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
+            + "/net11.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
         ProcessStartInfo start = new(path) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add(pipe); start.ArgumentList.Add(group);
         return Process.Start(start) ?? throw new IOException("Worker did not start.");

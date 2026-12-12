@@ -1,12 +1,11 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
 /// <summary>起動IDを一度取得し、待機中の時刻判定にはOSの経過時間を使います。</summary>
-internal static partial class SystemBootObservation
+internal static class SystemBootObservation
 {
     private static readonly Lazy<string?> identity = new(ReadIdentity);
 
@@ -23,7 +22,7 @@ internal static partial class SystemBootObservation
             double milliseconds;
             if (OperatingSystem.IsWindows())
             {
-                milliseconds = GetTickCount64();
+                milliseconds = WindowsUptime.Milliseconds;
             }
             else
             {
@@ -83,11 +82,4 @@ internal static partial class SystemBootObservation
         DateTimeOffset timestamp = new(created.ToUniversalTime());
         return "windows:" + record.ToString(CultureInfo.InvariantCulture) + ":" + timestamp.UtcTicks.ToString(CultureInfo.InvariantCulture);
     }
-
-    /// <summary>.NET側のawake-time実装ではなく、休止期間も含むWindowsの経過時間を取得します。</summary>
-    /// <returns>OS起動からのミリ秒です。</returns>
-    [LibraryImport("kernel32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [SupportedOSPlatform("windows")]
-    private static partial ulong GetTickCount64();
 }

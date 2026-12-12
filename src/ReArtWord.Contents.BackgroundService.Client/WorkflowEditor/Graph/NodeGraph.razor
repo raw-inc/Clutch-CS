@@ -132,3 +132,7 @@
 }
 @if(problem is not null){<p class="notice error">@Ui[problem]</p>}
 <GraphContextMenu @ref="contextMenu" Changed="ContextChangedAsync" ExtractRequested="ExtractRequested" />
+@if (interopFailed)
+{
+    <p class="notice" role="alert">@Ui["display.controls.unavailable"]</p>
+}

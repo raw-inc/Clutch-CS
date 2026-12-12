@@ -2,7 +2,7 @@
 param(
     [string]$NugetRoot = (Join-Path $env:USERPROFILE '.nuget/packages'),
     [string]$RuntimeIdentifier = 'win-x64',
-    [string]$RuntimeVersion = '10.0.16'
+    [string]$RuntimeVersion = '11.0.1'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ThirdParty/Read-Notice.ps1')

@@ -43,7 +43,7 @@ public sealed class WakeRelayProcessTests
             {
                 suffix = ".exe";
             }
-            string executable = Path.GetFullPath("../../../../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/bin/" + build + "/net10.0/ContentsDesktopFixture" + suffix, AppContext.BaseDirectory);
+            string executable = Path.GetFullPath("../../../../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/bin/" + build + "/net11.0/ContentsDesktopFixture" + suffix, AppContext.BaseDirectory);
             ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
             start.ArgumentList.Add("wake-relay");
             start.ArgumentList.Add(configuration);

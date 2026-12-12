@@ -63,7 +63,7 @@ internal static class HttpDecoder
             throw new FormatException("Duplicate or conflicting HTTP length declarations.");
         }
 
-        if (response && (start[1].StartsWith('1') || string.Equals(start[1], noContentStatus, StringComparison.Ordinal) || string.Equals(start[1], notModifiedStatus, StringComparison.Ordinal)))
+        if (response && (start[1].StartsWith('1', StringComparison.Ordinal) || string.Equals(start[1], noContentStatus, StringComparison.Ordinal) || string.Equals(start[1], notModifiedStatus, StringComparison.Ordinal)))
         {
             consumed = offset;
             return message;

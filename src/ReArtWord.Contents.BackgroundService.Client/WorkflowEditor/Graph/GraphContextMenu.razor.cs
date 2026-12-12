@@ -76,9 +76,12 @@ public sealed partial class GraphContextMenu
     /// <summary>メニューを閉じます。</summary>
     public void Close()
     {
-        visible = false;
+        Dismiss();
         StateHasChanged();
     }
+
+    /// <summary>メニュー内のイベントは Blazor が再描画するため、親から閉じる場合だけ Close で再描画を要求します。</summary>
+    private void Dismiss() => visible = false;
 
     /// <summary>Escapeで選択や文書を変更せず閉じます。</summary>
     private void Key(KeyboardEventArgs args)
@@ -86,7 +89,7 @@ public sealed partial class GraphContextMenu
         string escape = "Escape";
         if (string.Equals(args.Key, escape, StringComparison.Ordinal))
         {
-            Close();
+            Dismiss();
         }
     }
 
@@ -124,7 +127,7 @@ public sealed partial class GraphContextMenu
     {
         if (Current && selection.Count != 0)
         {
-            Close();
+            Dismiss();
             await ExtractRequested.InvokeAsync(selection.ToArray()).ConfigureAwait(true);
         }
     }
@@ -155,7 +158,7 @@ public sealed partial class GraphContextMenu
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIイベントの固定署名です。")]
     private Task FinishAsync()
     {
-        Close();
+        Dismiss();
         return Changed.InvokeAsync();
     }
 }
