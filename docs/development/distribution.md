@@ -4,7 +4,7 @@
 
 配布物には Installer、CoreService、ClientHost、Updater、CLI、通信キャプチャ用プログラム、ライセンス表記を含めます。
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
-発行ツールの実行には、SDKに加えて .NET Runtime 10.0.15 以降の10.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)をインストールしてください。
+発行ツールの実行には、SDKに加えて .NET Runtime 10.0.16 以降の10.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)をインストールしてください。
 
 ## Windows の配布物を生成する
 
@@ -149,6 +149,16 @@ Windows は必須対応環境です。Linux・macOS は Best-Effort とし、配
 
 ## 第三者ライブラリの表記を更新する
 
-依存版を更新した際は restore 後に `installer/Update-OssNotices.ps1` を実行し、生成された版・本文を確認してコミットしてください。既定の対象は Windows x64 です。別の配布先やランタイムを使う場合は、配布ビルドと同じ `-RuntimeIdentifier`、`-RuntimeVersion` を指定してください。
+依存パッケージを更新したら、配布先のランタイムも復元してから Web クライアントのライセンス一覧を生成してください。Windows x64 の場合は次のコマンドを実行します。
+
+~~~powershell
+dotnet restore Clutch-CS.slnx
+dotnet restore src/ReArtWord.Contents.BackgroundService.ClientHost -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RuntimeFrameworkVersion=10.0.16
+./installer/Update-OssNotices.ps1
+~~~
+
+別の配布先やランタイムを使う場合は、ClientHost の復元時に指定する値と、`Update-OssNotices.ps1` の `-RuntimeIdentifier`、`-RuntimeVersion` を配布ビルドに揃えてください。
+
+インストーラーのライセンス一覧は配布物の作成時に `.work/third-party` に生成されます。生成された版と本文を確認し、`src/ReArtWord.Contents.BackgroundService.Installer/ThirdParty/catalog.json` に反映して、Web クライアントの一覧と一緒にコミットしてください。
 
 ライセンスの選択と補足通知は `installer/ThirdParty/packages.json` で管理し、インストーラーと Web クライアントに反映します。
