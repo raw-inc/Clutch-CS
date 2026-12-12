@@ -100,8 +100,16 @@ public sealed partial class NodeGraph
         dragging = node.Id;
         startClient = new(e.ClientX, e.ClientY);
         int generation = Model.Generation;
-        NodePosition? point = await Script.InvokeAsync<NodePosition>("contentsBrowser.beginDrag", UiCancellation, canvas, e.ClientX, e.ClientY, e.PointerId).ConfigureAwait(true);
-        if (!string.Equals(dragging, node.Id, StringComparison.Ordinal) || generation != Model.Generation || !ReferenceEquals(dragDocument, Model.Draft.Document))
+        NodePosition? point;
+        try
+        {
+            point = await Script.InvokeAsync<NodePosition>("contentsBrowser.beginDrag", UiCancellation, canvas, e.ClientX, e.ClientY, e.PointerId).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            point = null;
+        }
+        if (point is null || !string.Equals(dragging, node.Id, StringComparison.Ordinal) || generation != Model.Generation || !ReferenceEquals(dragDocument, Model.Draft.Document))
         {
             await CancelDragAsync().ConfigureAwait(true);
             return;
@@ -171,8 +179,8 @@ public sealed partial class NodeGraph
             return;
         }
         int version = connectionVersion;
-        NodePosition point = await ClientToGraphAsync(args.ClientX, args.ClientY).ConfigureAwait(true);
-        if (disposed || version != connectionVersion || dragging is null || !ReferenceEquals(dragDocument, Model.Draft.Document))
+        NodePosition? point = await ClientToGraphAsync(args.ClientX, args.ClientY).ConfigureAwait(true);
+        if (point is null || disposed || version != connectionVersion || dragging is null || !ReferenceEquals(dragDocument, Model.Draft.Document))
         {
             await CancelDragAsync().ConfigureAwait(true);
             return;
@@ -270,8 +278,8 @@ public sealed partial class NodeGraph
     private async Task OpenBackgroundMenuAsync(MouseEventArgs args)
     {
         WorkflowDefinition current = Model.Draft.Document;
-        NodePosition point = await ClientToGraphAsync(args.ClientX, args.ClientY).ConfigureAwait(true);
-        if (ReferenceEquals(current, Model.Draft.Document))
+        NodePosition? point = await ClientToGraphAsync(args.ClientX, args.ClientY).ConfigureAwait(true);
+        if (point is not null && ReferenceEquals(current, Model.Draft.Document))
         {
             contextMenu?.Open(args, point);
         }
@@ -340,18 +348,6 @@ public sealed partial class NodeGraph
             Model.SelectedNode = id;
             Model.SelectedWire = null;
             await SelectionChanged.InvokeAsync().ConfigureAwait(true);
-        }
-    }
-
-    /// <summary>接続の選択キーを編集操作へ変換します。</summary>
-    /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
-    private async Task WireKeyAsync(int index, KeyboardEventArgs args)
-    {
-        if (string.Equals(args.Key, EnterKey, StringComparison.Ordinal))
-        {
-            await SelectWireAsync(index).ConfigureAwait(true);
         }
     }
 }

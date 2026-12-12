@@ -248,7 +248,7 @@ public sealed partial class RecipePreview
 
     /// <summary>配置接頭辞の代わりに定義内の識別子を表示します。</summary>
     /// <returns>読みやすい元のIDです。</returns>
-    private static string LocalId(string id) => Uri.UnescapeDataString(id[(id.LastIndexOf('/') + 1)..]);
+    private static string LocalId(string id) => Uri.UnescapeDataString(id[(id.LastIndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     /// <summary>長い公開名は全体レイアウトを崩さず表示します。</summary>
     /// <returns>ポートの短い表示名です。</returns>

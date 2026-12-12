@@ -13,6 +13,8 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Graph;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razor が生成する公開 partial 宣言と同じコンポーネント型を構成するため。")]
 public sealed partial class NodeGraph : IAsyncDisposable
 {
+    private bool interopFailed;
+
     /// <summary>押下されたノードを明示入口にした実行を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback<string> ButtonPressed
@@ -98,11 +100,10 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (disposed)
+        if (disposed || interopFailed)
         {
             return;
         }
-
         await renderGate.WaitAsync(UiCancellation).ConfigureAwait(true);
         try
         {
@@ -146,6 +147,11 @@ public sealed partial class NodeGraph : IAsyncDisposable
             {
                 await connections.InvokeVoidAsync("update", UiCancellation).ConfigureAwait(true);
             }
+        }
+        catch (JSException)
+        {
+            interopFailed = true;
+            RequestRenderFromEvent();
         }
         finally
         {

@@ -199,7 +199,14 @@ public sealed partial class MainLayout : IAsyncDisposable
     {
         if (!string.Equals(visibleNavigation, Navigation.Uri, StringComparison.Ordinal))
         {
-            await Script.InvokeVoidAsync("contentsBrowser.revealNavigation", lifetime.Token).ConfigureAwait(true);
+            try
+            {
+                await Script.InvokeVoidAsync("contentsBrowser.revealNavigation", lifetime.Token).ConfigureAwait(true);
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+                // 選択中の項目へのスクロールに失敗しても、ページの移動は完了しています。
+            }
             visibleNavigation = Navigation.Uri;
         }
     }

@@ -15,6 +15,7 @@ public sealed partial class HostManagerView
         get; set;
     } = null!;
 
+    private bool mountFailed;
     private ElementReference surface;
     private IJSObjectReference? module;
     private string? language;
@@ -25,15 +26,27 @@ public sealed partial class HostManagerView
     [SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でUiCancellationを使用します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (string.Equals(language, Ui.Language, StringComparison.Ordinal))
+        if (mountFailed || string.Equals(language, Ui.Language, StringComparison.Ordinal))
         {
             return;
         }
-        module ??= await Script.InvokeAsync<IJSObjectReference>("import", UiCancellation, "./host-manager/index.js").ConfigureAwait(true);
-        string[] keys = await module.InvokeAsync<string[]>("textKeys", UiCancellation).ConfigureAwait(true);
-        Dictionary<string, string> labels = keys.ToDictionary(key => key, key => Ui[key], StringComparer.Ordinal);
-        await module.InvokeVoidAsync("mount", UiCancellation, surface, labels).ConfigureAwait(true);
-        language = Ui.Language;
+        try
+        {
+            module ??= await Script.InvokeAsync<IJSObjectReference>("import", UiCancellation, "./host-manager/index.js").ConfigureAwait(true);
+            string[] keys = await module.InvokeAsync<string[]>("textKeys", UiCancellation).ConfigureAwait(true);
+            Dictionary<string, string> labels = keys.ToDictionary(key => key, key => Ui[key], StringComparer.Ordinal);
+            await module.InvokeVoidAsync("mount", UiCancellation, surface, labels).ConfigureAwait(true);
+            language = Ui.Language;
+        }
+        catch (OperationCanceledException) when (UiCancellation.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (JSException)
+        {
+            mountFailed = true;
+            RequestRenderFromEvent();
+        }
     }
 
     /// <summary>画面の通信と監視を閉じ、ClientHostの受付済み処理は維持します。</summary>
@@ -42,12 +55,24 @@ public sealed partial class HostManagerView
     [SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposableの固定署名です。")]
     public override async ValueTask DisposeAsync()
     {
-        if (module is not null)
+        try
         {
-            await module.InvokeVoidAsync("unmount", surface).ConfigureAwait(true);
-            await module.DisposeAsync().ConfigureAwait(true);
+            if (module is not null)
+            {
+                await using (module.ConfigureAwait(true))
+                {
+                    await module.InvokeVoidAsync("unmount", surface).ConfigureAwait(true);
+                }
+            }
         }
-        await base.DisposeAsync().ConfigureAwait(true);
-        GC.SuppressFinalize(this);
+        catch (JSDisconnectedException)
+        {
+            // ブラウザーとの接続が切れた後は、画面側の後処理を依頼できません。
+        }
+        finally
+        {
+            await base.DisposeAsync().ConfigureAwait(true);
+            GC.SuppressFinalize(this);
+        }
     }
 }

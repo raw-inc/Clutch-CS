@@ -25,6 +25,8 @@ public sealed partial class NodeQuickAdd : IAsyncDisposable
         set;
     } = null!;
 
+    private bool interopFailed;
+
     /// <summary>追加位置を解決するキャンバスのDOM参照です。</summary>
     [Parameter]
     public ElementReference CanvasHost
@@ -94,11 +96,10 @@ public sealed partial class NodeQuickAdd : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (disposed)
+        if (disposed || interopFailed)
         {
             return;
         }
-
         await renderGate.WaitAsync(UiCancellation).ConfigureAwait(true);
         try
         {
@@ -148,6 +149,11 @@ public sealed partial class NodeQuickAdd : IAsyncDisposable
                     focusSearch = false;
                 }
             }
+        }
+        catch (JSException)
+        {
+            interopFailed = true;
+            RequestRenderFromEvent();
         }
         finally
         {
@@ -207,7 +213,14 @@ public sealed partial class NodeQuickAdd : IAsyncDisposable
         open = false;
         if (binding is not null)
         {
-            await binding.InvokeVoidAsync("close", UiCancellation).ConfigureAwait(true);
+            try
+            {
+                await binding.InvokeVoidAsync("close", UiCancellation).ConfigureAwait(true);
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+                // ポップアップは非表示にしたので、ブラウザーが応答しなくても再描画します。
+            }
         }
 
         if (!disposed)

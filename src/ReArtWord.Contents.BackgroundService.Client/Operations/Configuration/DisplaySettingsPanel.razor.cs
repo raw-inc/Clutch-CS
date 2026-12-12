@@ -34,7 +34,14 @@ public sealed partial class DisplaySettingsPanel
     protected override async Task OnInitializedAsync()
     {
         zoneId = Preferences.Zone.Id;
-        theme = await Js.InvokeAsync<string>("contentsTheme.get", UiCancellation).ConfigureAwait(true);
+        try
+        {
+            theme = await Js.InvokeAsync<string>("contentsTheme.get", UiCancellation).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            message = "display.theme.readFailed";
+        }
     }
 
     /// <summary>表示用設定だけを保存します。</summary>

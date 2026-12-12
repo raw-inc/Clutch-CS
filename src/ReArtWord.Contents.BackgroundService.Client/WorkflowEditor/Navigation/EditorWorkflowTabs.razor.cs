@@ -282,7 +282,14 @@ public sealed partial class EditorWorkflowTabs
         if (revealSelected)
         {
             revealSelected = false;
-            await Browser.InvokeVoidAsync("contentsBrowser.revealTab", UiCancellation, tabStrip).ConfigureAwait(true);
+            try
+            {
+                await Browser.InvokeVoidAsync("contentsBrowser.revealTab", UiCancellation, tabStrip).ConfigureAwait(true);
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+                // タブのスクロールに失敗しても、続くレイアウトの保存は必要です。
+            }
         }
         if (layoutNeedsSave)
         {

@@ -1,4 +1,6 @@
 {
+  "display.controls.unavailable": "Could not initialize the controls. Reload the page.",
+  "display.discard.unconfirmed": "Could not confirm whether to discard your changes. The dialog is still open.",
   "display.settings.title": "Display settings",
   "display.settings.save": "Save display settings",
   "display.settings.saved": "Display settings saved for this browser.",
@@ -6,6 +8,7 @@
   "display.theme.system": "Use device setting",
   "display.theme.light": "Light",
   "display.theme.dark": "Dark",
+  "display.theme.readFailed": "Could not read the theme. Check your selection before saving.",
   "display.theme.writeFailed": "The theme was applied to this tab but could not be saved.",
   "display.timezone.label": "Display time zone",
   "display.timezone.help": "Used for displayed times and log searches in this browser. Defaults to UTC.",

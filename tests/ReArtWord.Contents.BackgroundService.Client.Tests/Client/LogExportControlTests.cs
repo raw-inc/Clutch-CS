@@ -103,6 +103,8 @@ public sealed class LogExportControlTests
     }
 
     /// <summary>本文を受け取らず、リンク起動だけを観測します。</summary>
+    // 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
     private sealed class DownloadScript : IJSRuntime
     {
         internal string? Url

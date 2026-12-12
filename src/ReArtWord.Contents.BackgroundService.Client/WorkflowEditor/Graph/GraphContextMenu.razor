@@ -1,6 +1,6 @@
 @if(visible)
 {
-    <div class="graph-menu-shade" @onclick="Close" @oncontextmenu="Close" @oncontextmenu:preventDefault="true"></div>
+    <div class="graph-menu-shade" @onclick="Dismiss" @oncontextmenu="Dismiss" @oncontextmenu:preventDefault="true"></div>
     <div @ref="menu" class="graph-context-menu" @oncontextmenu:preventDefault="true" role="menu" tabindex="-1" style="@Style" @onkeydown="Key" @onclick:stopPropagation="true">
         @if(wire is null)
         {

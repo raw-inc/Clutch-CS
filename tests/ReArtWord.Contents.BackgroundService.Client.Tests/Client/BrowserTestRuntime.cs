@@ -6,6 +6,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 
 /// <summary>ブラウザー保存の所有範囲と障害を再現します。</summary>
+// 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
 internal sealed class BrowserTestRuntime : IJSRuntime
 {
     internal Dictionary<Guid, OperationRecord> Operations

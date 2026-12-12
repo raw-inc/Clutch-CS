@@ -13,6 +13,27 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>操作ごとの永続化と、副作用の前後に起きる保存障害を確認します。</summary>
 public sealed class OperationJournalTests
 {
+    /// <summary>同じ切断でも画面側が取り消したときだけ、元のトークンを伴う取消しとして通知します。</summary>
+    /// <returns>ブラウザー切断と取消しの区別です。</returns>
+    [Fact]
+    public async Task DisconnectedStorageHonorsTheCallersCancellationAsync()
+    {
+        BrowserTestRuntime browser = new()
+        {
+            RejectRead = _ => throw new JSDisconnectedException("disconnected"),
+            RejectWrite = (_, _) => throw new JSDisconnectedException("disconnected"),
+        };
+        BrowserStorage storage = new(browser);
+        await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.ReadTextAsync("test").AsTask()).ConfigureAwait(true);
+        await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.WriteTextAsync("test", "value").AsTask()).ConfigureAwait(true);
+        using CancellationTokenSource stop = new();
+        await stop.CancelAsync().ConfigureAwait(true);
+        OperationCanceledException read = await Assert.ThrowsAsync<OperationCanceledException>(() => storage.ReadTextAsync("test", cancellationToken: stop.Token).AsTask()).ConfigureAwait(true);
+        OperationCanceledException write = await Assert.ThrowsAsync<OperationCanceledException>(() => storage.WriteTextAsync("test", "value", cancellationToken: stop.Token).AsTask()).ConfigureAwait(true);
+        Assert.Equal(stop.Token, read.CancellationToken);
+        Assert.Equal(stop.Token, write.CancellationToken);
+    }
+
     /// <summary>履歴を記録できない場合は送信せず、そのIDを案内します。</summary>
     /// <returns>送信前保存の確認です。</returns>
     [Fact]

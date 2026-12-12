@@ -269,6 +269,8 @@ public sealed class LogViewerAccessTests
     }
 
     /// <summary>保存領域は実テスト実装を使い、ブラウザー専用の装飾だけを省略します。</summary>
+    // 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
     private sealed class LayoutScript : IJSRuntime
     {
         private readonly BrowserTestRuntime storage = new();
