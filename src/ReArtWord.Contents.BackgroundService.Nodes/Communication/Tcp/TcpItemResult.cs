@@ -6,4 +6,4 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Communication.Tcp;
 /// <param name="Result">一件の入力結果。EOFはnull。</param>
 /// <param name="Emitted">入力結果を既に通知したか。</param>
 /// <param name="CloseConnection">次の接続へ移るか。</param>
-internal sealed record TcpItemResult(NodeResult? Result, bool Emitted = false, bool CloseConnection = false);
+internal readonly record struct TcpItemResult(NodeResult? Result, bool Emitted = false, bool CloseConnection = false);

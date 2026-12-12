@@ -333,5 +333,10 @@ internal sealed class WorkflowActivation
     }
 
     /// <summary>本文を検証した反映希望と、その時点で実採用していた計画です。</summary>
+    // 抑制理由: 同じ WF の再適用では ConcurrentDictionary の既存キーを上書きします。
+    // 参照を2つ持つ構造体は一度に書き換えられず、更新のたびに辞書のノードも再作成されます。
+    // 参照を2つ持つ型での比較では、上書き1回あたりの割り当ては参照型で約32 B、値型で約56 B でした（.NET 10 x64）。
+    // https://github.com/dotnet/runtime/blob/v10.0.16/src/libraries/System.Collections.Concurrent/src/System/Collections/Concurrent/ConcurrentDictionary.cs#L967-L992
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW175", Justification = "既存キーの更新時に辞書のノードを再利用するため、参照型を維持します。")]
     private sealed record ObservedActivation(string Fingerprint, CompiledWorkflow Plan);
 }
