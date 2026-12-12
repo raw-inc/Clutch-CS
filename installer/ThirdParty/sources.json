@@ -55,7 +55,7 @@
     "file": "SQLitePCLRaw-notices.txt"
   },
   {
-    "url": "https://raw.githubusercontent.com/dotnet/runtime/v10.0.0/LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/dotnet/runtime/v11.0.1/LICENSE.TXT",
     "sha256": "CFC21F5E8BD655AE997EEC916138B707B1D290B83272C02A95C9F821B8C87310",
     "file": "dotnet.txt"
   },
