@@ -32,6 +32,9 @@ dotnet restore Clutch-CS.slnx
 アナライザーは restore 時に[公開リポジトリ](https://github.com/raw-inc/ReArtWord.CSharp.SourceCodeQuality.Analyzers)の `main` から取得され、[accepted-commit.txt](../../eng/analyzers/source-quality-core/accepted-commit.txt) に記録したコミットが使用されます。専用の認証情報は不要です。
 取得エラーや診断が出た場合は、アナライザーを有効にしたまま原因を解消してください。
 
+一部の診断では、対応する IDE から修正候補を選べます。通常のビルドではソースコードは変わりません。
+修正候補を適用する前に、変更内容を確認してください。一括修正できる規則は、[Core](https://github.com/raw-inc/ReArtWord.CSharp.SourceCodeQuality.Analyzers/blob/v1.3.0/docs/rules/core.md#コード修正)・[MVVM](https://github.com/raw-inc/ReArtWord.CSharp.SourceCodeQuality.Analyzers/blob/v1.3.0/docs/rules/mvvm.md#コード修正) の一覧を参照してください。
+
 ビルドには `Version.props` に指定したバージョンを使用します。更新方法は[バージョン管理](versioning.md)を参照してください。
 
 ## 変更に対応するテストを実行する

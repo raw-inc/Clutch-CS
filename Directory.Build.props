@@ -33,6 +33,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.NetAnalyzers" PrivateAssets="all" />
     <ProjectReference Include="$(ContentsSourceQualityAnalyzerProjectPath)" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="$(ContentsSourceQualityAnalyzerRepositoryPath)/src/ReArtWord.CSharp.SourceCodeQuality.Core.CodeFixes/ReArtWord.CSharp.SourceCodeQuality.Core.CodeFixes.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)Directory.Build.props" />
     <AdditionalFiles Include="$(MSBuildProjectFullPath)" />
   </ItemGroup>
