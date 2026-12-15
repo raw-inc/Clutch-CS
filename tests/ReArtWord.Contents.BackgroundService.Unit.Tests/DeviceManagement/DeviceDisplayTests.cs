@@ -110,8 +110,8 @@ public sealed class DeviceDisplayTests
         {
             get; set;
         } = new(new string('a', 64), @"\\.\DISPLAY1", "Monitor", true, 1,
-
             new(1280, 720, 60, 32, 0), [new(1280, 720, 60, 32, 0), new(1920, 1080, 60, 32, 0)]);
+
         internal int Calls
         {
             get; private set;
