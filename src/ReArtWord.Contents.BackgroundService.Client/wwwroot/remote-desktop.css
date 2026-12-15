@@ -1219,3 +1219,60 @@
         color: var(--accent);
     }
 }
+
+.desktop-workspace[data-pinned] .desktop-deck > details {
+    display: none;
+}
+
+.desktop-workspace[data-pinned] .desktop-toolbar {
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    padding: 2px 6px;
+    align-items: center;
+    border: 0;
+    overflow: auto;
+}
+
+.desktop-workspace[data-pinned] .desktop-toolbar button {
+    padding: 3px;
+    min-width: 27px;
+    min-height: 29px;
+    height: 30px;
+}
+
+.desktop-workspace[data-pinned] .desktop-display-controls {
+    margin-left: auto;
+}
+
+.desktop-workspace[data-pinned] .desktop-keybar {
+    gap: 2px;
+}
+
+.desktop-workspace[data-pinned] .desktop-keybar button {
+    font-size: 10px;
+}
+
+.desktop-workspace[data-pinned] .desktop-targets .desktop-connect {
+    display: none;
+}
+
+.desktop-workspace[data-pinned] .desktop-targets {
+    padding: 2px 7px;
+    flex: none;
+    border-right: 1px solid var(--line);
+}
+
+.desktop-workspace[data-pinned] .desktop-targets > strong {
+    max-width: 152px;
+}
+
+.desktop-workspace[data-pinned] .desktop-targets button {
+    height: 30px;
+    min-height: 30px;
+}
+
+.desktop-workspace[data-pinned] .desktop-viewport:not([data-single-monitor="true"]) .desktop-monitor:only-child > span {
+    display: none;
+}

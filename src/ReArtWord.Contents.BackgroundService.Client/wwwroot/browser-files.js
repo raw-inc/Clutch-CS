@@ -16,8 +16,8 @@ export async function browserFilesView(root, ctx)
     const toolbar = document.createElement('div');
     toolbar.className = 'tool-toolbar file-transfer-scope browser-file-scope tool-connection';
     const cluster = document.createElement('select'), host = document.createElement('select');
-    cluster.setAttribute('aria-label', ctx.t('Cluster', 'クラスタ'));
-    host.setAttribute('aria-label', ctx.t('Host', 'ホスト'));
+    cluster.setAttribute('aria-label', ctx.t('Cluster', 'Cluster'));
+    host.setAttribute('aria-label', ctx.t('Host', 'Host'));
     const status = document.createElement('span');
     status.className = 'tool-status';
     status.setAttribute('role', 'status');
@@ -35,11 +35,11 @@ export async function browserFilesView(root, ctx)
     root.append(toolbar, help, split, queue);
     let peers = [], target, localRoot, busy = false, disposed = false, transfer, drag, choosing = false, jobTimer;
     const jobs = [], panes = [];
-    const reload = ctx.button(ctx.t('Refresh hosts', 'ホスト一覧を更新'), loadAsync);
+    const reload = ctx.button(ctx.t('Refresh hosts', 'Host 一覧を更新'), loadAsync);
     setControlLabel(reload, ctx.icon('refresh'));
     const clusterLabel = document.createElement('label'), hostLabel = document.createElement('label');
-    clusterLabel.textContent = ctx.t('Cluster', 'クラスタ');
-    hostLabel.textContent = ctx.t('Host', 'ホスト');
+    clusterLabel.textContent = ctx.t('Cluster', 'Cluster');
+    hostLabel.textContent = ctx.t('Host', 'Host');
     clusterLabel.append(cluster);
     hostLabel.append(host);
     const overwrite = createOverwriteFileControl(ctx);
@@ -59,7 +59,7 @@ export async function browserFilesView(root, ctx)
     function hostOptions()
     {
         const prior = host.value;
-        host.replaceChildren(new Option(ctx.t('Select a host', 'ホストを選択'), ''));
+        host.replaceChildren(new Option(ctx.t('Select a host', 'Host を選択'), ''));
         for (const id of hostIds(peers, cluster.value))
         {
             host.add(new Option(id, id));
@@ -98,7 +98,7 @@ export async function browserFilesView(root, ctx)
         }
         peers = discovered;
         const prior = cluster.value;
-        cluster.replaceChildren(new Option(ctx.t('Automatic cluster', '自動クラスタ'), ''));
+        cluster.replaceChildren(new Option(ctx.t('Automatic cluster', 'Cluster を自動選択'), ''));
         for (const id of [...new Set(peers.map(item => item.clusterId))].sort())
         {
             cluster.add(new Option(id, id));
@@ -125,7 +125,7 @@ export async function browserFilesView(root, ctx)
         section.className = 'file-pane';
         const title = document.createElement('h2');
         title.className = 'file-pane-title';
-        title.textContent = local ? ctx.t('This device', 'この端末') : ctx.t('Host', 'ホスト');
+        title.textContent = local ? ctx.t('This device', 'この端末') : ctx.t('Host', 'Host');
         title.prepend(ctx.icon('monitor'));
         const navigation = document.createElement('div');
         navigation.className = 'toolbar file-navigation';

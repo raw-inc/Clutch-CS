@@ -18,7 +18,7 @@ export async function terminalView(root, ctx)
     const sidebarDetails = document.createElement('details'), sidebarSummary = document.createElement('summary');
     sidebarDetails.className = 'terminal-sources';
     sidebarDetails.open = true;
-    sidebarSummary.textContent = ctx.t('Peers and shared sessions', 'ピアと共有セッション');
+    sidebarSummary.textContent = ctx.t('Peers and shared sessions', 'Peer と共有セッション');
     sidebarDetails.append(sidebarSummary, sidebar);
     const sources = document.createElement('clutch-scroll-area');
     sources.className = 'terminal-source-scroll';
@@ -227,7 +227,7 @@ export async function terminalView(root, ctx)
         sessions.append(sessionHeading);
         const hint = document.createElement('p');
         hint.className = 'muted';
-        hint.textContent = ctx.t('All discovered peers · automatic refresh', '全検出ピア · 自動更新');
+        hint.textContent = ctx.t('All discovered peers · automatic refresh', '検出したすべての Peer を自動更新');
         sessions.append(hint);
         let total = 0, failed = 0;
         for (const item of sessionLists.values())
@@ -658,7 +658,7 @@ export async function terminalView(root, ctx)
         shellTarget = key;
         shells = [];
         shellLoading = !!selected;
-        showShells(selected ? ctx.t('Loading shells…', 'シェルを取得中…') : ctx.t('Select a peer', 'ピアを選択'));
+        showShells(selected ? ctx.t('Loading shells…', 'シェルを取得中…') : ctx.t('Select a peer', 'Peer を選択'));
         updateControls();
         if (!selected)
         {
@@ -868,7 +868,7 @@ export async function terminalView(root, ctx)
         }
     }
 
-    showShells(ctx.t('Select a peer', 'ピアを選択'));
+    showShells(ctx.t('Select a peer', 'Peer を選択'));
     const sessionActions = document.createElement('div'), screenActions = document.createElement('div');
     sessionActions.className = 'terminal-session-actions';
     screenActions.className = 'terminal-screen-actions';
@@ -881,9 +881,9 @@ export async function terminalView(root, ctx)
     }
     sessionActions.append(adminHint);
     const peerTitle = document.createElement('h2'), sessionTitle = document.createElement('h2');
-    peerTitle.textContent = ctx.t('Clusters & peers', 'クラスタ・ピア');
+    peerTitle.textContent = ctx.t('Clusters & peers', 'Cluster / Peer');
     sessionTitle.textContent = ctx.t('Shared sessions', '共有セッション');
-    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'ピア更新'), list);
+    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'Peer 一覧を更新'), list);
     for (const button of [refreshPeers, refreshSessions])
     {
         const label = button.textContent;
