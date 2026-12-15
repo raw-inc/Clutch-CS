@@ -12,20 +12,32 @@
 
 画面を切り替えるには、左側のメニューから移動先を選んでください。メニューがない画面では、ヘッダーから移動できます。Dashboard 内の表示は、見出しの横にある「Dashboardの表示」で切り替えます。
 
+![Dashboard 見出し横の表示切り替えと、右側の更新・参加設定ボタン](../images/dashboard-navigation.png)
+
 「All Clusters」では、同じ Host が複数の Cluster に参加していても、PC の計測値を 1 行にまとめて表示します。Host 名の下で、所属する Cluster と Peer の組み合わせを確認できます。
 
 画面の既定言語は英語です。画面上部の言語メニュー（Language）から日本語に変更できます。
 言語設定はブラウザーに保存され、ワークフロー名や入力値、ログ本文は翻訳されません。
 
+![言語メニューの English と日本語の選択肢](../images/language-picker.png)
+
 ## 接続先を設定する
 
 PC が表示されない場合や、接続先を追加する場合は次の手順で設定してください。
 
-1. 右上の **Select connection** を開いてください。
-2. **NIC** と **IPv4 on this interface** で、ClientHost が動く PC 自身のネットワークと IP アドレスを選択してください。
-3. **Broadcast address** と **UDP port shared with Core** に、参加先のブロードキャスト先・UDP ポートを指定してください。
-4. **Add or update this network** を押してください。
-5. 検出されたピアの **Connect to this cluster and peer** を押してください。
+![英語表示で接続先を選択する前のヘッダー。左上の製品名の隣に Select connection、右端に言語メニュー](../images/start-here.png)
+
+1. ヘッダーの **Select connection**（接続先を選択）を開いてください。接続済みの場合は、Cluster 名と Peer 名が表示されているボタンを押してください。
+2. 一覧の下の **ネットワーク設定** を開き、**NIC** と **このNICのIPv4** で、ClientHost が動く PC のネットワークと IP アドレスを選択してください。
+3. ブロードキャスト先と、CoreService と共通の UDP ポート番号を入力してください。
+4. **このネットワークを追加・更新** を押してください。
+5. 検出された Cluster 内で目的の Peer と Host の組み合わせを確認し、行の右端の **接続** を押してください。
+
+画面例では `192.0.2.20/24` のネットワークを使用しています。実際の接続先に合わせて値を指定してください。
+
+![ネットワーク設定。Studio LAN の IPv4 が 192.0.2.20/24 の場合のブロードキャスト先と UDP ポートの入力例](../images/connect-network.png)
+
+![Gallery 内の接続候補。Peer と Host、観測状態、実体 ID、接続ボタンが行ごとに並ぶ](../images/connection-picker.png)
 
 管理画面の接続先を選択しても、その PC の CoreService が別のクラスターへ移動することはありません。
 CoreService が参加するクラスターは、インストール時の設定で決まります。
@@ -47,8 +59,10 @@ CoreService が参加するクラスターは、インストール時の設定�
 | Unavailable | 通信や参加条件を確認できません。PC が停止したとは限りません。 |
 | 未確認・通信不能 | 最後に確認できた値の場合があります。現在の稼働を保証する表示ではありません。 |
 
-CoreService の稼働版は Dashboard に表示されます。
+CoreService の稼働版は **Dashboard → Peer 一覧** で確認できます。同じ PC が複数の Cluster に参加している場合は、Cluster と Peer の組み合わせで行を見分けてください。
 画面下部の製品名に続く版は、現在ブラウザーに読み込まれている UI の版です。
+
+![Peer 一覧。同じ FOH-01 上で Gallery の control と Studio の mix が稼働している例](../images/peer-list.png)
 
 ## 表示を変更する
 
@@ -59,9 +73,11 @@ CoreService の稼働版は Dashboard に表示されます。
 
 表示用タイムゾーンはブラウザーごとの設定です。OS の時計やワークフローのスケジュールは変わりません。
 
+![設定・保守のブラウザー設定。左に配色とタイムゾーン、右に試験的な機能の設定](../images/browser-settings.png)
+
 ## 試験的な機能を有効にする
 
-Dashboard の「設定・保守」→「ブラウザー設定」→「試験的な機能」で「このブラウザーで試験的な機能を常に有効にする」にチェックを入れ、「保存」を押してください。すべての画面で、URLに `experimental=true` を付けた場合と同じ機能を利用できます。
+Dashboard の「設定・保守」→「ブラウザー設定」→「試験的な機能」で「このブラウザーで試験的な機能を常に有効にする」にチェックを入れ、「試験機能の設定を保存」を押してください。すべての画面で、URLに `experimental=true` を付けた場合と同じ機能を利用できます。
 
 設定はブラウザーに保存され、同じWebUIを開き直した後も保持されます。別のブラウザーや、ホスト名・ポート番号・HTTP/HTTPSが異なるWebUIには引き継がれません。開いている別のタブには、画面を開き直すと反映されます。
 

@@ -4,9 +4,9 @@ Clutch-CS は、複数の PC の稼働状況を監視し、各 PC の設定変�
 ブラウザーからログの確認やファイル転送、ターミナル・リモートデスクトップによるリモート操作ができます。
 通信やデータ変換などをワークフローで組み合わせ、各処理の実行先となる PC を指定できます。
 
-![Clutch-CSの主な画面：Dashboard、WorkflowEditor、Terminal、RemoteDesktop](docs/images/product-overview.png)
+![Clutch-CS の画面例。左上から時計回りに Dashboard、WorkflowEditor、RemoteDesktop、Terminal](docs/images/product-overview.png)
 
-> サンプルデータを使った画面例です。
+サンプルデータを使った画面例です。[Dashboard](docs/guides/cluster-management.md)・[WorkflowEditor](docs/guides/workflows.md)・[Terminal](docs/guides/terminal.md)・[RemoteDesktop](docs/guides/remote-desktop.md) の各ガイドで操作手順を確認できます。
 
 ## 使い始める
 
