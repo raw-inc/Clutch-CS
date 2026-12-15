@@ -26,11 +26,15 @@
 }
 else
 {
-<main class="studio">
-    <EditorWorkflowTabs @key="(Model.StorageOwner,Model.ClusterId,Model.PeerId)" DraftRecipes="Recipes.Unsaved" @ref="workflowTabs" Items="workflows" SelectedId="@Model.Draft.Document.Id" SelectedName="@Model.Draft.Document.Name" Dirty="@(Model.Draft.Dirty||Model.HasInvalidInputs)" LocalOnly="Model.Draft.LocalOnly" ListConfirmed="@(!referencesOffline)" HasMore="@(workflowCursor is not null)" Busy="busy" Hide="HideWorkflowAsync" Delete="RequestDeleteWorkflowAsync" Open="OpenWorkflowAsync" FocusError="JumpToErrorAsync" New="NewWorkflowAsync" NewDashboard="()=>NewDashboardAsync(lifetime.Token)" Experimental="ExperimentalEnabled" Next="NextWorkflowsAsync" />
+<main class="studio @(shelfClosed && Model.HasDocument && !Model.Draft.Document.IsDashboard ? "shelf-closed" : null)">
+    <div class="editor-shelf">
+        <EditorClusterTabs TargetChanged="EditorTargetChanged" />
+        <EditorWorkflowTabs @key="(Model.StorageOwner,Model.ClusterId,Model.PeerId)" Find="()=>searchOpen=true" DraftRecipes="Recipes.Unsaved" @ref="workflowTabs" Items="workflows" SelectedId="@Model.Draft.Document.Id" SelectedName="@Model.Draft.Document.Name" Dirty="@(Model.Draft.Dirty||Model.HasInvalidInputs)" LocalOnly="Model.Draft.LocalOnly" ListConfirmed="@(!referencesOffline)" HasMore="@(workflowCursor is not null)" Busy="busy" Hide="HideWorkflowAsync" Delete="RequestDeleteWorkflowAsync" Open="OpenWorkflowAsync" FocusError="JumpToErrorAsync" New="NewWorkflowAsync" NewDashboard="()=>NewDashboardAsync(lifetime.Token)" Experimental="ExperimentalEnabled" Next="NextWorkflowsAsync" />
+    </div>
     @if(!Model.HasDocument)
     {
-        <section class="workflow-empty"><h1>@Ui["tabs.empty"]</h1><p>@Ui["tabs.empty.help"]</p><div class="toolbar"><button @onclick="()=>documentsOpen=true">@Ui["Open workflow"]</button><button @onclick="NewWorkflowAsync">@Ui["New workflow"]</button></div><div class="editor-empty-notifications"><EditorNotifications /></div></section>
+        <section class="workflow-empty"><h1>@Ui["Choose a workflow"]</h1><p>@Ui["Use Open workflow to restore hidden tabs."]</p><div class="toolbar"><button @onclick="()=>documentsOpen=true">@Ui["Open workflow"]</button><button @onclick="NewWorkflowAsync">@Ui["New workflow"]</button></div><WorkflowIndex Items="workflows" Busy="busy" Open="OpenWorkflowAsync" HasMore="@(workflowCursor is not null)" Next="NextWorkflowsAsync" />
+        <div class="editor-empty-notifications"><EditorNotifications /></div></section>
     }
     else if(Model.Draft.Document.IsDashboard)
     {
@@ -40,6 +44,7 @@ else
     {
     <div class="studio-heading">
         <div class="document-heading">
+            <button class="shelf-switch" aria-pressed="@(!shelfClosed?"true":"false")" @onclick="()=>shelfClosed=!shelfClosed" title="@Ui["Toggle workflow list"]" type="button"><UiIcon Name="panel" />@Ui["List"]</button>
             <span class="muted small feature-stage">WorkflowEditor</span>
             <button class="icon-button" title="@Ui["Open or create a workflow"]" aria-label="@Ui["Open workflow"]" @onclick="()=>documentsOpen=true"><UiIcon Name="nodes" /><UiIcon Name="chevron" /></button>
             <div class="document-title"><input aria-label="@Ui["Workflow name"]" title="@Model.Draft.Document.Name" value="@Model.Draft.Document.Name" @oninput="e=>Model.Change(document=>document with{Name=e.Value?.ToString()??string.Empty})" disabled="@(busy||Model.Locks.Whole(Model.Draft.Document.Id))" /></div>
@@ -52,7 +57,7 @@ else
             </div>
         </div>
         <div class="editor-toolbar">
-            <button class="quiet @(catalogOpen?"active":string.Empty)" aria-pressed="@(catalogOpen?"true":"false")" aria-label="@Ui["Node catalog"]" @onclick="()=>TogglePanelAsync(true,lifetime.Token)"><UiIcon Name="add" /><span class="control-label">@Ui["Nodes"]</span></button>
+            <button class="quiet @(catalogOpen?"active":string.Empty)" aria-pressed="@(catalogOpen?"true":"false")" aria-label="@Ui["Node catalog"]" @onclick="()=>TogglePanelAsync(true,lifetime.Token)"><UiIcon Name="add" /><span class="control-label">@Ui["Add node"]</span></button>
             <span class="toolbar-divider"></span><button class="quiet icon-button" aria-label="@Ui["Undo"]" title="@Ui["Undo"]" @onclick="Model.Undo" disabled="@(!Model.CanUndo||busy)"><UiIcon Name="undo" /></button>
             <span class="toolbar-divider"></span><span class="toolbar-spacer"></span>
             <label class="workflow-input-switch" title='@Ui["Edit automatic workflow inputs. Save and activate to apply. OFF stops automatic inputs after activation; manual runs remain available."]'>
@@ -63,7 +68,8 @@ else
             @if(LivePolicy.Enabled){<span class="badge">@Ui["Live apply · cluster"]</span>}
             <span class="toolbar-spacer"></span>
             @if(ExperimentalEnabled){<button class="debug-next-input" disabled="@(busy||LocalContext||Model.Draft.BaseRevision is null)" @onclick="()=>debugOpen=true">@Ui["Debug next input"]</button>}
-            <button class="quiet @(showDetails?"active":string.Empty)" aria-label="@Ui["Show values in nodes"]" aria-pressed="@(showDetails?"true":"false")" title="@Ui["Show or collapse node values"]" @onclick="()=>showDetails=!showDetails">@Ui["Show values in nodes"]</button>
+            <button class="trace-path" aria-pressed="@(tracePaths?"true":"false")" @onclick="()=>tracePaths=!tracePaths" type="button" title="@Ui["Highlight connections to the selected node"]"><UiIcon Name="nodes" />@Ui["Follow connections"]</button>
+            <button class="quiet @(viewOptions.ShowNodeFields?"active":string.Empty)" aria-label="@Ui["Show input fields below nodes"]" aria-pressed="@(viewOptions.ShowNodeFields?"true":"false")" title="@Ui["Show input fields below nodes"]" @onclick="()=>ChangeViewAsync(viewOptions with { ShowNodeFields = !viewOptions.ShowNodeFields })">@Ui["Node fields"]</button>
             <button class="quiet" @onclick="()=>viewOptionsOpen=true"><UiIcon Name="settings" /><span class="control-label">@Ui["View"]</span></button>
             <button class="quiet @(inspectorOpen?"active":string.Empty)" aria-pressed="@(inspectorOpen?"true":"false")" @onclick="()=>TogglePanelAsync(false,lifetime.Token)"><UiIcon Name="panel" /><span class="control-label">@Ui["Inspector"]</span></button>
         </div>
@@ -124,9 +130,26 @@ else
                 <Notifications><EditorNotifications /></Notifications>
             </EditorNavigator>
             <section @ref="canvasContainer" class="canvas-container" tabindex="0" @ondragover:preventDefault="true" @ondrop="DropNodeAsync">
-            <NodeGraph ToggleStates="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id)" ButtonPressed="RunCoreAsync" PreviewRequested="PreviewRecipe" ExtractRequested="ExtractSubworkflowAsync" @ref="graph" Catalog="catalog" SelectionChanged="StateHasChanged" OverlapChanged="value=>nodesOverlap=value" EditCode="OpenCodeEditor" DragChanged="value=>dragging=value" ShowDetails="showDetails" Zoom="zoom" ZoomChanged="value=>zoom=value" View="EffectiveView" />
+            <NodeGraph Inspect="InspectNode" TracePaths="tracePaths" ToggleStates="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id)" ButtonPressed="RunCoreAsync" PreviewRequested="PreviewRecipe" ExtractRequested="ExtractSubworkflowAsync" @ref="graph" Catalog="catalog" SelectionChanged="StateHasChanged" OverlapChanged="value=>nodesOverlap=value" EditCode="OpenCodeEditor" DragChanged="value=>dragging=value" ShowDetails="viewOptions.ShowNodeFields" Zoom="zoom" ZoomChanged="value=>zoom=value" View="EffectiveView" />
             @if(Model.Draft.Document.Nodes.Count==0){<div class="canvas-empty"><button @onclick="()=>catalogOpen=true"><UiIcon Name="add" /><span class="control-label">@Ui["Add node"]</span></button></div>}
             </section>
+            @if(tracePaths && Model.Selection.Nodes.Count == 1 && Model.SelectedNode is {} selected)
+            {
+                <nav class="route-strip" aria-label="@Ui["Connected nodes"]">
+                    <small>@Ui["Upstream"]</small>
+                    @foreach(var source in Model.Draft.Document.Wires.Where(w=>w.ToNode==selected).Select(w=>w.FromNode).Distinct(StringComparer.Ordinal))
+                    {
+                        <button type="button" @onclick="()=>FollowNode(source)">@SelectedNodeName(source) · @source</button>
+                    }
+                    <strong>@SelectedNodeName(selected) / @selected</strong>
+                    <small>@Ui["Downstream"]</small>
+                    @foreach(var target in Model.Draft.Document.Wires.Where(w=>w.FromNode==selected).Select(w=>w.ToNode).Distinct(StringComparer.Ordinal))
+                    {
+                        <button type="button" @onclick="()=>FollowNode(target)">@SelectedNodeName(target) · @target</button>
+                    }
+                    @if(!inspectorOpen){<button type="button" class="trace-inspect" @onclick="()=>InspectNode(selected)">@Ui["Open settings"]</button>}
+                </nav>
+            }
         </div>
         <NodeQuickAdd CanvasHost="canvasContainer" Catalog="catalog" Disabled="@(busy||Model.Locks.Whole(Model.Draft.Document.Id))" Add="AddAtAsync" />
         <aside class="inspector" hidden="@(!inspectorOpen)">
@@ -159,11 +182,15 @@ else
     <ChildContent><p>@Ui.Format("After you save and apply {0}, it can run automatically when its input conditions are met.", Model.Draft.Document.Name)</p></ChildContent>
     <Actions><button class="primary" @onclick="ConfirmAutomaticInputs">@Ui["Enable automatic execution"]</button></Actions>
 </Modal>
+<Modal Open="searchOpen" Title="@Ui["Find workflow"]" Close="()=>searchOpen=false">
+    <WorkflowIndex Items="workflows" Busy="busy" Open="id=>{searchOpen=false;return OpenWorkflowAsync(id);}" SelectedId="@Model.Draft.Document.Id" HasMore="@(workflowCursor is not null)" Next="NextWorkflowsAsync" />
+</Modal>
 <Modal Open="viewOptionsOpen" Title="@Ui["Editor view"]" Close="()=>viewOptionsOpen=false">
 
     <div class="editor-view-options">
         <label>@Ui["Connections"]<select aria-label="@Ui["Connection style"]" value="@viewOptions.WireShape" @onchange="e=>ChangeViewAsync(viewOptions with{WireShape=Enum.Parse<EGraphWireShape>(e.Value!.ToString()!)})"><option value="@EGraphWireShape.Curve">@Ui["Curved"]</option><option value="@EGraphWireShape.Straight">@Ui["Straight"]</option><option value="@EGraphWireShape.Orthogonal">@Ui["Orthogonal"]</option></select></label>
         <label title="@Ui["Shows connection direction, not live execution activity."]"><input type="checkbox" checked="@viewOptions.AnimateConnections" @onchange="e=>ChangeViewAsync(viewOptions with{AnimateConnections=(bool)e.Value!})" />@Ui["Animate direction"]</label>
+        <label class="node-fields-preference"><input type="checkbox" checked="@viewOptions.ShowNodeFields" @onchange="e=>ChangeViewAsync(viewOptions with { ShowNodeFields = (bool)e.Value! })" />@Ui["Show input fields below nodes"]</label>
         <label><input type="checkbox" checked="@viewOptions.ShowPortTypes" @onchange="e=>ChangeViewAsync(viewOptions with{ShowPortTypes=(bool)e.Value!})" />@Ui["Show port types"]</label>
         <label><input type="checkbox" checked="@viewOptions.HighlightRunning" @onchange="e=>ChangeViewAsync(viewOptions with{HighlightRunning=(bool)e.Value!})" />@Ui["Glow around running nodes"]</label>
         @if(ExperimentalEnabled)

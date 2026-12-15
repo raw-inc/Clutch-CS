@@ -22,6 +22,36 @@ public sealed partial class EditorWorkflowTabs
 
     private ElementReference tabStrip;
     private bool revealSelected, lastDirty;
+    private static string EscapeKey => "Escape";
+    private static string EnterKey => "Enter";
+    private string filter = string.Empty;
+
+    /// <summary>取得済みのワークフローを横断して検索します。</summary>
+    [Parameter]
+    public EventCallback Find
+    {
+        get; set;
+    }
+
+    private IEnumerable<EditorWorkflowTab> FilteredTabs => string.IsNullOrWhiteSpace(filter) ? tabs
+                                                                                             : tabs.Where(item => item.Id.Contains(filter, StringComparison.OrdinalIgnoreCase) || item.Name.Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>ドラッグ順を変更せずに一覧を絞り込み、先頭の候補を開きます。</summary>
+    /// <returns>選択した草稿への切り替えです。</returns>
+    // 抑制理由: 画面のイベントから、親がキャンセルを管理する開閉処理を呼び出します。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "キーボード通知から画面の所有する開閉処理を呼び出します。")]
+    private Task FilterKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key.Equals(EscapeKey, StringComparison.Ordinal))
+        {
+            filter = string.Empty;
+        }
+        if (args.Key.Equals(EnterKey, StringComparison.Ordinal) && !Busy && FilteredTabs.FirstOrDefault() is { } first)
+        {
+            return Open.InvokeAsync(first.Id);
+        }
+        return Task.CompletedTask;
+    }
 
     [Inject]
     private BrowserStorage Storage
@@ -114,48 +144,42 @@ public sealed partial class EditorWorkflowTabs
     [Parameter, System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW170", Justification = "Blazorが描画ごとにParameterを設定するため、受信するコレクション参照のsetterを維持します。")]
     public IReadOnlyList<WorkflowListSummary> Items
     {
-        get;
-        set;
+        get; set;
     } = [];
 
     /// <summary>現在編集中のワークフロー識別子です。</summary>
     [Parameter]
     public string SelectedId
     {
-        get;
-        set;
+        get; set;
     } = string.Empty;
 
     /// <summary>現在編集中のワークフローの表示名です。</summary>
     [Parameter]
     public string SelectedName
     {
-        get;
-        set;
+        get; set;
     } = string.Empty;
 
     /// <summary>現在の草稿に未保存の変更があるかどうかです。</summary>
     [Parameter]
     public bool Dirty
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>現在の草稿がローカルだけに保持されているかどうかです。</summary>
     [Parameter]
     public bool LocalOnly
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>候補一覧に次のページがあるかどうかです。</summary>
     [Parameter]
     public bool HasMore
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>オンラインの保存一覧を取得できた場合だけ、一覧外の古いタブを整理します。</summary>
@@ -169,24 +193,21 @@ public sealed partial class EditorWorkflowTabs
     [Parameter]
     public bool Busy
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>選択したワークフローを開く処理を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback<string> Open
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>新しいワークフローの作成を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback New
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>実験機能として追加メニューを表示するかです。</summary>
@@ -207,8 +228,7 @@ public sealed partial class EditorWorkflowTabs
     [Parameter]
     public EventCallback Next
     {
-        get;
-        set;
+        get; set;
     }
 
     private readonly EditorWorkflowTabState retained = new();
@@ -246,6 +266,7 @@ public sealed partial class EditorWorkflowTabs
             revealSelected = true;
             retained.Reveal(SelectedId);
             lastSelection = SelectedId;
+            filter = string.Empty;
         }
         foreach (string id in recipeTabs.Where(id => !DraftRecipes.Any(item => string.Equals(item.Id, id, StringComparison.Ordinal))))
         {

@@ -1,0 +1,1200 @@
+.app-shell .editor-workflow-strip .jump-wf {
+    flex: none;
+    border: 0;
+    background: var(--accent-soft);
+    color: var(--accent);
+    padding: 4px 13px;
+    min-height: 34px;
+    font-size: 12px;
+    border-radius: 0;
+    gap: 6px;
+}
+
+.app-shell .editor-workflow-tabs .workflow-tab {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.app-shell .editor-workflow-tabs .workflow-tab.selected {
+    color: var(--accent);
+}
+
+.app-shell .studio .document-heading {
+    background: var(--panel);
+    padding: 0 14px;
+    height: 45px;
+    gap: 12px;
+}
+
+.app-shell .studio .document-heading > .feature-stage {
+    color: var(--muted);
+}
+
+.app-shell .studio .editor-toolbar {
+    background: var(--nested);
+    padding-block: 5px;
+}
+
+.app-shell .studio .library {
+    background: var(--panel);
+}
+
+.app-shell .graph text {
+    font-weight: 500;
+}
+
+.app-shell .studio .editor-minimap {
+    opacity: 0.94;
+}
+
+.app-shell .studio .workflow-empty {
+    padding: 16px 24px;
+    overflow: auto;
+}
+
+.app-shell .workflow-empty > h2 {
+    font-size: 18px;
+}
+
+.wf-index {
+    min-width: 0;
+    margin: 16px auto 0;
+    display: grid;
+    gap: 8px;
+}
+
+.wf-filter {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.wf-filter input {
+    flex: 1;
+    min-width: min(100%, 210px);
+    height: 38px;
+}
+
+.wf-filter small {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.wf-rows {
+    display: grid;
+    gap: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: auto;
+    max-height: max(150px, calc(100dvh - 345px));
+    align-content: start;
+}
+
+.wf-rows > button,
+.wf-rows > button:not(:disabled) {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    justify-content: stretch;
+    justify-items: start;
+    text-align: left;
+    color: var(--ink);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--panel);
+    font: 550 14px/1.45 var(--font-ui);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    padding: 11px 15px;
+    white-space: normal;
+}
+
+.wf-rows small {
+    font-size: 11px;
+    font-weight: 450;
+    color: var(--muted);
+    letter-spacing: 0.1px;
+}
+
+.wf-rows button:hover:not(:disabled),
+.wf-rows button:focus-visible,
+.wf-rows button[aria-current="true"]:not(:disabled) {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.wf-rows button > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.wf-rows button > span::before {
+    content: '';
+    background: var(--control);
+    border-radius: 100%;
+    width: 6px;
+    height: 6px;
+    flex: none;
+}
+
+.wf-rows button[data-enabled="true"] > span::before {
+    background: var(--green);
+}
+
+.app-shell .shelf-filter,
+.app-shell .shelf-heading,
+.app-shell .shelf-switch,
+.jump-wf kbd {
+    display: none;
+}
+
+.app-shell .node-fields-preference {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.app-shell .wf-rows small {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+@media (min-width: 1080px) {
+    .app-shell.editing {
+        --shelf: 246px;
+
+        .navigation .navigation-links {
+            display: none;
+        }
+
+        .navigation .route-menu {
+            display: block;
+        }
+
+        .navigation .route-menu > summary {
+            border: none;
+            background: var(--raised);
+            min-width: 155px;
+            color: var(--ink);
+        }
+
+        .navigation {
+            flex: none;
+            width: auto;
+            container-type: normal;
+        }
+
+        .topbar {
+            gap: 19px;
+        }
+
+        .topbar .brand {
+            width: calc(var(--shelf) - 36px);
+        }
+
+        .connection {
+            order: 2;
+        }
+
+        .language-selector {
+            order: 3;
+        }
+
+        .studio {
+            height: calc(100dvh - var(--topbar-height) - var(--statusbar-height));
+            min-height: 445px;
+            position: relative;
+            min-width: 0;
+        }
+
+        .studio:not(.shelf-closed) {
+            padding-left: var(--shelf);
+        }
+
+        .studio > .editor-shelf {
+            position: absolute;
+            inset: 0 auto 0 0;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            width: var(--shelf);
+            background: var(--panel);
+            border-right: 1px solid var(--line);
+            gap: 10px;
+            min-height: 0;
+        }
+
+        .editor-shelf .editor-workflow-strip {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            align-items: stretch;
+            min-height: 0;
+            gap: 10px;
+            background: var(--panel);
+        }
+
+        .editor-workflow-strip .shelf-heading {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            padding: 3px 18px 0;
+            font-size: 15px;
+        }
+
+        .editor-workflow-strip .shelf-heading small {
+            color: var(--muted);
+            font-size: 12px;
+        }
+
+        .editor-workflow-strip .shelf-filter {
+            display: flex;
+            align-items: center;
+            position: relative;
+            margin: 1px 13px 2px;
+        }
+
+        .shelf-filter .ui-icon {
+            position: absolute;
+            left: 10px;
+            width: 15px;
+            color: var(--muted);
+        }
+
+        .shelf-filter input {
+            width: 100%;
+            height: 35px;
+            min-width: 0;
+            background-color: var(--paper);
+            border: 1px solid var(--line);
+            font-size: 12px;
+            padding: 4px 8px 4px 32px;
+            border-radius: 6px;
+        }
+
+        .shelf-filter input:not(:focus) {
+            border-color: transparent;
+        }
+
+        .studio .editor-workflow-strip .jump-wf {
+            order: 5;
+            justify-content: space-between;
+            margin: 0 12px 13px;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-size: 12px;
+            color: var(--ink);
+            background: var(--raised);
+        }
+
+        .jump-wf kbd {
+            display: block;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 450;
+            color: var(--muted);
+            margin-left: auto;
+        }
+
+        .studio .editor-workflow-strip > clutch-scroll-area {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            background: none;
+        }
+
+        .studio .editor-workflow-strip button[data-scroll-control],
+        .studio .editor-workflow-strip > clutch-scroll-area::before,
+        .studio .editor-workflow-strip > clutch-scroll-area::after {
+            display: none;
+        }
+
+        .studio .editor-workflow-strip .editor-workflow-tabs {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            flex: 1;
+            gap: 2px;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background: none;
+            border: 0;
+            padding: 0 10px 12px;
+            scrollbar-width: thin;
+        }
+
+        .editor-workflow-tabs button.workflow-tab {
+            display: flex;
+            flex: none;
+            min-width: 0;
+            width: 100%;
+            min-height: 40px;
+            border: 0;
+            align-items: center;
+            justify-content: flex-start;
+            text-align: left;
+            border-radius: 6px;
+            padding: 8px 11px;
+            gap: 10px;
+            color: var(--muted);
+            font-size: 13px;
+            background: none;
+            font-weight: 500;
+            line-height: 1.4;
+        }
+
+        .editor-workflow-tabs .workflow-kind {
+            flex: none;
+        }
+
+        .editor-workflow-tabs button.workflow-tab > span:nth-child(2) {
+            min-width: 0;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+
+        .editor-workflow-tabs button.workflow-tab:hover {
+            background: var(--raised);
+            color: var(--ink);
+        }
+
+        .editor-workflow-tabs button.workflow-tab.selected {
+            background: var(--accent-soft);
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        .editor-workflow-tabs button.workflow-tab.selected::after {
+            display: none;
+        }
+
+        .editor-workflow-tabs > .tabs-actions {
+            order: -1;
+            justify-content: flex-start;
+            margin: 0;
+            padding: 0 3px 6px;
+        }
+
+        .editor-workflow-tabs > .tabs-actions button {
+            font-size: 12px;
+        }
+
+        .studio .document-heading .shelf-switch {
+            display: inline-flex;
+            font-size: 12px;
+            border: none;
+            background: none;
+            color: var(--muted);
+            padding: 6px;
+            gap: 6px;
+        }
+
+        .studio.shelf-closed .editor-shelf {
+            display: none;
+        }
+
+        .studio .document-heading {
+            height: auto;
+            min-height: 62px;
+            gap: 9px;
+            background: var(--panel);
+            padding: 0 20px 0 12px;
+            border: 0;
+        }
+
+        .document-title input {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: -0.3px;
+            line-height: 1.45;
+        }
+
+        .document-title {
+            max-width: 360px;
+        }
+
+        .document-heading .save-state {
+            font-size: 11.5px;
+            color: var(--muted);
+            font-weight: 450;
+        }
+
+        .studio .document-heading > .icon-button {
+            background: none;
+            border: 0;
+            border-left: 1px solid var(--line);
+            color: var(--muted);
+            border-radius: 0;
+        }
+
+        .editor-toolbar button,
+        .document-heading button,
+        .document-heading .split-button button {
+            min-height: 32px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+
+        .editor-toolbar .workflow-input-switch {
+            margin-inline: 5px;
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .editor-toolbar .workflow-input-full {
+            display: none;
+        }
+
+        .editor-toolbar .workflow-input-short {
+            display: inline;
+        }
+
+        .editor-toolbar .toolbar-spacer:first-of-type {
+            display: none;
+        }
+
+        .editor-toolbar .debug-next-input {
+            background: transparent;
+            border: 0;
+            color: var(--muted);
+        }
+
+        .editor-toolbar .trace-path {
+            background: var(--raised);
+            border: 0;
+        }
+
+        .editor-toolbar .trace-path[aria-pressed="true"],
+        .editor-toolbar button.active {
+            background: var(--accent-soft);
+            color: var(--accent);
+            box-shadow: none;
+            border-color: transparent;
+        }
+
+        .editor-toolbar > button:first-child {
+            background: var(--raised);
+            color: var(--accent);
+            font-weight: 600;
+            border: 0;
+            min-width: 100px;
+        }
+
+        .editor-toolbar > button:first-child[aria-pressed="true"] {
+            background: var(--accent-soft);
+        }
+
+        .studio .canvas-pane {
+            position: relative;
+        }
+
+        .studio .canvas-container {
+            background: radial-gradient(color-mix(in srgb, var(--control) 47%, transparent) 0.85px, transparent 1px) 0 0 / 21px 21px, var(--paper);
+        }
+
+        .studio .editor-navigator {
+            position: absolute;
+            inset: 12px 13px auto auto;
+            z-index: 3;
+            border: none;
+            background: transparent;
+            padding: 0;
+            max-width: calc(100% - 26px);
+            pointer-events: none;
+        }
+
+        .studio .editor-navigator > * {
+            pointer-events: auto;
+        }
+
+        .studio .editor-navigator .navigation-tools {
+            background: var(--panel);
+            border-radius: 8px;
+            padding: 4px;
+            gap: 2px;
+            box-shadow: 0 2px 10px #0001;
+        }
+
+        .editor-navigator .navigation-tools button {
+            background: none;
+            min-height: 28px;
+            font-size: 12px;
+            border: none;
+            color: var(--muted);
+        }
+
+        .editor-navigator .navigation-tools button:hover,
+        .editor-navigator .navigation-tools button[aria-pressed="true"] {
+            color: var(--accent);
+            background: var(--accent-soft);
+            box-shadow: none;
+        }
+
+        .studio .editor-minimap {
+            opacity: 1;
+            inset-inline-end: 0;
+            background: var(--panel);
+            border-color: var(--edge);
+            width: 200px;
+            height: 135px;
+            box-shadow: none;
+        }
+
+        .editor-minimap .map-node {
+            stroke: var(--muted);
+        }
+
+        .studio .editor-statusbar {
+            min-height: 36px;
+            background: var(--panel);
+            font-size: 12px;
+            gap: 12px;
+        }
+
+        .studio .library {
+            background: var(--nested);
+            border-color: var(--line);
+        }
+
+        .studio .inspector {
+            background: var(--panel);
+        }
+
+        .studio .inspector-content {
+            background: var(--panel);
+        }
+
+        .studio .inspector-heading {
+            padding: 14px;
+        }
+
+        .studio .inspector-heading h2,
+        .studio .catalog-heading h2 {
+            font-size: 15px;
+        }
+
+        .studio .workspace {
+            position: relative;
+        }
+
+        .studio .workflow-empty {
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+            padding: 25px 32px 16px;
+        }
+
+        .studio .workflow-empty h1 {
+            margin: 0;
+            font-size: 25px;
+        }
+
+        .studio .workflow-empty p {
+            margin: 0;
+            font-size: 12px;
+        }
+
+        .studio .workflow-empty .toolbar {
+            position: absolute;
+            right: 32px;
+            top: 27px;
+        }
+
+        .studio .wf-index {
+            margin: 16px 0 0;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .studio .wf-rows {
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+            max-height: none;
+            border: 0;
+            gap: 10px;
+            scrollbar-width: thin;
+            border-radius: 0;
+        }
+
+        .studio .wf-rows button {
+            background: var(--panel);
+            border: 1px solid transparent;
+            gap: 10px;
+            padding: 15px 16px;
+            border-radius: 8px;
+            font-weight: 550;
+            font-size: 14px;
+        }
+
+        .studio .wf-rows button:hover {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .studio .wf-rows button small {
+            font-size: 11.5px;
+            color: var(--muted);
+            padding-inline-start: 13px;
+        }
+
+        .wf-filter input {
+            max-width: 470px;
+            border-color: var(--line);
+            background-color: var(--panel);
+        }
+
+        .wf-filter small {
+            margin-left: auto;
+        }
+    }
+}
+
+.app-shell .graph .graph-node {
+    --category-quiet: color-mix(in srgb, var(--category-color) 64%, var(--muted));
+
+    transition: opacity 0.16s;
+}
+
+.app-shell .graph .graph-node:not(.selected,.has-error) .node-box {
+    stroke: var(--edge);
+    stroke-width: 1.15px;
+    fill: var(--panel);
+    rx: 10px;
+}
+
+.app-shell .graph .graph-node .node-header {
+    fill: color-mix(in srgb, var(--raised) 65%, var(--panel));
+}
+
+.app-shell .graph .graph-node .category-strip {
+    fill: var(--category-quiet);
+    width: 3px;
+}
+
+.app-shell .graph .graph-node .node-kind {
+    fill: var(--category-quiet);
+    font-size: 11px;
+}
+
+.app-shell .graph .graph-node .port-group .port:not(:hover,.pending,.endpoint-highlight) {
+    stroke-width: 1.6px;
+    stroke: color-mix(in srgb, var(--port-color) 74%, var(--muted));
+    fill: var(--nested);
+}
+
+.app-shell .graph .graph-node.selected .node-box {
+    fill: color-mix(in srgb, var(--accent-soft) 24%, var(--panel));
+    stroke: var(--accent);
+    stroke-width: 2px;
+}
+
+.app-shell .graph .graph-node.selected .node-header {
+    fill: var(--accent-soft);
+}
+
+.app-shell .graph .graph-node .node-inline-group {
+    border-color: var(--line);
+    font-size: 12px;
+    font-weight: 550;
+    letter-spacing: 0.03em;
+}
+
+.app-shell .graph .graph-node .node-inline-field :is(input,select,textarea):enabled {
+    border-color: transparent;
+    background-color: var(--nested);
+    font-size: 13px;
+}
+
+.app-shell .graph .graph-node .node-inline-field :is(input,select,textarea):focus {
+    border-color: var(--accent);
+}
+
+.app-shell .graph .wire-group:not(.selected) .wire {
+    opacity: 0.77;
+    stroke-width: 1.8px;
+}
+
+.app-shell .graph[data-tracing] .graph-node:not(.selected,.has-error,[data-adjacent],:hover,:focus-within) {
+    opacity: 0.55;
+}
+
+.app-shell .graph[data-tracing] .wire-group:not(.selected,[data-path],:hover) .wire {
+    opacity: 0.2;
+}
+
+.app-shell .graph[data-tracing] .wire-group[data-path] .wire {
+    stroke: var(--accent);
+    stroke-width: 2.6px;
+    opacity: 1;
+}
+
+.app-shell .graph[data-tracing] [data-adjacent]:not(.selected,.has-error) .node-box {
+    stroke: color-mix(in srgb, var(--accent) 60%, var(--edge));
+}
+
+.app-shell .route-strip {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 52px;
+    flex: none;
+    max-width: 100%;
+    overflow: auto;
+    background: var(--panel);
+    padding: 8px 14px;
+    white-space: nowrap;
+    border-top: 1px solid var(--line);
+    scrollbar-width: thin;
+}
+
+.app-shell .route-strip small {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.app-shell .route-strip strong {
+    color: var(--accent);
+    font-size: 13px;
+    padding: 0 10px;
+}
+
+.app-shell .route-strip strong::before,
+.app-shell .route-strip strong::after {
+    content: '→';
+    margin: 0 9px;
+    color: var(--muted);
+}
+
+.app-shell .route-strip button {
+    font-size: 12px;
+    min-height: 30px;
+    padding: 5px 10px;
+    flex: none;
+    border-color: transparent;
+    background: var(--raised);
+}
+
+.app-shell .route-strip .trace-inspect {
+    margin-left: auto;
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.app-shell .graph-node .node-summary > div {
+    display: flex;
+    height: 26px;
+    border-top: 1px solid var(--line);
+    align-items: center;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.app-shell .graph-node .node-summary button {
+    height: 24px;
+    min-height: 0;
+    line-height: 1;
+    font-size: 11px;
+    gap: 4px;
+    padding: 2px 6px;
+    color: var(--accent);
+    border: 0;
+    border-radius: 4px;
+    background: none;
+}
+
+.app-shell .graph-node .node-summary button:hover,
+.app-shell .graph-node.selected .node-summary button {
+    background: var(--accent-soft);
+}
+
+.app-shell .node-summary button svg {
+    width: 13px;
+    height: 13px;
+}
+
+.app-shell .graph .port-caption div {
+    line-height: 1.2;
+}
+
+.app-shell .graph .port-group .port-caption small {
+    font-size: 11.5px;
+    line-height: 12px;
+}
+
+.app-shell .graph .graph-node .node-box {
+    vector-effect: non-scaling-stroke;
+}
+
+.app-shell .graph .graph-node:is([data-search-active],[data-navigation-target]) > .node-box {
+    stroke: var(--accent);
+    stroke-width: 2.8px;
+}
+
+.app-shell .graph .graph-node[data-search-match]:not([data-search-active]) > .node-box {
+    stroke: var(--warn);
+    stroke-dasharray: 6 4;
+}
+
+.app-shell .studio .node-summary button:focus-visible {
+    outline-offset: -2px;
+}
+
+@media (min-width: 1080px) and (max-width: 1344px) {
+    .app-shell.editing {
+        --shelf: 217px;
+    }
+
+    .app-shell.editing .editor-toolbar {
+        padding-inline: 9px;
+        gap: 4px;
+    }
+}
+
+@media (max-width: 1079px) {
+    .app-shell .studio .document-heading {
+        height: auto;
+        min-height: 48px;
+        gap: 5px 7px;
+        padding: 7px 10px;
+    }
+
+    .app-shell .studio .editor-toolbar {
+        flex-wrap: wrap;
+        height: auto;
+        gap: 4px;
+        max-height: none;
+        row-gap: 4px;
+    }
+
+    .app-shell .studio .editor-toolbar button {
+        font-size: 11px;
+        min-height: 30px;
+        height: auto;
+    }
+
+    .app-shell .studio .editor-toolbar .workflow-input-full {
+        display: none;
+    }
+
+    .app-shell .studio .editor-toolbar .workflow-input-short {
+        display: inline;
+    }
+
+    .app-shell .studio .workspace .inspector {
+        max-width: 100%;
+    }
+
+    .app-shell .studio .document-actions {
+        flex-wrap: wrap;
+    }
+
+    .app-shell .studio .workflow-empty {
+        min-height: 0;
+        overflow: auto;
+    }
+
+    .app-shell .studio .route-strip {
+        max-height: 85px;
+        flex-wrap: nowrap;
+        gap: 4px;
+    }
+}
+
+@media (max-width: 740px) {
+    .app-shell .studio .document-heading {
+        display: grid;
+        grid-template-columns: 38px minmax(0, 1fr);
+        height: auto;
+    }
+
+    .app-shell .studio .document-heading > .icon-button {
+        min-width: 32px;
+        max-width: 36px;
+        padding: 3px;
+        gap: 1px;
+    }
+
+    .app-shell .studio .document-actions {
+        display: flex;
+        grid-column: 1/-1;
+        width: 100%;
+        gap: 4px;
+    }
+
+    .app-shell .studio .document-actions button {
+        font-size: 12px;
+        padding-inline: 7px;
+    }
+
+    .app-shell .studio .document-heading .save-state {
+        position: static;
+        grid-column: 1/-1;
+        margin-left: 0;
+        line-height: 1.4;
+        font-size: 11px;
+    }
+
+    .app-shell .studio .document-title input {
+        font-size: 14px;
+    }
+
+    .app-shell .studio .editor-toolbar {
+        padding: 4px 9px;
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+    }
+
+    .app-shell .studio .editor-toolbar > * {
+        flex: none;
+    }
+
+    .app-shell .studio .editor-toolbar button {
+        white-space: nowrap;
+    }
+
+    .app-shell .studio .workspace > .library:not([hidden]),
+    .app-shell .studio .workspace > .inspector:not([hidden]) {
+        position: absolute;
+        z-index: 9;
+        inset: 0 auto 0 0;
+        width: min(92vw, 320px);
+        box-shadow: 12px 0 24px #0002;
+    }
+
+    .app-shell .studio .workspace > .inspector:not([hidden]) {
+        inset: 0 0 0 auto;
+    }
+
+    .app-shell .studio .workspace {
+        position: relative;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .app-shell .studio .workspace .canvas-pane {
+        grid-column: 1;
+    }
+}
+
+.app-shell .studio .graph-node .node-summary button {
+    font-size: 12px;
+    padding: 2px 7px;
+}
+
+.app-shell .graph .port-caption .constant-chip {
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--accent);
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--accent-soft);
+}
+
+.app-shell .graph .graph-node .node-name .node-title {
+    font-family: var(--font-ui);
+    font-weight: 600;
+    color: var(--ink);
+    font-size: 17px;
+}
+
+.app-shell .graph .graph-node .node-identity div {
+    font-weight: 450;
+    color: var(--muted);
+    letter-spacing: 0.3px;
+    font-size: 12px;
+}
+
+.app-shell .studio .graph-node .node-summary > div {
+    font-size: 12px;
+    border-top: 1px solid var(--line);
+}
+
+.app-shell .graph .graph-node.has-error .node-box {
+    stroke: var(--danger);
+}
+
+.app-shell .graph .graph-node.has-error .node-title {
+    color: var(--danger);
+}
+
+.app-shell .graph .graph-node .port:not(.pending):focus-visible {
+    stroke: var(--accent);
+    stroke-width: 3px;
+}
+
+.app-shell .studio .inspector .inspector-section {
+    background: transparent;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    margin: 0;
+}
+
+.app-shell .studio .inspector .inspector-section summary {
+    font-size: 13px;
+    min-height: 42px;
+    padding: 8px 5px;
+    color: var(--muted);
+    background: transparent;
+    font-weight: 500;
+}
+
+.app-shell .studio .inspector .inspector-section[open] summary {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.app-shell .studio .inspector .inspector-section summary:hover {
+    color: var(--ink);
+}
+
+.app-shell .studio .inspector .inspector-section .inspector-fields {
+    padding: 6px 3px 15px;
+}
+
+.app-shell .studio .inspector .inspector-fields label {
+    font-size: 12px;
+    display: block;
+    margin-top: 9px;
+}
+
+.app-shell .studio .inspector .inspector-heading {
+    gap: 6px 12px;
+    padding: 14px;
+}
+
+.app-shell .studio .inspector .inspector-section .inspector-fields :is(input,select,textarea) {
+    font-size: 13px;
+}
+
+.app-shell .studio .inspector .node-summary {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.app-shell .studio .inspector .node-identifier {
+    color: var(--muted);
+    font: 450 12px var(--font-ui);
+}
+
+.app-shell .studio .inspector .inspector-content fieldset > h3 {
+    font-size: 19px;
+    margin: 10px 0 3px;
+}
+
+@media (min-width: 1080px) {
+    .app-shell.editing .studio .document-heading .document-title input {
+        border-color: transparent;
+    }
+
+    .app-shell.editing .studio .document-heading .document-title input:focus {
+        border-color: var(--accent);
+    }
+
+    .app-shell.editing .studio .editor-toolbar {
+        min-height: 48px;
+        height: auto;
+        border-top: 1px solid var(--soft-line);
+        gap: 6px;
+        padding: 6px 16px;
+        flex-wrap: wrap;
+        background: var(--nested);
+    }
+
+    .app-shell.editing .editor-toolbar .trace-path:not([aria-pressed="true"]) {
+        color: var(--muted);
+    }
+
+    .app-shell.editing .studio .editor-toolbar > button:first-child {
+        background: var(--accent-soft);
+    }
+
+    .app-shell.editing .studio .editor-toolbar > button:first-child:hover {
+        color: var(--on-accent);
+        background: var(--accent);
+    }
+
+    .app-shell .studio .document-actions .split-button .primary:first-child {
+        border-radius: 6px 0 0 6px;
+    }
+
+    .app-shell .studio .document-actions .split-button .primary:last-child {
+        border-radius: 0 6px 6px 0;
+        border-left-color: var(--accent-soft);
+    }
+
+    .app-shell.editing .studio .editor-workflow-tabs .tabs-actions {
+        border-bottom: 1px solid var(--line);
+    }
+
+    .app-shell.editing .studio .editor-workflow-tabs .tabs-actions button {
+        min-height: 32px;
+    }
+}
+
+.app-shell .graph .graph-node .port-caption span {
+    font-size: 14px;
+    line-height: 17px;
+    font-weight: 500;
+}
+
+.app-shell .graph .graph-node .port-caption small {
+    font-weight: 450;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.1px;
+}
+
+.app-shell .graph .node-summary > div {
+    font-weight: 450;
+}
+
+.app-shell .graph .graph-node:is(.has-error,[data-running]) {
+    opacity: 1;
+}
+
+.app-shell .studio .route-strip {
+    padding-inline: 12px;
+    gap: 9px;
+}
+
+.app-shell .studio .route-strip .trace-inspect {
+    position: sticky;
+    right: 0;
+}
+
+.app-shell .studio:has(.inspector:not([hidden])) .route-strip .trace-inspect {
+    display: none;
+}
+
+.app-shell .studio .route-strip strong {
+    padding: 0;
+}
+
+@media (max-width: 1079px) {
+    .app-shell .editor-workflow-strip .jump-wf {
+        max-width: 136px;
+        padding: 4px 8px;
+    }
+
+    .app-shell .editor-workflow-strip .shelf-filter:has(input:not(:placeholder-shown)) {
+        display: flex;
+        max-width: 28vw;
+    }
+}

@@ -23,6 +23,12 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Pages;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razor が生成する公開 partial 宣言と同じコンポーネント型を構成するため。")]
 public sealed partial class WorkflowEditorPage : IAsyncDisposable
 {
+    [CascadingParameter(Name = "EditorTargetChanged")]
+    private EventCallback EditorTargetChanged
+    {
+        get; set;
+    }
+
     [Inject]
     private Navigation.EditorNoticeHub Notices
     {
@@ -126,9 +132,11 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
     private string importText = string.Empty;
     private Func<string>? message;
 
-    private double zoom = .9;
+    private double zoom = .8;
 
-    private bool catalogOpen, inspectorOpen, showDetails = true;
+    private bool catalogOpen, inspectorOpen, shelfClosed;
+    private bool tracePaths = true;
+    private bool searchOpen;
     private string? pickedWorkflow;
     private bool documentsOpen, documentToolsOpen, saveOptionsOpen, collaborationOpen, viewOptionsOpen, compatibilityOpen, debugOpen;
     private GraphViewOptions viewOptions = new();
@@ -194,7 +202,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
                 Navigation.NavigateTo(EditorWorkflowLocation.WithoutTarget(Navigation), replace: true);
             }
             documentsOpen = false;
-            catalogOpen = Model.Draft.Document.Nodes.Count == 0;
+            catalogOpen = Model.HasDocument && Model.Draft.Document.Nodes.Count == 0;
         }).ConfigureAwait(true);
         if (Model.HasDocument)
         {

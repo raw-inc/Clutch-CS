@@ -316,26 +316,21 @@ window.contentsBrowser.closeDialog = id =>
     }
 };
 
-// 矢印キーで表示可能な項目に移動し、クリックと同じ経路で内容を切り替える。
+// 編集中のコードや端末のショートカット、モーダル内の入力を奪わない。
 document.addEventListener('keydown', event =>
 {
-    const previousKey = 'ArrowUp', nextKey = 'ArrowDown', firstKey = 'Home', lastKey = 'End';
-    const tab = event.target.closest?.('.dashboard-sections [role="tab"]');
-    if (!tab || ![previousKey, nextKey, firstKey, lastKey].includes(event.key))
+    const findWorkflow = 'k';
+    if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== findWorkflow
+        || document.querySelector('dialog[open], [aria-modal="true"]') || event.target.closest('input,textarea,select,.cm-editor,[contenteditable="true"]'))
     {
         return;
     }
-    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]:enabled')];
-    const position = tabs.indexOf(tab);
-    const delta = event.key === previousKey ? -1 : 1;
-    let index = (tabs.length + position + delta) % tabs.length;
-    if (event.key === firstKey || event.key === lastKey)
+    const button = document.querySelector('.studio .jump-wf');
+    if (button)
     {
-        index = event.key === firstKey ? 0 : tabs.length - 1;
+        event.preventDefault();
+        button.click();
     }
-    event.preventDefault();
-    tabs[index].focus();
-    tabs[index].click();
 });
 
 window.contentsBrowser.narrowEditor = () => window.matchMedia('(max-width: 760px)').matches;
@@ -348,6 +343,7 @@ function revealEditorTab(strip)
     {
         const tab = active.getBoundingClientRect(), bounds = strip.getBoundingClientRect();
         strip.scrollLeft += Math.min(0, tab.left - bounds.left) + Math.max(0, tab.right - bounds.right);
+        strip.scrollTop += Math.min(0, tab.top - bounds.top) + Math.max(0, tab.bottom - bounds.bottom);
     }
 }
 

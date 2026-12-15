@@ -29,6 +29,23 @@ public sealed partial class WorkflowEditorPage
                             : Ui.NodeName(node, catalog.FirstOrDefault(item => string.Equals(item.Type, node.Type, StringComparison.Ordinal)));
     }
 
+    /// <summary>接続先に移動し、同じノードをキャンバスとインスペクターで選択します。</summary>
+    private void FollowNode(string id)
+    {
+        Model.SelectedNode = id;
+        Model.SelectedWire = null;
+        navigator?.CenterNode(id);
+    }
+
+    /// <summary>設定欄を開くときは、狭い画面でも編集できるようカタログを閉じます。</summary>
+    private void InspectNode(string id)
+    {
+        Model.SelectedNode = id;
+        Model.SelectedWire = null;
+        catalogOpen = false;
+        inspectorOpen = true;
+    }
+
     private bool recipePreviewOpen;
     private string recipePreviewNode = string.Empty, recipePreviewWorkflow = string.Empty, recipePreviewCluster = string.Empty;
 
