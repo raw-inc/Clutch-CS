@@ -73,8 +73,7 @@ public sealed class ScriptRuntimeInstaller : IAsyncDisposable
 
     /// <summary>利用者と既定設定版を受付時に固定し、導入完了を待たずに返します。</summary>
     /// <returns>受付または確定した拒否です。</returns>
-    // 抑制理由: 導入Taskをrunningへ移し、DisposeAsyncで取消して終了を待ちます。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有したTaskを停止時にawaitします。")]
+    // 導入タスクを running に保持し、破棄時にキャンセルして終了を待ちます。
     public ScriptRuntimeInstallOperation Start(ScriptRuntimeInstallRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

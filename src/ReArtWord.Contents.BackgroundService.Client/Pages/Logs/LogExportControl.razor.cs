@@ -63,9 +63,8 @@ public sealed partial class LogExportControl : IAsyncDisposable
 
     /// <summary>所有する非同期処理を登録して開始します。</summary>
     /// <returns>ファイル生成とダウンロード開始の完了です。</returns>
-    // 抑制理由: UI callbackは画面寿命のトークンを使用します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UI callbackから所有トークンを渡します。"),
-     System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "activeへ所有し、イベント呼出元とDisposeAsyncで完了を待ちます。")]
+    // 抑制理由: UI イベントからは画面のキャンセルトークンを渡し、破棄時にも出力処理の完了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UI callbackから所有トークンを渡します。")]
     private Task StartAsync(ELogExportFormat format)
     {
         if (!working)

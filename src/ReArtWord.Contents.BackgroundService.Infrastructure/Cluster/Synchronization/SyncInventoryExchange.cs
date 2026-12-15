@@ -81,9 +81,8 @@ internal sealed class SyncInventoryExchange(PeerCluster cluster, SyncExportStore
 
     /// <summary>照合応答を失った送信元も、元要求IDだけで所有書出しを終了できます。</summary>
     /// <returns>作成中の一回を観測し、完了時にその作業枠を解放する確認です。</returns>
-    // 抑制理由: Offerは辞書が所有し、取消Taskはロック外で必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "辞書所有のOfferを借用します。"),
-     System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "cancelをロック外で必ずawaitします。") ]
+    // 抑制理由: 送信中の処理は辞書で管理し、キャンセルの完了はロックの外で待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "辞書所有のOfferを借用します。")]
     internal async Task CloseAsync(Guid id, string peerId, Guid instanceId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -46,8 +46,7 @@ public sealed class ScriptPackageManager : IAsyncDisposable
 
     /// <summary>副作用の開始前に元操作を記録し、再送と構成競合を判定します。</summary>
     /// <returns>受付済みまたは拒否した操作です。受付はインストール成功を意味しません。</returns>
-    // 抑制理由: 導入Taskはrunningへ保存し、DisposeAsyncで取消とawaitを行います。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "受付後の処理を所有し、終了時にawaitします。")]
+    // 実行中の導入タスクを running に保持し、破棄時に取り消して終了を待ちます。
     public ScriptPackageOperation Change(ScriptPackageChangeRequest request)
     {
         request = ScriptPackageRules.Validate(request);

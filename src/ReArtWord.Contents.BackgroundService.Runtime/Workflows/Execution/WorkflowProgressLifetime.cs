@@ -41,8 +41,7 @@ internal sealed class WorkflowProgressLifetime(ProgressSession session, Func<Pro
     }
 
     /// <summary>子発火を含め終了した反復だけを回収し、WF全体の進捗は維持します。</summary>
-    // 抑制理由: 通知Taskをpendingで所有し、WF終了時に必ずawaitします。通知待ちは128件までです。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "終了通知はpendingで保持し、DisposeAsyncで観測します。")]
+    // 終了通知は最大128件まで保持し、ワークフロー終了時に未完了の通知を待ちます。
     internal void CompleteScope(Guid id)
     {
         using (gate.EnterScope())

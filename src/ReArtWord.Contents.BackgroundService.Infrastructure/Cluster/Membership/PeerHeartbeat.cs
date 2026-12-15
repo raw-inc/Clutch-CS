@@ -9,8 +9,7 @@ internal static class PeerHeartbeat
 {
     /// <summary>状態取得と通知の障害境界を分け、実際の停止要求まで周期処理を維持します。</summary>
     /// <returns>停止までの生存通知です。</returns>
-    // 抑制理由: refreshingは一回だけ所有し、次回開始前とfinallyで必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "状態確認Taskは次回開始前と終了時に必ずawaitします。")]
+    // 状態の取得が重ならないよう、次の取得を始める前と監視を終えるときに前回の完了を待ちます。
     internal static async Task RunAsync(TimeSpan interval, TimeProvider clock, Func<CancellationToken, Task> refresh,
         Func<CancellationToken, Task> publish, Action unavailable, CancellationToken cancellationToken = default)
     {

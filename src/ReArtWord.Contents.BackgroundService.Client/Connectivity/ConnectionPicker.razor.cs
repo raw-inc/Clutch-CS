@@ -131,8 +131,7 @@ public sealed partial class ConnectionPicker : IAsyncDisposable
     }
 
     /// <summary>初回表示で必要な状態と継続監視を準備します。</summary>
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 画面を閉じた後に接続先の一覧が更新されないよう、破棄時に監視の終了を待ちます。
     protected override void OnInitialized()
     {
         polling = PollAsync();

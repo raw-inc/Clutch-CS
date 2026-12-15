@@ -49,8 +49,7 @@ internal sealed class PeerRequestStream : IAsyncDisposable
     internal Task<WireMessage?> ExchangeAsync(WireMessage message, CancellationToken cancellationToken = default) => client.ExchangeAsync(message, cancellationToken);
 
     /// <summary>起動中は同じ受付ポートを維持し、確保できなければ従来UDPを使用します。</summary>
-    // 抑制理由: 受付タスクをcompletionで所有し、StopAsyncと非同期破棄で必ず待機します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "長寿命受付をcompletionへ保存し、停止と破棄で終了を待ちます。")]
+    // 受付の停止時と破棄時に同じ処理の完了を待てるよう、タスクを保持します。
     internal void Start()
     {
         try

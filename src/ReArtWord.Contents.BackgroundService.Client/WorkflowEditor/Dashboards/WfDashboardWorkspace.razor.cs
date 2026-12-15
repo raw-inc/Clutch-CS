@@ -58,9 +58,8 @@ public sealed partial class WfDashboardWorkspace
 
     /// <summary>画面ごとの有限な状態を所有し、文書変更時は別コンポーネントへ切り替えます。</summary>
     /// <returns>初回の取得です。</returns>
-    // 抑制理由: Blazorの固定署名でUiCancellationを渡します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でUiCancellationを渡します。"),
-        System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "pollingを所有し、DisposeAsyncで取消しと完了を確認します。")]
+    // 抑制理由: Blazor の初期化処理では UiCancellation を使い、破棄時に定期取得の終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でUiCancellationを渡します。")]
     protected override async Task OnInitializedAsync()
     {
         session = new(Api);

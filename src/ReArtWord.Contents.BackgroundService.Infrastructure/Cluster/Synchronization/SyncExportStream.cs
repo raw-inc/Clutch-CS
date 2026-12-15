@@ -17,8 +17,7 @@ internal sealed class SyncExportStream : IAsyncDisposable
     private readonly Task completion;
 
     /// <summary>書出しごとの一枠に、固定NICの有限な待受を所有させます。</summary>
-    // 抑制理由: 開始Taskをcompletionで所有し、DisposeAsyncで受付停止後に必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有する受付TaskをDisposeAsyncで回収します。")]
+    // 破棄時には新しい受付を止め、実行中の処理が終わるまで待ちます。
     internal SyncExportStream(LocalNetworkBinding binding, PeerInfo target, Guid id, string path, TimeSpan lifetime, TimeProvider clock)
     {
         this.binding = binding;

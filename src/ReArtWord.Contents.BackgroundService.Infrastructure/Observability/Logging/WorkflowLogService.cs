@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
@@ -68,8 +67,7 @@ public sealed class WorkflowLogService : IWorkflowLog, IAsyncDisposable
 
     /// <summary>logger所有の処理を開始し、保存不能でもHost起動を停止しません。</summary>
     /// <returns>処理開始の受付です。</returns>
-    // 抑制理由: 長寿命タスクを各フィールドで所有し、DisposeAsyncが全タスクをawaitしてから資源を解放します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "所有する4taskはDisposeAsyncで全てawaitします。")]
+    // ログ処理で使う資源は、DisposeAsync で全タスクの終了を確認してから解放します。
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

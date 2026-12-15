@@ -43,8 +43,7 @@ public sealed partial class WorkflowDebugPanel
 
     /// <summary>接続先を固定し、予約を作らず既存の状態だけを取得します。</summary>
     /// <returns>初期表示と、所有する定期参照の開始です。</returns>
-    // 抑制理由: 定期参照はフィールドで保持し、DisposeAsyncで取消後の終了をawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "定期参照のTaskを所有し、DisposeAsyncで終了まで待ちます。")]
+    // 画面を閉じるときに定期取得を取り消し、終了を待てるようにタスクを保持します。
     protected override async Task OnInitializedAsync()
     {
         peer = Api.SelectedPeerId;

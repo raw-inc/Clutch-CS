@@ -37,9 +37,8 @@ public sealed class ProcessGroupAutomation(ProcessService service, string peerId
 
     /// <summary>同じグループへ巡回を重ねずに、新しい確認を開始します。</summary>
     /// <returns>現在の対象への開始完了です。</returns>
-    // 抑制理由: 読取り失敗を隔離します。開始したTaskはpendingへ保存し、RunAsyncのfinallyでawaitした後に所有者がSessionを破棄します。
+    // 抑制理由: 読み取りに失敗した登録だけを除外し、実行中の処理が終了してから監視側でセッションを破棄します。
     [SuppressMessage("Design", "CA1031", Justification = "登録データの破損や一時I/O失敗からCoreの常駐寿命を分離します。"),
-     SuppressMessage("SourceQuality", "RAW511", Justification = "実行中の全タスクを監視所有者の終了まで追跡します。"),
      SuppressMessage("Reliability", "CA2025", Justification = "列挙中のSessionをここでは破棄せず、実行中Taskの終了を所有者が待ちます。")]
     private async ValueTask DispatchAsync(CancellationToken cancellationToken = default)
     {

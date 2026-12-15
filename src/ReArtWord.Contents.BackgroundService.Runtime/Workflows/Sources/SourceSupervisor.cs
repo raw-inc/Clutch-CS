@@ -235,9 +235,8 @@ public sealed class SourceSupervisor : IAsyncDisposable
 
     /// <summary>同じノードの待受を重複させず、実際の待受開始状態を返します。</summary>
     /// <returns>一件の成功とは別の待受受付結果です。</returns>
-    // 抑制理由: 待受とそのタスクを管理一覧で所有し、実終了をawaitしてから資源を解放します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "待受タスクはSourceSession.Completionに保存し、StopAsyncとDisposeAsyncでawaitします。"),
-     SuppressMessage("SourceQuality", "RAW141", Justification = "待受の寿命は呼出しを越えるため、所有権をsessionsへ移し終了後に解放します。")]
+    // 抑制理由: 待ち受け処理が使う資源は、管理中のタスクの終了を確認してから解放します。
+    [SuppressMessage("SourceQuality", "RAW141", Justification = "待受の寿命は呼出しを越えるため、所有権をsessionsへ移し終了後に解放します。")]
     public async Task<NodeResult> StartAsync(RemoteExecutionRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

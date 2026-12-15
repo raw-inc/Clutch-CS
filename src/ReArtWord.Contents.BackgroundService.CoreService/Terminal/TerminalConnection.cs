@@ -33,8 +33,7 @@ internal sealed class TerminalConnection : IAsyncDisposable
     private readonly SessionFailureBoundary failures;
 
     /// <summary>同じ開始要求で受付を増やさず、明示IPで一回だけ待ち受けます。</summary>
-    // 抑制理由: completionを保持し、DisposeAsyncで取消しと完了を確認します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "completionの寿命を接続自身が所有します。")]
+    // 接続の破棄時に処理の終了を待つため、開始したタスクを保持します。
     internal TerminalConnection(string address, TerminalSession session, TerminalAttachRequest request, SessionFailureBoundary failures)
     {
         this.failures = failures;

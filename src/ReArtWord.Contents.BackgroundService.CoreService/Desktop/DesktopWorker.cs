@@ -22,9 +22,8 @@ internal static class DesktopWorker
     /// <summary>親が所有するローカルpipeへ接続し、切断ですべて停止します。</summary>
     /// <remarks>注釈の共有名は内部呼出しでのみ指定し、通常起動では既定のセッション共有を使います。</remarks>
     /// <returns>接続の終了です。</returns>
-    // 抑制理由: 映像・音声・生存・カーソル通知をfinallyで回収してからpipe、入力、sendを解放します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "保持した映像を切替時、接続寿命の全taskをfinallyでawaitします。"),
-     SuppressMessage("Reliability", "CA2025", Justification = "finallyで全taskをawaitしてから借用資源を解放します。") ]
+    // 抑制理由: 映像・音声・生存通知・カーソル通知の終了を待ってから、共有のパイプと送信資源を解放します。
+    [SuppressMessage("Reliability", "CA2025", Justification = "finallyで全taskをawaitしてから借用資源を解放します。")]
     internal static async Task RunAsync(string pipeName, string executable, string? annotationGroup = null, CancellationToken cancellationToken = default)
     {
         using NamedPipeClientStream pipe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
