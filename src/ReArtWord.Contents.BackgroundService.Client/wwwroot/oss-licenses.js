@@ -9,7 +9,7 @@ export async function licensesView(root, ctx)
     root.className = 'license-list';
     const description = document.createElement('p');
     description.className = 'page-description';
-    description.textContent = ctx.t('Open-source components used by this application. Copyright and license terms belong to their respective authors. FFmpeg is supplied separately by the administrator; its build-specific license and codec notices are provided with that distribution.', '本アプリケーションが使用するオープンソースの構成要素です。各著作権およびライセンス条件は各権利者に帰属します。FFmpeg は管理者が別途用意するため、そのビルドのライセンスとコーデックに関する表記は配布元の資料をご確認ください。');
+    description.textContent = ctx.t('Licenses and copyright notices for the libraries and fonts included in Clutch-CS. FFmpeg is supplied separately by the administrator; its build-specific license and codec notices are provided with that distribution.', 'Clutch-CS に同梱しているライブラリとフォントのライセンスおよび著作権表示です。FFmpeg は管理者が別途用意するため、そのビルドのライセンスとコーデックに関する表記は配布元の資料をご確認ください。');
     root.append(description);
     const entries = await ctx.api('/licenses/notices.json');
     if (ctx.signal.aborted)
@@ -23,7 +23,7 @@ export async function licensesView(root, ctx)
     const filter = document.createElement('div'), label = document.createElement('label'), search = document.createElement('input'), count = document.createElement('output');
     filter.className = 'license-filter';
     label.htmlFor = search.id = 'license-query';
-    label.textContent = ctx.t('Find a component', 'ライブラリーを検索');
+    label.textContent = ctx.t('Find a component', 'ライブラリ・フォントを検索');
     search.type = 'search';
     search.placeholder = ctx.t('e.g. Microsoft.AspNetCore', '例：Microsoft.AspNetCore');
     const licenseLabel = document.createElement('label'), license = document.createElement('select');
@@ -47,7 +47,7 @@ export async function licensesView(root, ctx)
     const columns = document.createElement('div');
     columns.className = 'license-columns';
     columns.setAttribute('aria-hidden', 'true');
-    for (const label of [ctx.t('Component', 'ライブラリー'), ctx.t('Version', 'バージョン'), ctx.t('License', 'ライセンス'), ctx.t('Authors', '作者')])
+    for (const label of [ctx.t('Component', '名称'), ctx.t('Version', 'バージョン'), ctx.t('License', 'ライセンス'), ctx.t('Authors', '作者')])
     {
         const cell = document.createElement('strong');
         cell.textContent = label;

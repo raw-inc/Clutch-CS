@@ -18,29 +18,23 @@
 @using ReArtWord.Contents.BackgroundService.Contracts.Cluster
 @using ReArtWord.Contents.BackgroundService.Client.Overview
 <main class="page dashboard-page">
-    <div class="page-title"><h1>@Ui["Dashboard"]</h1><div class="toolbar"><button class="quiet" @onclick="RefreshAsync"><UiIcon Name="refresh" /><span class="control-label">@Ui["Refresh"]</span></button><button @onclick="()=>membershipOpen=true" disabled="@(!HasSelection)"><UiIcon Name="user" /><span class="control-label">@Ui["Peer membership"]</span></button></div></div>
-    @if(fleetUpdates is not null){<FleetUpdateBanner Updates="@fleetUpdates.Activities" OwnedOperations="@(fleetUpdates.Updates.Select(update=>update.OperationId).ToArray())" StaleOperations="@fleetUpdates.StaleOperations" Unavailable="@fleetUpdates.Unavailable" ShowDetails='()=>{settingsTopic=UpdateTopic;return SelectViewAsync("Settings & maintenance");}' />}
+    <div class="page-title"><h1>@Ui["Dashboard"]</h1>
+        <select class="dashboard-switch" aria-label="@Ui["Dashboard views"]" value="@view" @onchange="e=>ChangeSection(e.Value?.ToString())">
+            @foreach(var item in views)
+            {
+                <option value="@item" disabled="@ViewUnavailable(item)">@Ui[item]@(item=="Resolve conflicts" && conflictCount>0 && conflictTarget==Connection.Current?.InstanceId ? $" ({conflictCount})" : string.Empty)</option>
+            }
+        </select>
+        @if(view!="Resolve conflicts" && conflictCount>0 && conflictTarget==Connection.Current?.InstanceId)
+        {
+            <button class="badge warn" @onclick='()=>ChangeSection("Resolve conflicts")'>@Ui["Resolve conflicts"] (@conflictCount)</button>
+        }
+        <div class="toolbar"><button class="quiet" @onclick="RefreshAsync"><UiIcon Name="refresh" /><span class="control-label">@Ui["Refresh"]</span></button><button @onclick="()=>membershipOpen=true" disabled="@(!HasSelection)"><UiIcon Name="user" /><span class="control-label">@Ui["Peer membership"]</span></button></div></div>
+    @if(fleetUpdates is not null){<FleetUpdateBanner Updates="@fleetUpdates.Activities" OwnedOperations="@(fleetUpdates.Updates.Select(update=>update.OperationId).ToArray())" StaleOperations="@fleetUpdates.StaleOperations" Unavailable="@fleetUpdates.Unavailable" ShowDetails='()=>{settingsTopic=UpdateTopic;ChangeSection("Settings & maintenance");return Task.CompletedTask;}' />}
     <p class="notice" role="status">@Ui[message]</p>
     <div class="dashboard-workspace">
-    <nav class="dashboard-sections" aria-label='@Ui["Dashboard views"]'>
-        <div class="tabs workspace-index" role="tablist" aria-label='@Ui["Dashboard views"]' aria-orientation="vertical">
-            @foreach (var item in views)
-            {
-                <button class="@(view == item.Name ? "active" : null)" role="tab" tabindex="@(view == item.Name ? 0 : -1)" aria-controls="dashboard-view" aria-selected="@(view == item.Name ? "true" : "false")" disabled="@ViewUnavailable(item.Name)" @onclick="()=>SelectViewAsync(item.Name)">
-                    <UiIcon Name="@item.Icon" /><span class="control-label">@Ui[item.Name]</span>@if(item.Name=="Resolve conflicts" && conflictCount>0 && conflictTarget==Connection.Current?.InstanceId){<span class="badge warn">@conflictCount</span>}
-                </button>
-            }
-        </div>
-        <label class="compact-view">@Ui["Dashboard views"]
-            <select value="@view" @onchange="e=>SelectViewAsync(e.Value?.ToString() ?? view)">
-                @foreach (var item in views)
-                {
-                    <option value="@item.Name" disabled="@ViewUnavailable(item.Name)">@(item.Name == "Resolve conflicts" && conflictCount > 0 && conflictTarget == Connection.Current?.InstanceId ? Ui[item.Name] + " (" + conflictCount + ")" : Ui[item.Name])</option>
-                }
-            </select>
-        </label>
-    </nav>
-    <div class="dashboard-content" id="dashboard-view" role="tabpanel" aria-label="@Ui[view]">
+
+    <div class="dashboard-content" id="dashboard-view" role="region" aria-label="@Ui[view]">
     <div hidden="@(view!="All clusters")"><AllClustersOverview @ref="allOverview" Active='@(view=="All clusters")' /></div>
     @if(view=="Peer list"){<PeerList @ref="peerList" />}
     <div hidden="@(view!="Selected cluster")">

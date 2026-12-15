@@ -1,0 +1,1253 @@
+.app-shell .dashboard-page > .notice:empty {
+    display: none;
+}
+
+.app-shell .all-overview .overview-heading {
+    padding: 0;
+    margin: 0 0 10px;
+    align-items: center;
+}
+
+.app-shell .health-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    box-shadow: none;
+}
+
+.app-shell .cluster-health-card {
+    padding: 12px 16px;
+}
+
+.app-shell .cluster-health-card > header {
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    align-items: center;
+    padding: 0;
+}
+
+.app-shell .cluster-health-card dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    margin: 8px 0 0;
+}
+
+.app-shell .cluster-health-card dl > div {
+    padding: 0;
+    border: none;
+}
+
+.app-shell .cluster-health-card dt {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+.app-shell .cluster-health-card dd {
+    font-size: 13px;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+.app-shell .metrics-warning {
+    background: var(--warn-soft);
+    border: 0;
+    border-left: 3px solid var(--warn);
+    padding: 8px 12px;
+    margin: 0 0 12px;
+    border-radius: 0 6px 6px 0;
+}
+
+.app-shell .host-grid.summary {
+    gap: 12px;
+}
+
+.app-shell .host-grid.summary .host-card {
+    padding: 14px 16px;
+    min-width: 0;
+}
+
+.app-shell .host-card .host-name {
+    align-items: center;
+    gap: 6px;
+}
+
+.app-shell .host-card .host-icon {
+    padding: 0;
+}
+
+.app-shell .host-heading h3 {
+    margin: 0;
+    font-size: 16px;
+    letter-spacing: -0.15px;
+}
+
+.app-shell .host-grid.summary .host-heading {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.app-shell .host-card .power-menu-trigger {
+    font-size: 12px;
+    min-height: 30px;
+    height: 30px;
+    padding: 4px 9px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.app-shell .host-grid.summary .relations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    grid-column: 1/-1;
+    line-height: 1.55;
+}
+
+.membership {
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.membership b {
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.membership span {
+    margin: 0 3px;
+    color: var(--control);
+}
+
+.app-shell .host-grid.summary .host-context {
+    padding-left: 0;
+}
+
+.app-shell .summary .metric-cell {
+    gap: 5px;
+    padding: 9px 10px;
+}
+
+.app-shell .summary .metric-number {
+    font-weight: 600;
+    font-size: 18px;
+    margin-top: 2px;
+    letter-spacing: -0.3px;
+}
+
+.app-shell .summary .metric-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.app-shell .summary .metric-detail {
+    font-size: 11px;
+    font-weight: 450;
+    line-height: 1.5;
+    margin-top: 4px;
+    color: var(--muted);
+}
+
+.app-shell .summary .metric-detail span {
+    margin-top: 0;
+}
+
+.app-shell .summary .trend {
+    margin: 2px 0 0;
+}
+
+.app-shell .summary .trend-plot svg {
+    height: 42px;
+    width: 100%;
+}
+
+.app-shell .summary .trend-scale,
+.app-shell .summary .trend figcaption {
+    font-size: 10px;
+    font-weight: 450;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.app-shell .summary .trend-line {
+    stroke-width: 1.6px;
+}
+
+.app-shell .summary .trend-highlight {
+    stroke-width: 2.1px;
+}
+
+.app-shell .summary .metric-cell:has(.trend-highlight:not([d=""])) .threshold-label {
+    color: var(--warn);
+}
+
+.app-shell .pc-display-toggle button {
+    min-height: 31px;
+    padding: 3px 14px;
+    line-height: 1.5;
+    align-items: center;
+    justify-content: center;
+    display: flex;
+}
+
+.app-shell .load-alert > div {
+    display: grid;
+    gap: 2px;
+    flex: 1;
+}
+
+.app-shell .all-overview {
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr);
+    position: relative;
+
+    .overview-heading,
+    .cluster-health-grid,
+    .metrics-warning,
+    & > clutch-card-rows,
+    .range-note {
+        grid-column: 1/-1;
+    }
+
+    .overview-heading:first-child {
+        display: flex;
+        align-items: baseline;
+        margin: 0 0 8px;
+    }
+
+    .overview-heading h2,
+    .panel-heading h2 {
+        font-size: 16px;
+        letter-spacing: -0.3px;
+        font-weight: 650;
+    }
+
+    .pc-display-toggle {
+        padding: 3px;
+        gap: 2px;
+        background: var(--panel);
+        border-radius: 7px;
+        border: none;
+    }
+
+    .pc-display-toggle button[aria-pressed="true"] {
+        color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
+    }
+
+    .pc-display-toggle button:hover {
+        color: var(--ink);
+        background: var(--raised);
+    }
+
+    .panel-heading .panel-links {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+    }
+
+    .panel-links a {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        color: var(--accent);
+        text-decoration: none;
+    }
+
+    .activity-row,
+    .log-row {
+        padding: 12px 0;
+        margin: 0;
+        gap: 14px;
+        display: grid;
+        align-items: center;
+        border-bottom: 1px solid var(--line);
+        grid-template-columns: 34px minmax(0, 1fr) auto minmax(40px, 17%);
+    }
+
+    .activity-row > .ui-icon {
+        display: block;
+        width: 32px;
+        height: 32px;
+        padding: 7px;
+        border-radius: 7px;
+        background: var(--raised);
+        color: var(--accent);
+    }
+
+    .activity-row > div {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 3px;
+    }
+
+    meter::-webkit-meter-bar {
+        background: var(--line);
+        border: 0;
+    }
+
+    meter::-webkit-meter-optimum-value {
+        background: var(--accent);
+    }
+
+    .activity-row strong,
+    .log-row p {
+        font-size: 14px;
+        font-weight: 550;
+        line-height: 1.45;
+    }
+
+    .log-row {
+        grid-template-columns: 60px 43px minmax(0, 1fr);
+        min-height: 64px;
+    }
+
+    .log-row > div {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 4px;
+        min-width: 0;
+    }
+
+    .log-row p {
+        margin: 0;
+    }
+
+    .log-row time,
+    .log-row > span,
+    .log-source {
+        color: var(--muted);
+        font-size: 12px;
+    }
+
+    .log-row > span {
+        font-size: 10px;
+        font-weight: 550;
+        background: var(--nested);
+        padding: 2px 5px;
+        border-radius: 4px;
+        text-align: center;
+    }
+
+    .panel-content footer {
+        padding: 12px 0;
+    }
+}
+
+.app-shell .all-overview .activity-row > small {
+    grid-column: 2/-1;
+    color: var(--warn);
+}
+
+.app-shell .all-overview .pc-display-toggle button {
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 4px 11px;
+    min-height: 28px;
+    border-radius: 5px;
+    box-shadow: none;
+    font-weight: 500;
+    border: 0;
+}
+
+@media (max-width: 670px) {
+    .app-shell .all-overview .secondary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .app-shell .all-overview .pc-display-toggle button {
+        padding: 3px 8px;
+        font-size: 11px;
+    }
+
+    .app-shell .all-overview .load-alert {
+        padding: 11px 10px;
+        gap: 8px;
+    }
+
+    .app-shell .load-alert > .ui-icon {
+        display: none;
+    }
+}
+
+@media (min-width: 1080px) {
+    .dashboard-page .all-overview .cluster-health-grid {
+        margin-bottom: 0;
+    }
+
+    .dashboard-page .all-overview .cluster-health-card dl {
+        margin: 0;
+    }
+
+    .dashboard-page .summary .metric-cell .trend {
+        position: relative;
+    }
+
+    .dashboard-page .summary .metric-cell :is(.trend-scale, figcaption) {
+        position: absolute;
+        overflow: hidden;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+
+    .dashboard-page .summary .metric-cell:hover :is(.trend-scale, figcaption) {
+        inset: auto 0 100%;
+        height: auto;
+        overflow: visible;
+        clip-path: none;
+        background: var(--raised);
+        padding: 3px;
+        z-index: 1;
+        pointer-events: none;
+    }
+
+    .dashboard-page .summary .metric-cell:hover figcaption {
+        top: 100%;
+        bottom: auto;
+    }
+}
+
+@media (min-width: 1345px) {
+    .app-shell .all-overview .cluster-health-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 3.5fr);
+        align-items: center;
+        gap: 6px 13px;
+    }
+}
+
+@media (min-width: 1080px) and (max-width: 1344px) {
+    .app-shell .all-overview .cluster-health-card {
+        display: flex;
+        align-items: center;
+    }
+
+    .app-shell .all-overview .cluster-health-card dl {
+        flex: 1;
+    }
+
+    .app-shell .all-overview .cluster-health-card dl > div {
+        padding-left: 7px;
+    }
+
+    .app-shell .all-overview .cluster-health-card dt {
+        font-size: 10px;
+    }
+
+    .app-shell .all-overview .cluster-health-card dd {
+        font-size: 12px;
+    }
+
+    .app-shell .all-overview .cluster-health-card header {
+        gap: 4px;
+    }
+
+    .app-shell .all-overview .cluster-health-card h3 {
+        font-size: 14px;
+    }
+}
+
+@media (min-width: 1080px) and (max-width: 1190px) {
+    .app-shell .all-overview .cluster-health-card {
+        display: grid;
+        grid-template-columns: 1fr;
+    }
+}
+
+.app-shell .all-overview .activity-row meter {
+    grid-column: 4;
+    accent-color: var(--accent);
+    background: var(--line);
+    border: 0;
+    grid-row: 1;
+    opacity: 0.65;
+    height: 4px;
+}
+
+.app-shell .all-overview .activity-row meter::-webkit-meter-optimum-value {
+    background: var(--accent);
+}
+
+.app-shell .all-overview .cluster-health-card dl > div {
+    padding-inline-start: 14px;
+    border: 0;
+}
+
+.app-shell .comparison-head {
+    display: none;
+}
+
+.app-shell .load-alert {
+    display: flex;
+    border: 0;
+    border-radius: 8px;
+    gap: 12px;
+    background: var(--warn-soft);
+    color: var(--warn);
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.app-shell .load-alert strong {
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.app-shell .load-alert > .ui-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.app-shell .load-alert .load-detail {
+    line-height: 1.5;
+    font-size: 13px;
+}
+
+.dashboard-page .all-overview .load-alert {
+    padding: 9px 15px;
+    gap: 5px 12px;
+    margin-bottom: 15px;
+    align-items: center;
+}
+
+.app-shell .all-overview .cluster-health-grid {
+    margin: 0 0 16px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 408px), 1fr));
+    gap: 10px;
+}
+
+.app-shell .all-overview .cluster-health-card {
+    padding: 9px 15px;
+    background: var(--panel);
+    border: 0;
+}
+
+.app-shell .all-overview .cluster-health-card dt {
+    font-weight: 450;
+    font-size: 11px;
+}
+
+.app-shell .all-overview .cluster-health-card dd {
+    font-size: 13px;
+}
+
+.app-shell .all-overview .pc-heading {
+    margin: 12px 0 9px;
+}
+
+.app-shell .all-overview .panel-content {
+    padding: 2px 16px;
+}
+
+.app-shell .all-overview .secondary-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    grid-column: 1/-1;
+    min-width: 0;
+    gap: 15px;
+    margin: 18px 0 0;
+}
+
+.app-shell .all-overview .secondary-grid > section {
+    gap: 10px;
+}
+
+.app-shell .all-overview :is(.activity-row,.log-row) {
+    min-height: 54px;
+    padding: 8px 0;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.app-shell .all-overview .activity-row > div,
+.app-shell .all-overview .log-row > div {
+    gap: 2px;
+    line-height: 1.36;
+}
+
+.app-shell .all-overview :is(.activity-row strong,.log-row p) {
+    line-height: 1.35;
+    font-size: 13px;
+}
+
+.app-shell .all-overview .log-source {
+    line-height: 1.4;
+}
+
+.dashboard-page .all-overview .cluster-health-card h3 {
+    font-size: 16px;
+}
+
+.dashboard-page .all-overview .cluster-health-card header {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+@media (min-width: 1080px) {
+    .dashboard-page {
+        --host-w: clamp(153px, 12.7vw, 226px);
+        --op-w: 56px;
+        --inset: 14px;
+
+        padding: 18px 26px 40px;
+        max-width: none;
+
+        .page-title {
+            margin-bottom: 14px;
+        }
+
+        .page-title h1 {
+            font-size: 25px;
+        }
+
+        .page-title .toolbar button {
+            min-height: 32px;
+            height: 34px;
+        }
+
+        .comparison-head {
+            display: grid;
+            align-items: center;
+            grid-template-columns: var(--host-w) repeat(6, minmax(0, 1fr)) var(--op-w);
+            padding: 8px var(--inset);
+            font-size: 12px;
+            line-height: 1.35;
+            color: var(--muted);
+            font-weight: 600;
+            letter-spacing: 0.03em;
+            background: var(--raised);
+            border-radius: 9px 9px 0 0;
+            margin: 0;
+        }
+
+        .comparison-head > span:not(:first-child) {
+            padding-inline: 10px;
+        }
+
+        .comparison-head > span:first-child small {
+            font-size: 11px;
+            font-weight: 450;
+            margin-left: 6px;
+        }
+
+        .comparison-head > span:last-child {
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .host-grid.summary {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0;
+            margin: 0;
+            border-radius: 0 0 9px 9px;
+            background: var(--panel);
+        }
+
+        .host-grid.summary .host-card {
+            position: relative;
+            display: grid;
+            grid-template-columns: var(--host-w) minmax(0, 1fr) var(--op-w);
+            padding: 6px var(--inset);
+            align-items: center;
+            border: 0;
+            border-radius: 0;
+            gap: 0;
+            min-height: 78px;
+            background: transparent;
+            container-type: normal;
+        }
+
+        .host-grid.summary .host-card + .host-card {
+            box-shadow: inset 0 1px var(--line);
+        }
+
+        .host-grid.summary .host-card:last-child {
+            border-radius: 0 0 9px 9px;
+        }
+
+        .host-grid.summary .host-card:has(.metric-alert) {
+            background: color-mix(in srgb, var(--panel) 90%, var(--warn-soft));
+            box-shadow: inset 3px 0 var(--warn), inset 0 1px var(--line);
+        }
+
+        .host-grid.summary .host-card:hover {
+            background: color-mix(in srgb, var(--panel), var(--raised) 46%);
+        }
+
+        .summary.host-card > header {
+            display: contents;
+        }
+
+        .summary.host-card .host-heading .health-indicator {
+            flex: none;
+        }
+
+        .summary.host-card .metric-cell .metric-number {
+            line-height: 1.17;
+        }
+
+        .summary.host-card .metric-cell .metric-detail.gpu-name {
+            font-size: 11px;
+        }
+
+        .summary.host-card .metric-cell .trend-plot svg {
+            overflow: visible;
+        }
+
+        .summary.host-card .metric-cell .trend-plot {
+            height: 20px;
+        }
+
+        .all-overview .secondary-grid {
+            margin-top: 14px;
+        }
+
+        .all-overview .secondary-grid > section {
+            gap: 8px;
+        }
+
+        .all-overview .cluster-health-card {
+            padding-block: 8px;
+        }
+
+        .all-overview .pc-heading {
+            margin-block: 9px;
+        }
+
+        .all-overview .load-alert {
+            padding-block: 7px;
+            margin-bottom: 11px;
+        }
+
+        .summary.host-card .host-name {
+            grid-column: 1;
+            grid-row: 1;
+            align-self: end;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .host-grid.summary .host-name .host-heading h3 {
+            font-size: 15px;
+            line-height: 1.25;
+            font-weight: 650;
+        }
+
+        .host-grid.summary .host-name .host-icon {
+            width: 19px;
+            height: 20px;
+            flex: none;
+        }
+
+        .host-grid.summary .host-name .host-icon svg {
+            width: 16px;
+            height: 16px;
+        }
+
+        .host-grid.summary .relations {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 2px;
+            grid-column: 1;
+            grid-row: 2;
+            align-self: start;
+            margin: 4px 4px 0 0;
+        }
+
+        .host-grid.summary .relations .membership {
+            font-size: 11px;
+            line-height: 1.36;
+            overflow-wrap: anywhere;
+        }
+
+        .host-grid.summary .relations .membership b {
+            font-weight: 500;
+            color: var(--muted);
+        }
+
+        .host-grid.summary .host-context {
+            grid-column: 1;
+            grid-row: 3;
+            align-self: start;
+            font-size: 10px;
+        }
+
+        .host-grid.summary .host-context:has(.metric-alert):not(:has(.observation-status)) {
+            display: none;
+        }
+
+        .summary .host-power-control {
+            order: initial;
+            grid-column: 3;
+            grid-row: 1/4;
+            margin: 0;
+            align-self: center;
+            justify-self: center;
+        }
+
+        .summary .host-power-control .power-menu-trigger {
+            background: var(--raised);
+            border: 0;
+            color: var(--muted);
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            min-height: 34px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .summary .host-power-control .power-menu-trigger:hover:enabled {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .host-grid.summary .power-menu-trigger .control-label {
+            position: absolute;
+            clip-path: inset(50%);
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+        }
+
+        .summary.host-card > clutch-card-rows,
+        .summary.host-card .primary-metrics {
+            grid-column: 2;
+            grid-row: 1/4;
+            min-width: 0;
+            align-self: center;
+        }
+
+        .summary.host-card .primary-metrics {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 0;
+            margin: 0;
+        }
+
+        .summary.host-card .metric-cell {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            justify-content: space-between;
+            min-height: 0;
+            padding: 0 10px;
+            border: 0;
+            background: none;
+            border-radius: 5px;
+            position: relative;
+        }
+
+        .summary.host-card .primary-metrics .metric-content,
+        .summary.host-card .primary-metrics .metric-content:has(.metric-alert) {
+            display: block;
+            position: relative;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .summary.host-card .metric-label {
+            position: absolute;
+            clip-path: inset(50%);
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+        }
+
+        .summary.host-card .metric-content .metric-alert {
+            position: absolute;
+            top: 1px;
+            right: 0;
+            background: none;
+            border: none;
+            font-size: 0;
+            color: var(--warn);
+            padding: 0;
+        }
+
+        .summary.host-card .metric-content .metric-alert::after {
+            content: "▲";
+            font-size: 10px;
+            font-weight: 600;
+        }
+
+        .summary.host-card .metric-number small {
+            font-size: 11px;
+            font-weight: 450;
+            color: var(--muted);
+            margin-left: 4px;
+        }
+
+        .summary.host-card :is(.metric-detail,.throughput-breakdown) {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: start;
+            line-height: 1.32;
+            min-height: 29px;
+            gap: 0;
+            font-weight: 450;
+            font-size: 11px;
+            margin: 2px 0 0;
+            color: var(--muted);
+            white-space: normal;
+            overflow-wrap: anywhere;
+            max-width: 100%;
+        }
+
+        .summary.host-card .metric-detail:is(.gpu-name),
+        .summary.host-card .metric-detail:has(>span:not(.cpu-name):only-of-type) {
+            display: block;
+            align-content: center;
+        }
+
+        .summary.host-card .metric-cell:nth-child(5) .metric-detail {
+            display: block;
+            align-content: center;
+        }
+
+        .summary.host-card .metric-cell .metric-detail > span {
+            margin: 0;
+            max-width: 100%;
+            white-space: normal;
+            line-height: 1.32;
+        }
+
+        .summary.host-card .metric-cell .trend {
+            margin: auto 0 0;
+            align-self: stretch;
+            width: 100%;
+            min-width: 0;
+            padding: 0;
+        }
+
+        .summary.host-card .metric-cell .trend :is(.trend-plot,svg) {
+            height: 20px;
+        }
+
+        .summary.host-card .metric-cell .trend .trend-grid {
+            stroke: var(--line);
+            opacity: 0.36;
+        }
+
+        .summary.host-card .metric-cell .trend .trend-threshold {
+            stroke: var(--control);
+            opacity: 0.5;
+            stroke-width: 1px;
+            stroke-dasharray: 3 6;
+        }
+
+        .summary.host-card .metric-cell .trend-line {
+            stroke: color-mix(in srgb, var(--accent) 74%, var(--muted));
+            stroke-width: 1.4px;
+            opacity: 0.86;
+        }
+
+        .summary.host-card .metric-cell .trend-highlight {
+            stroke: var(--warn);
+            stroke-width: 2px;
+            opacity: 1;
+        }
+
+        .summary.host-card .metric-cell:has(.metric-alert) {
+            background: color-mix(in srgb, var(--warn-soft) 65%, transparent);
+        }
+
+        .summary.host-card .metric-cell:has(.metric-alert) .metric-number {
+            color: var(--warn);
+        }
+    }
+}
+
+@media (min-width: 1080px) and (max-width: 1280px) {
+    .dashboard-page {
+        --host-w: 146px;
+        --op-w: 42px;
+        --inset: 10px;
+
+        padding-inline: 18px;
+    }
+
+    .dashboard-page .summary.host-card .metric-cell {
+        padding-inline: 6px;
+    }
+
+    .dashboard-page .all-overview .cluster-health-card {
+        grid-template-columns: 1fr;
+    }
+
+    .dashboard-page .all-overview .host-card .metric-content .metric-alert::after {
+        font-size: 8px;
+    }
+}
+
+@media (max-width: 1079px) {
+    .app-shell .all-overview .pc-heading {
+        margin-top: 14px;
+    }
+
+    .app-shell .all-overview .host-grid.summary {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+    }
+
+    .app-shell .all-overview .host-grid.summary .trend .trend-plot,
+    .app-shell .all-overview .host-grid.summary .trend .trend-plot svg {
+        height: 31px;
+    }
+
+    .app-shell .all-overview .host-grid.summary .host-card {
+        padding: 10px;
+    }
+
+    .dashboard-page .all-overview .host-card .metric-number {
+        font-size: 16px;
+    }
+}
+
+@media (max-width: 560px) {
+    .app-shell .all-overview .overview-heading .scope {
+        font-size: 10px;
+    }
+
+    .app-shell .all-overview .host-grid.summary .metric-cell {
+        padding: 6px;
+    }
+
+    .app-shell .all-overview .host-grid.summary .metric-detail {
+        font-size: 10px;
+    }
+
+    .dashboard-page .all-overview .cluster-health-card {
+        padding: 10px 12px;
+    }
+
+    .app-shell .all-overview .log-row {
+        grid-template-columns: 52px 38px minmax(0, 1fr);
+    }
+}
+
+.app-shell .all-overview .activity-row .ui-icon {
+    vertical-align: middle;
+}
+
+@media (min-width: 1080px) {
+    .dashboard-page {
+        .all-overview .secondary-grid .panel-content .activity-row,
+        .all-overview .secondary-grid .panel-content .log-row {
+            min-height: 43px;
+            line-height: 1.35;
+            padding: 6px 0;
+        }
+
+        .all-overview .secondary-grid .activity-row > div,
+        .all-overview .secondary-grid .log-row > div {
+            gap: 1px;
+        }
+
+        .all-overview .secondary-grid .activity-row small,
+        .all-overview .secondary-grid .log-row small {
+            font-size: 11.5px;
+            line-height: 1.3;
+        }
+
+        .summary.host-card .host-power-control .power-menu-trigger {
+            color: var(--ink);
+        }
+
+        .summary.host-card .host-power-control .power-menu-trigger[aria-expanded="true"] {
+            background: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .summary.host-card .metric-cell .metric-content {
+            margin: 0;
+            min-width: 0;
+        }
+
+        .summary.host-card .metric-cell .metric-detail:is(.gpu-name,.cpu-name) {
+            word-break: normal;
+            overflow-wrap: normal;
+        }
+
+        .summary.host-card .metric-number {
+            line-height: 1.25;
+            font-size: 17px;
+            letter-spacing: -0.2px;
+            margin: 0;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .all-overview .secondary-grid .log-row .log-source {
+            white-space: normal;
+        }
+
+        .summary.host-card .metric-cell:hover .trend-scale,
+        .summary.host-card .metric-cell:hover figcaption {
+            border-radius: 4px;
+            color: var(--ink);
+        }
+
+        .summary.host-card .metric-cell .trend .trend-plot {
+            height: 20px;
+        }
+
+        .overview .comparison-head {
+            margin: 0 0 -1px;
+        }
+    }
+}
+
+@media (min-width: 1080px) and (max-height: 820px) {
+    .dashboard-page {
+        padding-top: 10px;
+
+        .page-title {
+            margin-bottom: 8px;
+        }
+
+        .all-overview .load-alert {
+            padding-block: 6px;
+            margin-bottom: 8px;
+        }
+
+        .all-overview .pc-heading {
+            margin: 7px 0;
+        }
+
+        .all-overview .comparison-head {
+            padding-block: 6px;
+        }
+
+        .all-overview .cluster-health-card {
+            padding-block: 6px;
+        }
+
+        .all-overview .cluster-health-grid {
+            gap: 9px;
+        }
+
+        .all-overview .secondary-grid {
+            margin-top: 9px;
+        }
+
+        .all-overview .secondary-grid > section {
+            gap: 6px;
+        }
+
+        .all-overview .host-grid.summary .host-card {
+            padding-block: 5px;
+            min-height: 69px;
+        }
+
+        .summary.host-card .metric-cell .trend .trend-plot,
+        .summary.host-card .metric-cell .trend svg {
+            height: 16px;
+        }
+    }
+}
+
+@media (min-width: 1680px) and (min-height: 1000px) {
+    .dashboard-page .all-overview .secondary-grid .panel-content {
+        .activity-row > div,
+        .log-row > div {
+            display: flex;
+            flex-direction: row;
+            gap: 14px;
+            align-items: center;
+        }
+
+        .activity-row small {
+            min-width: 56px;
+        }
+
+        .log-row > div {
+            justify-content: space-between;
+        }
+
+        .log-row > div small {
+            flex: none;
+        }
+    }
+}
+
+@media (min-width: 970px) and (max-width: 1079px) {
+    .app-shell .all-overview .host-grid.summary {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+
+    .app-shell .all-overview .host-grid.summary .primary-metrics {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .app-shell .all-overview .host-grid.summary .metric-cell {
+        gap: 5px;
+    }
+}
+
+@media (min-width: 1680px) and (min-height: 1000px) {
+    .dashboard-page .all-overview .secondary-grid .panel-content {
+        .activity-row,
+        .log-row {
+            min-height: 37px;
+            padding: 4px 0;
+        }
+
+        .activity-row > .ui-icon {
+            height: 26px;
+            width: 26px;
+            padding: 5px;
+        }
+    }
+}
+
+@media (min-width: 1080px) {
+    .dashboard-page .summary.host-card .metric-cell .metric-detail {
+        font-weight: 450;
+        line-height: 1.24;
+        display: block;
+        align-content: center;
+        min-height: 28px;
+    }
+
+    .dashboard-page .summary.host-card .metric-cell .metric-detail:is(.throughput-breakdown,:has(.cpu-name)) span {
+        display: block;
+    }
+}
+
+.app-shell .pc-heading h2 .scope {
+    font-size: 12px;
+    margin-inline-start: 10px;
+    color: var(--muted);
+    font-weight: 400;
+}
+
+.app-shell .all-overview .load-alert {
+    order: -2;
+}
+
+@media (max-width: 700px) {
+    .app-shell .all-overview .secondary-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .app-shell .pc-heading .scope {
+        display: none;
+    }
+}

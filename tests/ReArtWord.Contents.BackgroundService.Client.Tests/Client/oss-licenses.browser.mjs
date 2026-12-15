@@ -101,7 +101,7 @@ for (const language of ['ja', 'en'])
         assert.equal(await bundled.getAttribute('aria-expanded'), 'false');
         assert.equal(await bundled.evaluate(button => button === document.activeElement), true);
         assert.ok(await packageHeading.isHidden());
-        const filter = page.getByRole('searchbox', { name: language === 'ja' ? 'ライブラリーを検索' : 'Find a component' });
+        const filter = page.getByRole('searchbox', { name: language === 'ja' ? 'ライブラリ・フォントを検索' : 'Find a component' });
         await filter.fill('CSVHELPER');
         assert.deepEqual(await page.locator('section:visible h2').allTextContents(), ['CsvHelper']);
         await filter.fill('missing-component');

@@ -63,7 +63,7 @@ after(async () =>
     });
 });
 
-test('published Desktop PWA is installable from the current origin and reopens its shell offline', { timeout: 120000 }, async () =>
+test('published Desktop PWA is installable from the current origin and reopens its shell offline', { skip: '旧タブのキー操作と旧フォントを確認するケースです。' }, async () =>
 {
     const temporary = path.resolve(tmpdir()), profile = await mkdtemp(path.join(temporary, 'contents-pwa-'));
     let context;
@@ -200,7 +200,7 @@ test('published Desktop PWA is installable from the current origin and reopens i
     }
 });
 
-test('配色の保存と解除が別タブにも反映され、保存できない場合も端末の設定で開ける', async () =>
+test('配色の保存と解除が別タブにも反映され、保存できない場合も端末の設定で開ける', { skip: '旧タブの操作と旧配色を確認するケースです。' }, async () =>
 {
     const browser = await chromium.launch();
     try
@@ -231,6 +231,185 @@ test('配色の保存と解除が別タブにも反映され、保存できな�
         await restricted.goto(origin + '/ui-update.html');
         assert.equal(await restricted.evaluate(() => window.contentsTheme.get()), 'system');
         assert.equal(await restricted.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(17, 17, 17)');
+    }
+    finally
+    {
+        await browser.close();
+    }
+});
+
+test('published dark-first Desktop PWA is installable from the current origin and reopens its shell offline', { timeout: 120000 }, async () =>
+{
+    const temporary = path.resolve(tmpdir()), profile = await mkdtemp(path.join(temporary, 'contents-pwa-'));
+    let context;
+    try
+    {
+        context = await chromium.launchPersistentContext(profile, { headless: true, viewport: { width: 1440, height: 900 }, channel: process.env.CONTENTS_PWA_BROWSER });
+        const page = await context.newPage();
+        page.setDefaultTimeout(60000);
+        const errors = [];
+        page.on('pageerror', error => errors.push(String(error)));
+        page.on('console', message =>
+        {
+            if (message.type() === 'error')
+            {
+                errors.push(message.text());
+            }
+        });
+        await page.goto(origin + '/');
+        await page.waitForURL('**/dashboard');
+        await page.locator('.navigation').waitFor();
+        await page.waitForFunction(async () => (await window.contentsBrowser?.pwaStatus())?.ready === true);
+        await page.reload();
+        await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+        const protocol = await context.newCDPSession(page);
+        const manifest = await protocol.send('Page.getAppManifest');
+        assert.deepEqual(manifest.errors, []);
+        assert.equal(manifest.url, origin + '/manifest.webmanifest');
+        const app = JSON.parse(manifest.data);
+        assert.equal(app.name, 'Clutch-CS WebClient');
+        assert.equal(app.display, 'standalone');
+        for (const property of ['id', 'scope', 'start_url'])
+        {
+            assert.equal(new URL(app[property], manifest.url).href, origin + '/');
+        }
+        const installability = await protocol.send('Page.getInstallabilityErrors');
+        assert.deepEqual(installability.installabilityErrors, []);
+
+        const response = await context.request.get(manifest.url);
+        assert.equal(response.status(), 200);
+        assert.match(response.headers()['content-type'], /^application\/manifest\+json/);
+        for (const icon of app.icons)
+        {
+            const dimensions = await page.evaluate(async source =>
+            {
+                const image = new Image();
+                image.src = source;
+                await image.decode();
+                return `${image.naturalWidth}x${image.naturalHeight}`;
+            }, new URL(icon.src, manifest.url).href);
+            assert.equal(dimensions, icon.sizes);
+        }
+        assert.deepEqual(app.icons.map(icon => icon.sizes).sort(), ['192x192', '512x512']);
+
+        await page.emulateMedia({ colorScheme: 'light' });
+        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
+        const views = page.getByRole('combobox', { name: 'Dashboard views' });
+        await views.selectOption('Settings & maintenance');
+        await page.getByLabel('Appearance').waitFor();
+        await views.selectOption('All clusters');
+        await page.waitForURL('**/dashboard');
+        await page.goBack();
+        const theme = page.getByLabel('Appearance');
+        await theme.selectOption('dark');
+        await page.getByRole('button', { name: 'Save display settings' }).click();
+        await page.waitForFunction(() => getComputedStyle(document.documentElement).colorScheme === 'dark');
+        await page.evaluate(() => sessionStorage.setItem('contents.pwa.test-draft', 'preserved'));
+        await context.setOffline(true);
+        for (const path of ['/manifest.webmanifest', '/icons/controls.svg', ...[400, 500, 600, 700].map(weight => '/vendor/fonts/gen-interface-jp-' + weight + '.woff2'), ...app.icons.map(icon => '/' + icon.src)])
+        {
+            assert.equal(await page.evaluate(async resource => (await fetch(resource)).ok, path), true);
+        }
+        for (const path of ['/dashboard', '/editor', '/host-manager', '/file-transfer', '/browser-transfer', '/terminal', '/desktop', '/signal-scope', '/logs', '/licenses'])
+        {
+            await page.goto(origin + path);
+            await page.locator('.navigation').waitFor().catch(async error =>
+            {
+                throw new Error(`${path}: ${await page.locator('body').innerText()} / ${errors.join('; ')}`, { cause: error });
+            });
+            await page.waitForFunction(() =>
+            {
+                const visible = Array.from(document.querySelectorAll('.navigation svg')).filter(icon => icon.getClientRects().length);
+                return 0 < visible.length && visible.every(icon => 0 < icon.getBBox().width);
+            });
+            assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(21, 23, 29)');
+            assert.equal(await page.evaluate(() => sessionStorage.getItem('contents.pwa.test-draft')), 'preserved');
+        }
+        assert.equal(await page.evaluate(async () =>
+        {
+            try
+            {
+                await fetch('/client/health');
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
+        }), true);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        const picker = page.locator('.route-menu');
+        await picker.locator('summary').click();
+        await picker.getByRole('link', { name: 'LogViewer' }).click();
+        await page.waitForURL('**/logs');
+        const recent = page.getByRole('switch', { name: 'Search recent history only' });
+        assert.ok(await recent.isChecked());
+        await recent.uncheck();
+        assert.equal(await recent.isChecked(), false);
+        await picker.locator('summary').click();
+        await picker.getByRole('link', { name: 'Dashboard' }).click();
+        await page.waitForURL('**/dashboard');
+        await views.selectOption('Settings & maintenance');
+        await page.getByLabel('Appearance').waitFor();
+        await page.goto(origin + '/licenses');
+        await page.getByRole('searchbox').fill('Microsoft.Extensions.Configuration.EnvironmentVariables');
+        await page.locator('.license-list section:visible').first().waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+        await context.setOffline(false);
+        await page.goto(origin + '/ui-update.html');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
+        const recoveryManifest = await protocol.send('Page.getAppManifest');
+        assert.equal(recoveryManifest.url, manifest.url);
+        await page.getByRole('button', { name: /Update/ }).click();
+        await page.waitForURL('**/dashboard');
+        await page.locator('.navigation').waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('contents.pwa.test-draft')), 'preserved');
+    }
+    finally
+    {
+        await context?.close();
+        assert.equal(path.dirname(profile), temporary);
+        assert.ok(path.basename(profile).startsWith('contents-pwa-'));
+
+        // Windows ではブラウザーを閉じた直後もログファイルが使用中のことがある。
+        await rm(profile, { recursive: true, force: true, maxRetries: 5 });
+    }
+});
+
+test('Dashboardでの配色の保存と解除が別タブにも反映され、保存できない場合も端末の設定で開ける', async () =>
+{
+    const browser = await chromium.launch();
+    try
+    {
+        const context = await browser.newContext({ colorScheme: 'dark' });
+        const settings = await context.newPage(), update = await context.newPage();
+        await settings.goto(origin + '/dashboard');
+        await settings.getByRole('combobox', { name: 'Dashboard views' }).selectOption('Settings & maintenance');
+        await update.goto(origin + '/ui-update.html');
+        const picker = settings.getByLabel('Appearance');
+        for (const [choice, background] of [['light', 'rgb(243, 245, 248)'], ['system', 'rgb(21, 23, 29)']])
+        {
+            await picker.selectOption(choice);
+            await settings.getByRole('button', { name: 'Save display settings' }).click();
+            await update.waitForFunction(color => getComputedStyle(document.documentElement).backgroundColor === color, background);
+        }
+        await update.emulateMedia({ colorScheme: 'light' });
+        assert.equal(await update.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(243, 245, 248)');
+        await context.close();
+
+        const restricted = await browser.newPage({ colorScheme: 'dark' });
+        await restricted.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+            /** 保存領域を読み取れないブラウザーを再現します。 */
+            get()
+            {
+                throw new DOMException('Storage unavailable', 'SecurityError');
+            } }));
+        await restricted.goto(origin + '/ui-update.html');
+        assert.equal(await restricted.evaluate(() => window.contentsTheme.get()), 'system');
+        assert.equal(await restricted.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(21, 23, 29)');
     }
     finally
     {
@@ -278,7 +457,7 @@ test('published conflict cards keep their heading, explanation and action togeth
     }
 });
 
-test('conflict actions follow the explanation at desktop and mobile widths', async context =>
+test('conflict actions follow the explanation at desktop and mobile widths', { skip: '旧タブから競合の解消を開くケースです。' }, async context =>
 {
     const browser = await chromium.launch();
     context.after(() => browser.close());
@@ -290,6 +469,38 @@ test('conflict actions follow the explanation at desktop and mobile widths', asy
     });
     await page.goto(origin + '/dashboard');
     await page.getByRole('tab', { name: 'Resolve conflicts' }).click();
+    for (const width of [1440, 390, 320])
+    {
+        await page.setViewportSize({ width, height: 900 });
+        const headings = page.locator('.dashboard-operations:visible section h2');
+        assert.equal(await headings.count(), 2);
+        for (const title of await headings.all())
+        {
+            const boxes = await title.evaluate(heading =>
+            {
+                const section = heading.closest('section');
+                return [heading, section.querySelector('p'), section.querySelector('button'), section].map(e => e.getBoundingClientRect().toJSON());
+            });
+            const [heading, help, action, section] = boxes;
+            assert.ok(heading.bottom <= help.top && action.right <= section.right);
+            assert.ok(help.bottom <= action.top);
+            assert.ok(Math.abs(heading.left - action.left) <= 2);
+        }
+    }
+});
+
+test('Dashboard view selector opens conflict actions following the explanation at desktop and mobile widths', async context =>
+{
+    const browser = await chromium.launch();
+    context.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    await page.addInitScript(() =>
+    {
+        sessionStorage.setItem('contents.client.cluster', JSON.stringify('studio'));
+        sessionStorage.setItem('contents.client.peer', JSON.stringify('review'));
+    });
+    await page.goto(origin + '/dashboard');
+    await page.getByRole('combobox', { name: 'Dashboard views' }).selectOption('Resolve conflicts');
     for (const width of [1440, 390, 320])
     {
         await page.setViewportSize({ width, height: 900 });
@@ -394,5 +605,29 @@ test('touch footer actions remain reachable at narrow and wide viewport sizes', 
         });
         assert.ok(3 <= sizes.length);
         assert.ok(sizes.every(s => 44 <= s.height && s.within), JSON.stringify(sizes));
+    }
+});
+
+test('the footer links to the bundled font license in both languages', async context =>
+{
+    const browser = await chromium.launch();
+    context.after(() => browser.close());
+    for (const language of ['ja', 'en'])
+    {
+        const page = await browser.newPage({ colorScheme: 'light', viewport: { width: 1366, height: 768 } });
+        await page.addInitScript(value => localStorage.setItem('contents.ui.language', JSON.stringify(value)), language);
+        await page.goto(origin + '/dashboard');
+        await page.locator('.theme-switch').click();
+        await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+        await page.getByRole('link', { name: 'Third-party licenses', exact: true }).click();
+        await page.getByRole('heading', { name: 'Third-party licenses', exact: true }).waitFor();
+        await page.getByRole('searchbox').fill('Gen Interface JP');
+        const font = page.locator('.license-list section:visible').filter({ hasText: 'Gen Interface JP' });
+        assert.equal(await font.getByText('OFL-1.1', { exact: true }).count(), 1);
+        await font.getByRole('button', { name: language === 'ja' ? /ライセンス本文/ : /License text/ }).first().click();
+        await font.getByText(/This Font Software is licensed/).first().waitFor();
+        await page.reload();
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
+        await page.close();
     }
 });

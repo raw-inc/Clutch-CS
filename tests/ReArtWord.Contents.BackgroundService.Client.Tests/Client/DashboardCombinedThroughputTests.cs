@@ -8,6 +8,31 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>双方向の合計を数値・グラフ・目盛りで共有し、欠測や単位を維持することを検証します。</summary>
 public sealed class DashboardCombinedThroughputTests
 {
+    /// <summary>転送量や境界値では警告せず、代表GPUの使用率とVRAMの比率を区別します。</summary>
+    [Fact]
+    public void OnlyUsageOverThresholdAppearsInHostAlert()
+    {
+        ResourceSample transfer = Sample(1048576, 2097152);
+        ResourceSample sample = transfer with
+        {
+            Metrics =
+            [
+                .. transfer.Metrics,
+                new("cpu.usage", "machine", 80, "%"),
+                new("memory.usage", "machine", 81, "%"),
+                new("network.sent.rate", "machine", 125000, "bytes/s"),
+                new("gpu.memory.total", "small", 100, "bytes"),
+                new("gpu.usage", "small", 95, "%"),
+                new("gpu.memory.total", "large", 200, "bytes"),
+                new("gpu.memory.used", "large", 180, "bytes"),
+                new("gpu.usage", "large", 85, "%")
+            ]
+        };
+        Assert.Empty(DashboardMetrics.HighUsage(transfer));
+        Assert.Equal(3, DashboardMetrics.AboveThreshold(sample));
+        Assert.Equal([("MEM", 81d), ("GPU", 85d), ("VRAM", 90d)], DashboardMetrics.HighUsage(sample));
+    }
+
     /// <summary>IOの合計値をそのままグラフと上限へ使い、方向別の値も保持します。</summary>
     [Fact]
     public void DiskTotalDrivesNumberTrendAndScale()

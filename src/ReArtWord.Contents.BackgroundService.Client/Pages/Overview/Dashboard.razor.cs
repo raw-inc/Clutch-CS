@@ -63,13 +63,36 @@ public sealed partial class Dashboard : IAsyncDisposable
 
     private EPeerStatus? MembershipStatus => Connection.Connected ? Connection.Current?.Status
                                                                   : null;
-    private static readonly (string Name, string Icon)[] views =
+    private static readonly string[] views =
     [
-        ("All clusters", "dashboard"), ("Peer list", "peer-list"), ("Selected cluster", "network"),
-        ("Execution & processes", "play"), ("Applications", "windows"), ("Script packages", "code"),
-        ("Snapshots", "save"), ("Resolve conflicts", "copy"), ("Safety", "shield"),
-        ("Settings & maintenance", "settings"), ("Operations", "history")
+        "All clusters", "Peer list", "Selected cluster", "Execution & processes", "Applications",
+        "Script packages", "Snapshots", "Resolve conflicts", "Safety", "Settings & maintenance", "Operations"
     ];
+
+    [Inject]
+    private NavigationManager Navigation
+    {
+        get; set;
+    } = null!;
+
+    [SupplyParameterFromQuery(Name = "view")]
+    private string? RequestedView
+    {
+        get; set;
+    }
+
+    private string SelectedView => RequestedView is not null && views.Contains(RequestedView, StringComparer.Ordinal) && !ViewUnavailable(RequestedView) ? RequestedView
+                                                                                                                                                         : MatchAllClusters;
+
+    /// <summary>左メニューと表示選択で同じURLを使い、戻る操作でも表示先を復元します。</summary>
+    private void ChangeSection(string? selected)
+    {
+        if (string.Equals(selected, MatchAllClusters, StringComparison.Ordinal))
+        {
+            selected = null;
+        }
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("view", selected));
+    }
 
     /// <summary>接続先が未選択でもクラスタの探索とブラウザー設定は利用できます。</summary>
     /// <returns>選択したピアが必要な画面で接続先が未選択ならtrueです。</returns>
@@ -92,13 +115,17 @@ public sealed partial class Dashboard : IAsyncDisposable
         get; set;
     }
 
-    /// <summary>Dashboardの表示タブを切り替えて必要な状態を取得します。</summary>
+    /// <summary>Dashboardの表示先を切り替えて必要な状態を取得します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
     // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
-    private async Task SelectViewAsync(string selected)
+    protected override async Task OnParametersSetAsync()
     {
-        view = selected;
+        if (string.Equals(view, SelectedView, StringComparison.Ordinal))
+        {
+            return;
+        }
+        view = SelectedView;
         await InvokeAsync(StateHasChanged).ConfigureAwait(true);
         await RefreshAsync().ConfigureAwait(true);
     }
@@ -127,6 +154,7 @@ public sealed partial class Dashboard : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
+        view = SelectedView;
         await GuardAsync(() => Journal.LoadAsync(cancellationToken: lifetime.Token)).ConfigureAwait(true);
         await RefreshAsync().ConfigureAwait(true);
         polling = PollAsync();
