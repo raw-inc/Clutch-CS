@@ -31,6 +31,13 @@
         /** 設定画面を開いた時点の選択を返します。 */
         get: () => document.documentElement.dataset.theme ?? system,
 
+        /** 端末設定を使っている場合も、実際に表示中の配色から切り替えます。 */
+        toggle()
+        {
+            const dark = document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            window.contentsTheme.set(dark ? 'light' : 'dark');
+        },
+
         /** このタブに反映し、次回起動用の設定を保存します。 */
         set(value)
         {
@@ -40,7 +47,7 @@
     };
     try
     {
-        apply(localStorage.getItem(key));
+        apply(localStorage.getItem(key) ?? 'dark');
     }
     catch
     {
@@ -51,7 +58,7 @@
     {
         if (event.storageArea === localStorage && (event.key === key || event.key === null))
         {
-            apply(event.newValue);
+            apply(event.newValue ?? 'dark');
         }
     });
 })();

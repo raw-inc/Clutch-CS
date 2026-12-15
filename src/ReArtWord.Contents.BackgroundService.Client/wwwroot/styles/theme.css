@@ -1,27 +1,29 @@
 :root {
     color-scheme: light dark;
 
-    --paper: light-dark(#f5f5f2, #111);
-    --panel: light-dark(#fcfcfa, #202227);
-    --raised: light-dark(#e1e5ed, #2d3038);
-    --card: light-dark(#e1e5ed, #282b32);
-    --nested: light-dark(#f1f2f5, #17191d);
-    --ink: light-dark(#17181d, #f2f6f6);
-    --muted: light-dark(#424858, #cacfce);
-    --line: light-dark(#bac3d2, #494d57);
-    --control: light-dark(#616b80, #9caac2);
-    --button-face: light-dark(var(--panel), color-mix(in srgb, var(--raised), var(--control) 18%));
+    --paper: light-dark(#f3f5f8, #15171d);
+    --panel: light-dark(#fff, #202329);
+    --raised: light-dark(#e9edf6, #2b303b);
+    --card: light-dark(#fff, #202329);
+    --nested: light-dark(#f5f7fb, #191c22);
+    --ink: light-dark(#1a2130, #f1f4fb);
+    --muted: light-dark(#535f72, #abb6c8);
+    --line: light-dark(#e0e5ee, #323741);
+    --soft-line: light-dark(#e9edf3, #2a303a);
+    --edge: light-dark(#cfd6e3, #40485a);
+    --control: light-dark(#858fa5, #636e85);
+    --button-face: light-dark(#eef2fa, #2d3340);
     --button-hover: light-dark(color-mix(in srgb, var(--panel), var(--raised) 35%), color-mix(in srgb, var(--raised), var(--control) 26%));
-    --button-line: color-mix(in srgb, var(--line), var(--control) 40%);
-    --button-line-bottom: light-dark(color-mix(in srgb, var(--line), var(--control) 70%), var(--button-line));
-    --button-shadow: 0 1px 2px light-dark(rgb(23 24 29 / 20%), rgb(0 0 0 / 60%));
-    --accent: light-dark(#3f49b2, #8fa3fa);
+    --button-line: light-dark(#d5deec, #414a5c);
+    --button-line-bottom: var(--button-line);
+    --button-shadow: inset 0 -1px var(--button-line);
+    --accent: light-dark(#394fba, #a4b5ff);
     --accent-hover: light-dark(#39419c, #a1b2f9);
-    --on-accent: light-dark(#f5f5f2, #111631);
-    --accent-soft: light-dark(#e1e2eb, #252f65);
-    --warn: light-dark(#963607, #ffac8a);
-    --warn-soft: light-dark(#f6e6da, #492718);
-    --green: light-dark(#1f674d, #83d9b5);
+    --on-accent: light-dark(#fff, #161b38);
+    --accent-soft: light-dark(#e6ecff, #2b345b);
+    --warn: light-dark(#a64113, #ffae80);
+    --warn-soft: light-dark(#ffece1, #43291e);
+    --green: light-dark(#117058, #7ddcbd);
     --green-soft: light-dark(#d9eee3, #19392f);
     --danger: light-dark(#b02232, #ff9da8);
     --danger-soft: light-dark(#f7dfe1, #40252d);
@@ -40,7 +42,7 @@
     --motion-close: 320ms;
     --ease-action: cubic-bezier(0.2, 0, 0, 1);
     --ease-panel: cubic-bezier(0.22, 0.69, 0.4, 1);
-    --control-label-offset: 0.16em;
+    --control-label-offset: 0px;
     --radius-control: 6px;
     --radius-panel: 12px;
     --panel-inset: 8px;
@@ -48,8 +50,8 @@
     --radius-chart: 3px;
     --focus-face: color-mix(in srgb, var(--accent) 20%, var(--panel));
     --radius-pill: 999px;
-    --font-title: roboto, "Zen Kaku Gothic New", "M PLUS 2", meiryo, system-ui, sans-serif;
-    --font-ui: roboto, "M PLUS 2", "Yu Gothic UI", meiryo, system-ui, sans-serif;
+    --font-ui: "Gen Interface JP", "Yu Gothic UI", meiryo, system-ui, sans-serif;
+    --font-title: var(--font-ui);
 
     font: 500 16px/1.75 var(--font-ui);
     background: var(--paper);

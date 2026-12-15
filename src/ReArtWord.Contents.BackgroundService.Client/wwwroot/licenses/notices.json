@@ -302,6 +302,19 @@
     ]
   },
   {
+    "name": "Gen Interface JP",
+    "version": "0.8.1",
+    "license": "OFL-1.1",
+    "authors": "The Gen Interface JP Project Authors",
+    "project": "https://gen.typesetting.jp/",
+    "notices": [
+      {
+        "label": "License",
+        "href": "/licenses/gen-interface-jp-license.txt"
+      }
+    ]
+  },
+  {
     "name": "highlight.js",
     "version": "11.12.0",
     "license": "BSD-3-Clause",
@@ -364,19 +377,6 @@
       {
         "label": "License",
         "href": "/licenses/Json.More.Net-2.2.0-license.txt"
-      }
-    ]
-  },
-  {
-    "name": "M PLUS 2",
-    "version": "1.100",
-    "license": "OFL-1.1",
-    "authors": "The M+ FONTS Project Authors",
-    "project": "https://github.com/coz-m/MPLUS_FONTS",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/m-plus-2-license.txt"
       }
     ]
   },
@@ -1302,19 +1302,6 @@
     ]
   },
   {
-    "name": "Roboto",
-    "version": "3.015",
-    "license": "OFL-1.1",
-    "authors": "The Roboto Project Authors",
-    "project": "https://github.com/googlefonts/roboto-classic",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/roboto-license.txt"
-      }
-    ]
-  },
-  {
     "name": "SQLite",
     "version": "3.54.1",
     "license": "Public Domain",
@@ -1522,19 +1509,6 @@
       {
         "label": "YamlDotNet",
         "href": "/licenses/YamlDotNet-18.1.0-license.txt"
-      }
-    ]
-  },
-  {
-    "name": "Zen Kaku Gothic New",
-    "version": "1.002",
-    "license": "OFL-1.1",
-    "authors": "The Zen Kaku Gothic Project Authors",
-    "project": "https://github.com/googlefonts/zen-kakugothic",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/zen-kaku-gothic-new-license.txt"
       }
     ]
   },
