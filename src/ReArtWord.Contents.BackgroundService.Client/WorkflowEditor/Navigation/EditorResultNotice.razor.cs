@@ -58,13 +58,11 @@ public sealed partial class EditorResultNotice
     private static string EscapeKey => "Escape";
 
     /// <summary>通知の有無だけを確認し、時間経過でグラフ全体を再描画しません。</summary>
-    // 抑制理由: 開始した監視をexpiryで保持し、DisposeAsyncで取消後にawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "コンポーネントがexpiryの寿命を所有し、破棄時にawaitします。")]
+    // 通知が消える前に画面を閉じた場合も、破棄時にタイマーを取り消して終了を待ちます。
     protected override void OnInitialized() => expiry = ExpireAsync(lifetime.Token);
 
     /// <summary>退出スタイルを描画した後から、DOMを外すまでの短い猶予を計ります。</summary>
-    // 抑制理由: 退出待機はexitで所有し、DisposeAsyncで取消後にawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "退出待機をフィールドで所有し、破棄時に終了を確認します。")]
+    // 非表示への切り替えを待つ間に画面を閉じた場合は、破棄時に待機を取り消します。
     protected override void OnAfterRender(bool firstRender)
     {
         if (Leaving && !exitStarted)

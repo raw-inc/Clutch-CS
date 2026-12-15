@@ -20,8 +20,7 @@ internal sealed class FileTransferSession : IAsyncDisposable
     private readonly RequestAdmissionClock? admissionClock;
 
     /// <summary>既存管理経路から許可された接続だけを期限付きで受け付けます。</summary>
-    // 抑制理由: 開始taskはCompletionへ所有権を渡し、serviceとDisposeAsyncで回収します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "開始taskをCompletionで所有し必ずawaitします。")]
+    // サービス側とセッションの破棄処理の両方から転送の終了を待てるよう、処理を Completion に保持します。
     internal FileTransferSession(LocalNetworkBinding binding, FileTransferPeer target, ManagementRegistry registry, RequestAdmissionClock? admissionClock = null)
     {
         this.admissionClock = admissionClock;

@@ -27,8 +27,8 @@ internal sealed class DesktopSession : IAsyncDisposable
     private readonly Guid id;
 
     /// <summary>観測されたCoreの明示IPだけで短命の接続を受け付けます。</summary>
-    // 抑制理由: Completionをservice回収またはDisposeAsyncで必ずawaitします。
-    [SupportedOSPlatform("windows"), SuppressMessage("SourceQuality", "RAW511", Justification = "開始taskの所有権をCompletionへ保持します。") ]
+    // サービス側とセッションの破棄処理の両方から終了を待てるよう、処理を Completion に保持します。
+    [SupportedOSPlatform("windows")]
     internal DesktopSession(string address, string encoder, SessionFailureBoundary failures, Guid id)
     {
         this.encoder = encoder;
@@ -69,7 +69,7 @@ internal sealed class DesktopSession : IAsyncDisposable
     /// <summary>通信と補助プロセスの終了を確認します。</summary>
     /// <returns>セッション全体の解放です。</returns>
     // 抑制理由: IAsyncDisposableの固定署名です。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposable固定署名です。") ]
+    [SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposable固定署名です。")]
     public async ValueTask DisposeAsync()
     {
         await failures.CloseAsync("RemoteDesktop", id, listener, lifetime, Completion, token).ConfigureAwait(false);

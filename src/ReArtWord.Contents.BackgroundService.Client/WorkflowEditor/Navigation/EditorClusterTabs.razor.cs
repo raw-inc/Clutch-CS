@@ -63,9 +63,8 @@ public sealed partial class EditorClusterTabs : IAsyncDisposable
 
     /// <summary>初回表示に必要なデータを取得し、画面の状態を準備します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 抑制理由: OnInitializedAsync は引数を取らないため、画面側で監視を取り消し、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
         observations = new(Api);

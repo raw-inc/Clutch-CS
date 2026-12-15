@@ -73,8 +73,8 @@ public sealed partial class RecipePreview
 
     /// <summary>配置の切替時だけ最初の内部レイアウトを取得します。</summary>
     /// <returns>初期表示の完了です。</returns>
-    // 抑制理由: Blazorの固定署名です。監視TaskはDisposeAsyncで終了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "監視Taskはpollingが所有し、DisposeAsyncで終了を確認します。")]
+    // 抑制理由: OnParametersSetAsync は引数を取らないため、監視には UiCancellation を使い、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。")]
     protected override async Task OnParametersSetAsync()
     {
         string key = ClusterId + "/" + WorkflowId + "/" + NodeId;

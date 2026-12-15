@@ -24,8 +24,7 @@ internal sealed class TerminalSession : IAsyncDisposable
     private readonly SessionFailureBoundary failures;
 
     /// <summary>プロセスの所有権を受け取り、出力を画面と独立して読み続けます。</summary>
-    // 抑制理由: 出力Taskをフィールドで所有し、終了時にawaitします。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "出力タスクはreadingで保持しDisposeAsyncで終了を待ちます。")]
+    // セッション終了時に出力の完了を待つため、読み取りタスクを保持します。
     internal TerminalSession(IPtyConnection process, Guid id, string shell, Guid owner, SessionFailureBoundary failures, bool elevated = false, bool system = false)
     {
         this.process = process;

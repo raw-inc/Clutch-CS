@@ -141,9 +141,8 @@ public sealed partial class MainLayout : IAsyncDisposable
 
     /// <summary>初回表示に必要なデータを取得し、画面の状態を準備します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 抑制理由: OnInitializedAsync は引数を取らないため、画面側で監視を取り消し、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
         Ui.Changed += LanguageChanged;
@@ -179,8 +178,7 @@ public sealed partial class MainLayout : IAsyncDisposable
     }
 
     /// <summary>表示言語の変更を共通レイアウトの再描画へ通知します。</summary>
-    // 抑制理由: 同期イベントで開始する描画Taskをフィールドで保持し、終了時にawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "言語変更の描画TaskはlanguageRefreshで保持し、DisposeAsyncで完了を確認します。")]
+    // 言語変更の通知元は描画完了を待たないため、画面の破棄時に languageRefresh の完了を待ちます。
     private void LanguageChanged()
     {
         if (!lifetime.IsCancellationRequested && languageRefresh.IsCompletedSuccessfully)

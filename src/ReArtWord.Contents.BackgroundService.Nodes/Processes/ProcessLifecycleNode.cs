@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
@@ -37,8 +36,7 @@ internal sealed class ProcessLifecycleNode(IProcessService service, IWorkflowEve
 
     /// <summary>購読を確立してから受信を公開し、監視と購読の両方を所有者の停止時に解放します。</summary>
     /// <returns>待ち受けの終了結果です。</returns>
-    // 抑制理由: 購読と観測は並行開始し、finallyで取消し後に両方を必ずawaitします。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "購読と観測はこの待受が所有し、finallyで終了確認してから資源を解放します。")]
+    // 購読と状態の確認を並行して始め、終了時に両方を取り消して完了を待ちます。
     public async Task<NodeResult> RunAsync(NodeSourceContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);

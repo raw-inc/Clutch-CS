@@ -21,8 +21,7 @@ public sealed partial class PwaStatus : IAsyncDisposable
     private Func<string>? message = () => "Checking UI asset storage.";
 
     /// <summary>初回表示で必要な状態と継続監視を準備します。</summary>
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 画面を閉じるときに監視を取り消し、終了を待てるようにタスクを保持します。
     protected override void OnInitialized()
     {
         message = Ui.Deferred("Checking UI asset storage.");

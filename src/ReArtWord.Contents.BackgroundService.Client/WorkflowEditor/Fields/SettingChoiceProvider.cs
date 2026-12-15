@@ -122,8 +122,7 @@ internal sealed class SettingChoiceProvider(ManagementApi api, ConnectionState? 
 
     /// <summary>描画間で短時間だけ同じ固定対象の照会を共有します。</summary>
     /// <returns>現在確認できた候補と取得不能の区別です。</returns>
-    // 抑制理由: 照会Taskはcacheが保持し、各呼出元はWaitAsyncで自分の待機だけを取り消します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "照会Taskはcacheが所有し、呼出元へ取消可能な待機Taskを返します。")]
+    // 照会は複数の呼び出し元で共有するため、キャンセル時は自分の待機だけを打ち切ります。
     internal Task<SettingNetworkChoices> GetAsync(NodeDefinition node, bool refresh = false, CancellationToken cancellationToken = default)
         => GetPeerAsync(ResolvePeer(node), refresh, cancellationToken);
 
@@ -134,8 +133,7 @@ internal sealed class SettingChoiceProvider(ManagementApi api, ConnectionState? 
 
     /// <summary>同じPeerへの照会を設定欄間で共有します。</summary>
     /// <returns>検証できた候補または確認できない理由です。</returns>
-    // 抑制理由: 照会Taskはcacheが所有し、各呼出元は自分の待機だけを取り消します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "cacheが照会Taskを所有し、呼出元には取消可能な待機を返します。")]
+    // 照会は複数の呼び出し元で共有するため、キャンセル時は自分の待機だけを打ち切ります。
     private Task<SettingNetworkChoices> GetPeerAsync(string? peer, bool refresh, CancellationToken cancellationToken = default)
     {
         ObserveContext();

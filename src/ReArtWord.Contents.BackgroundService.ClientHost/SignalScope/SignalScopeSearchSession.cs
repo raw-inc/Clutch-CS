@@ -10,8 +10,7 @@ internal sealed class SignalScopeSearchSession(SignalScopeHistory history, Signa
 
     /// <summary>古い要求を回収してから最新の検索へ切り替えます。</summary>
     /// <returns>検索開始までの操作です。</returns>
-    // 抑制理由: workはこの接続が所有し、StopAsyncとDisposeAsyncで必ず終了をawaitします。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "所有した検索Taskは次の開始・明示クリア・接続終了で回収します。")]
+    // 接続ごとに検索タスクを保持し、検索の停止時と接続の終了時に完了を待ちます。
     internal async Task StartAsync(SignalScopeRequest request, CancellationToken cancellationToken = default)
     {
         SignalScopeSearchSnapshot snapshot = history.BeginSearch(request);

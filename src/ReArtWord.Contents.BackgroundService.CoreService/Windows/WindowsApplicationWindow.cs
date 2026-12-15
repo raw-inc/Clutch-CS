@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
@@ -52,8 +51,7 @@ internal static class WindowsApplicationWindow
 
     /// <summary>引数に操作対象を含めず、親が確認したpipeから一件だけ読みます。</summary>
     /// <returns>対象確認と応答送信の完了です。</returns>
-    // 抑制理由: OS起動時刻のBCL値を直ちにUTC tickへ変換し、PID再利用を防ぎます。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "OS起動時刻を照合するため、BCLのStartTimeをUTCへ正規化します。")]
+    // PID が再利用された別のウィンドウを閉じないよう、プロセスの開始時刻も UTC で照合します。
     internal static async Task RunAsync(string name, CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

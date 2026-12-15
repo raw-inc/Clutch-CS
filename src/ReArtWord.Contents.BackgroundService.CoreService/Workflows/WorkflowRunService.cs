@@ -57,8 +57,7 @@ internal sealed class WorkflowRunService : IAsyncDisposable
 
     /// <summary>同一Peerへの同時再送を直列化し、記録済み要求を再起動しません。</summary>
     /// <returns>受付と再照会の結果です。</returns>
-    // 抑制理由: 実行はAPI応答より長いため、runningで所有し、照会時と終了時にawaitします。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "開始したタスクはrunningに保存し、ReadAsyncまたはDisposeAsyncで終了をawaitします。")]
+    // API の応答後も実行が続くため、running にタスクを保持し、結果の照会時とサービス終了時に完了を待ちます。
     private async Task<WorkflowRunStatus> StartCoreAsync(WorkflowRunRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);

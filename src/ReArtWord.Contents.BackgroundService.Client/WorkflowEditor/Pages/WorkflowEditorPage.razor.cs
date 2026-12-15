@@ -167,9 +167,8 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
 
     /// <summary>初回表示に必要なデータを取得し、画面の状態を準備します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 抑制理由: OnInitializedAsync は引数を取らないため、画面側で監視を取り消し、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
         ToggleStates.Reset();
@@ -206,8 +205,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
     }
 
     /// <summary>草稿の変更をローカル保存し、編集状態を再描画へ反映します。</summary>
-    // 抑制理由: 連続編集を一つの保存Taskへまとめ、DisposeAsyncで終了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "保存Taskはpersistenceで保持し、画面終了時にawaitします。")]
+    // 連続した編集を一つの保存処理にまとめ、画面を閉じるときにその終了を待ちます。
     private void Changed()
     {
         if (lifetime.IsCancellationRequested)

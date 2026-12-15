@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace ReArtWord.Contents.BackgroundService.CoreService.Hosting;
@@ -18,8 +17,7 @@ internal sealed record ServiceIdentity(int ProcessId, DateTimeOffset ProcessStar
 
     /// <summary>PIDだけでは判定せずOSの起動時刻も取得します。</summary>
     /// <returns>この実行中プロセスの情報です。</returns>
-    // 抑制理由: BCLのProcess.StartTimeはDateTime固定のため、取得直後にUTCのDateTimeOffsetへ変換します。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "OSが報告するPID開始時刻をDateTimeOffsetで保持するためのBCL変換境界です。")]
+    // 再起動前後で同じ PID が割り当てられても区別できるよう、プロセスの開始時刻を UTC で記録します。
     private static ServiceIdentity Capture()
     {
         using Process process = Process.GetCurrentProcess();

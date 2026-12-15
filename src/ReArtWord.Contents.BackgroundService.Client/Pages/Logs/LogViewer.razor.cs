@@ -152,9 +152,8 @@ public sealed partial class LogViewer : IAsyncDisposable
 
     /// <summary>初期の記録状態を取得し、所有する監視だけを開始します。</summary>
     /// <returns>初期化の完了です。</returns>
-    // 抑制理由: Blazorの固定署名で、pollingはDisposeAsyncで回収します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。"),
-     System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "pollingで所有しDisposeAsyncで回収します。")]
+    // 抑制理由: Blazor の初期化処理では画面のキャンセルトークンを使い、破棄時に定期取得の終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。")]
     protected override async Task OnInitializedAsync()
     {
         await HealthAsync().ConfigureAwait(true);

@@ -84,9 +84,8 @@ internal static class DesktopVideo
 
     /// <summary>一回のdesktop取得を所有し、入力desktop変更だけを正常な終了として返します。</summary>
     /// <returns>desktop変更による取得終了です。それ以外のencoder終了は例外です。</returns>
-    // 抑制理由: 終了監視はfinallyでawaitしてからprocessとlifetimeを解放します。
-    [SuppressMessage("Reliability", "CA2025", Justification = "監視taskをfinallyで回収します。"),
-     SuppressMessage("SourceQuality", "RAW511", Justification = "条件付きで保持したdesktop監視もfinallyでawaitします。")]
+    // 抑制理由: デスクトップの監視が終わるまで、監視対象のプロセスとキャンセル用の資源を解放しません。
+    [SuppressMessage("Reliability", "CA2025", Justification = "監視taskをfinallyで回収します。")]
     private static async Task RunCaptureAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder, Stream stream, SemaphoreSlim send,
         DesktopVideoSettings? settings, string? desktop, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default)
     {

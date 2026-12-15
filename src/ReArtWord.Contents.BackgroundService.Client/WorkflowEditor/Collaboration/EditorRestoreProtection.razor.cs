@@ -67,8 +67,7 @@ public sealed partial class EditorRestoreProtection : IAsyncDisposable
     private string? observedLocks;
 
     /// <summary>初回表示で必要な状態と継続監視を準備します。</summary>
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 画面の破棄時に監視の終了を待つため、監視タスクを保持します。
     protected override void OnInitialized() => polling = PollAsync();
 
     /// <summary>画面の存続期間だけ状態を定期確認し、取消要求で終了します。</summary>

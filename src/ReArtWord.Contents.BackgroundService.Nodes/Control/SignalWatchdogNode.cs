@@ -45,8 +45,7 @@ public sealed class SignalWatchdogNode : IResettableSourceNode
 
     /// <summary>信号の本文は保持せず、最後の受信時刻と現在の退避範囲だけを所有します。</summary>
     /// <returns>監視終了と、その所有範囲の停止確認です。</returns>
-    // 抑制理由: 一件の読取りTaskを期限を跨いで保持し、通常受信時またはfinallyの取消後に必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "一件の読取りTaskを保持し、通常受信時またはfinallyで必ずawaitして回収します。")]
+    // 期限を過ぎても次の読み取りを重ねず、進行中の読み取りは受信時か監視終了時に完了を確認します。
     public async Task<NodeResult> RunAsync(NodeSourceContext context, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);

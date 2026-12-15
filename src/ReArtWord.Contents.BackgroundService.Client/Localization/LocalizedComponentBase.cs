@@ -30,8 +30,7 @@ public abstract class LocalizedComponentBase : ComponentBase, IAsyncDisposable
     protected bool ComponentDisposed => componentDisposed;
 
     /// <summary>同期イベントからの再描画を一つにまとめ、終了時に確認するTaskとして保持します。</summary>
-    // 抑制理由: 描画Taskはフィールドで保持し、DisposeAsyncで完了を確認します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "イベントからの再描画を一つの所有Taskへまとめ、終了時にawaitします。")]
+    // イベントから始めた再描画が画面の破棄後に続かないよう、DisposeAsync で完了を待ちます。
     protected void RequestRenderFromEvent()
     {
         if (!componentDisposed && rendering.IsCompletedSuccessfully)

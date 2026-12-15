@@ -67,8 +67,7 @@ internal static class SystemBootObservation
 
     /// <summary>OS自身の起動イベントを読み、時計補正やCore再起動でIDを変えません。</summary>
     /// <returns>同じ起動イベントを示すキーです。</returns>
-    // 抑制理由: EventRecord.TimeCreatedの固定DateTime署名を、その場でUTCのDateTimeOffsetへ変換します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW171", Justification = "OS起動ログの固定署名をUTCへ変換する境界です。")]
+    // タイムゾーンが変わっても同じ起動を識別できるよう、起動イベントの時刻を UTC に揃えます。
     [SupportedOSPlatform("windows")]
     private static string? WindowsIdentity()
     {
