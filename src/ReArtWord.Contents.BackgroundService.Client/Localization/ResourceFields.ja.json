@@ -1,5 +1,5 @@
 {
-  "setting.peerId": "ピア",
+  "setting.peerId": "Peer",
   "Value type (unless connected)": "値の型（型入力が未接続の場合）",
   "Type to define": "定義する型",
   "Browse on peer": "参照するピア",
@@ -69,7 +69,7 @@
   "node.value.file.description": "対象ピア上のファイルを参照するか、パスを入力し、接続先のファイル設定へ渡します。新規作成先も指定できます。実行PCの選択やファイル転送は別に指定します。",
   "node.value.directory.name": "フォルダーを選択",
   "node.value.directory.description": "対象ピア上のフォルダーを参照するか、パスを入力し、接続先の設定へ渡します。新規作成先も指定できます。実行PCの選択やファイル転送は別に指定します。",
-  "setting.sourceHost": "転送元ホスト（PC）",
+  "setting.sourceHost": "転送元の Host",
   "Source path on source host": "転送元のパス（転送元ホスト上）",
   "Select the source PC in this workflow's cluster. Connect PC selection to the execution PC input to choose the destination.": "このワークフローの所属クラスタ内で転送元PCを選びます。転送先はPC選択ノードを「実行PC」入力へ接続して指定します。"
 }

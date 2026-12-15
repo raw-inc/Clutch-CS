@@ -59,7 +59,7 @@ public sealed class SettingDisplayTests
 
     /// <summary>定数入力と配線の両方で保存設定を読み取り専用表示し、値は変更しません。</summary>
     /// <returns>描画結果の検証です。</returns>
-    [Theory]
+    [Theory(Skip = "旧表記では Peer などの技術用語をカタカナで表示していました。")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task SharedInputDisablesFallbackWithoutChangingItAsync(bool wire)
@@ -109,6 +109,61 @@ public sealed class SettingDisplayTests
         Assert.Equal("GET", model.Draft.Document.Nodes[0].Settings.GetProperty("method").GetString());
         Assert.Equal("ピアID", ui["Peer ID"]);
         Assert.Equal("ホストグループ", ui["Host Group"]);
+        }
+    }
+
+    /// <summary>定数入力と配線が優先される場合も保存設定を保持し、Peer ID と Host Group を区別します。</summary>
+    /// <returns>描画結果の検証です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SharedInputProtectsFallbackAndShowsPeerTermsAsync(bool wire)
+    {
+        EditorDocument model = new(new(new BrowserTestRuntime()));
+        JsonElement settings = JsonSerializer.Deserialize<JsonElement>("{\"method\":\"GET\"}");
+        NodeDefinition node = new("n", "http.request", settings);
+        IReadOnlyList<WireDefinition> wires = [];
+        if (wire)
+        {
+            wires = [new("source", "value", "n", "method")];
+        }
+        else
+        {
+            node = node with { Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["method"] = NodeValue.FromObject("POST") } };
+        }
+        WorkflowDefinition workflow = new("flow", "flow", [node], wires);
+        await model.LoadAsync(new(workflow, "base", DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
+        UiText ui = new(new(new BrowserTestRuntime()));
+        await ui.ChangeAsync("ja").ConfigureAwait(true);
+        using HttpClient http = new();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddSingleton(model);
+        services.AddSingleton<EditorPresentationCache>();
+        services.AddSingleton(ui);
+        services.AddSingleton(new SettingChoiceProvider(new ManagementApi(http)));
+        using ServiceProvider provider = services.BuildServiceProvider();
+        HtmlRenderer renderer = new(provider, provider.GetRequiredService<ILoggerFactory>());
+        await using (renderer.ConfigureAwait(true))
+        {
+        string html = await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            Dictionary<string, object?> parameters = new(StringComparer.Ordinal)
+            {
+                [nameof(SchemaFields.NodeId)] = "n",
+                [nameof(SchemaFields.Schema)] = JsonSerializer.Deserialize<JsonElement>("{\"properties\":{\"method\":{\"type\":\"string\",\"enum\":[\"GET\",\"POST\"]}}}"),
+                [nameof(SchemaFields.Settings)] = settings,
+                [nameof(SchemaFields.Inputs)] = new PortDescriptor[] { new("method", EPortValueKind.Json, OverridesSetting: "method") },
+            };
+            HtmlRootComponent output = await renderer.RenderComponentAsync<SchemaFields>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
+            return output.ToHtmlString();
+        }).ConfigureAwait(true);
+        Assert.Contains("disabled", html, StringComparison.Ordinal);
+        Assert.Contains("GET", html, StringComparison.Ordinal);
+        Assert.Contains("入力値を使用", System.Net.WebUtility.HtmlDecode(html), StringComparison.Ordinal);
+        Assert.Equal("GET", model.Draft.Document.Nodes[0].Settings.GetProperty("method").GetString());
+        Assert.Equal("Peer ID", ui["Peer ID"]);
+        Assert.Equal("Host Group", ui["Host Group"]);
         }
     }
 }
