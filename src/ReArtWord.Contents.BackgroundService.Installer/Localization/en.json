@@ -125,6 +125,7 @@
   "Progress.launch-helper": "Starting setup…",
   "Progress.validate": "Checking settings and destination…",
   "Progress.verify-package": "Verifying setup files…",
+  "Progress.permissions": "Setting permissions on the installation folder…",
   "Progress.copy": "Installing program files…",
   "Progress.web-client": "Setting up the web client…",
   "Progress.configure": "Creating configuration files…",

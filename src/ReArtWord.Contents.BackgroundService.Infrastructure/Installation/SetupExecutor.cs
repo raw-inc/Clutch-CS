@@ -67,9 +67,10 @@ public sealed class SetupExecutor
                 }
                 await progress.BeginAsync("verify-package", cancellationToken).ConfigureAwait(false);
                 record = await PrepareRecordAsync(selected, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await progress.BeginAsync("permissions", cancellationToken).ConfigureAwait(false);
                 PrepareDirectories(record, Directory.Exists(root));
-                await InstallationFiles.CreateRecordAsync(record, cancellationToken).ConfigureAwait(false);
                 await progress.BeginAsync("copy", cancellationToken).ConfigureAwait(false);
+                await InstallationFiles.CreateRecordAsync(record, cancellationToken).ConfigureAwait(false);
                 await CopyPackageAsync(record, cancellationToken).ConfigureAwait(false);
                 if (record.Settings.WebClient is not null)
                 {
@@ -139,6 +140,7 @@ public sealed class SetupExecutor
                 {
                     throw new InvalidDataException("Unsupported setup action.");
                 }
+                await progress.BeginAsync("permissions", cancellationToken).ConfigureAwait(false);
                 PrepareDirectories(record, true);
                 await progress.BeginAsync("backup", cancellationToken).ConfigureAwait(false);
                 await ReinstallAsync(record, owned, progress, cancellationToken).ConfigureAwait(false);
