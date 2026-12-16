@@ -23,9 +23,14 @@ public sealed class ClientSelfUpdateProcessTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task IndependentUpdaterPreservesPathAndDoesNotReplayAsync(bool failHealth)
+    public Task IndependentUpdaterPreservesPathAndDoesNotReplayAsync(bool failHealth)
+        => UpdateTestWorkspace.RunAsync(root => VerifyIndependentUpdateAsync(root, failHealth));
+
+    /// <summary>独立した更新処理の結果と再実行の拒否を確認します。</summary>
+    /// <returns>試験用プロセスと通信の終了までを含む検証です。</returns>
+    private static async Task VerifyIndependentUpdateAsync(string root, bool failHealth)
     {
-        ClientUpdateInstallation scope = new();
+        ClientUpdateInstallation scope = new(root);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = scope.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(90));
         await scope.InitializeAsync(timeout.Token).ConfigureAwait(true);
@@ -58,7 +63,7 @@ public sealed class ClientSelfUpdateProcessTests
         await ProcessCompletion.WaitAsync(repeated, timeout.Token).ConfigureAwait(true);
         Assert.Equal(result, await ClientUpdateFiles.ReadAsync(scope.State, job.OperationId, timeout.Token).ConfigureAwait(true));
         Assert.Equal(after.Process, (await scope.HealthAsync(timeout.Token).ConfigureAwait(true)).Process);
-        await Assert.ThrowsAsync<InvalidDataException>(() => ClientUpdateExecutor.ExecuteAsync(job with { TimeoutMilliseconds = 6000 }, timeout.Token));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ClientUpdateExecutor.ExecuteAsync(job with { TimeoutMilliseconds = 6000 }, timeout.Token)).ConfigureAwait(true);
     }
 
     /// <summary>破損候補と終了しない元ClientHostは停止・ファイル入替へ進みません。</summary>
@@ -66,9 +71,14 @@ public sealed class ClientSelfUpdateProcessTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task CorruptOrStillRunningOriginalIsNotReplacedAsync(bool corrupt)
+    public Task CorruptOrStillRunningOriginalIsNotReplacedAsync(bool corrupt)
+        => UpdateTestWorkspace.RunAsync(root => VerifyOriginalAsync(root, corrupt));
+
+    /// <summary>更新を見送った場合に元のプロセスと配置を確認します。</summary>
+    /// <returns>試験用プロセスと通信の終了までを含む検証です。</returns>
+    private static async Task VerifyOriginalAsync(string root, bool corrupt)
     {
-        ClientUpdateInstallation scope = new();
+        ClientUpdateInstallation scope = new(root);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = scope.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
         await scope.InitializeAsync(timeout.Token).ConfigureAwait(true);
@@ -90,9 +100,14 @@ public sealed class ClientSelfUpdateProcessTests
     /// <summary>全体更新APIでCore復帰後にClientHostが自己終了し、再接続後も同じ結果を返します。</summary>
     /// <returns>実UDP・HTTP・複数プロセスと再起動履歴の確認です。</returns>
     [Fact]
-    public async Task FleetUpdatesCoreThenClientAndRestoresItsHistoryAsync()
+    public Task FleetUpdatesCoreThenClientAndRestoresItsHistoryAsync()
+        => UpdateTestWorkspace.RunAsync(VerifyFleetHistoryAsync);
+
+    /// <summary>自己更新の前後で同じ履歴を照合します。</summary>
+    /// <returns>試験用プロセスと通信の終了までを含む検証です。</returns>
+    private static async Task VerifyFleetHistoryAsync(string root)
     {
-        ClientUpdateInstallation scope = new();
+        ClientUpdateInstallation scope = new(root);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = scope.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(3));
         await scope.InitializeAsync(timeout.Token).ConfigureAwait(true);

@@ -1,11 +1,10 @@
-using System.Diagnostics;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Nodes.FileSystem;
 using ReArtWord.Contents.BackgroundService.Nodes.FileSystem.Transfers;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.FileSystem;
 
@@ -65,36 +64,9 @@ internal sealed class FileTestDirectory : IDisposable
         return new(Guid.NewGuid(), Guid.NewGuid(), "workflow", "revision", "node", "peer", JsonSerializer.SerializeToElement(settings), inputs, TimeProvider.System);
     }
 
-    /// <summary>Windowsでは一般権限のjunction、それ以外ではsymlinkを作成します。</summary>
-    /// <returns>link作成完了です。</returns>
-    internal static async Task CreateDirectoryLinkAsync(string path, string target)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            ProcessStartInfo start = new("cmd.exe")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
-            };
-            start.ArgumentList.Add("/d");
-            start.ArgumentList.Add("/c");
-            start.ArgumentList.Add("mklink");
-            start.ArgumentList.Add("/J");
-            start.ArgumentList.Add(path);
-            start.ArgumentList.Add(target);
-            using Process process = Process.Start(start) ?? throw new IOException("junction作成を開始できません。");
-            await ProcessCompletion.WaitAsync(process).ConfigureAwait(false);
-            if (process.ExitCode != 0)
-            {
-                throw new IOException("junctionを作成できません。");
-            }
-        }
-        else
-        {
-            Directory.CreateSymbolicLink(path, target);
-        }
-    }
+    /// <summary>別の試験用配置へのリンクを用意します。</summary>
+    /// <returns>リンク作成の完了です。</returns>
+    internal static Task CreateDirectoryLinkAsync(string path, string target) => TestDirectoryLink.CreateAsync(path, target);
 
     /// <summary>自分が作ったrootだけを片付けます。</summary>
     public void Dispose()
