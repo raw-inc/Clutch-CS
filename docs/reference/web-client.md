@@ -23,7 +23,7 @@ GUI の既定表示は英語です。画面上部の言語メニュー（Languag
 
 ## Dashboard
 
-Dashboard の見出し横のリストで、**All Clusters** と **選択中の Cluster**（Selected cluster）を切り替えられます。各ホストの CPU・RAM、GPU ごとの使用率と専用 VRAM の使用量・容量・割合、選択 NIC の OS 通信速度、ワークフローの完了頻度と直近ログを表示します。同じ PC に複数の Peer がある場合も、Host は 1 台として表示します。
+Dashboard の左メニュー（狭い画面では「Dashboardの表示」）で、**All Clusters** と **選択中の Cluster**（Selected cluster）を切り替えられます。各ホストの CPU・RAM、GPU ごとの使用率と専用 VRAM の使用量・容量・割合、選択 NIC の OS 通信速度、ワークフローの完了頻度と直近ログを表示します。同じ PC に複数の Peer がある場合も、Host は 1 台として表示します。
 
 概要では、各 Host の CPU 使用率の下にコア数とスレッド数、その下にプロセッサ名を表示します。使用率が 80% を超えた指標は値とグラフを強調し、一覧の上にも Host 名と使用率を表示します。
 
