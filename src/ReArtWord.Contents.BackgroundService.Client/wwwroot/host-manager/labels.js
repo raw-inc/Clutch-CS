@@ -153,7 +153,6 @@ export const keys = [
     "The gateway must belong to the interface subnet.",
     "Unconfirmed",
     "I checked the previous unconfirmed operations and current settings. Start this as a new change; preserve the previous unknown results.",
-    "Manage operating system settings across discovered hosts.",
     "NetworkIF",
     "Hosts",
     "Firewall",

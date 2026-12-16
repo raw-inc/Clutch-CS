@@ -316,6 +316,27 @@ window.contentsBrowser.closeDialog = id =>
     }
 };
 
+// Dashboard と HostManager の項目移動は、選べない項目を飛ばしてクリックと同じ切り替え処理を通す。
+document.addEventListener('keydown', event =>
+{
+    const tab = event.target.closest?.('.workspace-index > [role="tab"]:enabled');
+    if (!tab || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey)
+    {
+        return;
+    }
+    const firstKey = 'Home', lastKey = 'End', previousKeys = ['ArrowUp', 'ArrowLeft'], nextKeys = ['ArrowDown', 'ArrowRight'];
+    if (![firstKey, lastKey, ...previousKeys, ...nextKeys].includes(event.key))
+    {
+        return;
+    }
+    event.preventDefault();
+    const items = Array.from(tab.parentElement.querySelectorAll('[role="tab"]:enabled'));
+    const delta = previousKeys.includes(event.key) ? -1 : 1;
+    const index = event.key === firstKey ? 0 : event.key === lastKey ? items.length - 1 : (items.indexOf(tab) + delta + items.length) % items.length;
+    items[index].click();
+    items[index].focus();
+});
+
 // 編集中のコードや端末のショートカット、モーダル内の入力を奪わない。
 document.addEventListener('keydown', event =>
 {

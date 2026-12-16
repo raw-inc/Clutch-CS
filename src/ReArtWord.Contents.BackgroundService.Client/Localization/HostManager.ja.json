@@ -36,7 +36,6 @@
   "Result": "結果",
   "Unconfirmed": "未確認",
   "I checked the previous unconfirmed operations and current settings. Start this as a new change; preserve the previous unknown results.": "以前の不明な操作と現在の設定を確認しました。以前の不明結果を残し、この内容を新しい変更として開始します。",
-  "Manage operating system settings across discovered hosts.": "選択したホストのOS設定を確認・変更できます。",
   "NetworkIF": "NetworkIF",
   "Hosts": "Hosts",
   "Firewall": "Firewall",

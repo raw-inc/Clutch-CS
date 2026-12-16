@@ -295,10 +295,9 @@ test('published dark-first Desktop PWA is installable from the current origin an
 
         await page.emulateMedia({ colorScheme: 'light' });
         assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
-        const views = page.getByRole('combobox', { name: 'Dashboard views' });
-        await views.selectOption('Settings & maintenance');
+        await page.getByRole('tab', { name: 'Settings & maintenance' }).click();
         await page.getByLabel('Appearance').waitFor();
-        await views.selectOption('All clusters');
+        await page.getByRole('tab', { name: 'All clusters' }).click();
         await page.waitForURL('**/dashboard');
         await page.goBack();
         const theme = page.getByLabel('Appearance');
@@ -351,7 +350,7 @@ test('published dark-first Desktop PWA is installable from the current origin an
         await picker.locator('summary').click();
         await picker.getByRole('link', { name: 'Dashboard' }).click();
         await page.waitForURL('**/dashboard');
-        await views.selectOption('Settings & maintenance');
+        await page.getByRole('combobox', { name: 'Dashboard views' }).selectOption('Settings & maintenance');
         await page.getByLabel('Appearance').waitFor();
         await page.goto(origin + '/licenses');
         await page.getByRole('searchbox').fill('Microsoft.Extensions.Configuration.EnvironmentVariables');
@@ -387,7 +386,7 @@ test('Dashboardでの配色の保存と解除が別タブにも反映され、�
         const context = await browser.newContext({ colorScheme: 'dark' });
         const settings = await context.newPage(), update = await context.newPage();
         await settings.goto(origin + '/dashboard');
-        await settings.getByRole('combobox', { name: 'Dashboard views' }).selectOption('Settings & maintenance');
+        await settings.getByRole('tab', { name: 'Settings & maintenance' }).click();
         await update.goto(origin + '/ui-update.html');
         const picker = settings.getByLabel('Appearance');
         for (const [choice, background] of [['light', 'rgb(243, 245, 248)'], ['system', 'rgb(21, 23, 29)']])
@@ -457,7 +456,54 @@ test('published conflict cards keep their heading, explanation and action togeth
     }
 });
 
-test('conflict actions follow the explanation at desktop and mobile widths', { skip: '旧タブから競合の解消を開くケースです。' }, async context =>
+test('Dashboard の左メニューは選べない項目を飛ばし、画面幅が変わっても選択を維持する', async context =>
+{
+    const browser = await chromium.launch();
+    context.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+    await page.goto(origin + '/dashboard');
+    const tabs = page.getByRole('tablist', { name: 'Dashboard views' });
+    const settings = tabs.getByRole('tab', { name: 'Settings & maintenance' });
+    await tabs.getByRole('tab', { name: 'Peer list' }).press('ArrowDown');
+    await page.getByLabel('Appearance').waitFor();
+    assert.equal(await settings.getAttribute('aria-selected'), 'true');
+    assert.equal(await settings.evaluate(button => document.activeElement === button), true);
+    await settings.press('Home');
+    await page.waitForURL('**/dashboard');
+    await page.goBack();
+    await page.getByLabel('Appearance').waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const picker = page.getByRole('combobox', { name: 'Dashboard views' });
+    assert.equal(await picker.inputValue(), 'Settings & maintenance');
+    await picker.selectOption('Peer list');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await tabs.getByRole('tab', { name: 'Peer list', selected: true }).waitFor();
+});
+
+test('HostManager の左メニューと狭い画面の設定項目は同じ選択を示す', async context =>
+{
+    const browser = await chromium.launch();
+    context.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+    await page.addInitScript(() =>
+    {
+        sessionStorage.setItem('contents.client.cluster', JSON.stringify('studio'));
+        sessionStorage.setItem('contents.client.peer', JSON.stringify('review'));
+    });
+    await page.route('**/client/host-manager/hosts', route => route.fulfill({ json: [] }));
+    await page.goto(origin + '/host-manager');
+    const tabs = page.getByRole('tablist', { name: 'HostManager' });
+    await tabs.getByRole('tab', { name: 'NetworkIF' }).press('ArrowDown');
+    await tabs.getByRole('tab', { name: 'Hosts', selected: true }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const picker = page.getByRole('combobox', { name: 'Settings category' });
+    assert.equal(await picker.inputValue(), 'hosts');
+    await picker.selectOption('network');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await tabs.getByRole('tab', { name: 'NetworkIF', selected: true }).waitFor();
+});
+
+test('conflict actions follow the explanation at desktop and mobile widths', async context =>
 {
     const browser = await chromium.launch();
     context.after(() => browser.close());
@@ -493,7 +539,7 @@ test('Dashboard view selector opens conflict actions following the explanation a
 {
     const browser = await chromium.launch();
     context.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+    const page = await browser.newPage({ viewport: { width: 390, height: 900 }, serviceWorkers: 'block' });
     await page.addInitScript(() =>
     {
         sessionStorage.setItem('contents.client.cluster', JSON.stringify('studio'));

@@ -240,7 +240,7 @@
   "Instance ID": "実体ID",
   "Stopping observation for {0} can remove clusters only visible through it.": "{0} の監視を停止します。この設定でしか観測できないクラスタは一覧から外れます。",
   "Select a local release manifest to choose the files for this update.": "手元のマニフェストを指定して、配布するファイルを選びます。",
-  "Settings category": "設定カテゴリ",
+  "Settings category": "設定項目",
   "{0} measurements over 80%": "{0} 項目が 80 % 超",
   "Showing up to 8 recent log entries.": "直近のログを最大 8 件表示します。"
 }

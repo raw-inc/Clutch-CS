@@ -192,7 +192,7 @@
     box-shadow: none;
 }
 
-.app-shell :is(.hm-workspace,.files-tool,.remote-tools,.page) :is(.file-pane,.hm-sidebar,.hm-main,.hm-content,.hm-view,.panel,.health-card,.terminal-workspace,.hm-navigation,.hm-tabs,.file-location,.transfer-jobs,.tool-toolbar,.terminal-toolbar,.tool-help summary,.tool-connection) {
+.app-shell :is(.hm-workspace,.files-tool,.remote-tools,.page) :is(.file-pane,.hm-sidebar,.hm-main,.hm-content,.hm-view,.panel,.health-card,.terminal-workspace,.file-location,.transfer-jobs,.tool-toolbar,.terminal-toolbar,.tool-help summary,.tool-connection) {
     border-color: var(--line);
 }
 
@@ -411,10 +411,6 @@
 }
 
 .app-shell .studio .dashboard-heading input:not(:focus) {
-    border-color: transparent;
-}
-
-.app-shell .hm-workspace .hm-navigation .hm-tabs {
     border-color: transparent;
 }
 

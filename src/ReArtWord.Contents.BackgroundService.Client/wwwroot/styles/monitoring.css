@@ -600,22 +600,6 @@
         --op-w: 56px;
         --inset: 14px;
 
-        padding: 18px 26px 40px;
-        max-width: none;
-
-        .page-title {
-            margin-bottom: 14px;
-        }
-
-        .page-title h1 {
-            font-size: 25px;
-        }
-
-        .page-title .toolbar button {
-            min-height: 32px;
-            height: 34px;
-        }
-
         .comparison-head {
             display: grid;
             align-items: center;
@@ -1115,12 +1099,6 @@
 
 @media (min-width: 1080px) and (max-height: 820px) {
     .dashboard-page {
-        padding-top: 10px;
-
-        .page-title {
-            margin-bottom: 8px;
-        }
-
         .all-overview .load-alert {
             padding-block: 6px;
             margin-bottom: 8px;

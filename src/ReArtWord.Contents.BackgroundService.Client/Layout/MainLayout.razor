@@ -6,8 +6,7 @@
 @using ReArtWord.Contents.BackgroundService.Client.Overview.Updates
 <CascadingValue Name="DisplayLanguage" Value="Ui.Language">
 <CascadingValue Name="DisplayTimeZone" Value="DisplayTime.Zone">
-@{var currentShortcut = CurrentShortcut;}
-<div class="app-shell @(IsEditor?"editing":IsFullWidth?"full-width":"with-rail")">
+<div class="app-shell @(IsEditor?"editing":IsFullWidth?"full-width":"workspace")">
 <header class="topbar">
     <a href="/dashboard" class="brand" aria-label="@(branding.ContentsName + " " + branding.Subtitle)" title="@(branding.ContentsName + " " + branding.Subtitle)">
         <span class="brand-mark">@if(branding.HeaderLogo is {} logo){<img src="@logo" alt="" />}else{<UiIcon Name="brand" />}</span>
@@ -15,18 +14,9 @@
     </a>
     <nav class="navigation" aria-label="@Ui["Main navigation"]">
         <div class="navigation-links">
-        @if(!IsEditor && !IsFullWidth)
-        {
-            @foreach(var shortcut in shortcuts)
-            {
-                var requiresPeer = shortcut.View is "Applications" or "Execution & processes";
-                var unavailable = requiresPeer && (Api.SelectedPeerId is null || Api.SelectedClusterId is null);
-                <a data-page="@shortcut.Icon" class="dash-route @(currentShortcut==shortcut.View?"active":null)" href="@(unavailable ? null : "dashboard?view=" + Uri.EscapeDataString(shortcut.View))" aria-disabled="@(unavailable?"true":null)" title="@(unavailable?Ui["Select a cluster"]:null)" aria-current="@(currentShortcut==shortcut.View?"page":null)"><UiIcon Name="@shortcut.Icon" /><span class="control-label">@Ui[shortcut.View]</span></a>
-            }
-        }
         @foreach (var item in navigationItems)
         {
-            <a href="@item.Route" class="@(NavigationRoute == item.Route && currentShortcut is null ? "active" : null)" aria-current="@(NavigationRoute == item.Route && currentShortcut is null ? "page" : null)"><UiIcon Name="@item.Icon" /><span class="control-label">@item.Name</span></a>
+            <a href="@item.Route" class="@(NavigationRoute == item.Route ? "active" : null)" aria-current="@(NavigationRoute == item.Route ? "page" : null)"><UiIcon Name="@item.Icon" /><span class="control-label">@item.Name</span></a>
         }
         </div>
         <details class="route-menu" @key="Navigation.Uri">
@@ -34,12 +24,12 @@
             <div>
                 @foreach (var item in navigationItems)
                 {
-                    <a href="@item.Route" aria-current="@(NavigationRoute == item.Route && currentShortcut is null ? "page" : null)"><UiIcon Name="@item.Icon" /><span class="control-label">@item.Name</span></a>
+                    <a href="@item.Route" aria-current="@(NavigationRoute == item.Route ? "page" : null)"><UiIcon Name="@item.Icon" /><span class="control-label">@item.Name</span></a>
                 }
             </div>
         </details>
     </nav>
-    @if(!IsFullWidth && currentShortcut!="Settings & maintenance")
+    @if(!IsFullWidth && !IsDisplaySettings)
     {
         <button type="button" class="theme-switch quiet" title="@Ui["Switch between light and dark themes"]" aria-label="@Ui["Switch between light and dark themes"]" @onclick="()=>ToggleThemeAsync(lifetime.Token)">◐</button>
     }

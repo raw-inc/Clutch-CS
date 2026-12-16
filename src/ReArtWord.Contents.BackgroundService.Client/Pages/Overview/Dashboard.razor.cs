@@ -63,10 +63,12 @@ public sealed partial class Dashboard : IAsyncDisposable
 
     private EPeerStatus? MembershipStatus => Connection.Connected ? Connection.Current?.Status
                                                                   : null;
-    private static readonly string[] views =
+    private static readonly (string Name, string Icon)[] views =
     [
-        "All clusters", "Peer list", "Selected cluster", "Execution & processes", "Applications",
-        "Script packages", "Snapshots", "Resolve conflicts", "Safety", "Settings & maintenance", "Operations"
+        ("All clusters", "dashboard"), ("Peer list", "peer-list"), ("Selected cluster", "network"),
+        ("Execution & processes", "play"), ("Applications", "windows"), ("Script packages", "code"),
+        ("Snapshots", "save"), ("Resolve conflicts", "copy"), ("Safety", "shield"),
+        ("Settings & maintenance", "settings"), ("Operations", "history")
     ];
 
     [Inject]
@@ -81,8 +83,8 @@ public sealed partial class Dashboard : IAsyncDisposable
         get; set;
     }
 
-    private string SelectedView => RequestedView is not null && views.Contains(RequestedView, StringComparer.Ordinal) && !ViewUnavailable(RequestedView) ? RequestedView
-                                                                                                                                                         : MatchAllClusters;
+    private string SelectedView => views.FirstOrDefault(item => string.Equals(item.Name, RequestedView, StringComparison.Ordinal)
+        && !ViewUnavailable(item.Name)).Name ?? MatchAllClusters;
 
     /// <summary>左メニューと表示選択で同じURLを使い、戻る操作でも表示先を復元します。</summary>
     private void ChangeSection(string? selected)
