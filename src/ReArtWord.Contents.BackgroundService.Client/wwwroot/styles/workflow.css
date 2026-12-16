@@ -169,43 +169,6 @@
     .app-shell.editing {
         --shelf: 246px;
 
-        .navigation .navigation-links {
-            display: none;
-        }
-
-        .navigation .route-menu {
-            display: block;
-        }
-
-        .navigation .route-menu > summary {
-            border: none;
-            background: var(--raised);
-            min-width: 155px;
-            color: var(--ink);
-        }
-
-        .navigation {
-            flex: none;
-            width: auto;
-            container-type: normal;
-        }
-
-        .topbar {
-            gap: 19px;
-        }
-
-        .topbar .brand {
-            width: calc(var(--shelf) - 36px);
-        }
-
-        .connection {
-            order: 2;
-        }
-
-        .language-selector {
-            order: 3;
-        }
-
         .studio {
             height: calc(100dvh - var(--topbar-height) - var(--statusbar-height));
             min-height: 445px;

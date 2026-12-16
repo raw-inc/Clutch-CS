@@ -29,10 +29,9 @@
             </div>
         </details>
     </nav>
-    @if(!IsFullWidth && !IsDisplaySettings)
-    {
-        <button type="button" class="theme-switch quiet" title="@Ui["Switch between light and dark themes"]" aria-label="@Ui["Switch between light and dark themes"]" @onclick="()=>ToggleThemeAsync(lifetime.Token)">◐</button>
-    }
+    <button type="button" class="theme-switch quiet" disabled="@IsDisplaySettings"
+            title="@Ui[IsDisplaySettings ? "Change the theme in Browser settings." : "Switch between light and dark themes"]"
+            aria-label="@Ui["Switch between light and dark themes"]" @onclick="()=>ToggleThemeAsync(lifetime.Token)">◐</button>
     @if(themeSaveFailed){<span class="theme-warning" role="status">@Ui["display.theme.writeFailed"]</span>}
     <LanguageSelector />
     <div class="connection"><ConnectionPicker TargetChanged="StateHasChanged" ClusterId="@Api.SelectedClusterId" PeerId="@Api.SelectedPeerId" Connected="Connection.Connected" /></div>
