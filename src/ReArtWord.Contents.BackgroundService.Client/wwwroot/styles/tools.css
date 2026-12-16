@@ -335,8 +335,17 @@
 .app-shell .terminal-workspace .terminal-sidebar .row-button {
     border: 0;
     border-radius: 6px;
-    min-height: 39px;
+    min-height: 32px;
+    padding: 5px 8px;
+    margin-block: 2px;
+    font-size: 12px;
     font-weight: 500;
+}
+
+@media (max-width: 650px) {
+    .app-shell .terminal-workspace .terminal-sidebar .row-button {
+        min-height: 44px;
+    }
 }
 
 .app-shell .terminal-workspace .terminal-sidebar .row-button:hover {

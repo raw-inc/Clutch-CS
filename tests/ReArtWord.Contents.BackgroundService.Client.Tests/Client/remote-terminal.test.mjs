@@ -689,6 +689,8 @@ test('automatic refresh discovers changes and preserves unavailable peers as unc
     await f.tick();
     assert.match(f.row(a).textContent, /new-shel/);
     assert.ok(f.row(b));
+    assert.match(f.row(b).textContent, /Unconfirmed/);
+    assert.doesNotMatch(f.row(b).textContent, /Running/);
     assert.equal(f.row(b).children.find(item => item.tag === 'button').disabled, true);
     assert.match(f.root.textContent, /Reads unconfirmed: 1/);
     f.failed.clear();

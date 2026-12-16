@@ -196,21 +196,28 @@
     letter-spacing: 0.04em;
 }
 
-.remote-sidebar h3 {
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--muted);
+.terminal-session-list h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
     overflow-wrap: anywhere;
-    margin: 18px 0 4px;
+    margin: 12px 0 6px;
 }
 
-.remote-sidebar .muted {
-    font-size: 10px;
-    line-height: 1.7;
+.terminal-session-list h3:first-child {
+    margin-top: 0;
 }
 
-.remote-sidebar > div + div {
-    margin-top: 16px;
+.terminal-session-list h3 strong {
+    color: var(--ink);
+    font-size: 13px;
+}
+
+.terminal-session-list h3 span {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 12px;
 }
 
 .remote-sidebar details > button {
@@ -241,26 +248,56 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    justify-content: space-between;
+    gap: 6px 4px;
     padding: 8px;
-    border-inline-start: 2px solid transparent;
-    border-block-end: 1px solid var(--line);
+    background: var(--paper);
+    border: 1px solid var(--line);
     border-radius: var(--radius-inset);
 }
 
+.terminal-session + .terminal-session {
+    margin-block-start: 6px;
+}
+
 .terminal-session.selected {
-    border-inline-start-color: var(--accent);
+    box-shadow: inset 3px 0 var(--accent);
     background: var(--accent-soft);
 }
 
-.terminal-session > span:first-child {
-    flex-basis: 100%;
+.terminal-session-summary {
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 3px 6px;
+    font-size: 12px;
+    color: var(--muted);
     overflow-wrap: anywhere;
-    font-size: 11px;
 }
 
-.terminal-session > .badge {
-    justify-self: start;
+.terminal-session-summary strong {
+    color: var(--ink);
+    font-size: 14px;
+}
+
+.terminal-session-summary code {
+    font-size: 12px;
+    background: transparent;
+    padding: 0;
+}
+
+.terminal-session-summary > :nth-child(even) {
+    justify-self: end;
+}
+
+.terminal-running {
+    color: var(--green);
+}
+
+.terminal-unconfirmed {
+    color: var(--warn);
+    font-size: 12px;
 }
 
 .terminal-session > button,
@@ -903,13 +940,6 @@
     align-self: start;
 }
 
-.terminal-sidebar {
-    min-height: 0;
-    overflow: auto;
-    padding-bottom: 20px;
-    overflow-y: auto;
-}
-
 .terminal-keybar button:disabled {
     background: var(--disabled-face);
     color: var(--disabled-ink);
@@ -1351,8 +1381,49 @@
 }
 
 .terminal-sources .terminal-sidebar {
-    overflow: visible;
+    display: flex;
+    flex-direction: column;
     border-inline-end: 0;
+    padding: 8px 10px 12px;
+    gap: 6px;
+}
+
+.terminal-peer-list,
+.terminal-session-list {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    max-height: 42dvh;
+}
+
+.terminal-session-list {
+    flex: 1 1 auto;
+}
+
+.terminal-peer-list + .terminal-sidebar-heading {
+    border-block-start: 1px solid var(--line);
+    margin-block-start: 4px;
+    padding-block-start: 6px;
+}
+
+@media (min-width: 651px) and (min-height: 651px) {
+    .terminal-source-scroll > .terminal-sources {
+        height: 100%;
+    }
+
+    .terminal-peer-list {
+        flex: none;
+        max-height: 65%;
+    }
+
+    /* 低い画面でも、先頭のセッションの操作まで見える高さを確保します。 */
+    .terminal-sidebar:has(.terminal-session) .terminal-peer-list {
+        max-height: clamp(56px, 100% - 242px, 41%);
+    }
+
+    .terminal-session-list {
+        max-height: none;
+    }
 }
 
 @media (min-width: 651px) {
@@ -1364,13 +1435,13 @@
 
 .terminal-sidebar-heading {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
 }
 
-.terminal-sidebar-heading h2 {
+.terminal-sidebar-heading > h2 {
     align-self: center;
     margin: 0;
     font-size: 13px;
@@ -1378,7 +1449,9 @@
 }
 
 .terminal-sidebar details > summary {
-    min-height: 36px;
+    min-height: 28px;
+    padding-block: 4px;
+    font-size: 12px;
 }
 
 .terminal-session-actions .terminal-shell-field {
@@ -1492,7 +1565,7 @@
     }
 
     .terminal-sources::details-content {
-        block-size: auto;
+        block-size: 100%;
         opacity: 1;
     }
 }
@@ -1582,10 +1655,6 @@
 }
 
 @media (min-width: 651px) {
-    .terminal-sidebar-heading > h2 {
-        white-space: nowrap;
-    }
-
     .terminal-sidebar-heading > button {
         margin-inline-start: auto;
     }
@@ -1639,13 +1708,12 @@
     white-space: nowrap;
 }
 
-.terminal-sidebar .terminal-session > :is(.terminal-claim, .terminal-connected) {
-    inline-size: 5.25rem;
-    flex: none;
+.terminal-sidebar .terminal-session > .terminal-end-session {
+    padding-inline: 6px;
 }
 
-.terminal-sidebar .terminal-session > .terminal-end-session {
-    padding-inline: 8px;
+.terminal-sidebar .terminal-session > .terminal-end-session:enabled:hover {
+    background: var(--danger-soft);
 }
 
 .file-copy-hint {
