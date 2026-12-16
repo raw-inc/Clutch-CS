@@ -6,7 +6,7 @@
 @using ReArtWord.Contents.BackgroundService.Client.Overview.Updates
 <CascadingValue Name="DisplayLanguage" Value="Ui.Language">
 <CascadingValue Name="DisplayTimeZone" Value="DisplayTime.Zone">
-<div class="app-shell">
+<div class="app-shell @(IsEditor?"editing":IsFullWidth?"full-width":"workspace")">
 <header class="topbar">
     <a href="/dashboard" class="brand" aria-label="@(branding.ContentsName + " " + branding.Subtitle)" title="@(branding.ContentsName + " " + branding.Subtitle)">
         <span class="brand-mark">@if(branding.HeaderLogo is {} logo){<img src="@logo" alt="" />}else{<UiIcon Name="brand" />}</span>
@@ -29,25 +29,31 @@
             </div>
         </details>
     </nav>
+    <button type="button" class="theme-switch quiet" disabled="@IsDisplaySettings"
+            title="@Ui[IsDisplaySettings ? "Change the theme in Browser settings." : "Switch between light and dark themes"]"
+            aria-label="@Ui["Switch between light and dark themes"]" @onclick="()=>ToggleThemeAsync(lifetime.Token)">◐</button>
+    @if(themeSaveFailed){<span class="theme-warning" role="status">@Ui["display.theme.writeFailed"]</span>}
     <LanguageSelector />
     <div class="connection"><ConnectionPicker TargetChanged="StateHasChanged" ClusterId="@Api.SelectedClusterId" PeerId="@Api.SelectedPeerId" Connected="Connection.Connected" /></div>
 </header>
 <div class="app-content">
 @if(initialized)
 {
-    @if(IsEditor){<EditorClusterTabs TargetChanged="StateHasChanged" />}
-    if((Api.SelectedClusterId is not null && Api.SelectedPeerId is not null) || IsDashboard || IsRemoteTools || IsLogViewer)
+    @if((Api.SelectedClusterId is not null && Api.SelectedPeerId is not null) || IsDashboard || IsRemoteTools || IsLogViewer)
     {
-        <div @key="(Api.SelectedClusterId,Api.SelectedPeerId)">@Body</div>
+        <CascadingValue Name="EditorTargetChanged" Value="@EventCallback.Factory.Create(this, (Action)StateHasChanged)" IsFixed="true">
+            <div @key="(Api.SelectedClusterId,Api.SelectedPeerId)">@Body</div>
+        </CascadingValue>
     }
     else
     {
+        @if(IsEditor){<EditorClusterTabs TargetChanged="StateHasChanged" />}
         <main class="page"><h1>@Ui["Select a cluster"]</h1>@if(!IsEditor){<p>@Ui["Use the connection picker to choose this PC’s network and cluster."]</p>}</main>
     }
 }
 </div>
 <footer class="app-statusbar">
-    <div class="statusbar-left"><a href="/licenses">OSS License</a>@if(Api.SelectedClusterId is not null&&Api.SelectedPeerId is not null){<PersistenceNotice @key="(Api.SelectedClusterId,Api.SelectedPeerId)" Peers="@(Connection.Current?.Peers??[])" Connected="Connection.Connected" />}<TransferProgressPopup @ref="transfers" ActiveCount="transferCount" CountUnconfirmed="transferCountUnconfirmed" /><FleetUpdateFooter Updates="@Fleet.Activities" StaleOperations="@Fleet.StaleOperations" Unavailable="@Fleet.Unavailable" /></div>
+    <div class="statusbar-left"><a href="/licenses">Third-party licenses</a>@if(Api.SelectedClusterId is not null&&Api.SelectedPeerId is not null){<PersistenceNotice @key="(Api.SelectedClusterId,Api.SelectedPeerId)" Peers="@(Connection.Current?.Peers??[])" Connected="Connection.Connected" />}<TransferProgressPopup @ref="transfers" ActiveCount="transferCount" CountUnconfirmed="transferCountUnconfirmed" /><FleetUpdateFooter Updates="@Fleet.Activities" StaleOperations="@Fleet.StaleOperations" Unavailable="@Fleet.Unavailable" /></div>
     <div class="statusbar-right"><PwaStatus /><span>Clutch-CS - © raw inc.</span><span title="@(Ui["footer.version"]+": "+FullUiVersion)">v@(ShortUiVersion)</span></div>
 </footer>
 </div>

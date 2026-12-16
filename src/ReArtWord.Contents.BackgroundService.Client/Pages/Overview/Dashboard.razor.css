@@ -1,21 +1,5 @@
-.dashboard-workspace {
-    display: grid;
-    grid-template-columns: 13.75rem minmax(0, 1fr);
-    gap: clamp(20px, 3vw, 48px);
-    align-items: start;
-}
-
 .dashboard-content {
     min-width: 0;
-}
-
-.dashboard-sections {
-    position: sticky;
-    top: 12px;
-}
-
-.compact-view {
-    display: none;
 }
 
 .dashboard-operations {
@@ -85,26 +69,6 @@
     font-size: 24px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 900px) {
-    .dashboard-workspace {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 16px;
-    }
-
-    .dashboard-sections {
-        position: static;
-    }
-
-    .dashboard-sections .tabs {
-        display: none;
-    }
-
-    .compact-view {
-        display: grid;
-        margin: 0;
-    }
 }
 
 .settings-picker {
@@ -258,15 +222,6 @@
 .dashboard-operations ::deep .field-actions input,
 .dashboard-operations ::deep .field-actions select {
     min-height: 40px;
-}
-
-.dashboard-sections .tabs button {
-    min-height: 42px;
-}
-
-.dashboard-sections .tabs button .badge {
-    margin-block: 0;
-    line-height: 1.2;
 }
 
 .settings-topic-compact {

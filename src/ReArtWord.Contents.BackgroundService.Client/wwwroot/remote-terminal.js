@@ -18,7 +18,7 @@ export async function terminalView(root, ctx)
     const sidebarDetails = document.createElement('details'), sidebarSummary = document.createElement('summary');
     sidebarDetails.className = 'terminal-sources';
     sidebarDetails.open = true;
-    sidebarSummary.textContent = ctx.t('Peers and shared sessions', 'ピアと共有セッション');
+    sidebarSummary.textContent = ctx.t('Peers and shared sessions', 'Peer と共有セッション');
     sidebarDetails.append(sidebarSummary, sidebar);
     const sources = document.createElement('clutch-scroll-area');
     sources.className = 'terminal-source-scroll';
@@ -30,6 +30,8 @@ export async function terminalView(root, ctx)
     }, { signal: ctx.signal });
     const peersTree = document.createElement('div');
     const sessions = document.createElement('div');
+    peersTree.className = 'terminal-peer-list';
+    sessions.className = 'terminal-session-list';
     const peerHeading = document.createElement('div'), sessionHeading = document.createElement('div');
     peerHeading.className = sessionHeading.className = 'terminal-sidebar-heading';
     const panel = document.createElement('section');
@@ -40,8 +42,8 @@ export async function terminalView(root, ctx)
     host.className = 'terminal-screen';
     const note = document.createElement('p');
     note.className = 'tool-status terminal-target';
-    note.textContent = ctx.t('Select a peer to start a shell, or take over a shared session.', 'ピアを選んでシェルを開始、または共有セッションへ接続します。');
-    sidebar.append(peersTree, sessions);
+    note.textContent = ctx.t('Select a peer to start a shell, or take over a shared session.', 'Peer を選んでシェルを起動するか、共有セッションを引き継いでください。');
+    sidebar.append(peerHeading, peersTree, sessionHeading, sessions);
     const connectionState = document.createElement('span');
     connectionState.className = 'badge terminal-state';
     connectionState.setAttribute('role', 'status');
@@ -68,7 +70,7 @@ export async function terminalView(root, ctx)
     const shellCatalogs = new Map();
     let shellTarget = '', shells = [], shellLoading = false, shellGeneration = 0;
     let capabilities = null, capabilityTarget = '', capabilityRequest = null, savingTokenPolicy = false;
-    const keys = createTerminalKeys(ctx, { ready: () => !!stream?.ready && !!session && !session.exited,
+    const keys = createTerminalKeys(ctx, { ready: isConnected,
 
         send: data => stream?.input(data),
 
@@ -106,10 +108,8 @@ export async function terminalView(root, ctx)
         const hostName = document.createElement('p'), sessionName = document.createElement('p');
         hostName.textContent = `${target.clusterId} / ${target.hostId} / ${target.peerId}`;
         sessionName.className = 'terminal-confirm-session';
-        const label = document.createElement('span');
-        label.textContent = summary(value);
-        sessionName.append(label);
-        if (samePeer(peer, target) && session?.sessionId === value.sessionId)
+        sessionName.append(sessionSummary(value));
+        if (isConnected() && samePeer(peer, target) && session.sessionId === value.sessionId)
         {
             const connected = document.createElement('span');
             connected.className = 'badge good';
@@ -202,12 +202,87 @@ export async function terminalView(root, ctx)
         renderSessions();
     };
 
-    /** 現在の状態を一覧用の短い説明へまとめます。
-     * @returns 呼出し元が使用する値です。
+    /** シェルの稼働中と、この画面から入力できる状態を区別します。
+     * @returns この画面がシェルに接続している場合は true です。
      */
-    function summary(view)
+    function isConnected()
     {
-        return `${view.system ? 'SYSTEM' : view.elevated ? ctx.t('Administrator', '管理者') : ctx.t('User', 'ユーザー')} · ${view.sessionId.slice(0, 8)} · ${view.shell.split(/[\\/]/).pop()} · ${view.exited ? ctx.t('Exited', '終了済み') : ctx.t('Running', '実行中')}`;
+        return !!stream?.ready && !!session && !session.exited;
+    }
+
+    /** 一覧と終了確認で同じシェルと短縮 ID を照合できるようにします。
+     * @returns シェル名、短縮 ID、実行権限、稼働状態の表示です。
+     */
+    function sessionSummary(view, unconfirmed = false)
+    {
+        const name = document.createElement('span'), shell = document.createElement('strong'), identifier = document.createElement('code');
+        const account = document.createElement('span'), state = document.createElement('span');
+        name.className = 'terminal-session-summary';
+        shell.textContent = view.shell.split(/[\\/]/).pop();
+        shell.title = view.shell;
+        identifier.textContent = view.sessionId.slice(0, 8);
+        identifier.title = view.sessionId;
+        account.textContent = view.system ? 'SYSTEM' : view.elevated ? ctx.t('Administrator', '管理者') : ctx.t('User', 'ユーザー');
+        state.textContent = unconfirmed ? ctx.t('Unconfirmed', '未確認') : view.exited ? ctx.t('Exited', '終了済み') : ctx.t('Running', '実行中');
+        state.className = unconfirmed ? 'terminal-unconfirmed' : view.exited ? '' : 'terminal-running';
+        name.append(shell, identifier, account, state);
+        return name;
+    }
+
+    /** 引き継ぎと終了は一覧の選択先ではなく、そのセッションを所有する Peer に送ります。
+     * @returns 接続状態と実行できる操作を表示するセッション行です。
+     */
+    function sessionRow(selected, value, current, unconfirmed)
+    {
+        const row = document.createElement('div');
+        row.className = 'terminal-session' + (current ? ' selected' : '');
+        if (current)
+        {
+            row.setAttribute('aria-current', 'true');
+        }
+        row.dataset.peer = peerKey(selected);
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', [selected.clusterId, selected.hostId, selected.peerId, value.sessionId].join(' / '));
+        row.append(sessionSummary(value, unconfirmed));
+        if (current)
+        {
+            const status = document.createElement('span'), indicator = document.createElement('span');
+            status.className = 'terminal-connected';
+            indicator.className = 'badge good';
+            indicator.setAttribute('data-status-label', '');
+            indicator.textContent = ctx.t('Connected', '接続中');
+            status.append(indicator);
+            row.append(status);
+        }
+        const claim = current ? null : ctx.button(ctx.t('Take over', '引き継ぐ'), () => connectAsync(value, false, selected));
+        claim?.setAttribute('aria-label', ctx.t('Take over', '接続を引き継ぐ'));
+        const endLabel = ctx.t('End session', 'セッションを終了');
+        const terminate = ctx.button(ctx.t('End', '終了'), async () =>
+        {
+            if (!await confirmTermination(selected, value, endLabel) || disposed || ctx.signal.aborted)
+            {
+                return;
+            }
+            if (samePeer(peer, selected) && session?.sessionId === value.sessionId)
+            {
+                disconnect();
+            }
+            await ctx.api('/api/v2/terminal/close', selected, { sessionId: value.sessionId });
+            await list();
+        });
+        terminate.className = 'danger terminal-end-session';
+        terminate.setAttribute('aria-label', endLabel);
+        terminate.title = endLabel;
+        setControlLabel(terminate, ctx.icon('stop'));
+        terminate.disabled = unconfirmed;
+        if (claim)
+        {
+            claim.classList.add('terminal-claim');
+            claim.disabled = unconfirmed || (samePeer(peer, selected) && session?.sessionId === value.sessionId && !session.exited);
+            row.append(claim);
+        }
+        row.append(terminate);
+        return row;
     }
 
     /** 取得したセッションと接続状態を表示します。 */
@@ -217,106 +292,56 @@ export async function terminalView(root, ctx)
         {
             return;
         }
-        const signature = JSON.stringify([peerKey(peer), session?.sessionId, [...sessionLists].map(([key, item]) => [key, item.failed, item.target.hostId, item.values.map(value => [value.sessionId, value.shell, value.elevated, value.system, value.exited])])]);
+        const signature = JSON.stringify([peerKey(peer), session?.sessionId, isConnected(), [...sessionLists].map(([key, item]) => [key, item.failed, item.target.hostId, item.values.map(value => [value.sessionId, value.shell, value.elevated, value.system, value.exited])])]);
         if (signature === sessionSignature)
         {
             return;
         }
         sessionSignature = signature;
         sessions.replaceChildren();
-        sessions.append(sessionHeading);
-        const hint = document.createElement('p');
-        hint.className = 'muted';
-        hint.textContent = ctx.t('All discovered peers · automatic refresh', '全検出ピア · 自動更新');
-        sessions.append(hint);
-        let total = 0, failed = 0;
-        for (const item of sessionLists.values())
+
+        // 接続中のセッションを先頭に置き、他の Peer の引き継ぎ候補も一覧に残します。
+        const groups = [...sessionLists.values()];
+        const failed = groups.filter(item => item.failed).length;
+        if (failed)
+        {
+            const warning = document.createElement('p');
+            warning.className = 'terminal-unconfirmed';
+            warning.textContent = ctx.t(`Reads unconfirmed: ${failed} peers`, `未確認の Peer: ${failed} 台`);
+            sessions.append(warning);
+        }
+        let total = 0;
+        if (isConnected())
+        {
+            groups.sort((a, b) => Number(samePeer(b.target, peer)) - Number(samePeer(a.target, peer)));
+        }
+        for (const item of groups)
         {
             const selected = item.target;
-            failed += item.failed ? 1 : 0;
             if (!item.values.length)
             {
                 continue;
             }
-            const group = document.createElement('h3');
-            group.textContent = `${selected.clusterId} / ${selected.hostId} / ${selected.peerId}`;
+            const group = document.createElement('h3'), machine = document.createElement('strong'), source = document.createElement('span');
+            machine.textContent = selected.hostId;
+            source.textContent = selected.clusterId + ' / ' + selected.peerId;
+            group.append(machine, source);
             sessions.append(group);
-            if (item.failed)
-            {
-                const stale = document.createElement('p');
-                stale.className = 'muted';
-                stale.textContent = ctx.t('Read unconfirmed · last known sessions', '取得未確認 · 最終確認済みのセッション');
-                sessions.append(stale);
-            }
-            for (const value of item.values)
+            const active = isConnected() && samePeer(peer, selected);
+            const values = active ? [...item.values].sort((a, b) => Number(b.sessionId === session.sessionId) - Number(a.sessionId === session.sessionId)) : item.values;
+            for (const value of values)
             {
                 total++;
-                const row = document.createElement('div');
-                const current = samePeer(peer, selected) && session?.sessionId === value.sessionId;
-                row.className = 'terminal-session' + (current ? ' selected' : '');
-                if (current)
-                {
-                    row.setAttribute('aria-current', 'true');
-                }
-                row.dataset.peer = peerKey(selected);
-                const name = document.createElement('span');
-                name.textContent = summary(value);
-                row.append(name);
-                if (current)
-                {
-                    const status = document.createElement('span'), indicator = document.createElement('span');
-                    status.className = 'terminal-connected';
-                    indicator.className = 'badge good';
-                    indicator.setAttribute('data-status-label', '');
-                    indicator.textContent = ctx.t('Connected', '接続中');
-                    status.append(indicator);
-                    row.append(status);
-                }
-                const claim = current ? null : ctx.button(ctx.t('Take over', '引き継ぐ'), () => connectAsync(value, false, selected));
-                claim?.setAttribute('aria-label', ctx.t('Take over', '接続を引き継ぐ'));
-                const endLabel = ctx.t('End session', 'セッションを終了');
-                const terminate = ctx.button(ctx.t('End', '終了'), async () =>
-                {
-                    if (!await confirmTermination(selected, value, endLabel) || disposed || ctx.signal.aborted)
-                    {
-                        return;
-                    }
-                    if (samePeer(peer, selected) && session?.sessionId === value.sessionId)
-                    {
-                        disconnect();
-                    }
-                    await ctx.api('/api/v2/terminal/close', selected, { sessionId: value.sessionId });
-                    await list();
-                });
-                terminate.className = 'danger terminal-end-session';
-                terminate.setAttribute('aria-label', endLabel);
-                terminate.title = endLabel;
-                setControlLabel(terminate, ctx.icon('stop'));
-                terminate.disabled = item.failed;
-                if (claim)
-                {
-                    claim.classList.add('terminal-claim');
-                    claim.disabled = item.failed;
-                    row.append(claim);
-                }
-                row.append(terminate);
-                sessions.append(row);
+                sessions.append(sessionRow(selected, value, active && session.sessionId === value.sessionId, item.failed));
             }
         }
         sessionTitle.textContent = ctx.t('Shared sessions', '共有セッション') + ' · ' + total;
-        if (!total)
+        if (!total && !failed)
         {
             const empty = document.createElement('p');
             empty.className = 'remote-empty';
             empty.textContent = ctx.t('No shared sessions.', '共有セッションはありません。');
             sessions.append(empty);
-        }
-        if (failed)
-        {
-            const warning = document.createElement('p');
-            warning.className = 'muted';
-            warning.textContent = ctx.t(`Reads unconfirmed: ${failed} peers`, `取得未確認: ${failed}ピア`);
-            sessions.append(warning);
         }
     }
 
@@ -429,6 +454,8 @@ export async function terminalView(root, ctx)
             ready: () =>
             {
                 updateControls();
+                renderSessions();
+                sessions.scrollTop = 0;
                 layout.update();
             },
 
@@ -498,7 +525,7 @@ export async function terminalView(root, ctx)
         }
         peerSignature = signature;
         peersTree.replaceChildren();
-        peersTree.append(peerHeading);
+        peerTitle.textContent = ctx.t('Clusters & peers', 'Cluster / Peer') + ' · ' + peers.length;
         if (!peers.length)
         {
             const empty = document.createElement('p');
@@ -658,7 +685,7 @@ export async function terminalView(root, ctx)
         shellTarget = key;
         shells = [];
         shellLoading = !!selected;
-        showShells(selected ? ctx.t('Loading shells…', 'シェルを取得中…') : ctx.t('Select a peer', 'ピアを選択'));
+        showShells(selected ? ctx.t('Loading shells…', 'シェルを取得中…') : ctx.t('Select a peer', 'Peer を選択'));
         updateControls();
         if (!selected)
         {
@@ -844,12 +871,12 @@ export async function terminalView(root, ctx)
         updateLaunchControls();
         refreshSessions.disabled = disposed;
         copy.disabled = leave.disabled = !term;
-        paste.disabled = !stream?.ready || !session || session.exited;
+        const live = isConnected();
+        paste.disabled = !live;
         host.dataset.emptyHint = user.disabled ? ctx.t('Choose an available peer and shell.', '接続できるピアとシェルを選んでください。')
             : ctx.t('Use Run as user to open the terminal.', '「ユーザー実行」で端末を開けます。');
-        const connected = !!stream?.ready && !!session && !session.exited;
-        connectionState.textContent = connected ? ctx.t('Connected', '接続中') : ctx.t('Disconnected', '未接続');
-        connectionState.classList.toggle('good', connected);
+        connectionState.textContent = live ? ctx.t('Connected', '接続中') : ctx.t('Disconnected', '未接続');
+        connectionState.classList.toggle('good', live);
         if (peer)
         {
             const target = `${peer.clusterId} / ${peer.hostId} / ${peer.peerId}`;
@@ -868,7 +895,7 @@ export async function terminalView(root, ctx)
         }
     }
 
-    showShells(ctx.t('Select a peer', 'ピアを選択'));
+    showShells(ctx.t('Select a peer', 'Peer を選択'));
     const sessionActions = document.createElement('div'), screenActions = document.createElement('div');
     sessionActions.className = 'terminal-session-actions';
     screenActions.className = 'terminal-screen-actions';
@@ -881,9 +908,9 @@ export async function terminalView(root, ctx)
     }
     sessionActions.append(adminHint);
     const peerTitle = document.createElement('h2'), sessionTitle = document.createElement('h2');
-    peerTitle.textContent = ctx.t('Clusters & peers', 'クラスタ・ピア');
+    peerTitle.textContent = ctx.t('Clusters & peers', 'Cluster / Peer');
     sessionTitle.textContent = ctx.t('Shared sessions', '共有セッション');
-    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'ピア更新'), list);
+    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'Peer 一覧を更新'), list);
     for (const button of [refreshPeers, refreshSessions])
     {
         const label = button.textContent;
@@ -894,11 +921,11 @@ export async function terminalView(root, ctx)
     }
     peerHeading.append(peerTitle, refreshPeers);
     sessionHeading.append(sessionTitle, refreshSessions);
-    peersTree.append(peerHeading);
+    sessionTitle.title = ctx.t('All discovered peers · automatic refresh', 'すべての Peer のセッションを自動更新します。');
     const empty = document.createElement('p');
     empty.className = 'remote-empty';
     empty.textContent = ctx.t('Loading shared sessions…', '共有セッションを取得中…');
-    sessions.append(sessionHeading, empty);
+    sessions.append(empty);
     const menu = document.createElement('div');
     menu.className = 'terminal-context-menu';
     menu.hidden = true;

@@ -180,13 +180,17 @@ Start-Process -FilePath 'C:\Clutch-CS\package\files\client\Clutch-CS.ClientHost.
 
 ブラウザーで **<http://127.0.0.1:5081/dashboard>** を開き、次の順に操作してください。画面の既定言語は英語です。
 
-1. 右上の **Select connection** を開いてください。
-2. **NIC** と **IPv4 on this interface** に、画面を動かしているPC自身のLAN 用 NIC・IP を選択してください。PC Aから見る場合はPC AのIPです。
+1. ヘッダーの **Select connection** を開いてください。
+2. **Network settings** を開き、**NIC** と **IPv4 on this interface** で ClientHost を起動した PC の LAN 用 NIC と IP アドレスを選択してください。
 3. **Broadcast address** を `192.168.1.255`、**UDP port shared with Core** を `47740` にし、**Add or update this network** を押してください。
-4. 観測された `clutch-cluster` の `peer-a` または `peer-b` にある **Connect to this cluster and peer** を押してください。
-5. Dashboardの **Selected cluster** で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditorの上段にはクラスター、下段にはそのクラスターのワークフローが表示されます。
+4. 観測された `clutch-cluster` の `peer-a` または `peer-b` にある **Connect** を押してください。
+5. Dashboardの **Selected cluster** で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditor では、Cluster を選ぶとその Cluster のワークフローが一覧に表示されます。
 
-新規クラスターにワークフローがないのは正常です。WorkflowEditorで作成し、**Save & share** で保存・共有してください。保存・共有・有効化の結果を確認してから、もう一方のピアでも同じ定義を取得できることを確認できます。
+PC A で ClientHost を起動した場合の設定例です。
+
+![PC A の Network settings。IPv4 は 192.168.1.10/24、Broadcast address は 192.168.1.255、UDP port は 47740](../images/network-manual.png)
+
+新規クラスターにワークフローがないのは正常です。[WorkflowEditor で作成し、保存してください](workflows.md#保存して反映する)。保存・共有・有効化の結果を確認してから、もう一方のピアでも同じ定義を取得できることを確認できます。
 
 ClientHostの接続設定は、既定でユーザーの `%LOCALAPPDATA%\ReArtWord\Contents\Client` に保存されます。明示する場合は `--state <保存先>` を指定してください。CoreServiceのサービス起動だけではClientHostは起動しません。ブラウザーに画面資材が保存されていると、ClientHost停止中も画面自体は開きますが、クラスター一覧や実測値は取得できません。GUIやClientHostを閉じてもCoreServiceは継続します。
 

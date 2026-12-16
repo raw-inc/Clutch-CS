@@ -105,11 +105,33 @@ internal static class DashboardMetrics
 
     /// <summary>カードで表示するCPU・メモリーと代表GPU・VRAMの最新の使用率を数えます。</summary>
     /// <returns>80%を超えている指標の件数です。</returns>
-    internal static int AboveThreshold(ResourceSample? sample)
+    internal static int AboveThreshold(ResourceSample? sample) => HighUsage(sample).Count();
+
+    /// <summary>通知とカードの警告で同じ指標を使い、転送速度は割合として扱いません。</summary>
+    /// <returns>しきい値を超えた指標名と使用率です。</returns>
+    internal static IEnumerable<(string Name, double Value)> HighUsage(ResourceSample? sample)
     {
+        double? cpu = Value(sample, "cpu.usage");
+        if (UsageWarningThreshold < cpu)
+        {
+            yield return ("CPU", cpu.Value);
+        }
+        double? memory = Value(sample, "memory.usage");
+        if (UsageWarningThreshold < memory)
+        {
+            yield return ("MEM", memory.Value);
+        }
         string gpu = LargestDedicatedGpu(sample)?.Target ?? string.Empty;
-        return Convert.ToInt32(UsageWarningThreshold < Value(sample, "cpu.usage")) + Convert.ToInt32(UsageWarningThreshold < Value(sample, "memory.usage"))
-               + Convert.ToInt32(UsageWarningThreshold < Value(sample, "gpu.usage", gpu)) + Convert.ToInt32(UsageWarningThreshold < Value(sample, "gpu.memory.usage", gpu));
+        double? usage = Value(sample, "gpu.usage", gpu);
+        if (UsageWarningThreshold < usage)
+        {
+            yield return ("GPU", usage.Value);
+        }
+        double? dedicated = Value(sample, "gpu.memory.usage", gpu);
+        if (UsageWarningThreshold < dedicated)
+        {
+            yield return ("VRAM", dedicated.Value);
+        }
     }
 
     /// <summary>固定の百分率で表示する指標かを判定します。</summary>

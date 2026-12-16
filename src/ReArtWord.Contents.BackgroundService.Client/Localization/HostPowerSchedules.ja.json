@@ -2,7 +2,7 @@
   "Repeat": "繰り返し",
   "powerSchedule.title": "Power schedule",
   "powerSchedule.help": "毎日・曜日指定で電源を管理します。ブラウザーを閉じてもCoreが処理します。停止中に過ぎた時刻は遡って実行しません。WoLは同クラスタに稼働中のCoreが必要で、送信成功は起動完了の保証ではありません。シャットダウンは強制終了せず通常のOS要求を送ります。",
-  "powerSchedule.cluster": "管理クラスタ",
+  "powerSchedule.cluster": "管理対象の Cluster",
   "powerSchedule.add": "予定を追加",
   "powerSchedule.save": "予定を保存",
   "powerSchedule.wake": "オフライン時にWoL送信",

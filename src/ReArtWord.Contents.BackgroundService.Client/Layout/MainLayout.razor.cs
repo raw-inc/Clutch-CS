@@ -104,6 +104,27 @@ public sealed partial class MainLayout : IAsyncDisposable
         ("signal-scope", "signal", "SignalScope"), ("logs", "logs", "LogViewer")
     ];
 
+    private bool themeSaveFailed;
+    private bool IsFullWidth => NavigationRoute is "desktop" or "terminal";
+
+    private bool IsDisplaySettings => IsDashboard
+        && string.Equals(Navigation.Uri, Navigation.GetUriWithQueryParameter("view", "Settings & maintenance"), StringComparison.Ordinal);
+
+    /// <summary>配色は表示設定と同じブラウザー設定に保存します。</summary>
+    /// <returns>配色の切り替えと保存です。</returns>
+    private async Task ToggleThemeAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            themeSaveFailed = false;
+            await Script.InvokeVoidAsync("contentsTheme.toggle", cancellationToken).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            themeSaveFailed = true;
+        }
+    }
+
     private string NavigationRoute => new Uri(Navigation.Uri).AbsolutePath.Trim('/') switch
     {
         "" => "dashboard",

@@ -7,7 +7,13 @@
 @inject SettingChoiceProvider Choices
 @inject EditorConcurrencyQueues ConcurrencyQueues
 @{regions.Update(Model.Draft.Document);var nodeIssues=Diagnostics.Issues(Model.ClusterId,Model.Draft.Document.Id).ToLookup(issue=>issue.NodeId,StringComparer.Ordinal);var running=Diagnostics.Values.RunningNodes(Model.ClusterId,Model.Draft);RefreshDisplayPositions();var width=CanvasWidth;var height=CanvasHeight;var bounds=new Dictionary<string,(NodePosition Position,NodeSize Size)>();}
-<svg @ref="canvas" class="graph" data-can-copy="@(Model.Selection.Nodes.Count>0?"true":"false")" data-realtime-pointer="@(View.RealtimePointer?"true":"false")" data-connection-version="@connectionVersion" data-node-dragging="@(dragging is not null ? "true" : "false")" width="@(width*Zoom)" height="@(height*Zoom)" viewBox="@FormattableString.Invariant($"0 0 {width} {height}")" @onpointerup="EndAsync" @onpointercancel="CancelDragAsync" @onkeydown="CanvasKeyAsync">
+@{
+    var inputsByNode = Model.Draft.Document.Wires.ToLookup(wire=>wire.ToNode,StringComparer.Ordinal);
+    var outputsByNode = Model.Draft.Document.Wires.ToLookup(wire=>wire.FromNode,StringComparer.Ordinal);
+    var traced = TracePaths && Model.Selection.Nodes.Count == 1 ? Model.SelectedNode : null;
+    var adjacent = traced is null ? null : inputsByNode[traced].Select(wire => wire.FromNode).Concat(outputsByNode[traced].Select(wire => wire.ToNode)).ToHashSet(StringComparer.Ordinal);
+}
+<svg @ref="canvas" class="graph" data-tracing="@(traced is null ? null : "true")" data-can-copy="@(Model.Selection.Nodes.Count>0?"true":"false")" data-realtime-pointer="@(View.RealtimePointer?"true":"false")" data-connection-version="@connectionVersion" data-node-dragging="@(dragging is not null ? "true" : "false")" width="@(width*Zoom)" height="@(height*Zoom)" viewBox="@FormattableString.Invariant($"0 0 {width} {height}")" @onpointerup="EndAsync" @onpointercancel="CancelDragAsync" @onkeydown="CanvasKeyAsync">
     @foreach(var wire in Model.Draft.Document.Wires.Select((value,index)=>(value,index)))
     {
         var from=Endpoint(wire.value.FromNode,wire.value.FromPort,true);var to=Endpoint(wire.value.ToNode,wire.value.ToPort,false);
@@ -15,7 +21,7 @@
         if(from is not null&&to is not null)
         {
             var path=WirePath(wire.value,from,to);var description=WireDescription(wire.value,port);
-            <g class="wire-group kind-@port.Key @(Model.SelectedWire==wire.index?"selected":null) @(View.AnimateConnections?"animate":null)" data-wire-index="@wire.index" data-kind="@port.Key" data-from-node="@wire.value.FromNode" data-from-port="@wire.value.FromPort" data-to-node="@wire.value.ToNode" data-to-port="@wire.value.ToPort">
+            <g class="wire-group kind-@port.Key @(Model.SelectedWire==wire.index?"selected":null) @(View.AnimateConnections?"animate":null)" data-path="@(traced is not null && (wire.value.FromNode==traced || wire.value.ToNode==traced)?"true":null)" data-wire-index="@wire.index" data-kind="@port.Key" data-from-node="@wire.value.FromNode" data-from-port="@wire.value.FromPort" data-to-node="@wire.value.ToNode" data-to-port="@wire.value.ToPort">
                 <title>@description</title>
                 <path class="wire kind-@port.Key @(Model.SelectedWire==wire.index?"selected":null)" d="@path" pointer-events="none" />
                 <path role="button" tabindex="0" aria-label="@description" class="wire-hit" d="@path" fill="none" stroke="transparent" stroke-width="16" @onclick="()=>SelectWireAsync(wire.index)" @onkeydown="e=>WireKeyAsync(wire.index,e)" />
@@ -23,13 +29,14 @@
         }
     }
     <CollaborationOverlay Bounds="bounds" HighlightRunning="View.HighlightRunning" />
+
     @foreach(var node in Model.Draft.Document.Nodes.OrderBy(node => node.Id == Model.SelectedNode))
     {
         var position=Position(node);var descriptor=inference.EditorDescriptor(node.Id);var inputs=Ports(descriptor,false,node.Id);var outputs=Ports(descriptor,true);
         bounds[node.Id]=(position,new(CardWidth(node),NodeHeight(node,descriptor,inputs.Count,outputs.Count)));
         var nodeError=string.Join("\n",nodeIssues[node.Id].Select(issue=>Ui[issue.Message]));
         var buttonHeight = buttonHeights.GetValueOrDefault(node.Id);
-        <g @key="node.Id" data-node-id="@node.Id" data-selected-scope="@regions.SelectedScope(node.Id)" data-scope-membership="@regions.Membership(node.Id)" data-running="@(running.Contains(node.Id)?"true":null)" @onpointerdown="e=>BeginAsync(node,e)" role="button" tabindex="0" aria-label="@(Ui.NodeName(node,descriptor)+" "+node.Id)" @onkeydown="e=>NodeKeyAsync(node.Id,e)" transform="@FormattableString.Invariant($"translate({position.X} {position.Y})")" class="graph-node @(Model.Selection.Nodes.Contains(node.Id)?"selected":null) @(nodeError.Length>0?"has-error":null)" aria-invalid="@(nodeError.Length>0?"true":"false")" data-category="@GraphPresentation.CategoryKey(descriptor?.Category??string.Empty)">
+        <g @key="node.Id" data-adjacent="@(adjacent?.Contains(node.Id)==true?"true":null)" data-node-id="@node.Id" data-selected-scope="@regions.SelectedScope(node.Id)" data-scope-membership="@regions.Membership(node.Id)" data-running="@(running.Contains(node.Id)?"true":null)" @onpointerdown="e=>BeginAsync(node,e)" role="button" tabindex="0" aria-label="@(Ui.NodeName(node,descriptor)+" "+node.Id)" @onkeydown="e=>NodeKeyAsync(node.Id,e)" transform="@FormattableString.Invariant($"translate({position.X} {position.Y})")" class="graph-node @(Model.Selection.Nodes.Contains(node.Id)?"selected":null) @(nodeError.Length>0?"has-error":null)" aria-invalid="@(nodeError.Length>0?"true":"false")" data-category="@GraphPresentation.CategoryKey(descriptor?.Category??string.Empty)">
             @if(nodeError.Length>0){<title>@nodeError</title>}
             <rect class="node-box" width="@CardWidth(node)" height="@(NodeHeight(node,descriptor,inputs.Count,outputs.Count))" />
             <rect class="node-header" x="1" y="1" width="@(CardWidth(node)-2)" height="50" pointer-events="none" />
@@ -48,7 +55,10 @@
                     @{var portLabel = PortName(node.Id,name,false);}
                     <foreignObject x="12" y="@(y-10)" width="@(CardWidth(node)/2-18)" height="@(View.ShowPortTypes ? 29 : 20)" class="port-caption">
                         <div xmlns="http://www.w3.org/1999/xhtml" title="@(portLabel + " · " + port.DisplayLabel(Ui))">
-                            <span>@portLabel</span>@if(View.ShowPortTypes){<small>@port.DisplayLabel(Ui)</small>}
+                            <span>@portLabel@if(!ShowDetails && node.Inputs is not null && node.Inputs.TryGetValue(name, out var fixedValue) && fixedValue.Json.ValueKind is JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)
+                            {
+                                <b class="constant-chip">@fixedValue.Json.ToString()</b>
+                            }</span>@if(View.ShowPortTypes){<small>@port.DisplayLabel(Ui)</small>}
                         </div>
                     </foreignObject>
                 </g>
@@ -67,6 +77,15 @@
                         </div>
                     </foreignObject>
                 </g>
+            }
+            @if(!ShowDetails)
+            {
+                <foreignObject class="node-summary" x="12" y="@(62+Math.Max(inputs.Count,outputs.Count)*GraphPresentation.PortSpacing(View))" width="@(CardWidth(node)-24)" height="27">
+                    <div xmlns="http://www.w3.org/1999/xhtml" @onpointerdown:stopPropagation="true" @onkeydown:stopPropagation="true">
+                        <span>@Ui.Format("In {0} · Out {1}",inputsByNode[node.Id].Count(),outputsByNode[node.Id].Count())</span>
+                        <button type="button" aria-label='@Ui.Format("Edit settings for {0}",node.Id)' @onclick="()=>Inspect.InvokeAsync(node.Id)" @onclick:stopPropagation="true"><UiIcon Name="settings" />@Ui["Settings"]</button>
+                    </div>
+                </foreignObject>
             }
             @if(buttonHeight > 0)
             {

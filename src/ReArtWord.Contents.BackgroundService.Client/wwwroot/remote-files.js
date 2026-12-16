@@ -14,7 +14,7 @@ export async function filesView(root, ctx)
     const explanation = document.createElement('p');
     explanation.textContent = ctx.t('Choose a cluster or leave it automatic, then select a PC on each side. Automatic selection uses a cluster shared by both PCs. Click to select; double-click drives and folders to open them. Copy into the other open folder, or drag onto a folder. Enable Overwrite existing files to replace files with matching names.', 'クラスタを選択、または自動のまま、左右のPCを選びます。自動選定では両方のPCが所属する共通クラスタを使います。シングルクリックで選択し、ドライブやフォルダーはダブルクリックで開きます。相手側のフォルダーへコピー、またはドラッグできます。同名ファイルを置き換える場合は「同名ファイルを上書き」を選んでください。');
     const clusterLabel = document.createElement('label');
-    clusterLabel.textContent = ctx.t('Transfer cluster', '転送クラスタ');
+    clusterLabel.textContent = ctx.t('Transfer cluster', '転送に使う Cluster');
     const clusters = document.createElement('select');
     clusterLabel.append(clusters);
     const overwrite = createOverwriteFileControl(ctx);
@@ -36,7 +36,7 @@ export async function filesView(root, ctx)
     root.append(toolbar, help, split, queue);
     let peers = await ctx.peers(), drag = null, disposed = false, timer, offset = 0;
     const panes = [];
-    const reload = ctx.button(ctx.t('Refresh hosts', 'ホスト一覧を更新'), async () =>
+    const reload = ctx.button(ctx.t('Refresh hosts', 'Host 一覧を更新'), async () =>
     {
         const discovered = await ctx.peers();
         if (disposed || panes.some(item => item.actions?.busy))
@@ -53,7 +53,7 @@ export async function filesView(root, ctx)
     function clusterOptions()
     {
         const selected = clusters.value;
-        clusters.replaceChildren(new Option(ctx.t('Automatic · common cluster', '自動 · 共通クラスタ'), ''));
+        clusters.replaceChildren(new Option(ctx.t('Automatic · common cluster', '共通の Cluster を自動選択'), ''));
         const ids = [...new Set(peers.map(peer => peer.clusterId))].sort();
         if (selected && !ids.includes(selected))
         {
@@ -122,14 +122,14 @@ export async function filesView(root, ctx)
         const section = document.createElement('section');
         section.className = 'file-pane';
         const label = document.createElement('label');
-        label.textContent = index === 0 ? ctx.t('Left host', '左側のホスト') : ctx.t('Right host', '右側のホスト');
+        label.textContent = index === 0 ? ctx.t('Left host', '左の Host') : ctx.t('Right host', '右の Host');
         const hosts = document.createElement('select');
         label.append(hosts);
 
         /** 利用可能なホストを選択候補へ反映します。 */
         function hostOptions()
         {
-            hosts.replaceChildren(new Option(ctx.t('Select host (PC)', 'ホスト（PC）を選択'), ''));
+            hosts.replaceChildren(new Option(ctx.t('Select host (PC)', 'Host を選択'), ''));
             const ids = hostIds(peers, clusters.value);
             if (state.hostId && !ids.includes(state.hostId))
             {

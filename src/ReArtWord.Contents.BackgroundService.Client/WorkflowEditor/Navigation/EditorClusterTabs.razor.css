@@ -1,96 +1,126 @@
-
-.editor-cluster-tabs {
-    display: flex;
-    align-items: stretch;
-    gap: 3px;
-    height: 38px;
-    padding: 0 14px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
-.cluster-tab {
-    display: flex;
-    flex-shrink: 0;
-    align-items: flex-start;
-    justify-content: center;
-    flex-direction: column;
-    gap: 0;
-    min-width: 130px;
-    max-width: 250px;
-    padding: 3px 13px;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    font-size: 11px;
-    color: var(--muted);
-    position: relative;
-}
-
-.cluster-tab > span {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.cluster-tab small {
-    font-size: 9px;
-    color: var(--muted);
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.cluster-tab.selected {
-    background: var(--panel);
-    color: var(--ink);
-}
-
-.cluster-tab.selected::after {
-    content: "";
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: 0;
-    height: 2px;
-    background: var(--accent);
-}
-
-.cluster-tab:hover {
-    background: var(--raised);
-}
-
-.editor-cluster-tabs .tabs-actions {
-    display: flex;
-    align-items: center;
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
-@media (max-width: 750px) {
-    .editor-cluster-tabs {
-        padding: 0 6px;
-    }
-
-    .cluster-tab {
-        min-width: 115px;
-        padding: 3px 8px;
-    }
-}
-
-.cluster-tab.has-error {
-    color: var(--danger);
-    box-shadow: inset 0 -2px color-mix(in srgb, var(--danger) 65%, transparent);
-}
-
-.cluster-tab-name {
+.editor-cluster-tabs,
+.cluster-list-heading,
+.cluster-choices {
     display: flex;
     align-items: center;
     gap: 4px;
+    min-width: 0;
 }
 
-.cluster-tab.has-error.selected::after {
-    background: var(--danger);
+.editor-cluster-tabs {
+    flex: none;
+    padding: 3px 10px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+}
+
+.cluster-list-heading {
+    gap: 8px;
+}
+
+.cluster-list-heading strong,
+.cluster-list-heading small {
+    display: none;
+}
+
+.cluster-list-heading button {
+    padding: 4px;
+    min-height: 28px;
+    margin-left: auto;
+}
+
+.cluster-choices {
+    overflow: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+}
+
+.cluster-choices .cluster-tab {
+    flex: none;
+    min-width: 0;
+    min-height: 31px;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 4px 8px;
+    background: var(--nested);
+    border: 1px solid transparent;
+    box-shadow: none;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.45;
+    text-align: left;
+}
+
+.cluster-tab small {
+    font-size: 10px;
+    color: var(--warn);
+}
+
+.cluster-tab .cluster-ready {
+    color: var(--green);
+}
+
+.cluster-choices .cluster-tab:hover:enabled {
+    background: var(--raised);
+    color: var(--ink);
+}
+
+.cluster-choices .cluster-tab.selected {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.tab-error {
+    color: var(--danger);
+}
+
+@media (min-width: 1080px) {
+    .in-shelf {
+        display: block;
+        padding: 8px 10px 12px;
+    }
+
+    .cluster-list-heading {
+        padding: 0 4px 6px 7px;
+    }
+
+    .cluster-list-heading strong,
+    .cluster-list-heading small {
+        display: inline;
+        font-size: 14px;
+    }
+
+    .cluster-list-heading small {
+        font-size: 12px;
+        color: var(--muted);
+    }
+
+    .in-shelf .cluster-choices {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        max-height: 33dvh;
+        padding-right: 2px;
+        align-items: stretch;
+    }
+
+    .in-shelf .cluster-tab {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        flex-wrap: wrap;
+        gap: 2px;
+        padding-inline: 7px;
+    }
+
+    .in-shelf .cluster-tab:only-child {
+        grid-column: 1 / -1;
+    }
+
+    .in-shelf .cluster-ready {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
 }
