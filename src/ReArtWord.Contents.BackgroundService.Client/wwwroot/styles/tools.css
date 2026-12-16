@@ -131,12 +131,7 @@
 
 .app-shell .desktop-workspace[data-state="connected"] .desktop-targets > strong {
     flex: 1 1 auto;
-    max-width: 21vw;
     font-size: 12px;
-}
-
-.app-shell .desktop-workspace[data-state="connected"] .desktop-deck {
-    justify-content: start;
 }
 
 .app-shell .desktop-workspace[data-state="connected"] .desktop-targets {
