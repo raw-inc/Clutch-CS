@@ -50,6 +50,52 @@ public sealed class SetupExecutorTests
         }
     }
 
+    /// <summary>配置先を保護できなかった場合は、配布物の検証やサービス停止の失敗と区別します。</summary>
+    /// <returns>結果と進捗が同じ工程を示し、登録や起動に進まないことを確認します。</returns>
+    [Theory]
+    [InlineData(ESetupAction.Install, false)]
+    [InlineData(ESetupAction.Install, true)]
+    [InlineData(ESetupAction.Reinstall, false)]
+    public async Task DirectoryAccessDeniedReportsPermissionsStage(ESetupAction action, bool includeClient)
+    {
+        using SetupFixture fixture = new();
+        await fixture.InitializeAsync();
+        InstallationSettings settings = fixture.Settings;
+        Guid? installationId = null;
+        if (includeClient)
+        {
+            settings = settings with { WebClient = new(true, WebClientSettings.DefaultPort) };
+        }
+        if (action == ESetupAction.Reinstall)
+        {
+            SetupResult initial = await fixture.RunAsync(new(Guid.NewGuid(), ESetupAction.Install, settings), "install");
+            Assert.Equal(EOutcome.Succeeded, initial.Outcome);
+            InstallationRecord record = await InstallationFiles.ReadAsync(settings.Root);
+            settings = record.Settings;
+            installationId = record.InstallationId;
+            fixture.Platform.Calls.Clear();
+        }
+
+        fixture.Platform.DenyDirectoryAccess = true;
+        SetupResult result = await fixture.RunAsync(new(Guid.NewGuid(), action, settings, installationId), "denied");
+        OperationProgress? progress = await SetupProgressJournal.ReadAsync(Path.Combine(fixture.Root, "denied"));
+        Assert.Equal(EOutcome.Failed, result.Outcome);
+        Assert.Equal("permissions", result.Stage);
+        Assert.NotNull(progress);
+        Assert.Equal(result.Stage, progress.Stage);
+        Assert.True(progress.CompletedSteps < progress.TotalSteps);
+        Assert.Empty(fixture.Platform.ClientCalls);
+        if (action == ESetupAction.Reinstall)
+        {
+            Assert.Equal(["stop"], fixture.Platform.Calls);
+        }
+        else
+        {
+            Assert.Empty(fixture.Platform.Calls);
+            Assert.False(Directory.Exists(settings.Root));
+        }
+    }
+
     /// <summary>配置の検証と障害境界を実ファイルで確認します。</summary>
     /// <returns>試験完了です。</returns>
     [Fact]

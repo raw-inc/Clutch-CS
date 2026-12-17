@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Installer.Services;
 using ReArtWord.Contents.BackgroundService.Installer.ViewModels;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
@@ -138,6 +139,7 @@ public sealed class FirewallCleanupTests
         try
         {
             string specification = await WindowsFirewallFiles.WriteAsync(Record(fixture), true, operation, cancellationToken).ConfigureAwait(true);
+            InstallationTestDirectory.Create(fixture.Settings.Root);
             string logs = Path.Combine(fixture.Settings.Root, "logs");
             Directory.CreateDirectory(logs);
             foreach (string path in Directory.GetFiles(Path.GetDirectoryName(specification)!))

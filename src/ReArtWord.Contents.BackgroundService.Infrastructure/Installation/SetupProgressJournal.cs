@@ -17,9 +17,9 @@ public sealed class SetupProgressJournal
         path = Path.Combine(directory, "progress.json");
         stages = action switch
         {
-            ESetupAction.Install when manageWebClient => ["validate", "verify-package", "copy", "web-client", "configure", "recovery", "register", "start", "ready"],
-            ESetupAction.Install => ["validate", "verify-package", "copy", "configure", "recovery", "register", "start", "ready"],
-            ESetupAction.Reinstall => ["validate", "verify-package", "stop", "backup", "copy", "recovery", "register", "start", "ready"],
+            ESetupAction.Install when manageWebClient => ["validate", "verify-package", "permissions", "copy", "web-client", "configure", "recovery", "register", "start", "ready"],
+            ESetupAction.Install => ["validate", "verify-package", "permissions", "copy", "configure", "recovery", "register", "start", "ready"],
+            ESetupAction.Reinstall => ["validate", "verify-package", "stop", "permissions", "backup", "copy", "recovery", "register", "start", "ready"],
             _ => ["validate", "stop", "unregister", "remove"],
         };
         Current = new(stages[0], TotalSteps: stages.Length);

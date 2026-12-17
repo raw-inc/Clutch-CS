@@ -7,15 +7,24 @@ namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
 /// <summary>OS管理を変更せず配置処理の境界を観測します。</summary>
 internal sealed class RecordingPlatform : IInstallationPlatform
 {
-    /// <summary>アクセス権の実処理は専用試験で確認し、ここでは配置先だけを作ります。</summary>
+    /// <summary>通常は配置先だけを作成し、権限を検証する試験では実際に設定するか、アクセス拒否を再現します。</summary>
     public void PrepareDirectory(string path, bool perUser, bool privateData = false, bool recursive = false)
     {
+        if (DenyDirectoryAccess)
+        {
+            throw new System.ComponentModel.Win32Exception(5);
+        }
         if (UseFilePermissions)
         {
             new InstallationPlatform().PrepareDirectory(path, perUser, privateData, recursive);
             return;
         }
         Directory.CreateDirectory(path);
+    }
+
+    public bool DenyDirectoryAccess
+    {
+        get; set;
     }
 
     public bool UseFilePermissions
