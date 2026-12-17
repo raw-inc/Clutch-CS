@@ -17,7 +17,7 @@ using ReArtWord.Contents.BackgroundService.Tests.Shared;
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 
 /// <summary>本番と別の待受・保存先・実行物を持つ更新可能なClientHostです。</summary>
-internal sealed class ClientUpdateInstallation : IAsyncDisposable
+internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
 {
     private readonly List<Process> helpers = [];
     private Process? original;
@@ -26,7 +26,7 @@ internal sealed class ClientUpdateInstallation : IAsyncDisposable
     internal string Root 
     {
         get;
-    } = Path.Combine(Path.GetTempPath(), "clutch-client-update-" + Guid.NewGuid().ToString("N"));
+    } = root;
 
     /// <summary>変更操作は呼び出し元の試験期限まで待ち、短い照会期限を適用しません。</summary>
     internal HttpClient Http 
@@ -162,23 +162,7 @@ internal sealed class ClientUpdateInstallation : IAsyncDisposable
                 // 配布物を準備する前に失敗した場合、起動したClientHostはありません。
                 return;
             }
-            foreach (Process process in Process.GetProcessesByName("Clutch-CS.ClientHost"))
-            {
-                using (process)
-                {
-                    try
-                    {
-                        if (string.Equals(process.MainModule?.FileName, Path.Combine(Installed, Manifest.EntryPoint), StringComparison.OrdinalIgnoreCase))
-                        {
-                            process.Kill(false);
-                            await ProcessCompletion.WaitAsync(process).ConfigureAwait(false);
-                        }
-                    }
-                    catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
-                    {
-                    }
-                }
-            }
+            await UpdateTestProcess.StopAsync(Path.Combine(Installed, Manifest.EntryPoint), false).ConfigureAwait(false);
         }
         finally
         {

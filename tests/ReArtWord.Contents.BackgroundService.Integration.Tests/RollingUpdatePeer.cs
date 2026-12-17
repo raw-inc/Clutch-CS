@@ -13,7 +13,6 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Local;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -155,25 +154,14 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
     /// <returns>新旧試験実体と監視ソケットの終了です。</returns>
     public async ValueTask DisposeAsync()
     {
-        foreach (Process process in Process.GetProcessesByName("Clutch-CS.CoreService"))
+        try
         {
-            using (process)
-            {
-                try
-                {
-                    if (string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase))
-                    {
-                        process.Kill(true);
-                        await ProcessCompletion.WaitAsync(process).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    // 別ユーザーのプロセスは参照不能でも終了対象にしません。
-                }
-            }
+            await UpdateTestProcess.StopAsync(executable, true).ConfigureAwait(false);
         }
-        await ((IAsyncDisposable)observer).DisposeAsync().ConfigureAwait(false);
+        finally
+        {
+            await ((IAsyncDisposable)observer).DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Coreのビルド出力を、更新試験用の配布元へコピーします。</summary>

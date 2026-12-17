@@ -17,7 +17,7 @@ public sealed class ClientFixtureCleanupTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable otherLifetime = other.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
         await other.StartAsync(timeout.Token).ConfigureAwait(true);
-        ClientUpdateInstallation fixture = new();
+        ClientUpdateInstallation fixture = new(Path.Combine(state, "uninitialized"));
         try
         {
             Exception? failure = await Record.ExceptionAsync(() => fixture.DisposeAsync().AsTask()).ConfigureAwait(true);
