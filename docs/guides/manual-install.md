@@ -4,7 +4,7 @@
 
 以下は **Windows x64の新規PCを2台使う手順**です。最初の PC でクラスターを作成し、その PC を起動したまま 2 台目を参加させてください。クラスターに参加する CoreService の単位を「ピア」と呼びます。
 
-CoreService の起動設定で、参加するクラスターを指定してください。ClientHost の **Select connection** は、管理画面の接続先を選ぶ操作です。管理画面を使うだけの PC には ClientHost を配置してください。
+CoreService の起動設定で、参加するクラスターを指定してください。ClientHost の「接続先を選択」では、管理画面の接続先だけが変わります。管理画面を使うだけの PC には ClientHost を配置してください。
 
 ## 1. 配布物とLANを用意する
 
@@ -180,11 +180,11 @@ Start-Process -FilePath 'C:\Clutch-CS\package\files\client\Clutch-CS.ClientHost.
 
 ブラウザーで **<http://127.0.0.1:5081/dashboard>** を開き、次の順に操作してください。画面の既定言語は英語です。
 
-1. ヘッダーの **Select connection** を開いてください。
-2. **Network settings** を開き、**NIC** と **IPv4 on this interface** で ClientHost を起動した PC の LAN 用 NIC と IP アドレスを選択してください。
-3. **Broadcast address** を `192.168.1.255`、**UDP port shared with Core** を `47740` にし、**Add or update this network** を押してください。
-4. 観測された `clutch-cluster` の `peer-a` または `peer-b` にある **Connect** を押してください。
-5. Dashboardの **Selected cluster** で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditor では、Cluster を選ぶとその Cluster のワークフローが一覧に表示されます。
+1. ヘッダーの「接続先を選択」（Select connection）を押してください。接続済みの場合は、Cluster 名と Peer 名が表示されているボタンを押してください。
+2. 「ネットワーク設定」を開き、「NIC」と「このNICのIPv4」で ClientHost を起動した PC の LAN 用 NIC と IP アドレスを選択してください。
+3. 「ブロードキャスト先」に `192.168.1.255`、「Coreと共有するUDPポート」に `47740` を入力し、「このネットワークを追加・更新」を押してください。
+4. `clutch-cluster` の `peer-a` または `peer-b` の行で「接続」を押してください。
+5. Dashboard の「選択中の Cluster」で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditor では、Cluster を選ぶとその Cluster のワークフローが一覧に表示されます。
 
 PC A で ClientHost を起動した場合の設定例です。
 
@@ -204,11 +204,11 @@ Windowsでログオン時にDashboardの監視を復元する場合は、実際�
 
 手動で開く場合は同じ引数を `Start-Client.ps1` に渡してください。Start-Client.ps1 は実行ファイルと保存先を確認し、ClientHost が起動していなければ起動を待ってからブラウザーを開きます。配布物の場所を変えた場合は、自動起動の登録も新しい実行物の場所へ更新してください。
 
-複数NICから独立したクラスターをまとめて見る場合も、ClientHostのHTTP URLは一つにできます。**Select connection** で各NIC・IPv4・ブロードキャスト・UDPポートを指定し、**Add or update this network** で追加してください。設定済みの他NICの監視は続きます。**Stop discovery** はその割当だけを解除します。
+複数の NIC を使う場合も、一つの ClientHost から各ネットワークのクラスターを確認できます。「ネットワーク設定」で NIC ごとに IPv4 アドレス、ブロードキャスト先、UDP ポート番号を指定し、「このネットワークを追加・更新」を押してください。「この監視を停止」を押すと、選択したネットワークの監視だけを終了します。
 
 各クラスターの専用NICは維持され、管理要求・内部状態操作・元要求の結果照会も、対象ピアを一意に観測したNICへ送ります。同じクラスター・ピアへの複数経路や複数実体が観測される場合は、暗黙に経路を選びません。
 
-**All clusters** の **Cluster health** 一覧には、クラスターごとの稼働状態、Readyピア数、今回確認できたピア数、コーディネーター、最終確認時刻を表示します。単一・全クラスター概要とも一度に128ピアまで状態を照会し、複数のクラスターを同じページで確認できます。状態照会の応答と実体が一致した結果だけを確認済みとし、古い値・取得失敗・128ピアの取得範囲外は未確認です。
+**All Clusters** の「Cluster の状態」には、クラスターごとの稼働状態、Readyピア数、今回確認できたピア数、コーディネーター、最終確認時刻を表示します。単一・全クラスター概要とも一度に128ピアまで状態を照会し、複数のクラスターを同じページで確認できます。状態照会の応答と実体が一致した結果だけを確認済みとし、古い値・取得失敗・128ピアの取得範囲外は未確認です。
 
 発見後に見えなくなったクラスターは1分間保持して通信不能を示します。
 
