@@ -201,12 +201,12 @@
 }
 
 @media (hover: hover) {
-    .dashboard-page .summary.host-card .metric-cell:hover .trend {
+    .dashboard-page .summary.host-card:hover .metric-cell .trend {
         opacity: 1;
         mask-image: none;
     }
 
-    .summary .metric-cell:hover:has(.trend-line:where([d]:not([d=""]))) .metric-content {
+    .summary.host-card:hover .metric-cell:has(.trend-line:where([d]:not([d=""]))) .metric-content {
         opacity: 0.2;
         text-shadow: none;
     }

@@ -16,7 +16,7 @@ before(async () =>
 });
 after(async () => browser?.close());
 
-test('PC のグラフは表示範囲より古い点を隣の列に描かず、ホバーした指標だけ文字を薄くする', async context =>
+test('グラフを各列に収め、ホバーした Host のグラフに重なる文字だけを薄くする', async context =>
 {
     const page = await browser.newPage({ viewport: { width: 1440, height: 800 } });
     context.after(() => page.close());
@@ -32,9 +32,13 @@ test('PC のグラフは表示範囲より古い点を隣の列に描かず、�
             <figcaption>Five minutes ago / Now</figcaption>
         </figure>
     </div>`;
-    await page.setContent(`<main class="app-shell dashboard-page">
-        <article class="summary host-card"><div class="primary-metrics">${cell}${cell}</div></article>
-    </main>`);
+    const host = `<article class="summary host-card">
+        <div class="primary-metrics">
+            ${cell}${cell}
+            <div class="metric-cell"><div class="metric-content">Not measured</div></div>
+        </div>
+    </article>`;
+    await page.setContent(`<main class="app-shell dashboard-page">${host}${host}</main>`);
     await page.addStyleTag({ content: styles.css });
     const cells = page.locator('.metric-cell');
     const second = cells.nth(1);
@@ -46,20 +50,24 @@ test('PC のグラフは表示範囲より古い点を隣の列に描かず、�
     assert.ok(plot.y < text.y + text.height && text.y < plot.y + plot.height);
     assert.notEqual(await second.locator('svg').evaluate(svg => getComputedStyle(svg).overflow), 'visible');
 
-    /** ホバーしたセルと隣のセルの文字を比較します。
-     * @returns 各セルの文字の不透明度を列順に返します。
+    /** ホバー中の Host と別の Host で、グラフの有無による違いを確認します。
+     * @returns 各セルの文字の不透明度を表示順に返します。
      */
     const opacities = () => cells.locator('.metric-content').evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).opacity)));
 
-    assert.deepEqual(await opacities(), [1, 1]);
+    const normal = [1, 1, 1, 1, 1, 1];
+    await page.mouse.move(1439, 799);
+    assert.deepEqual(await opacities(), normal);
     await second.hover();
-    const [other, hovered] = await opacities();
-    assert.equal(other, 1);
+    const [hovered] = await opacities();
     assert.ok(0 < hovered && hovered < 1);
+    assert.deepEqual(await opacities(), [hovered, hovered, 1, 1, 1, 1]);
     assert.equal(await second.locator('figure').evaluate(figure => getComputedStyle(figure).opacity), '1');
     assert.notEqual(await second.locator('figcaption').evaluate(caption => getComputedStyle(caption).clipPath), 'none');
-    await page.mouse.move(0, 0);
-    assert.deepEqual(await opacities(), [1, 1]);
+    await cells.nth(3).hover();
+    assert.deepEqual(await opacities(), [1, 1, 1, hovered, hovered, 1]);
+    await page.mouse.move(1439, 799);
+    assert.deepEqual(await opacities(), normal);
 });
 
 test('高負荷通知が空、1 件、複数件のいずれでも、その下の一覧を動かさない', async context =>
