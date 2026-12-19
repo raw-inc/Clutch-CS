@@ -254,12 +254,6 @@
     display: flex;
 }
 
-.app-shell .load-alert > div {
-    display: grid;
-    gap: 2px;
-    flex: 1;
-}
-
 .app-shell .all-overview {
     gap: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -429,15 +423,6 @@
         padding: 3px 8px;
         font-size: 11px;
     }
-
-    .app-shell .all-overview .load-alert {
-        padding: 11px 10px;
-        gap: 8px;
-    }
-
-    .app-shell .load-alert > .ui-icon {
-        display: none;
-    }
 }
 
 @media (min-width: 1080px) {
@@ -520,38 +505,97 @@
     display: none;
 }
 
-.app-shell .load-alert {
+/* 通知が出入りしても、その下の一覧や電源ボタンを動かさない。 */
+.load-alert-slot {
+    min-width: 0;
+    height: 34px;
+    margin-bottom: 10px;
+}
+
+.all-overview .load-alert-slot {
+    order: -2;
+}
+
+@media (pointer: coarse) {
+    .load-alert-slot {
+        height: 44px;
+    }
+}
+
+.dashboard-page .load-alert {
     display: flex;
-    border: 0;
-    border-radius: 8px;
-    gap: 12px;
-    background: var(--warn-soft);
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 100%;
+    padding: 0 12px;
+    border: none;
     color: var(--warn);
-    align-items: center;
-    flex-wrap: wrap;
+    background: var(--warn-soft);
+    box-shadow: none;
+    font-size: 13px;
+    white-space: nowrap;
 }
 
-.app-shell .load-alert strong {
+.dashboard-page .load-alert:hover {
+    background: color-mix(in srgb, var(--warn-soft), var(--warn) 10%);
+}
+
+.load-alert .load-detail {
+    flex: 1;
+    text-align: start;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+    .dashboard-page .load-alert {
+        gap: 6px;
+        padding-inline: 8px;
+    }
+
+    .load-alert strong {
+        position: absolute;
+        clip-path: inset(50%);
+    }
+}
+
+.load-alert-details {
+    width: min(32rem, 92vw);
+    margin: auto;
+    padding: 0;
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-panel);
+}
+
+.load-alert-details dl {
+    max-height: 60dvh;
+    overflow: auto;
+    margin: 0;
+    padding: 0 20px;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+}
+
+.load-alert-details dt {
+    padding-top: 12px;
     font-weight: 600;
-    font-size: 13px;
-    line-height: 1.5;
 }
 
-.app-shell .load-alert > .ui-icon {
-    width: 18px;
-    height: 18px;
+.load-alert-details dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin: 4px 0 0;
+    padding-bottom: 12px;
+    color: var(--warn);
 }
 
-.app-shell .load-alert .load-detail {
-    line-height: 1.5;
-    font-size: 13px;
-}
-
-.dashboard-page .all-overview .load-alert {
-    padding: 9px 15px;
-    gap: 5px 12px;
-    margin-bottom: 15px;
-    align-items: center;
+.load-alert-details dd + dt {
+    border-top: 1px solid var(--line);
 }
 
 .app-shell .all-overview .cluster-health-grid {
@@ -731,11 +775,6 @@
 
         .all-overview .pc-heading {
             margin-block: 9px;
-        }
-
-        .all-overview .load-alert {
-            padding-block: 7px;
-            margin-bottom: 11px;
         }
 
         .summary.host-card .host-name {
@@ -1058,11 +1097,6 @@
 
 @media (min-width: 1080px) and (max-height: 820px) {
     .dashboard-page {
-        .all-overview .load-alert {
-            padding-block: 6px;
-            margin-bottom: 8px;
-        }
-
         .all-overview .pc-heading {
             margin: 7px 0;
         }
@@ -1171,10 +1205,6 @@
     margin-inline-start: 10px;
     color: var(--muted);
     font-weight: 400;
-}
-
-.app-shell .all-overview .load-alert {
-    order: -2;
 }
 
 @media (max-width: 700px) {
