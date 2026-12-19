@@ -10,6 +10,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Desktop;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 
@@ -160,7 +161,7 @@ internal static class DesktopRoutes
         // PC間の時計差だけで有効なチケットを拒否してしまいます。
         // 受付期限はCore側のDesktopSession.RunAsyncが管理します。TCP接続待ちからトークン受信までを
         // 共通の15秒タイマーで打ち切るため、ここではポート番号とトークンの形式だけを検査します。
-        if (ticket.Port is < 1 or > 65535 || ticket.Token.Length != 64)
+        if (!IntegerRange.Contains(ticket.Port, 1, 65535) || ticket.Token.Length != 64)
         {
             throw new InvalidDataException("Desktop ticket is invalid.");
         }

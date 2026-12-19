@@ -25,6 +25,7 @@ internal sealed class SyncRecoveryPeer : IAsyncDisposable
     private readonly int port = LargeSynchronizationTests.Port();
     private byte[] payload;
     private readonly ConcurrentDictionary<Guid, SyncManifest> manifests = [];
+    private readonly ConcurrentDictionary<(string Sender, Guid Instance, string Kind, Guid Delivery), Lazy<Task<SyncResponse?>>> replies = [];
     private long sequence;
     private int opens;
     private int versionProbes;
@@ -98,7 +99,7 @@ internal sealed class SyncRecoveryPeer : IAsyncDisposable
         get; set;
     }
 
-    /// <summary>履歴転送前に実際に照会された版の回数です。</summary>
+    /// <summary>同じ要求の再送を除いた版照会の回数です。</summary>
     internal int VersionProbes => Volatile.Read(ref versionProbes);
 
     /// <summary>検証対象が最後に実通信で通知した現在版です。</summary>
@@ -153,9 +154,14 @@ internal sealed class SyncRecoveryPeer : IAsyncDisposable
 
     /// <summary>元の実体を固定した同期専用要求を送ります。</summary>
     /// <returns>同期応答です。</returns>
-    internal async Task<SyncResponse> SendAsync<T>(string kind, T body, CancellationToken cancellationToken = default)
+    internal Task<SyncResponse> SendAsync<T>(string kind, T body, CancellationToken cancellationToken = default)
+        => SendAsync(Guid.NewGuid(), kind, body, cancellationToken);
+
+    /// <summary>同じ配送 ID の要求を、最初の応答を受け取った後でも実際のピアへ再送できます。</summary>
+    /// <returns>指定した配送 ID に対する同期応答です。</returns>
+    internal async Task<SyncResponse> SendAsync<T>(Guid deliveryId, string kind, T body, CancellationToken cancellationToken = default)
     {
-        WireMessage? reply = await source.RequestAsync(new(Guid.NewGuid(), clusterId, "source", instance, kind, "target", null,
+        WireMessage? reply = await source.RequestAsync(new(deliveryId, clusterId, "source", instance, kind, "target", null,
             JsonSerializer.SerializeToElement(body), Target.LocalInstanceId), Target.LocalInstanceId, cancellationToken).ConfigureAwait(false);
         return reply?.Body.Deserialize<SyncResponse>() ?? throw new IOException("The fixture did not receive a synchronization response.");
     }
@@ -170,27 +176,48 @@ internal sealed class SyncRecoveryPeer : IAsyncDisposable
         return manifest;
     }
 
-    /// <summary>読取りだけに故障を注入し、open/closeの実経路を維持します。</summary>
-    /// <returns>返信処理です。</returns>
-    private async Task ReceiveAsync(WireMessage message, string address, CancellationToken cancellationToken = default)
+    /// <summary>試験用のピアが要求を受け取ったときの応答を作ります。</summary>
+    /// <returns>旧版と同様に送信ごとに異なる ID を付けた応答です。返信しない場合は null です。</returns>
+    internal async Task<WireMessage?> CreateReplyAsync(WireMessage message, CancellationToken cancellationToken = default)
     {
-        SyncResponse response;
+        // UDP では応答が相手に届くまでに同じ要求が再送されます。版照会時に書き込みを行う試験もあるため、
+        // 回数だけでなく処理結果も共有し、再送には最初の応答を返します。
+        // GetOrAdd は値の生成処理を複数回呼ぶことがあるため、辞書に登録された Lazy だけを実行します。
+        Task<SyncResponse?> pending = message.Kind switch
+        {
+            "sync.version" or "sync.open" or "sync.close" => replies.GetOrAdd(
+                (message.SenderId, message.InstanceId, message.Kind, message.Id),
+                _ => new(() => HandleAsync(message, cancellationToken))).Value,
+
+            // 断片の欠落や読み取りの再開は、再送のたびにその時点の設定で判定します。
+            _ => HandleAsync(message, cancellationToken),
+        };
+        SyncResponse? response = await pending.ConfigureAwait(false);
+        if (response is null)
+        {
+            return null;
+        }
+        return new(Guid.NewGuid(), clusterId, "source", instance, "reply", message.SenderId, message.Id,
+            JsonSerializer.SerializeToElement(response), message.InstanceId);
+    }
+
+    /// <summary>要求に応じて試験用の状態を更新します。</summary>
+    /// <returns>応答の内容です。未対応の要求や意図的に破棄する要求には応答しません。</returns>
+    private async Task<SyncResponse?> HandleAsync(WireMessage message, CancellationToken cancellationToken = default)
+    {
         switch (message.Kind)
         {
             case "hello":
                 Volatile.Write(ref announcedVersion, message.Body.Deserialize<PeerAnnouncement>()?.Digest);
-                return;
+                return null;
             case "sync.capabilities" when ReadCapabilities is { } capabilities:
-                response = capabilities();
-                break;
-            case "sync.version" when ReadVersion is not null:
+                return capabilities();
+            case "sync.version" when ReadVersion is { } readVersion:
                 Interlocked.Increment(ref versionProbes);
-                response = new(Version: await ReadVersion(cancellationToken).ConfigureAwait(false));
-                break;
+                return new(Version: await readVersion(cancellationToken).ConfigureAwait(false));
             case "sync.open":
                 Interlocked.Increment(ref opens);
-                response = new(Offer());
-                break;
+                return new(Offer());
             case "sync.read":
                 using (reads.EnterScope())
                 {
@@ -200,35 +227,39 @@ internal sealed class SyncRecoveryPeer : IAsyncDisposable
                     }
                     if (DropReads || (DropFirstReadRequest && droppedRequest == message.Id))
                     {
-                        return;
+                        return null;
                     }
                 }
                 SyncReadRequest request = message.Body.Deserialize<SyncReadRequest>()!;
                 if (!manifests.ContainsKey(request.Id))
                 {
-                    response = new(Reason: "Sync.SessionUnavailable");
-                    break;
+                    return new(Reason: "Sync.SessionUnavailable");
                 }
                 if (BeforeRead is not null)
                 {
                     await BeforeRead(request, cancellationToken).ConfigureAwait(false);
                 }
-                response = new(Chunk: new(request.Id, request.Offset, payload.AsSpan(checked((int)request.Offset), request.Length).ToArray()));
-                break;
+                return new(Chunk: new(request.Id, request.Offset, payload.AsSpan(checked((int)request.Offset), request.Length).ToArray()));
             case "sync.close":
                 if (message.Body.Deserialize<SyncCloseRequest>()?.Completed == true)
                 {
                     Interlocked.Increment(ref completed);
                 }
-                response = new();
-                break;
+                return new();
             default:
-                return;
+                return null;
         }
+    }
 
-        // 応答IDを毎回変える旧版との混在状態も検証できるよう、この相手は旧形式を維持します。
-        WireMessage reply = new(Guid.NewGuid(), clusterId, "source", instance, "reply", "target", message.Id,
-            JsonSerializer.SerializeToElement(response), Target.LocalInstanceId);
+    /// <summary>再送への返信にも、指定された断片数の制限を適用します。</summary>
+    /// <returns>応答の送信が完了するまでの処理です。</returns>
+    private async Task ReceiveAsync(WireMessage message, string address, CancellationToken cancellationToken = default)
+    {
+        WireMessage? reply = await CreateReplyAsync(message, cancellationToken).ConfigureAwait(false);
+        if (reply is null)
+        {
+            return;
+        }
         if (MaximumReplyFragments is int maximum)
         {
             foreach (byte[] packet in DatagramEncoding.Encode(reply, 4194304).Take(maximum))

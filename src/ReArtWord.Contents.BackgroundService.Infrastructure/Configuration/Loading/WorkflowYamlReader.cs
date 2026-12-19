@@ -63,15 +63,7 @@ public static class WorkflowYamlReader
                     inputs.Add(value.Key, JsonSerializer.SerializeToNode(NodeValue.FromBytes(bytes), ContractJson.Options));
                 }
             }
-            if (node.Remove(InputTypesProperty, out JsonNode? typeInfo))
-            {
-                JsonObject types = typeInfo as JsonObject ?? throw new FormatException("inputTypesは入力名から型情報へのマッピングで指定してください。");
-                foreach (KeyValuePair<string, JsonNode?> type in types)
-                {
-                    JsonObject input = inputs[type.Key] as JsonObject ?? throw new FormatException("inputTypesに対応する入力がありません。");
-                    input["dataType"] = type.Value?.DeepClone() ?? throw new FormatException("入力の型情報がありません。");
-                }
-            }
+            ApplyInputTypes(node, inputs);
             node.Remove(BinaryInputsProperty);
             if (hasInputs)
             {
@@ -83,5 +75,19 @@ public static class WorkflowYamlReader
             }
         }
         return document.Deserialize<WorkflowDefinition>(ContractJson.Options) ?? throw new FormatException("ワークフロー定義がありません。");
+    }
+
+    /// <summary>通常入力とバイナリ入力を統合した後に、対応する入力へ型情報を戻します。</summary>
+    private static void ApplyInputTypes(JsonObject node, JsonObject inputs)
+    {
+        if (node.Remove(InputTypesProperty, out JsonNode? typeInfo))
+        {
+            JsonObject types = typeInfo as JsonObject ?? throw new FormatException("inputTypesは入力名から型情報へのマッピングで指定してください。");
+            foreach (KeyValuePair<string, JsonNode?> type in types)
+            {
+                JsonObject input = inputs[type.Key] as JsonObject ?? throw new FormatException("inputTypesに対応する入力がありません。");
+                input["dataType"] = type.Value?.DeepClone() ?? throw new FormatException("入力の型情報がありません。");
+            }
+        }
     }
 }

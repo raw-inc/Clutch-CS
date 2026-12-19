@@ -38,6 +38,7 @@ public sealed class SteadyWorkflowHistoryIoTests(ITestOutputHelper output)
             NodeValue value = context.Inputs.GetValueOrDefault("value") ?? NodeValue.FromObject(new { item = Interlocked.Increment(ref effects), text = "received" });
             return ValueTask.FromResult(NodeResult.Success(value));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition[] definitions = [.. Enumerable.Range(0, activeNodes).Select(index => WorkflowFixture.Definition("step-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture))),
             .. Enumerable.Range(activeNodes, nodes - activeNodes)
@@ -111,6 +112,7 @@ public sealed class SteadyWorkflowHistoryIoTests(ITestOutputHelper output)
         string reportPath = Path.Combine(Path.GetDirectoryName(path)!, "journal-" + label + "-" + nodes.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".json");
         string json = JsonSerializer.Serialize(new { label, nodes, activeNodes, rounds, executions = effects, scale = Environment.GetEnvironmentVariable("CONTENTS_PERFORMANCE_JOURNAL_SCALE"),
             databaseBytes = new FileInfo(path).Length, measurements });
+
         await File.WriteAllTextAsync(reportPath, json).ConfigureAwait(true);
         output.WriteLine(json);
         output.WriteLine(reportPath);

@@ -46,8 +46,7 @@ public sealed class ScriptPackageManager : IAsyncDisposable
 
     /// <summary>副作用の開始前に元操作を記録し、再送と構成競合を判定します。</summary>
     /// <returns>受付済みまたは拒否した操作です。受付はインストール成功を意味しません。</returns>
-    // 抑制理由: 導入Taskはrunningへ保存し、DisposeAsyncで取消とawaitを行います。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "受付後の処理を所有し、終了時にawaitします。")]
+    // 実行中の導入タスクを running に保持し、破棄時に取り消して終了を待ちます。
     public ScriptPackageOperation Change(ScriptPackageChangeRequest request)
     {
         request = ScriptPackageRules.Validate(request);
@@ -65,23 +64,7 @@ public sealed class ScriptPackageManager : IAsyncDisposable
                 return new(request, fingerprint, "rejected", EOutcome.NotExecuted, true, DateTimeOffset.UtcNow, Reason: "script.packages.operationMismatch");
             }
             ScriptPackageEnvironmentInfo? current = store.Current(request.Kind);
-            string? reason = null;
-            if (running is { IsCompleted: false })
-            {
-                reason = "script.packages.busy";
-            }
-            if (reason is null && !string.Equals(request.ExpectedRevision, current?.Revision, StringComparison.Ordinal))
-            {
-                reason = "script.packages.configurationChanged";
-            }
-            if (reason is null && runtimes is null && request.Kind == EScriptPackageKind.Pip && string.IsNullOrWhiteSpace(request.PythonPath ?? current?.PythonPath))
-            {
-                reason = "script.packages.pythonPathRequired";
-            }
-            if (reason is null && runtimes is null && request.Kind == EScriptPackageKind.Npm && string.IsNullOrWhiteSpace(request.NodePath ?? current?.NodePath))
-            {
-                reason = "script.packages.nodePathRequired";
-            }
+            string? reason = RejectionReason(request, current);
             List<ScriptPackageReference> packages = current?.Requested.Where(package => !string.Equals(package.Id, request.Package.Id, StringComparison.Ordinal)).ToList() ?? [];
             if (!request.Remove)
             {
@@ -218,5 +201,28 @@ public sealed class ScriptPackageManager : IAsyncDisposable
             result = operation with { Phase = phase, Outcome = outcome, Completed = true, Reason = reason, UpdatedAt = DateTimeOffset.UtcNow };
         }
         store.Save(result);
+    }
+
+    /// <summary>処理中の変更、版の不一致、実行環境の不足の順で確認します。</summary>
+    /// <returns>受け付けられない理由です。条件を満たす場合は null を返します。</returns>
+    private string? RejectionReason(ScriptPackageChangeRequest request, ScriptPackageEnvironmentInfo? current)
+    {
+        if (running is { IsCompleted: false })
+        {
+            return "script.packages.busy";
+        }
+        if (!string.Equals(request.ExpectedRevision, current?.Revision, StringComparison.Ordinal))
+        {
+            return "script.packages.configurationChanged";
+        }
+        if (runtimes is null && request.Kind == EScriptPackageKind.Pip && string.IsNullOrWhiteSpace(request.PythonPath ?? current?.PythonPath))
+        {
+            return "script.packages.pythonPathRequired";
+        }
+        if (runtimes is null && request.Kind == EScriptPackageKind.Npm && string.IsNullOrWhiteSpace(request.NodePath ?? current?.NodePath))
+        {
+            return "script.packages.nodePathRequired";
+        }
+        return null;
     }
 }

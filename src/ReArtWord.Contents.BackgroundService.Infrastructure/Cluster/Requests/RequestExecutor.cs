@@ -17,6 +17,7 @@ internal sealed class RequestExecutor
     private readonly string localPeerId;
     private readonly TimeProvider clock;
     private readonly RuntimeRequestExecutor runtime;
+    private readonly PendingReceiptReads lookups = new();
     private readonly ConcurrentDictionary<string, byte> bufferedKinds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> deferredKinds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, RequestOperation> running = [];
@@ -126,8 +127,7 @@ internal sealed class RequestExecutor
     /// <summary>管理専用受付と通常ノードの参加条件を混同せず永続受付へ渡します。</summary>
     /// <returns>元操作記録または今回の実行結果です。</returns>
     public Task<ClusterResponse> ExecutePeerAsync(ClusterRequest request, ReArtWord.Contents.BackgroundService.Contracts.Cluster.EPeerStatus status, Guid instanceId, bool localCaller,
-        Func<ClusterRequest, bool>? detachedAllowed, bool managementEnabled, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, bool>? detachedAllowed, bool managementEnabled, CancellationToken cancellationToken = default){
         if (!string.Equals(request.TargetPeerId, localPeerId, StringComparison.Ordinal))
         {
             return Task.FromResult(new ClusterResponse(EOutcome.NotExecuted, Reason: "Cluster.TargetNotReady"));
@@ -167,6 +167,13 @@ internal sealed class RequestExecutor
                 return new ClusterRequestStatus(true);
             }
         }
+
+        // 保存済みの受付を調べている間は running にも永続記録にも現れないことがあります。
+        // この間に「記録なし」を返し続けると、送信側は実際の受付より先に結果の照会を打ち切ります。
+        if (lookups.Contains(query))
+        {
+            return new ClusterRequestStatus(true);
+        }
         DurableEntry? entry = await BoundedRequestReceipts.ReadAsync(repository, scope, query.Id, cancellationToken).ConfigureAwait(false);
         RequestReceipt? receipt = entry?.Value?.Json.Deserialize<RequestReceipt>();
         if (receipt is null)
@@ -200,13 +207,21 @@ internal sealed class RequestExecutor
         }
         string fingerprint = ContractJson.Hash(request);
         DurableEntry? entry;
+        if (mayStart)
+        {
+            lookups.Begin(request.Id, fingerprint);
+        }
         try
         {
             entry = await BoundedRequestReceipts.ReadAsync(repository, scope, request.Id, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            runtime.ReleaseDurableAdmission(request.Id);
+            if (mayStart)
+            {
+                lookups.End(request.Id, fingerprint);
+                runtime.ReleaseDurableAdmission(request.Id);
+            }
         }
         if (entry?.Value is not null)
         {

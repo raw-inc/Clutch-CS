@@ -44,7 +44,7 @@ internal static class RepositoryEquivalentValues
     /// <summary>通常の操作版を展開せず、この規則で生成した統合版だけを平坦化します。</summary>
     /// <returns>元版集合と値から同じ識別子を再計算できるかです。</returns>
     private static bool IsDerived(DurableEntry entry)
-        => entry.MergedVersions is { Count: > 0 } && string.Equals(entry.Version, Version(entry, entry.MergedVersions), StringComparison.Ordinal);
+        => 0 < entry.MergedVersions?.Count && string.Equals(entry.Version, Version(entry, entry.MergedVersions), StringComparison.Ordinal);
 
     /// <summary>同じ値の中間統合だけを元候補へ戻します。</summary>
     /// <returns>統合対象となる元版です。</returns>

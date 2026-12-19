@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
+
 namespace ReArtWord.Contents.BackgroundService.Contracts.Persistence.History;
 
 /// <summary>確定済みのローカル履歴本文だけを、小さいzstdブロックへ移す方針です。</summary>
@@ -10,7 +12,7 @@ public sealed record HistoryArchiveOptions(bool Enabled = true, int KeepDays = 7
     /// <summary>無制限な一括処理や、不正な保持条件を起動前に拒否します。</summary>
     public void Validate()
     {
-        if (KeepDays is < 0 or > 36500 || MaximumHotRecords is < 1 or > 10000000 || BatchRecords is < 1 or > 10000)
+        if (!IntegerRange.Contains(KeepDays, 0, 36500) || !IntegerRange.Contains(MaximumHotRecords, 1, 10000000) || !IntegerRange.Contains(BatchRecords, 1, 10000))
         {
             throw new ArgumentOutOfRangeException(nameof(HistoryArchiveOptions), "履歴圧縮の保持日数・件数・一括処理数が範囲外です。");
         }

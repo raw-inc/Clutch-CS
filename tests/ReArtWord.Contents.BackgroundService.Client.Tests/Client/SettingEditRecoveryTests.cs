@@ -56,6 +56,7 @@ public sealed class SettingEditRecoveryTests
                 [nameof(SchemaFields.Schema)] = JsonSerializer.Deserialize<JsonElement>("""{"properties":{"interfaceId":{"type":"string"},"localAddress":{"type":"string"},"mode":{"type":"string","enum":["saved-mode","other"]}}}"""),
                 [nameof(SchemaFields.SettingsChanged)] = EventCallback.Factory.Create<JsonElement>(new object(), value => model.ChangeNode(node.Id, current => current with { Settings = value })),
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent rendered = await renderer.RenderComponentAsync<SchemaFields>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             Assert.Contains("<option value=\"saved-nic\" selected", rendered.ToHtmlString(), StringComparison.Ordinal);
             Assert.Contains("<option value=\"saved-mode\" selected", rendered.ToHtmlString(), StringComparison.Ordinal);

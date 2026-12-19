@@ -45,7 +45,7 @@ internal static class WebSocketSettings
         if (server)
         {
             string path = settings.ReadText("path", "/")!;
-            if (!path.StartsWith('/') || path.Contains('?', StringComparison.Ordinal) || path.Contains('#', StringComparison.Ordinal))
+            if (!path.StartsWith('/', StringComparison.Ordinal) || path.Contains('?', StringComparison.Ordinal) || path.Contains('#', StringComparison.Ordinal))
             {
                 issues.Add(new("websocket.path", "待受パスは/で始まるパスを指定してください。", definition.Id));
             }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 
@@ -21,7 +22,7 @@ internal static class SnapshotListing
     /// <returns>バイト上限内で進捗するページです。</returns>
     internal static SnapshotListPage Build(IReadOnlyList<SnapshotRecord> records, SnapshotListQuery query)
     {
-        if (query.Limit is < 1 or > 100 || query.MaximumBytes is < 16384 or > 1048576 || query.Cursor?.Length is > 64)
+        if (!IntegerRange.Contains(query.Limit, 1, 100) || !IntegerRange.Contains(query.MaximumBytes, 16384, 1048576) || 64 < query.Cursor?.Length)
         {
             throw new ArgumentException("snapshot一覧のページ条件が不正です。", nameof(query));
         }

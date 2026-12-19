@@ -2,6 +2,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Loading;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
@@ -36,7 +37,7 @@ internal sealed class TransferConnections(CommonConfiguration configuration) : I
                 .Single(network => network.Addresses.Any(address => string.Equals(address.Address, configuration.Cluster.BindAddress, StringComparison.Ordinal))).InterfaceId;
             bindings = [new(interfaceId, configuration.Cluster.BindAddress, configuration.Cluster.BroadcastAddress, configuration.Cluster.Port)];
         }
-        if (bindings.Length is < 1 or > 32 || bindings.DistinctBy(binding => (binding.InterfaceId, binding.Port)).Count() != bindings.Length)
+        if (!IntegerRange.Contains(bindings.Length, 1, 32) || bindings.DistinctBy(binding => (binding.InterfaceId, binding.Port)).Count() != bindings.Length)
         {
             throw new InvalidDataException("Transfer queue requires 1 to 32 unique network bindings.");
         }
@@ -69,6 +70,7 @@ internal sealed class TransferConnections(CommonConfiguration configuration) : I
                 {
                     Port = port
                 }));
+
                 temporary.Add(observer);
                 observers.Add(observer);
                 await observer.StartAsync(cancellationToken).ConfigureAwait(false);

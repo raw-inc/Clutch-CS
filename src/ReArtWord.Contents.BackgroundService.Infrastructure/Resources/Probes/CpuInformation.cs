@@ -18,11 +18,11 @@ internal static class CpuInformation
             {
                 information = WindowsCpuInformation.Read();
             }
-            if (OperatingSystem.IsLinux())
+            else if (OperatingSystem.IsLinux())
             {
                 information = ReadLinux();
             }
-            if (OperatingSystem.IsMacOS())
+            else if (OperatingSystem.IsMacOS())
             {
                 using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(3));
@@ -84,21 +84,12 @@ internal static class CpuInformation
                 }
             }
         }
-        double? physical = null;
-        double? logical = null;
-        string? label = null;
-        if (complete && 0 < cores.Count)
-        {
-            physical = cores.Count;
-        }
-        if (0 < threads)
-        {
-            logical = threads;
-        }
-        if (0 < names.Count)
-        {
-            label = string.Join(" / ", names.Distinct(StringComparer.Ordinal));
-        }
+        double? physical = complete && 0 < cores.Count ? cores.Count
+                                                       : null;
+        double? logical = 0 < threads ? threads
+                                      : null;
+        string? label = 0 < names.Count ? string.Join(" / ", names.Distinct(StringComparer.Ordinal))
+                                        : null;
         return (physical, logical, label);
     }
 

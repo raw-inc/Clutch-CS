@@ -134,6 +134,7 @@ public sealed partial class ConflictPanel
                 Settings = settings,
                 Revision = ContractJson.Hash(settings)
             };
+
             if (string.Equals(conflict.Scope, MatchClusterOperationalActivation, StringComparison.Ordinal))
             {
                 return NodeValue.FromObject(changed);

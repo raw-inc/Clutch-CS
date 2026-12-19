@@ -47,6 +47,7 @@ public sealed class WorkflowAvailabilityTests : IDisposable
             calls++;
             return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Unknown));
         };
+
         repository.FailScope = "workflows";
         WorkflowSaveRequest request = new(Guid.NewGuid(), original with { Name = "candidate" }, initial.Revision);
         WorkflowSaveResult result = await store.SaveAsync(request);

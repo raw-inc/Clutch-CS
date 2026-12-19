@@ -55,6 +55,7 @@ internal sealed class ElevenLabsDialogueNode : AiOperationNode
             ["model_id"] = settings.ReadText("model"),
             ["inputs"] = new JsonArray(new JsonObject { ["text"] = prompt, ["voice_id"] = settings.ReadText("voice") }),
         };
+
         AiRequestSettings.Copy(context.Settings, body, ("seed", "seed"), ("languageCode", "language_code"),
             ("textNormalization", "apply_text_normalization"), ("previousText", "previous_text"), ("nextText", "future_text"),
             ("previousRequestIds", "previous_request_ids"), ("nextRequestIds", "next_request_ids"),

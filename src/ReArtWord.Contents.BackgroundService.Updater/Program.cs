@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
@@ -21,8 +20,6 @@ internal static class Program
 {
     /// <summary>固定ジョブを読み、最後の実確認結果を終了コードへ反映します。</summary>
     /// <returns>成功0、既知失敗1、入力不足2、結果不明3です。</returns>
-    // 抑制理由: C#の実行入口はMain(string[])の固定名・固定引数であり、通常の非同期API規約を適用できません。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "C# entry pointの固定引数です。"), SuppressMessage("SourceQuality", "RAW601", Justification = "C# entry pointの固定名です。")]
     private static async Task<int> Main(string[] args)
     {
         string option = "--job";
@@ -116,7 +113,7 @@ internal static class Program
             repository = new SqliteRepository(job.RepositoryPath);
         }
         ClusterUpdateStatus status = await new ClusterUpdateCoordinator(repository, transport, job.CoordinatorPeerId).ExecuteAsync(job.Request, cancellationToken).ConfigureAwait(false);
-        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(status, ContractJson.Options)).ConfigureAwait(false);
+        await Console.Out.WriteLineAsync(JsonSerializer.Serialize(status, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
         if (status.Outcome == EOutcome.Succeeded)
         {
             return 0;

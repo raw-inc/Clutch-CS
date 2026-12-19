@@ -62,8 +62,8 @@ internal sealed class DatagramSocketLease : IAsyncDisposable
 
     /// <summary>最後の利用が終わった時点でソケットを解放します。</summary>
     /// <returns>最後の利用では受信処理の終了まで待ちます。</returns>
-    // 抑制理由: IAsyncDisposableの固定署名で、保持した受信タスクを必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposableの固定署名です。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "終了タスクをロック外でawaitします。")]
+    // 抑制理由: DisposeAsync は引数を取らず、ロックの外で受信の終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposableの固定署名です。")]
     public async ValueTask DisposeAsync()
     {
         Task completion = Task.CompletedTask;
@@ -114,8 +114,7 @@ internal sealed class DatagramSocketLease : IAsyncDisposable
         private bool receiving;
 
         /// <summary>受信タスクを保持し、最後の購読解除で終了を待てるようにします。</summary>
-        // 抑制理由: 共有待受のタスクを保持し、最後の購読のDisposeAsyncでawaitします。
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "共有待受の所有タスクをCompletionへ保存します。") ]
+        // 受信タスクは購読者で共有し、最後の購読を解除するときに終了を待ちます。
         internal void Start(bool receive)
         {
             registeredEndpoint ??= Endpoint;

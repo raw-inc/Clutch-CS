@@ -235,4 +235,33 @@ public sealed partial class NodeGraph
 
         problem = null;
     }
+
+    /// <summary>ブラウザーの表示座標をキャンバス内の座標へ変換します。</summary>
+    /// <returns>倍率と表示位置を反映したキャンバス座標です。取得できない場合は null です。</returns>
+    // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
+    public async Task<NodePosition?> ClientToGraphAsync(double x, double y)
+    {
+        try
+        {
+            return await Script.InvokeAsync<NodePosition>("contentsBrowser.point", UiCancellation, canvas, x, y).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            // 実座標が不明なまま原点へノードを移動・追加しないようにします。
+            return null;
+        }
+    }
+
+    /// <summary>接続の選択キーを編集操作へ変換します。</summary>
+    /// <returns>要求処理と現時点の画面反映の完了です。</returns>
+    // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
+    private async Task WireKeyAsync(int index, KeyboardEventArgs args)
+    {
+        if (string.Equals(args.Key, EnterKey, StringComparison.Ordinal))
+        {
+            await SelectWireAsync(index).ConfigureAwait(true);
+        }
+    }
 }

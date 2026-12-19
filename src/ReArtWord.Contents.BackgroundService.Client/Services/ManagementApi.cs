@@ -151,14 +151,7 @@ internal sealed class ManagementApi
             ArgumentOutOfRangeException.ThrowIfGreaterThan(DisplayName.Length, 120);
             request.Headers.Add("X-Contents-Display-Name", DisplayName);
         }
-        if (clusterId is not null)
-        {
-            request.Headers.Add("X-Contents-Cluster", clusterId);
-        }
-        if (peerId is not null)
-        {
-            request.Headers.Add("X-Contents-Peer", peerId);
-        }
+        SetTargetHeaders(request, clusterId, peerId);
         if (body is not null)
         {
             JsonElement value = JsonSerializer.SerializeToElement(body, ContractJson.Options);
@@ -204,5 +197,18 @@ internal sealed class ManagementApi
             result = JsonSerializer.Deserialize<T>(content, observationOptions);
         }
         return ObservationResponses.Receive(result, age => serverClock.ObserveAge(age, started));
+    }
+
+    /// <summary>指定されたクラスタとピアを要求ヘッダーに設定します。</summary>
+    private static void SetTargetHeaders(HttpRequestMessage request, string? clusterId, string? peerId)
+    {
+        if (clusterId is not null)
+        {
+            request.Headers.Add("X-Contents-Cluster", clusterId);
+        }
+        if (peerId is not null)
+        {
+            request.Headers.Add("X-Contents-Peer", peerId);
+        }
     }
 }

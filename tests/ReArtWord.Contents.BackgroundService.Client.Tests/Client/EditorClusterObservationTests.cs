@@ -31,6 +31,7 @@ public sealed class EditorClusterObservationTests
             }
             return Task.FromResult(Response(calls.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorClusterObservations observed = new(new(client));
         await observed.RefreshAsync().ConfigureAwait(true);
@@ -56,6 +57,7 @@ public sealed class EditorClusterObservationTests
             Interlocked.Increment(ref calls);
             return reply.Task.WaitAsync(token);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorClusterObservations observed = new(new(client));
         using CancellationTokenSource lifetime = new();

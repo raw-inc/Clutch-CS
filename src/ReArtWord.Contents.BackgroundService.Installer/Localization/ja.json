@@ -125,6 +125,7 @@
   "Progress.launch-helper": "セットアップを開始しています…",
   "Progress.validate": "インストール先を確認しています…",
   "Progress.verify-package": "インストールに必要なファイルを確認しています…",
+  "Progress.permissions": "インストール先のアクセス権を設定しています…",
   "Progress.copy": "ファイルをコピーしています…",
   "Progress.web-client": "Web クライアントを準備しています…",
   "Progress.configure": "設定を保存しています…",

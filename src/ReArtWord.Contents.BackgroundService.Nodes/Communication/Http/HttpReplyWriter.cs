@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Nodes.Communication.Network;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 
@@ -31,7 +32,7 @@ internal sealed class HttpReplyWriter
         try
         {
             (int Status, string ContentType, byte[] Body) response = Prepare(value);
-            if (response.Status is < 200 or > 599 || maximum < response.Body.Length || context.Response.HasStarted)
+            if (!IntegerRange.Contains(response.Status, 200, 599) || maximum < response.Body.Length || context.Response.HasStarted)
             {
                 return NodeResult.Failure("http.reply.invalid", "返信status・sizeまたはHTTP状態が不正です。", EOutcome.NotExecuted);
             }

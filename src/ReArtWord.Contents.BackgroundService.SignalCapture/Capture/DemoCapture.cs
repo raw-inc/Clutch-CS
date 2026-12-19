@@ -76,11 +76,11 @@ internal sealed class DemoCapture : ICaptureSource
                 }
                 Thread.Yield();
             }
-        })
-        {
+        }){
             IsBackground = true,
             Name = "SignalScope demo"
         };
+
         running.Start();
     }
 

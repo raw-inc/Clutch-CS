@@ -24,6 +24,7 @@ public sealed class EventContextTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Dispatcher.Handler = (request, token) =>
@@ -35,6 +36,7 @@ public sealed class EventContextTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = new("cancel-dispatch", "Cancel dispatch", [Node("source"), Node("merge", "control.signal.each"), Node("sink")],
             [new("source", CompletionPorts.Signal, "merge", "input1"), new("merge", "start", "sink", "trigger")]);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition), "source").ConfigureAwait(true);
@@ -63,6 +65,7 @@ public sealed class EventContextTests
                     return ValueTask.FromResult(NodeResult.Success());
             }
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("shared-demand", "Shared demand", [Node("source"), Node("value"), Node("before"), Node("merge", "control.signal.each"), Node("after")],
@@ -112,6 +115,7 @@ public sealed class EventContextTests
                     throw new InvalidOperationException(context.NodeId);
             }
         });
+
         SignalMergeNode merge = new(mode, new TestStateStore());
         WorkflowFixture fixture = new(probe, merge, new ForEachNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -177,6 +181,7 @@ public sealed class EventContextTests
                     return ValueTask.FromResult(NodeResult.Success());
             }
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         List<NodeDefinition> nodes = [Node("source"), Node("read")];
@@ -221,6 +226,7 @@ public sealed class EventContextTests
                     return ValueTask.FromResult(NodeResult.Success());
             }
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
@@ -263,6 +269,7 @@ public sealed class EventContextTests
                     return NodeResult.Success();
             }
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Dispatcher.Handler = (request, _) => fixture.Executor.ExecuteAsync(request, CancellationToken.None);

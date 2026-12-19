@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Resources;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Replication;
@@ -74,7 +75,7 @@ public sealed class SourcePcAssignments
     /// <returns>反映済みの継続入力についての担当確認。</returns>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        CompiledWorkflow[] plans = sources.GetEffectiveWorkflows().Where(plan => plan.Definition.Enabled && plan.PcSelections?.Count is > 0).ToArray();
+        CompiledWorkflow[] plans = sources.GetEffectiveWorkflows().Where(plan => plan.Definition.Enabled && 0 < plan.PcSelections?.Count).ToArray();
         if (plans.Length == 0)
         {
             attempts.Clear();
@@ -97,6 +98,7 @@ public sealed class SourcePcAssignments
         }
         string membershipContext = ContractJson.Hash(new { owner, detached, Peers = observedPeers.OrderBy(peer => peer.PeerId, StringComparer.Ordinal)
             .Select(peer => new { peer.PeerId, peer.HostId, peer.InstanceId, peer.Status, peer.Priority, peer.Address }).ToArray() });
+
         Dictionary<(string Workflow, string Node), SourcePcAssignment> next = [];
         IReadOnlyDictionary<string, ResourceSample> samples = observations();
         foreach (CompiledWorkflow plan in plans)
@@ -133,8 +135,7 @@ public sealed class SourcePcAssignments
     /// <summary>既存担当を照合し、必要な場合だけCoordinatorが新しい担当を保存します。</summary>
     /// <returns>保存確認済みの担当。確認不能の場合はnull。</returns>
     private async Task<SourcePcAssignment?> ResolveAsync(CompiledWorkflow plan, Contracts.Workflow.NodeDefinition node, string scope, PeerInfo[] members,
-        IReadOnlyDictionary<string, ResourceSample> samples, bool owner, bool detached, string? sharedVersion, string membershipContext, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, ResourceSample> samples, bool owner, bool detached, string? sharedVersion, string membershipContext, CancellationToken cancellationToken = default){
         string revision = ChoiceRevision(plan, node);
         string readContext = ContractJson.Hash(new { revision, scope, membershipContext, node.PcExecution });
         (string Workflow, string Node) attemptKey = (plan.Definition.Id, node.Id);
@@ -199,6 +200,7 @@ public sealed class SourcePcAssignments
         }
         string attemptIdentity = ContractJson.Hash(new { revision, Version = entry?.Version, resolveVersions,
             Targets = available.Select(peer => new { peer.PeerId, peer.InstanceId }).ToArray(), Members = members.OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(peer => new { peer.PeerId, peer.InstanceId }).ToArray() });
+
         if (previous is not null && string.Equals(previous.Identity, attemptIdentity, StringComparison.Ordinal) && clock.GetElapsedTime(previous.Started) < TimeSpan.FromSeconds(previous.DelaySeconds))
         {
             attempts[attemptKey] = previous with { ReadVersion = sharedVersion, ReadContext = readContext };
@@ -249,7 +251,8 @@ public sealed class SourcePcAssignments
     public static bool Valid(SourcePcAssignment assignment, string workflowId, string nodeId)
         => assignment is not null && assignment.OperationId != Guid.Empty && string.Equals(assignment.WorkflowId, workflowId, StringComparison.Ordinal)
             && string.Equals(assignment.NodeId, nodeId, StringComparison.Ordinal) && assignment.ChoiceRevision.Length == 64
-            && assignment.Targets.Count is > 0 and <= 128 && assignment.Targets.All(peer => peer.InstanceId != Guid.Empty && !string.IsNullOrWhiteSpace(peer.PeerId) && !string.IsNullOrWhiteSpace(peer.HostId))
+            && IntegerRange.Contains(assignment.Targets.Count, 1, 128)
+            && assignment.Targets.All(peer => peer.InstanceId != Guid.Empty && !string.IsNullOrWhiteSpace(peer.PeerId) && !string.IsNullOrWhiteSpace(peer.HostId))
             && assignment.Targets.Select(peer => peer.HostId).Distinct(StringComparer.Ordinal).Count() == assignment.Targets.Count;
 
     /// <summary>同じ確認条件で失敗を量産せず、設定・参加実体の変化では直ちに再確認する期限です。</summary>

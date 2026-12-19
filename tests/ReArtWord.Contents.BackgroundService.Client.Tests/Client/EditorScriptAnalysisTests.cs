@@ -40,6 +40,7 @@ public sealed class EditorScriptAnalysisTests
             ScriptAnalysis report = new(ContractJson.Hash(request), contract, [], PackageEnvironmentId: new string('a', 64));
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(report, ContractJson.Options), Encoding.UTF8, "application/json") };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(client) { SelectedPeerId = "peer" };
         EditorDocument model = await ModelAsync().ConfigureAwait(true);
@@ -71,6 +72,7 @@ public sealed class EditorScriptAnalysisTests
                 ["code"] = new { type = "string" },
                 ["analysis"] = new Dictionary<string, object>(StringComparer.Ordinal) { ["type"] = "object", ["x-script-metadata"] = true },
             } }));
+
         NodeDescriptor display = EditorNodeDescriptor.Resolve(descriptor, node, document)!;
         Assert.False(display.SettingsSchema.GetProperty("properties").TryGetProperty("analysis", out _));
         Assert.True(node.Settings.TryGetProperty("analysis", out _));

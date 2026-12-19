@@ -1,1 +1,5 @@
 <main class="page remote-tools" @ref="surface"></main>
+@if (mountFailed)
+{
+    <p class="notice" role="alert">@Ui["display.controls.unavailable"]</p>
+}

@@ -32,8 +32,7 @@ internal static class ArchiveExport
     /// <summary>設定と必要なログを書き出し、ZIPの作成が完了したら転送情報を返します。</summary>
     /// <returns>書き出し結果と、ZIPのサイズ・SHA-256。</returns>
     internal static async Task<ArchiveOperationResult> WriteAsync(ArchiveExportRequest request, ClusterArchiveState state,
-        WorkflowLogService log, PeerCluster cluster, ArchiveWorkspace workspace, CancellationToken cancellationToken = default)
-    {
+        WorkflowLogService log, PeerCluster cluster, ArchiveWorkspace workspace, CancellationToken cancellationToken = default){
         PeerInfo[] members = cluster.GetPeers().OrderBy(peer => peer.PeerId, StringComparer.Ordinal).ToArray();
         if (cluster.IsDetached || !members.Any(peer => peer.InstanceId == cluster.LocalInstanceId && peer.Status == EPeerStatus.Ready))
         {
@@ -67,8 +66,7 @@ internal static class ArchiveExport
 
     /// <summary>既存のログ検索を使い、重複を除いて各ピアのログを取得します。</summary>
     /// <returns>同じ検索の次ページを取得する関数。</returns>
-    private static Func<LogQuery, CancellationToken, Task<LogQueryResult>> ClusterLogs(PeerCluster cluster, WorkflowLogService log,
-        IReadOnlyList<PeerInfo> members)
+    private static Func<LogQuery, CancellationToken, Task<LogQueryResult>> ClusterLogs(PeerCluster cluster, WorkflowLogService log, IReadOnlyList<PeerInfo> members)
     {
         async Task<LogQueryResult?> ReadAsync(LogSearchSource source, LogQuery query, CancellationToken token)
         {

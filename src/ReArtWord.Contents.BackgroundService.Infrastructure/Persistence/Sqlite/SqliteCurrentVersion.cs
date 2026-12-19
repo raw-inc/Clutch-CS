@@ -28,7 +28,7 @@ internal sealed class SqliteCurrentVersion(string path, TimeProvider? timeProvid
         retirementRevision = (long)changes.ExecuteScalar()!;
         SharedVersion? previous = Volatile.Read(ref cached);
         if (previous is not null && previous.Generation == generation && previous.Retained == retained && previous.RetirementRevision == retirementRevision
-            && clock.GetElapsedTime(previous.CheckedAt) is { TotalSeconds: >= 0 and < 30 })
+            && SqlitePreparationCache.IsVerificationFresh(clock.GetElapsedTime(previous.CheckedAt)))
         {
             return RepositoryStateVersion.WithPending(previous.Version, retained, pendingIds);
         }
@@ -36,7 +36,7 @@ internal sealed class SqliteCurrentVersion(string path, TimeProvider? timeProvid
         // 一件の予約変更で、未変更の大きなワークフロー本文まで読み直しません。
         // SQL更新は行ごとの世代で即座に検出します。SQL外の破損検査の期限は、他行の変更では延長しません。
         bool reuse = previous?.Rows is not null && previous.Generation.Epoch == generation.Epoch
-            && clock.GetElapsedTime(previous.CheckedAt) is { TotalSeconds: >= 0 and < 30 };
+            && SqlitePreparationCache.IsVerificationFresh(clock.GetElapsedTime(previous.CheckedAt));
         SqliteVersionRows? known = null;
         long checkedAt = clock.GetTimestamp();
         if (reuse)

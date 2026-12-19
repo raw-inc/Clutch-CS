@@ -62,6 +62,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
             Assert.Equal(EOutcome.Succeeded, (await target.ApplyBatchAsync(OperationIdentity.Create(shared: false), [mutation], token).ConfigureAwait(false)).Outcome);
             return NodeResult.Success(NodeValue.FromObject(42));
         };
+
         Assert.Equal(EOutcome.Succeeded, (await first.ExecuteAsync(request, timeout.Token)).Outcome);
         ClusterRequest query = new(request.DeliveryId, "node.execute", request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.FromObject(request));
         Assert.Equal(EOutcome.Succeeded, (await first.QueryRequestAsync(query, timeout.Token)).Response?.Outcome);
@@ -80,6 +81,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
         {
             PeerTimeout = TimeSpan.FromSeconds(1), HeartbeatInterval = TimeSpan.FromMilliseconds(50), RequestTimeout = TimeSpan.FromMilliseconds(300),
         };
+
         PeerCluster first = new(options, Repository(), clock) { ReadinessCheck = _ => ValueTask.FromResult(false) };
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
         PeerCluster second = new(options with { PeerId = "second", HostId = "second", NewCluster = false }, Repository(), clock)
@@ -111,6 +113,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(NodeValue.FromObject(42));
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         await first.StartAsync(timeout.Token);
         await second.StartAsync(timeout.Token);
@@ -172,6 +175,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
             }
             return NodeResult.Success(NodeValue.FromObject(7));
         };
+
         await second.StartAsync();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         await WaitForParticipationAsync(first, second, timeout.Token);
@@ -233,6 +237,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
             executions++;
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
         });
+
         peer.RegisterInspection("probe", (command, token) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(42))));
         Assert.Equal(EOutcome.NotExecuted, (await peer.InspectAsync(request)).Outcome);
         Assert.Equal(42, (await peer.InspectAsync(request with { Kind = "probe" })).Value!.Json.GetInt32());

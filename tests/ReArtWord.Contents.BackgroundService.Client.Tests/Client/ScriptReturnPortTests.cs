@@ -67,6 +67,7 @@ public sealed class ScriptReturnPortTests
         {
             ["count"] = new("integer"), ["names"] = new("array", new("string", Optional: true)),
         });
+
         NodeDefinition script = Script("javascript", "export function run() { return {count:1,names:['a',null]}; }", result);
         GraphTypeInference graph = new(new("sample", "Sample", [script], []), [Descriptor(script.Type)]);
         Assert.Contains(graph.EditorDescriptor(script.Id)!.Outputs, port => string.Equals(port.Name, "value/count", StringComparison.Ordinal));

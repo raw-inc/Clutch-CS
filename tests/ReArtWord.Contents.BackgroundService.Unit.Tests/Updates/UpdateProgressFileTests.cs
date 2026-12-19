@@ -80,7 +80,9 @@ public sealed class UpdateProgressFileTests : IDisposable
             saving = UpdateProgressFile.WriteAsync(path, "next", timeout.Token);
             await Task.Delay(150, timeout.Token).ConfigureAwait(true);
             Assert.False(saving.IsCompleted);
-            Assert.Equal("previous", JsonSerializer.Deserialize<string>(await File.ReadAllTextAsync(path, timeout.Token).ConfigureAwait(true)));
+
+            // 保存側は File.Replace を再試行中です。値を確認するための読取りまで置換を妨げないようにします。
+            Assert.Equal("previous", JsonSerializer.Deserialize<string>(await PublishedFixtureFile.ReadAllTextAsync(path, timeout.Token).ConfigureAwait(true)));
         }
         finally
         {

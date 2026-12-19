@@ -213,7 +213,7 @@ async function followedAsync(page, x)
 async function desktopControlAsync(page, name)
 {
     const controls = page.locator('.desktop-deck > details');
-    if (!await controls.evaluate(element => element.open))
+    if (await controls.isVisible() && !await controls.evaluate(element => element.open))
     {
         await controls.locator('summary').click();
     }

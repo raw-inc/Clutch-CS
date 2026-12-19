@@ -55,8 +55,7 @@ internal sealed class WorkflowExecutionOwnership(string peerId, Guid instanceId,
     // 抑制理由: Hookには不明結果を通知し、呼出元が持つ実行結果の保存・障害処理には元の例外を渡します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW330", Justification = "観測通知の追加で元の実行例外を握りつぶさず、既存の受付結果保存とSource障害処理を維持するため。")]
     internal async Task<ExecutionReport> RunAsync(Guid id, string workflowId, string revision, Func<Task<ExecutionReport>> execute, IReadOnlyList<WorkflowHookStep>? hooks = null,
-        Scheduling.ScheduledOccurrence? schedule = null, Guid? parentId = null, bool containsPersonalData = false, IReadOnlyList<SourceScope>? sourceScopes = null, CancellationToken cancellationToken = default)
-    {
+        Scheduling.ScheduledOccurrence? schedule = null, Guid? parentId = null, bool containsPersonalData = false, IReadOnlyList<SourceScope>? sourceScopes = null, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         WorkflowRunStatus status = new(id, peerId, workflowId, revision, EOutcome.Unknown, true, OwnerInstanceId: instanceId);
         WorkflowExecutionCancellation? parent = null;
@@ -70,6 +69,7 @@ internal sealed class WorkflowExecutionOwnership(string peerId, Guid instanceId,
             Progress = parent?.Progress ?? new(new(id, peerId, instanceId, started), CompleteProgress),
             SourceScopes = sourceScopes ?? parent?.SourceScopes,
         };
+
         if (!active.TryAdd(id, current))
         {
             throw new InvalidOperationException("同じ入力IDの実行が既に進行中です。");

@@ -13,7 +13,7 @@ internal sealed class CumulativeThroughput(string readMetric, string writeMetric
     internal IReadOnlyList<ResourceMetric> Capture(IReadOnlyList<TransferCounter>? counters, TimeSpan now)
     {
         Dictionary<string, TransferCounter> current = new(StringComparer.Ordinal);
-        bool valid = counters is { Count: > 0 };
+        bool valid = 0 < counters?.Count;
         foreach (TransferCounter counter in counters ?? [])
         {
             valid &= current.TryAdd(counter.Identity, counter);

@@ -39,8 +39,7 @@ internal sealed class CommandAdmissionStore(string directory, TimeProvider clock
     // 抑制理由: 保存先はledgerの固定ディレクトリと、解析済みGuidのN形式だけから構成します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA3003", Justification = "固定保存先内のGuidファイル名を使い、入力文字列をパスへ含めません。")]
     internal async Task<ManagementCommand> PrepareAsync(ManagementCommand command,
-        Func<ManagementCommand, CancellationToken, Task<RequestClockStamp?>>? prepare, CancellationToken cancellationToken = default)
-    {
+        Func<ManagementCommand, CancellationToken, Task<RequestClockStamp?>>? prepare, CancellationToken cancellationToken = default){
         string path = PathFor(command.RequestId);
         if (!File.Exists(path))
         {

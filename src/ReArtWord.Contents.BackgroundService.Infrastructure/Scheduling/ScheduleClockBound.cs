@@ -33,8 +33,7 @@ internal sealed record ScheduleClockBound(Guid Instance, long Earliest, long Lat
     /// <summary>時計照会の往復の間に元の期限は進みます。両端を保存し、期限内とも期限切れとも断定できない時間幅を区別します。</summary>
     /// <returns>期限を確認できた起動実体だけの取得結果です。</returns>
     internal static async Task<ScheduleClockBound[]> CaptureAsync(PeerCluster cluster, bool local, IReadOnlyList<PeerInfo> members, ScheduledOccurrence occurrence,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         if (occurrence.Allowance is not { } allowance)
         {
             return [];

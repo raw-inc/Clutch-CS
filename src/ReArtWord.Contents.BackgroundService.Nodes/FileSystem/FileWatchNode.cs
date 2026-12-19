@@ -87,6 +87,7 @@ internal sealed class FileWatchNode : ISourceNode
             IncludeSubdirectories = recursive,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
         };
+
         watcher.Created += Record;
         watcher.Changed += Record;
         watcher.Deleted += Record;

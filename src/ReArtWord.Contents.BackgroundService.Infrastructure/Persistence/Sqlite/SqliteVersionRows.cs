@@ -21,8 +21,7 @@ internal sealed class SqliteVersionRows
     /// <summary>実バイト列または行の変更世代を検査した行だけを使い、削除済み行と上限超過分を保持しません。</summary>
     /// <returns>今回の行集合だけを所有するキャッシュと既存形式の共有版です。</returns>
     internal static (SqliteVersionRows Rows, string Version) Read(SqliteSession session, IReadOnlyList<SqliteSharedFingerprint.Row> verified,
-        SqliteVersionRows? previous, bool retained, bool retirementChanged)
-    {
+        SqliteVersionRows? previous, bool retained, bool retirementChanged){
         SqliteVersionRows next = new();
         List<CachedRow> current = [];
         string entryKind = "entry";

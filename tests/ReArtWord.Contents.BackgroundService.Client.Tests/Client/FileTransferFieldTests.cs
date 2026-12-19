@@ -59,6 +59,7 @@ public sealed class FileTransferFieldTests
             Assert.Equal("workflow-cluster", Assert.Single(request.Headers.GetValues("X-Contents-Cluster")));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(status, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(http) { SelectedClusterId = "workflow-cluster", SelectedPeerId = first.PeerId };
         ConnectionState connection = new(api);
@@ -82,6 +83,7 @@ public sealed class FileTransferFieldTests
             })).ConfigureAwait(true);
             return WebUtility.HtmlDecode(output.ToHtmlString());
         });
+
         Assert.Equal(1, html.Split("value=\"pc\"", StringSplitOptions.None).Length - 1);
         Assert.Contains("saved-missing — Not in current choices", html, StringComparison.Ordinal);
         Assert.DoesNotContain("preferred", html, StringComparison.Ordinal);

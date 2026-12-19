@@ -41,6 +41,7 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         CompiledWorkflow workflow = IterationTests.Compile(fixture, Definition(end));
@@ -83,6 +84,7 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueMergeFixture.Result(context.Inputs["value"]);
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         CompiledWorkflow workflow = IterationTests.Compile(fixture, Definition(true));
@@ -115,6 +117,7 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         using CancellationTokenSource cancellation = new();
@@ -154,6 +157,7 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueMergeFixture.Result(context.Inputs["value"]);
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(true)), "source",
@@ -198,6 +202,7 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueMergeFixture.Result(context.Inputs["value"]);
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(true)), "source",
@@ -242,12 +247,14 @@ public sealed class ConcurrencyEventScopeTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = Create(probe, limiter);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(end);
         definition = definition with { Nodes = [.. definition.Nodes, WorkflowFixture.Definition("completed", "test.value")],
             Wires = [.. definition.Wires, new(end ? "limit-end"
                                                   : "limit", CompletionPorts.Signal, "completed", "trigger")] };
+
         using CancellationTokenSource cancellation = new();
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), "source",
             new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(elements) }, cancellationToken: cancellation.Token);

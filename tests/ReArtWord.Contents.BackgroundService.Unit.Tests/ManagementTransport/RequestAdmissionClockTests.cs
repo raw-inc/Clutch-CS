@@ -121,4 +121,91 @@ public sealed class RequestAdmissionClockTests
             Assert.Throws<InvalidDataException>(() => server.Accept(envelope));
         }
     }
+
+    /// <summary>同じ実体に同時に届く予約は時計だけを共有し、要求と受付期限は別々に保持します。</summary>
+    /// <returns>最初の時計応答を受け取る前に80件を準備した結果です。</returns>
+    [Fact]
+    public async Task ConcurrentReservationsShareOneClockButNotTheirDeadlinesAsync()
+    {
+        AdmissionTestClock clock = new();
+        RequestClockClient client = new(clock);
+        Guid instance = Guid.NewGuid();
+        int probes = 0;
+        TaskCompletionSource<ClusterResponse> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ClusterResponse> InspectAsync(ClusterRequest _, CancellationToken token)
+        {
+            Interlocked.Increment(ref probes);
+            return release.Task.WaitAsync(token);
+        }
+        ClusterRequest[] requests = Enumerable.Range(1, 80).Select(seconds => new ClusterRequest(Guid.NewGuid(), "fixture", "peer", instance, clock.GetUtcNow().AddSeconds(seconds), NodeValue.Null)).ToArray();
+        Task<ClockedClusterRequest?>[] pending = requests.Select(request => client.PrepareAsync(request, InspectAsync)).ToArray();
+        release.SetResult(new(EOutcome.Succeeded, NodeValue.FromObject(new RequestClockSnapshot(instance, 0))));
+        ClockedClusterRequest?[] prepared = await Task.WhenAll(pending);
+        Assert.Equal(1, probes);
+        for (int index = 0; index < requests.Length; index++)
+        {
+            ClockedClusterRequest result = Assert.IsType<ClockedClusterRequest>(prepared[index]);
+            Assert.Equal(requests[index].Id, result.Request.Id);
+            Assert.Equal(TimeSpan.FromSeconds(index + 1).Ticks, result.StartByTicks);
+        }
+    }
+
+    /// <summary>待機中の取り消しは他の要求に伝えず、照会元を取り消したときだけ別の要求が時計を照会します。</summary>
+    /// <returns>独立した取り消しと、時計未確認時に旧形式へ切り替えないことを確認します。</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellingOneRequestDoesNotCancelAnotherAsync(bool cancelFirst)
+    {
+        AdmissionTestClock clock = new();
+        RequestClockClient client = new(clock);
+        Guid instance = Guid.NewGuid();
+        ClusterRequest request = new(Guid.NewGuid(), "fixture", "peer", instance, clock.GetUtcNow().AddMinutes(1), NodeValue.Null);
+        using CancellationTokenSource stop = new();
+        TaskCompletionSource<ClusterResponse> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        int probes = 0;
+        Task<ClusterResponse> InspectAsync(ClusterRequest _, CancellationToken token)
+        {
+            Interlocked.Increment(ref probes);
+            return release.Task.WaitAsync(token);
+        }
+        Task<ClockedClusterRequest?> first = client.PrepareAsync(request, InspectAsync, cancelFirst ? stop.Token
+                                                                                                    : CancellationToken.None);
+        Task<ClockedClusterRequest?> second = client.PrepareAsync(request with { Id = Guid.NewGuid() }, InspectAsync, cancelFirst ? CancellationToken.None
+                                                                                                                                  : stop.Token);
+        await stop.CancelAsync();
+        release.SetResult(new(EOutcome.Succeeded, NodeValue.FromObject(new RequestClockSnapshot(instance, 0))));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelFirst ? first
+                                                                                  : second);
+        Assert.NotNull(await (cancelFirst ? second
+                                          : first).ConfigureAwait(true));
+        Assert.Equal(cancelFirst ? 2
+                                 : 1, probes);
+    }
+
+    /// <summary>時計を確認できない間も別実体には送信でき、失敗した実体の未対応扱いを記憶しません。</summary>
+    /// <returns>照会失敗の伝達と次の要求での再確認です。</returns>
+    [Fact]
+    public async Task FailedClockIsNotCachedOrSharedAcrossInstancesAsync()
+    {
+        AdmissionTestClock clock = new();
+        RequestClockClient client = new(clock);
+        ClusterRequest request = new(Guid.NewGuid(), "fixture", "peer", Guid.NewGuid(), clock.GetUtcNow().AddMinutes(1), NodeValue.Null);
+        TaskCompletionSource<ClusterResponse> release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<ClockedClusterRequest?> first = client.PrepareAsync(request, (_, _) => release.Task);
+        Task<ClockedClusterRequest?> second = client.PrepareAsync(request with { Id = Guid.NewGuid() }, (_, _) => release.Task);
+        ClusterRequest restarted = request with { TargetInstanceId = Guid.NewGuid() };
+        Task<ClusterResponse> SampleAsync(ClusterRequest probe, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(new RequestClockSnapshot(probe.TargetInstanceId, 0))));
+        }
+        Task<ClockedClusterRequest?> other = client.PrepareAsync(restarted, SampleAsync);
+        ClockedClusterRequest? independent = await other.WaitAsync(RequestClockClient.CalibrationLifetime).ConfigureAwait(true);
+        release.SetResult(new(EOutcome.Unknown));
+        await Assert.ThrowsAsync<IOException>(() => first);
+        await Assert.ThrowsAsync<IOException>(() => second);
+        Assert.Equal(restarted.TargetInstanceId, independent!.ClockInstanceId);
+        Assert.Equal(request.TargetInstanceId, (await client.PrepareAsync(request, SampleAsync).ConfigureAwait(true))!.ClockInstanceId);
+    }
 }

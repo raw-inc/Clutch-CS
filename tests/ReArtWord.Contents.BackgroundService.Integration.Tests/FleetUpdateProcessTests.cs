@@ -17,9 +17,13 @@ public sealed class FleetUpdateProcessTests
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task ClientHostUpdatesEveryPeerAcrossClustersAndRetainsTheResults(int parallelism)
+    public Task ClientHostUpdatesEveryPeerAcrossClustersAndRetainsTheResults(int parallelism)
+        => UpdateTestWorkspace.RunAsync(root => VerifyFleetAsync(root, parallelism));
+
+    /// <summary>複数クラスターの更新完了と履歴の再読込みを確認します。</summary>
+    /// <returns>試験用プロセスと通信の終了までを含む検証です。</returns>
+    private static async Task VerifyFleetAsync(string root, int parallelism)
     {
-        string root = Path.GetFullPath("../../../../../.work/integration/fleet-" + Guid.NewGuid().ToString("N"), AppContext.BaseDirectory);
         string payload = Path.Combine(root, "release");
         ReleaseManifest old = await RollingUpdatePeer.PackageAsync(payload).ConfigureAwait(true);
         ReleaseManifest release = old with { ReleaseId = "new" };
@@ -117,10 +121,8 @@ public sealed class FleetUpdateProcessTests
         }
         finally
         {
-            foreach (RollingUpdatePeer peer in peers)
-            {
-                await peer.DisposeAsync().ConfigureAwait(true);
-            }
+            // どれか一台の停止に失敗しても、ほかの試験用 Core はすべて終了させます。
+            await Task.WhenAll(peers.Select(static peer => peer.DisposeAsync().AsTask())).ConfigureAwait(true);
         }
     }
 }

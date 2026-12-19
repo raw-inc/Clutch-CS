@@ -34,6 +34,7 @@ public sealed class SourceStartSignalTests
             calls.Add(context);
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition();
         CompilationResult compiled = fixture.Compiler.Compile(definition);
@@ -43,6 +44,7 @@ public sealed class SourceStartSignalTests
         {
             ["value"] = NodeValue.FromObject("payload"), ["start"] = NodeValue.FromObject(false),
         });
+
         for (int index = 0; index < 2; index++)
         {
             NodeExecutionContext context = new(Guid.NewGuid(), Guid.NewGuid(), definition.Id, plan.Revision, "receive", "a",
@@ -73,11 +75,13 @@ public sealed class SourceStartSignalTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition();
         NodeDefinition constant = new("constant", "value.constant", JsonSerializer.SerializeToElement(new { text = "data", type = "string" }));
         definition = definition with { Nodes = [.. definition.Nodes, constant],
             Wires = [definition.Wires[0], new("constant", "value", "target", "value")] };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Empty(compiled.Issues);
         _ = await fixture.Engine.ExecuteAsync(compiled.Workflow!, "constant").ConfigureAwait(true);

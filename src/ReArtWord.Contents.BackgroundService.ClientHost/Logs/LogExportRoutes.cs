@@ -18,6 +18,7 @@ internal static class LogExportRoutes
             }
             return await next(context).ConfigureAwait(false);
         });
+
         routes.MapPost("/", (LogExportRequest request, LogExportJobs jobs) => jobs.Create(request));
         routes.MapGet("/{id:guid}", (Guid id, LogExportJobs jobs) =>
         {
@@ -27,11 +28,13 @@ internal static class LogExportRoutes
             }
             return Results.NotFound();
         });
+
         routes.MapPost("/{id:guid}/cancel", async (Guid id, LogExportJobs jobs, CancellationToken token) =>
         {
             await jobs.CancelAsync(id, token).ConfigureAwait(false);
             return Results.NoContent();
         });
+
         routes.MapGet("/{id:guid}/download", (Guid id, LogExportJobs jobs, HttpContext context) =>
         {
             string queued = "queued";

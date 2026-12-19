@@ -41,6 +41,7 @@ public sealed class TraceTests
         {
             TracePolicy = new TracePolicy(true, new TraceSelection(Inputs: false, Outputs: false, RawCommunication: true)),
         };
+
         string[] echoed = [oldValue, Uri.EscapeDataString(oldValue), Convert.ToBase64String(Encoding.UTF8.GetBytes(oldValue))];
         await raw.WriteRawAsync(context, "http", false, Encoding.UTF8.GetBytes(string.Join(" | ", echoed))).ConfigureAwait(true);
         WorkflowLogEntry entry = Assert.Single(log.Entries);
@@ -95,6 +96,7 @@ public sealed class TraceTests
         {
             TracePolicy = new TracePolicy(true),
         };
+
         await File.WriteAllTextAsync(Path.Combine(fixture.Root, "repository.json"), "corrupt");
         await raw.WriteRawAsync(context, "udp", false, Encoding.UTF8.GetBytes("do-not-expose"));
         Assert.Empty(log.Entries);
@@ -200,6 +202,7 @@ public sealed class TraceTests
         {
             TracePolicy = new TracePolicy(true, new TraceSelection(RawByteLimit: 8)),
         };
+
         foreach (Encoding encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.BigEndianUnicode })
         {
             byte[] body = encoding.GetBytes(secret + " tail");

@@ -21,25 +21,23 @@ internal sealed record ProcessResourceSample(int ProcessId, DateTimeOffset At, d
         }
         if (OperatingSystem.IsLinux())
         {
-            string readKey = "rchar", writeKey = "wchar", readsKey = "syscr", writesKey = "syscw";
             foreach (string line in File.ReadLines("/proc/" + id.ToString(CultureInfo.InvariantCulture) + "/io"))
             {
                 string[] pair = line.Split(':', 2);
-                if (string.Equals(pair[0], readKey, StringComparison.Ordinal))
+                switch (pair[0])
                 {
-                    read = long.Parse(pair[1], CultureInfo.InvariantCulture);
-                }
-                if (string.Equals(pair[0], writeKey, StringComparison.Ordinal))
-                {
-                    write = long.Parse(pair[1], CultureInfo.InvariantCulture);
-                }
-                if (string.Equals(pair[0], readsKey, StringComparison.Ordinal))
-                {
-                    reads = long.Parse(pair[1], CultureInfo.InvariantCulture);
-                }
-                if (string.Equals(pair[0], writesKey, StringComparison.Ordinal))
-                {
-                    writes = long.Parse(pair[1], CultureInfo.InvariantCulture);
+                    case "rchar":
+                        read = long.Parse(pair[1], CultureInfo.InvariantCulture);
+                        break;
+                    case "wchar":
+                        write = long.Parse(pair[1], CultureInfo.InvariantCulture);
+                        break;
+                    case "syscr":
+                        reads = long.Parse(pair[1], CultureInfo.InvariantCulture);
+                        break;
+                    case "syscw":
+                        writes = long.Parse(pair[1], CultureInfo.InvariantCulture);
+                        break;
                 }
             }
         }

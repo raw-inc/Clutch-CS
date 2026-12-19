@@ -20,7 +20,7 @@ internal static class SetupOperationProcess
         {
             name += ".exe";
         }
-        string executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", configuration, "net10.0", name);
+        string executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", configuration, "net11.0", name);
         ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.ArgumentList.Add("--setup-job");
         start.ArgumentList.Add(jobPath);

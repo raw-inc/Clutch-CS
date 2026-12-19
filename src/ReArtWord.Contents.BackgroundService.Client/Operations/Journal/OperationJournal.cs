@@ -57,8 +57,7 @@ internal sealed class OperationJournal(ManagementApi api, OperationJournalStorag
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW333", Justification = "送信前保存の障害を握り潰さず、表示情報だけを添えて呼出元UIへ返します。"),
      System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW330", Justification = "保存例外の型とstackを維持し、送信していないことを呼出元へ通知するためです。")]
     public async Task<JsonElement> StartAsync<T>(Guid id, string kind, string path, string readPath, T request, string? recoverPath = null,
-        string? targetPeer = null, string? targetCluster = null, CancellationToken cancellationToken = default)
-    {
+        string? targetPeer = null, string? targetCluster = null, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(request);
         OperationRecord item = new(id, kind, readPath, recoverPath, JsonSerializer.SerializeToElement(request, ContractJson.Options), DateTimeOffset.UtcNow,
             PeerId: targetPeer ?? api.SelectedPeerId ?? connection?.Current?.PeerId, ClusterId: targetCluster ?? api.SelectedClusterId);

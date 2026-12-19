@@ -23,6 +23,7 @@ internal static class DeviceRoutes
             }
             return snapshot;
         });
+
         app.MapPost("/client/host-manager/wake", (Contracts.Management.Overview.HostWakeStart request, WakeHostDispatch wake, CancellationToken cancellation) => wake.SendAsync(request, cancellation));
         app.MapGet("/client/host-manager/batches", (DeviceBatches batches, CancellationToken cancellation) => batches.ListAsync(cancellation));
         app.MapGet("/client/host-manager/unconfirmed-hosts", (DeviceBatches batches, CancellationToken cancellation) => batches.UnconfirmedHostsAsync(cancellation));

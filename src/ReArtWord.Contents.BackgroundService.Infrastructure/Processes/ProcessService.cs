@@ -299,8 +299,7 @@ public sealed class ProcessService : IProcessService, IDisposable
     // 抑制理由: アプリケーションの共有gateはサービスが所有し、個別処理はWaitとReleaseだけを行います。
     [SuppressMessage("SourceQuality", "RAW141", Justification = "service所有の共有gateをここで破棄すると後続操作を壊します。")]
     private async ValueTask<ProcessOperationResult> ExecuteAsync(string id, Func<ProcessSession, CancellationToken, ValueTask<ProcessOperationResult>> action, string? expectedVersion = null, bool automatic = false,
-        EProcessGroupAccess access = EProcessGroupAccess.Control, string? group = null, CancellationToken cancellationToken = default)
-    {
+        EProcessGroupAccess access = EProcessGroupAccess.Control, string? group = null, CancellationToken cancellationToken = default){
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         SemaphoreSlim gate = Gate(id);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -337,8 +336,7 @@ public sealed class ProcessService : IProcessService, IDisposable
     /// <summary>グループが確保した登録版だけを、個別操作と同じ排他内で操作します。</summary>
     /// <returns>既存の起動・停止・復旧規則を適用した結果です。</returns>
     internal ValueTask<ProcessOperationResult> ExecuteGroupAsync(string group, ProcessGroupTarget target, EProcessGroupCommand command,
-        ProcessGroupDefinition plan, bool automatic, bool recoverOnly = false, CancellationToken cancellationToken = default)
-    {
+        ProcessGroupDefinition plan, bool automatic, bool recoverOnly = false, CancellationToken cancellationToken = default){
         return ExecuteAsync(target.ApplicationId, (session, token) =>
         {
             if (recoverOnly)

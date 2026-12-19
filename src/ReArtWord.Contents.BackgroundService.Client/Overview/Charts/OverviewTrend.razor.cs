@@ -25,6 +25,8 @@ public sealed partial class OverviewTrend : IAsyncDisposable
         set;
     } = null!;
 
+    private bool interopFailed;
+
     /// <summary>同じ実体の時刻順の実測バッファです。</summary>
     // 抑制理由: Blazorが描画ごとにParameterを設定するため、受信するコレクション参照のsetterを維持します。
     [Parameter, System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW170", Justification = "Blazorが描画ごとにParameterを設定するため、受信するコレクション参照のsetterを維持します。")]
@@ -103,11 +105,10 @@ public sealed partial class OverviewTrend : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (disposed)
+        if (disposed || interopFailed)
         {
             return;
         }
-
         await renderGate.WaitAsync(UiCancellation).ConfigureAwait(true);
         try
         {
@@ -136,6 +137,11 @@ public sealed partial class OverviewTrend : IAsyncDisposable
                                                   : origin;
                 await module.InvokeVoidAsync("update", UiCancellation, chart, path, animatedOrigin, Api.UtcNow.ToUnixTimeMilliseconds(), highlight).ConfigureAwait(true);
             }
+        }
+        catch (JSException)
+        {
+            // 折れ線は SVG に描画済みなので、アニメーションなしで引き続き表示します。
+            interopFailed = true;
         }
         finally
         {

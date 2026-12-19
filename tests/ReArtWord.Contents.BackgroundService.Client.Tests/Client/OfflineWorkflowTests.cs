@@ -35,6 +35,7 @@ public sealed class OfflineWorkflowTests
             WorkflowView view = new(new(definition, "revision-" + id, DateTimeOffset.UnixEpoch, EActivationPolicy.Explicit), null, null);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(view, ContractJson.Options), Encoding.UTF8, "application/json") });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         EditorDocument model = new(storage);

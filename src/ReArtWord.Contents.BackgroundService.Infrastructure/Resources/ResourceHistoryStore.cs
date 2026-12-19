@@ -2,6 +2,7 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Resources;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
@@ -19,7 +20,7 @@ internal sealed class ResourceHistoryStore(IDurableRepository repository, string
     {
         index = await LocalJsonSnapshots.ReadAsync<HistoryIndex>(repository, scope, "history.index", cancellationToken).ConfigureAwait(false);
         ResourceSample[]? legacy = await LocalJsonSnapshots.ReadAsync<ResourceSample[]>(repository, scope, "history", cancellationToken).ConfigureAwait(false);
-        legacyCleanupPending = legacy is { Length: > 0 };
+        legacyCleanupPending = 0 < legacy?.Length;
         if (index is null)
         {
             // LEGACY-FORMAT: resource-history-array-v1 — ページ形式の移行完了確認後に旧配列の読取りを撤去します。
@@ -29,7 +30,7 @@ internal sealed class ResourceHistoryStore(IDurableRepository repository, string
         long? next = null;
         foreach (HistoryPage page in index.Pages)
         {
-            if (page.Count is < 1 or > 32 || page.Start < 0 || (next.HasValue && next.Value != page.Start))
+            if (!IntegerRange.Contains(page.Count, 1, 32) || page.Start < 0 || (next.HasValue && next.Value != page.Start))
             {
                 throw new InvalidDataException("Resource history index is invalid.");
             }

@@ -30,6 +30,7 @@ public sealed class ArchiveRepairTests
             {
                 OperationIndex = (int)EInstallerOperation.Repair, LanguageIndex = language, Page = EWizardPage.Maintenance,
             };
+
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             Dispatcher.UIThread.RunJobs();

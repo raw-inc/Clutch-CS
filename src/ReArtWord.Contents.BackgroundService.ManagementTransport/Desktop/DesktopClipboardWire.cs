@@ -34,7 +34,7 @@ public static class DesktopClipboardWire
         int kind = BinaryPrimitives.ReadInt32BigEndian(header);
         if (kind == SubscriptionKind)
         {
-            if (BinaryPrimitives.ReadInt32BigEndian(header[4..]) is < 0 or > 1 || header[8..].ContainsAnyExcept((byte)0))
+            if (BinaryPrimitives.ReadInt32BigEndian(header[4..]) is not (0 or 1) || header[8..].ContainsAnyExcept((byte)0))
             {
                 throw new InvalidDataException("Invalid clipboard subscription.");
             }
@@ -67,7 +67,7 @@ public static class DesktopClipboardWire
     public static byte[] Frame(int mode, int requestId, uint sequence, string text = "")
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (mode is < 0 or > 2 || requestId < 0 || mode == 0 && requestId != 0 || mode == 1 && (requestId == 0 || text.Length != 0)
+        if (mode is not (0 or 1 or 2) || requestId < 0 || mode == 0 && requestId != 0 || mode == 1 && (requestId == 0 || text.Length != 0)
             || text.Contains('\0', StringComparison.Ordinal) || MaximumTextBytes < encoding.GetByteCount(text))
         {
             throw new InvalidDataException("Invalid clipboard notification.");

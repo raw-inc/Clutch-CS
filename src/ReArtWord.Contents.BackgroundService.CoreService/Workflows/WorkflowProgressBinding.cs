@@ -29,6 +29,7 @@ internal static class WorkflowProgressBinding
             previews.CompleteProgress(session);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
         });
+
         engine.CompleteProgress = async (session, peers, token) =>
         {
             await Task.WhenAll(peers.Select(peer => CompleteAsync(cluster, previews, session, peer, token))).ConfigureAwait(false);

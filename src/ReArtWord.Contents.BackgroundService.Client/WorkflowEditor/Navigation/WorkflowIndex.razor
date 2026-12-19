@@ -1,0 +1,31 @@
+@using ReArtWord.Contents.BackgroundService.Contracts.Workflow
+@{var results = Results().ToArray();}
+<section class="wf-index">
+    <div class="wf-filter">
+        <input type="search" placeholder="@Ui["Search by name or ID"]" aria-label="@Ui["Find workflow"]" @bind="query" @bind:event="oninput" @onkeydown="args=>SearchKeyAsync(args,results)" />
+        <select aria-label="@Ui["Automatic execution"]" @bind="state">
+            <option value="">@Ui["All"]</option>
+            <option value="on">@Ui["Automatic execution on"]</option>
+            <option value="off">@Ui["Automatic execution off"]</option>
+        </select>
+        <select aria-label="@Ui["Sort by"]" @bind="sort">
+            <option value="">@Ui["Default order"]</option>
+            <option value="name">@Ui["Name"]</option>
+            <option value="size">@Ui["Node count"]</option>
+        </select>
+        <small role="status">@Ui.Format("{0} results",results.Length)</small>
+    </div>
+    @if(results.Length==0){<p class="muted">@Ui["No matching workflows"]</p>}
+    <div class="wf-rows">
+        @foreach(var item in results)
+        {
+            <button @key="item.IdentifierHash" type="button" disabled="@(Busy||item.Id is null)" aria-current="@(SelectedId==item.Id?"true":null)" data-enabled="@(item.Enabled?"true":"false")" @onclick="()=>Open.InvokeAsync(item.Id)">
+                <span>@item.Name</span>
+                <small>@item.Id · @Ui.Format(item.IsDashboard?"{0} cards":"{0} nodes",item.NodeCount)
+                    @if(!item.IsDashboard){<span> · @Ui[item.Enabled?"Automatic execution on":"Automatic execution off"]</span>}
+                </small>
+            </button>
+        }
+    </div>
+    @if(HasMore){<button type="button" disabled="@Busy" @onclick="Next">@Ui["Next page"]</button>}
+</section>

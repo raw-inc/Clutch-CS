@@ -50,6 +50,7 @@ public sealed class DurableRunSummaryTests
                 Interlocked.Increment(ref executed);
                 return Task.FromResult(NodeResult.Success(output));
             };
+
             NodeDefinition[] nodes = Enumerable.Range(0, 24).Select(index => new NodeDefinition("node" + index, "data.transform",
                 JsonSerializer.SerializeToElement(new { operation = "create" }), Target: new TargetDefinition(EExecutionScope.One, ["first"]))).ToArray();
             WorkflowDefinition definition = new("large", "large", nodes, []);

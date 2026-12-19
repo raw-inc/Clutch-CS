@@ -7,10 +7,10 @@ using ReArtWord.Contents.BackgroundService.Contracts.Values;
 namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 
 /// <summary>C#スクリプトの入口と引数・返却型を検査する専用Roslyn Analyzerです。</summary>
-// 抑制理由: IDE/ビルドへ配布する拡張ではなく、製品が明示的に生成して.NET10内で実行するAnalyzerです。
+// 抑制理由: IDE/ビルドへ配布する拡張ではなく、製品が明示的に生成して.NET 11内で実行するAnalyzerです。
 [System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS1036", Justification = "製品内でのみ生成する型検査であり、コンパイラー拡張パッケージとして配布しません。"),
  System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisReleaseTracking", "RS2008", Justification = "独立Analyzerパッケージではなく、通常ノードのContractVersionで診断契約を管理します。"),
- System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS1041", Justification = ".NET10製品内のスクリプト検査専用です。IDEへAnalyzer参照として読み込ませません。"),
+ System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS1041", Justification = ".NET 11製品内のスクリプト検査専用です。IDEへAnalyzer参照として読み込ませません。"),
  DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ScriptContractAnalyzer : DiagnosticAnalyzer
 {

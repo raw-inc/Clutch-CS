@@ -64,7 +64,7 @@ public sealed record SubworkflowInterface(IReadOnlyList<SubworkflowField> Inputs
         }
         string name = nameValue.GetString()!;
         string[] reserved = ["trigger", "result", "source", "execution", "fileTransaction"];
-        if (string.IsNullOrWhiteSpace(name) || 128 < name.Length || name.Contains('/', StringComparison.Ordinal) || name.StartsWith('$')
+        if (string.IsNullOrWhiteSpace(name) || 128 < name.Length || name.Contains('/', StringComparison.Ordinal) || name.StartsWith('$', StringComparison.Ordinal)
             || reserved.Contains(name, StringComparer.Ordinal))
         {
             throw new FormatException("subworkflow.field.name");

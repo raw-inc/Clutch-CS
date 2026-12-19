@@ -23,6 +23,7 @@ public sealed class DictionarySelectionTests
         {
             DataType = new("object", KeyType: new("integer"), ValueType: itemType),
         };
+
         Assert.Equal("path", PathTypeMetadata.TypeOf(dictionary)!.Properties!["1"].Properties!["path"].Type);
         NodeValue iteration = DictionaryValues.ForEach(dictionary);
         Assert.Equal("path", iteration.DataType!.ElementType!.Properties!["1"].Properties!["path"].Type);

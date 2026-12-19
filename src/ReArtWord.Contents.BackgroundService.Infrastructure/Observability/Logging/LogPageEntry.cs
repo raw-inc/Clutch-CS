@@ -44,6 +44,7 @@ internal readonly record struct LogPageEntry(WorkflowLogEntry Entry, LogEntryOmi
             Level = Short(entry.Level, "level", fields)!, PeerId = Short(entry.PeerId, "peerId", fields)!,
             WorkflowId = Short(entry.WorkflowId, "workflowId", fields), NodeId = Short(entry.NodeId, "nodeId", fields),
         };
+
         return new(bounded, new(entry.Id, fields, reason));
     }
 
@@ -51,7 +52,7 @@ internal readonly record struct LogPageEntry(WorkflowLogEntry Entry, LogEntryOmi
     /// <returns>短い文字列または元のnullです。</returns>
     private static string? Short(string? value, string field, List<string> fields)
     {
-        if (value?.Length is > 128)
+        if (128 < value?.Length)
         {
             fields.Add(field);
             return value[..128] + "…";

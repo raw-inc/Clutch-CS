@@ -25,7 +25,7 @@ public sealed class HistoryArchiveScaleTests(ITestOutputHelper output)
         string setting = "CONTENTS_ARCHIVE_RECORDS";
 
         // 少量ではSQLiteのページ・索引の固定容量が支配的になるため、この容量測定は既定件数以上で行います。
-        if (int.TryParse(Environment.GetEnvironmentVariable(setting), out int requested) && requested is >= 256 and <= 1000000)
+        if (int.TryParse(Environment.GetEnvironmentVariable(setting), out int requested) && 256 <= requested && requested <= 1000000)
         {
             count = requested;
         }
@@ -49,6 +49,7 @@ public sealed class HistoryArchiveScaleTests(ITestOutputHelper output)
                     ExpiresAt = DateTimeOffset.UtcNow.AddDays(-10),
                     Response = new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(new { index, text = new string('x', 256), marker = Guid.NewGuid() })),
                 });
+
                 mutations.Add(new("receipts:fixture", key, null, value));
             }
             Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(), mutations)).Outcome);

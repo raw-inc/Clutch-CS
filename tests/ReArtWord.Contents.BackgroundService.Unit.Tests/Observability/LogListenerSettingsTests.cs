@@ -78,6 +78,7 @@ public sealed class LogListenerSettingsTests
         }, static (_, _) =>
         {
         });
+
         Task listening = listener.ListenAsync(timeout.Token);
         try
         {

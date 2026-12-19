@@ -63,6 +63,7 @@ public sealed class SynchronizationSessionTests
                 await source.SendAsync(new(Guid.NewGuid(), clusterId, "source", instance, "reply", "target", message.Id,
                     JsonSerializer.SerializeToElement(new { Chunk = new { Id = id, Offset = offset, Data = data.AsSpan(checked((int)offset), length).ToArray() } }), target.LocalInstanceId), token).ConfigureAwait(false);
             };
+
             source.Start();
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
             long announcementSequence = 0;
@@ -79,6 +80,7 @@ public sealed class SynchronizationSessionTests
                 Assert.NotNull(reply);
                 return reply.Body;
             };
+
             Func<Guid, object> manifest = id =>
             {
                 SyncTiming? timing = null;
@@ -93,6 +95,7 @@ public sealed class SynchronizationSessionTests
                     Length = data.LongLength, Hash = Convert.ToHexString(SHA256.HashData(data)), ExpiresAt = clock.GetUtcNow().AddSeconds(20), Timing = timing,
                 };
             };
+
             Func<Guid, Task> read = async id =>
             {
                 SyncResponse observed = (await send("sync.read", new { Id = id, Offset = 0L, Length = 1 }).ConfigureAwait(true)).Deserialize<SyncResponse>()!;
@@ -102,6 +105,7 @@ public sealed class SynchronizationSessionTests
                 Assert.Equal(0, chunk.Offset);
                 Assert.Single(chunk.Data);
             };
+
             Guid firstId = Guid.NewGuid();
             object firstManifest = manifest(firstId);
             JsonElement result = await send("sync.open", firstManifest).ConfigureAwait(true);

@@ -38,8 +38,7 @@ public sealed class ScheduledInputStore : IDisposable
     /// <summary>入力、索引、進行位置をまとめて保存します。確定した版競合だけは新しい索引で再検査します。</summary>
     /// <returns>その回の保持を含む原子的な保存結果。</returns>
     internal async ValueTask<DurableReceipt> ReserveAsync(ScheduleInputSnapshot input, bool local,
-        Func<Guid, IReadOnlyList<PeerInfo>, string?, DurableMutation> progress, CancellationToken cancellationToken = default)
-    {
+        Func<Guid, IReadOnlyList<PeerInfo>, string?, DurableMutation> progress, CancellationToken cancellationToken = default){
         long bytes = JsonSerializer.SerializeToUtf8Bytes(input, ContractJson.Options).LongLength;
         await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -93,8 +92,7 @@ public sealed class ScheduledInputStore : IDisposable
     /// <summary>保持できない回も予定位置へ記録し、担当交代で同じ回を再発生させません。</summary>
     /// <returns>拒否の記録を確定できた場合は未実行、それ以外は保存の確認結果。</returns>
     private async ValueTask<DurableReceipt> RejectAsync(Func<Guid, IReadOnlyList<PeerInfo>, string?, DurableMutation> progress, bool local, string reason,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         Guid id = Guid.NewGuid();
         PeerInfo[] members = Members(local);
         DurableReceipt saved = await SaveAsync(id, [progress(id, members, reason)], members, local, cancellationToken).ConfigureAwait(false);
@@ -154,8 +152,7 @@ public sealed class ScheduledInputStore : IDisposable
     /// <summary>管理実体・配送許可・完了結果を索引と同時に比較更新します。</summary>
     /// <returns>確定した記録。条件が変わった場合や共有不明の場合はnull。</returns>
     internal async ValueTask<ScheduledInputRecord?> ChangeAsync(Guid inputId, bool local, Func<ScheduledInputRecord, ScheduledInputRecord?> change,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

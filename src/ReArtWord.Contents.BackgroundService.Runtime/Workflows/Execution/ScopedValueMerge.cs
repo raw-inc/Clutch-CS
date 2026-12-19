@@ -14,8 +14,7 @@ internal static class ScopedValueMerge
     /// <returns>この要素が所有する値合流の結果です。</returns>
     internal static async Task<ExecutionFrame> ExecuteAsync(CompiledWorkflow workflow, NodeDefinition node, Task<ExecutionFrame>[] parents,
         Guid iterationScope, Func<NodeDefinition, ExecutionFrame[], bool, IReadOnlyDictionary<string, NodeValue>?, bool, Task<ExecutionFrame>> execute,
-        Func<bool>? stopped, CancellationToken cancellationToken = default)
-    {
+        Func<bool>? stopped, CancellationToken cancellationToken = default){
         (Guid Id, IReadOnlyDictionary<string, NodeValue> Inputs)? arrival;
         try
         {
@@ -48,8 +47,7 @@ internal static class ScopedValueMerge
     /// <summary>未選択の枝と過去値を除き、届いた一対象・一接続の値をそのまま取得します。</summary>
     /// <returns>反復要素に固定した到着、または全入力が未供給ならnullです。</returns>
     private static async Task<(Guid Id, IReadOnlyDictionary<string, NodeValue> Inputs)?> FirstAsync(CompiledWorkflow workflow, NodeDefinition node,
-        Task<ExecutionFrame>[] parents, Guid iterationScope, CancellationToken cancellationToken = default)
-    {
+        Task<ExecutionFrame>[] parents, Guid iterationScope, CancellationToken cancellationToken = default){
         List<Task<ExecutionFrame>> pending = [.. parents];
         while (pending.Count != 0)
         {

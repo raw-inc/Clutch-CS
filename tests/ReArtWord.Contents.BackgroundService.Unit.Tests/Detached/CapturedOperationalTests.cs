@@ -24,6 +24,7 @@ public sealed class CapturedOperationalTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ClusterOperationalSnapshot operational = new(new("UTC", EFileConflictPolicy.Fail, EFileInternalFailurePolicy.Keep, new Dictionary<string, IReadOnlyList<string>>()), "version", DateTimeOffset.UnixEpoch, UnresolvedFields: ["TimeZoneId"]);
         RemoteExecutionRequest request = new(Guid.NewGuid(), Guid.NewGuid(), "w", "revision", WorkflowFixture.Definition("n", "control.condition", """{"operation":"timeWindow","start":"00:00:00","end":"23:59:59"}"""),

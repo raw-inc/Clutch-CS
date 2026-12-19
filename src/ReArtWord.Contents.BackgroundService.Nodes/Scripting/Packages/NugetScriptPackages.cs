@@ -17,12 +17,14 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting.Packages;
 /// <summary>SDKやMSBuildの実行を必要とせず、現在の.NETとOS向けの依存関係を復元します。</summary>
 internal static class NugetScriptPackages
 {
+    /// <summary>復元と構成 ID の両方に使う NuGet の対象です。</summary>
+    internal static string TargetFramework => "net11.0";
+
     /// <summary>固定版の直接依存と推移依存を、一つの互換性検査済み環境にまとめます。</summary>
     /// <returns>コンパイル用参照と実行時資産を分離した構成です。</returns>
     internal static async Task<ScriptPackageEnvironment> InstallAsync(IReadOnlyList<ScriptPackageReference> packages, string directory,
-        string cacheDirectory, string source, CancellationToken cancellationToken = default)
-    {
-        NuGetFramework framework = NuGetFramework.ParseFolder("net10.0");
+        string cacheDirectory, string source, CancellationToken cancellationToken = default){
+        NuGetFramework framework = NuGetFramework.ParseFolder(TargetFramework);
         TargetFrameworkInformation information = new()
         {
             FrameworkName = framework,
@@ -32,6 +34,7 @@ internal static class NugetScriptPackages
                 LibraryRange = new(package.Id, VersionRange.Parse("[" + package.Version + "]"), LibraryDependencyTarget.Package),
             }).ToImmutableArray(),
         };
+
         string project = Path.Combine(directory, "project.json");
 
         // RIDの継承表は資産の選択に使い、全OSを復元対象として列挙しません。
@@ -52,10 +55,11 @@ internal static class NugetScriptPackages
                 ProjectName = "ContentsScripts",
                 ProjectPath = project,
                 OutputPath = directory,
-                OriginalTargetFrameworks = ["net10.0"],
+                OriginalTargetFrameworks = [TargetFramework],
                 TargetFrameworks = [new ProjectRestoreMetadataFrameworkInfo(framework)],
             },
         };
+
         using SourceCacheContext cache = new();
         ILogger logger = NullLogger.Instance;
         RestoreCommandProviders providers = new RestoreCommandProvidersCache().GetOrCreate(cacheDirectory, [], [Repository.Factory.GetCoreV3(source)], cache, logger);
@@ -68,6 +72,7 @@ internal static class NugetScriptPackages
             // 直接のNuGet API呼出しでも通常のPackageReferenceの方針を引き継ぎます。
             ValidateRuntimeAssets = specification.RestoreMetadata.ValidateRuntimeAssets,
         };
+
         request.RequestedRuntimes.Add(RuntimeInformation.RuntimeIdentifier);
         RestoreResult result = await new RestoreCommand(request).ExecuteAsync(cancellationToken).ConfigureAwait(false);
         await result.CommitAsync(logger, cancellationToken).ConfigureAwait(false);

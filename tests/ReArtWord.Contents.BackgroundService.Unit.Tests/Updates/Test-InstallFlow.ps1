@@ -2,14 +2,9 @@
 param(
     [Parameter(Mandatory)][string] $InstallerPath,
     [Parameter(Mandatory)][string] $CoreExecutablePath,
-    [Parameter(Mandatory)][string] $VerifierExecutablePath,
-    [switch] $RequireAvx2Disabled
+    [Parameter(Mandatory)][string] $VerifierExecutablePath
 )
 $ErrorActionPreference = 'Stop'
-# AVX2 無効時の試験では、親プロセスの実状態と子プロセスへ渡す設定を確認します。
-if ($RequireAvx2Disabled -and ([System.Runtime.Intrinsics.X86.Avx2]::IsSupported -or $env:DOTNET_EnableAVX2 -ne '0')) {
-    throw 'Start this test with DOTNET_EnableAVX2=0 before launching PowerShell.'
-}
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ('contents-install-flow-' + [Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixtureRoot)
 $owned = [Collections.Generic.List[Diagnostics.Process]]::new()
@@ -142,7 +137,6 @@ roots = ["$content"]
         if ($failure -in @('permissions','register','recovery') -and $observed.Contains('start')) { throw 'Start continued after failed permissions, registration or recovery configuration.' }
     }
     Write-Output 'PASS: two isolated Core processes install/create/join through UDP, preflight diagnostics retained, wrong RID/changed configuration rejected, fake OS permissions/registration/recovery, failed permissions/registration/recovery/start/Ready never succeeds.'
-    if ($RequireAvx2Disabled) { Write-Output 'PASS: installation verification and both Core processes completed with DOTNET_EnableAVX2=0.' }
 } catch {
     $testFailure = $_.Exception
     throw

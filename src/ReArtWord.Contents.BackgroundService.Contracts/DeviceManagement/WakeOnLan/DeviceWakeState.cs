@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
+
 namespace ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.WakeOnLan;
 
 /// <summary>ホスト単位の選択と、停止前に保持すべきNIC情報です。</summary>
@@ -16,7 +18,8 @@ public sealed record DeviceWakeState(DeviceWakeSelection Selection, DeviceWakeIn
         if (128 < Inventory.Interfaces.Count || 256 < Inventory.Addresses.Count
             || Inventory.Interfaces.Any(item => item is null || !Guid.TryParse(item.Id, out _) || item.Name is null || 256 < item.Name.Length || item.MacAddress is null || 64 < item.MacAddress.Length)
             || Inventory.Interfaces.Select(item => item.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Inventory.Interfaces.Count
-            || Inventory.Addresses.Any(item => item is null || item.PrefixLength is < 0 or > 32 || !System.Net.IPAddress.TryParse(item.Address, out System.Net.IPAddress? ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
+            || Inventory.Addresses.Any(item => item is null || !IntegerRange.Contains(item.PrefixLength, 0, 32)
+                || !System.Net.IPAddress.TryParse(item.Address, out System.Net.IPAddress? ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork))
         {
             throw new ArgumentException("Device.InvalidWakeInventory");
         }

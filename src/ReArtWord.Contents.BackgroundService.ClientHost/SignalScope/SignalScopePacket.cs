@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.SignalScope;
 
@@ -19,14 +20,15 @@ internal sealed record SignalScopePacket(SignalScopeRow Row, string Details, byt
             throw new InvalidDataException("Invalid captured packet frame.");
         }
         int length = BinaryPrimitives.ReadInt32BigEndian(frame[1..]);
-        if (length is < 2 or > 131072 || frame.Length < length + 5 || 9000 < frame.Length - length - 5)
+        if (length < 2 || 131072 < length || frame.Length < length + 5 || 9000 < frame.Length - length - 5)
         {
             throw new InvalidDataException("Invalid captured packet boundaries.");
         }
         Metadata metadata = JsonSerializer.Deserialize<Metadata>(frame.Slice(5, length), JsonOptions) ?? throw new InvalidDataException("Missing captured packet metadata.");
         string sourceId = Bounded(metadata.SourceId, 4096), observation = Bounded(metadata.ObservationPoint, 4096), time = Bounded(metadata.Time, 64);
         if (!DateTimeOffset.TryParse(time, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out _)
-            || metadata.SourcePort is < 0 or > 65535 || metadata.DestinationPort is < 0 or > 65535)
+            || (metadata.SourcePort is int sourcePort && !IntegerRange.Contains(sourcePort, 0, 65535))
+            || (metadata.DestinationPort is int destinationPort && !IntegerRange.Contains(destinationPort, 0, 65535)))
         {
             throw new InvalidDataException("Invalid captured packet endpoint or time.");
         }

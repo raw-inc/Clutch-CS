@@ -30,6 +30,7 @@ internal static partial class ApplicationFixtureWindow
                 Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Directory = Environment.CurrentDirectory,
                 Arguments = Environment.GetCommandLineArgs().Skip(1).ToArray(),
             }));
+
             File.Move(path + ".tmp", path);
             Stopwatch elapsed = Stopwatch.StartNew();
             string release = Path.Combine(AppContext.BaseDirectory, "release");

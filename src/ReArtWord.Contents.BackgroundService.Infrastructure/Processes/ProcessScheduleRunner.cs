@@ -10,8 +10,7 @@ internal sealed class ProcessScheduleRunner(ProcessScheduleStore store, TimeProv
     /// <summary>暦の受付時刻またはOS起動回を確認し、未受付の一回だけを実行します。</summary>
     /// <returns>次回と直近の実行結果です。</returns>
     internal async ValueTask<ProcessScheduleStatus> RunAsync(string application, ProcessSchedule schedule, ProcessSession session,
-        DateTimeOffset activatedAt, CancellationToken cancellationToken = default)
-    {
+        DateTimeOffset activatedAt, CancellationToken cancellationToken = default){
         DateTimeOffset now = clock.GetUtcNow();
         (SchedulePlan? calendar, string timeline) = ProcessSchedulePlan.Create(schedule, activatedAt);
         (string? version, ProcessScheduleCursor? current) = await store.ReadAsync(application, schedule.Id, cancellationToken).ConfigureAwait(false);
@@ -59,8 +58,7 @@ internal sealed class ProcessScheduleRunner(ProcessScheduleStore store, TimeProv
     /// <summary>別のOS起動を一度だけ受け付け、Core起動の遅延やログイン待ちは同じ予定として扱います。</summary>
     /// <returns>一回の受付結果、または起動前の待機状態です。</returns>
     private async ValueTask<ProcessScheduleStatus> RunBootAsync(string application, ProcessSchedule schedule, ProcessSession session,
-        string? version, ProcessScheduleCursor? current, string timeline, DateTimeOffset now, CancellationToken cancellationToken = default)
-    {
+        string? version, ProcessScheduleCursor? current, string timeline, DateTimeOffset now, CancellationToken cancellationToken = default){
         SystemBootSession? observation = boot();
         ProcessScheduleStatus status = ProcessSchedulePlan.BootStatus(schedule, current, observation, now);
         if (observation is not { } observedBoot || !schedule.Enabled)
@@ -116,8 +114,7 @@ internal sealed class ProcessScheduleRunner(ProcessScheduleStore store, TimeProv
     /// <summary>暦とPC起動の両予定で、同じ既起動・停止確認・起動の方針を使用します。</summary>
     /// <returns>副作用を実際に確認した結果です。</returns>
     private static async ValueTask<ProcessOperationResult> ExecuteAsync(ProcessSchedule schedule, ProcessSession session,
-        ProcessOperationResult observed, CancellationToken cancellationToken = default)
-    {
+        ProcessOperationResult observed, CancellationToken cancellationToken = default){
         if (observed.Outcome != EOutcome.Succeeded || observed.Status?.Running is null)
         {
             return new(EOutcome.Unknown, observed.Status, "process.previousStateUnconfirmed");

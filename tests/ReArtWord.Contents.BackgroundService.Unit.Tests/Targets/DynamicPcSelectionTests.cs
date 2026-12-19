@@ -34,6 +34,7 @@ public sealed class DynamicPcSelectionTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition definition = Definition();
         definition = definition with
         {
@@ -41,6 +42,7 @@ public sealed class DynamicPcSelectionTests
             Wires = [.. definition.Wires, new("source", CompletionPorts.Signal, "signal", "input1"),
                 new("signal", "start", "sink", "trigger"), new("source", "value", "sink", "value")],
         };
+
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, definition);
         bool[] choices = [true, false, true, false];
         ExecutionReport[] reports = await Task.WhenAll(choices.Select(choice => fixture.Engine.ExecuteAsync(workflow, "source",
@@ -72,6 +74,7 @@ public sealed class DynamicPcSelectionTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition definition = Definition();
         if (combinedIf)
         {
@@ -147,10 +150,12 @@ public sealed class DynamicPcSelectionTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition definition = Definition();
         string secondGate = "no";
         definition = definition with { Nodes = definition.Nodes.Select(node => string.Equals(node.Id, secondGate, StringComparison.Ordinal) ? node with { Type = "control.ifStart" }
                                                                                                                                             : node).ToArray() };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition), "source",
             new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(true) }, cancellationToken: timeout.Token);
@@ -190,6 +195,7 @@ public sealed class DynamicPcSelectionTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = Definition();
         string second = "no";
         definition = definition with { Nodes = definition.Nodes.Select(node =>
@@ -200,6 +206,7 @@ public sealed class DynamicPcSelectionTests
             }
             return node;
         }).ToArray() };
+
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, definition);
         _ = await fixture.Engine.ExecuteAsync(workflow, "source", new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(true) }).ConfigureAwait(true);
         Assert.Equal(2, calls);

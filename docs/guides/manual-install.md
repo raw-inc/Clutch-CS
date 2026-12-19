@@ -4,10 +4,11 @@
 
 以下は **Windows x64の新規PCを2台使う手順**です。最初の PC でクラスターを作成し、その PC を起動したまま 2 台目を参加させてください。クラスターに参加する CoreService の単位を「ピア」と呼びます。
 
-CoreService の起動設定で、参加するクラスターを指定してください。ClientHost の **Select connection** は、管理画面の接続先を選ぶ操作です。管理画面を使うだけの PC には ClientHost を配置してください。
+CoreService の起動設定で、参加するクラスターを指定してください。ClientHost の「接続先を選択」では、管理画面の接続先だけが変わります。管理画面を使うだけの PC には ClientHost を配置してください。
 
 ## 1. 配布物とLANを用意する
 
+- 両方の PC で AVX2 が利用できることを確認してください。仮想マシンの場合はゲスト OS で確認してください。
 - 配布担当から、対象PC用の**自己完結型の配布一式**を用意してください。まだない場合は、[配布物を作成する](../development/distribution.md)をビルドPCで実行してください。導入先に.NET SDK／.NET Runtimeを別途インストールする必要はありません。
 - 導入先には **PowerShell 7**を[Microsoftの導入手順](https://learn.microsoft.com/en-us/powershell/scripting/install/install-powershell-on-windows)から用意し、インストール時は管理者として起動してください。Windows 標準の PowerShell 5.1 には対応していません。導入スクリプトは、登録前に対象の OS・CPU アーキテクチャ（RID）を検証します。
 - 各PCに、参加先LANの安定した IPv4 アドレスを割り当ててください。PC同士でUDPブロードキャストが届くネットワークを使用してください。異なるサブネット／VLANをルーター越しに指定するだけでは発見できません。
@@ -179,13 +180,17 @@ Start-Process -FilePath 'C:\Clutch-CS\package\files\client\Clutch-CS.ClientHost.
 
 ブラウザーで **<http://127.0.0.1:5081/dashboard>** を開き、次の順に操作してください。画面の既定言語は英語です。
 
-1. 右上の **Select connection** を開いてください。
-2. **NIC** と **IPv4 on this interface** に、画面を動かしているPC自身のLAN 用 NIC・IP を選択してください。PC Aから見る場合はPC AのIPです。
-3. **Broadcast address** を `192.168.1.255`、**UDP port shared with Core** を `47740` にし、**Add or update this network** を押してください。
-4. 観測された `clutch-cluster` の `peer-a` または `peer-b` にある **Connect to this cluster and peer** を押してください。
-5. Dashboardの **Selected cluster** で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditorの上段にはクラスター、下段にはそのクラスターのワークフローが表示されます。
+1. ヘッダーの「接続先を選択」（Select connection）を押してください。接続済みの場合は、Cluster 名と Peer 名が表示されているボタンを押してください。
+2. 「ネットワーク設定」を開き、「NIC」と「このNICのIPv4」で ClientHost を起動した PC の LAN 用 NIC と IP アドレスを選択してください。
+3. 「ブロードキャスト先」に `192.168.1.255`、「Coreと共有するUDPポート」に `47740` を入力し、「このネットワークを追加・更新」を押してください。
+4. `clutch-cluster` の `peer-a` または `peer-b` の行で「接続」を押してください。
+5. Dashboard の「選択中の Cluster」で `peer-a` と `peer-b` の両方が `Ready`、ホストが 2 台であることを確認してください。WorkflowEditor では、Cluster を選ぶとその Cluster のワークフローが一覧に表示されます。
 
-新規クラスターにワークフローがないのは正常です。WorkflowEditorで作成し、**Save & share** で保存・共有してください。保存・共有・有効化の結果を確認してから、もう一方のピアでも同じ定義を取得できることを確認できます。
+PC A で ClientHost を起動した場合の設定例です。
+
+![PC A の Network settings。IPv4 は 192.168.1.10/24、Broadcast address は 192.168.1.255、UDP port は 47740](../images/network-manual.png)
+
+新規クラスターにワークフローがないのは正常です。[WorkflowEditor で作成し、保存してください](workflows.md#保存して反映する)。保存・共有・有効化の結果を確認してから、もう一方のピアでも同じ定義を取得できることを確認できます。
 
 ClientHostの接続設定は、既定でユーザーの `%LOCALAPPDATA%\ReArtWord\Contents\Client` に保存されます。明示する場合は `--state <保存先>` を指定してください。CoreServiceのサービス起動だけではClientHostは起動しません。ブラウザーに画面資材が保存されていると、ClientHost停止中も画面自体は開きますが、クラスター一覧や実測値は取得できません。GUIやClientHostを閉じてもCoreServiceは継続します。
 
@@ -199,11 +204,11 @@ Windowsでログオン時にDashboardの監視を復元する場合は、実際�
 
 手動で開く場合は同じ引数を `Start-Client.ps1` に渡してください。Start-Client.ps1 は実行ファイルと保存先を確認し、ClientHost が起動していなければ起動を待ってからブラウザーを開きます。配布物の場所を変えた場合は、自動起動の登録も新しい実行物の場所へ更新してください。
 
-複数NICから独立したクラスターをまとめて見る場合も、ClientHostのHTTP URLは一つにできます。**Select connection** で各NIC・IPv4・ブロードキャスト・UDPポートを指定し、**Add or update this network** で追加してください。設定済みの他NICの監視は続きます。**Stop discovery** はその割当だけを解除します。
+複数の NIC を使う場合も、一つの ClientHost から各ネットワークのクラスターを確認できます。「ネットワーク設定」で NIC ごとに IPv4 アドレス、ブロードキャスト先、UDP ポート番号を指定し、「このネットワークを追加・更新」を押してください。「この監視を停止」を押すと、選択したネットワークの監視だけを終了します。
 
 各クラスターの専用NICは維持され、管理要求・内部状態操作・元要求の結果照会も、対象ピアを一意に観測したNICへ送ります。同じクラスター・ピアへの複数経路や複数実体が観測される場合は、暗黙に経路を選びません。
 
-**All clusters** の **Cluster health** 一覧には、クラスターごとの稼働状態、Readyピア数、今回確認できたピア数、コーディネーター、最終確認時刻を表示します。単一・全クラスター概要とも一度に128ピアまで状態を照会し、複数のクラスターを同じページで確認できます。状態照会の応答と実体が一致した結果だけを確認済みとし、古い値・取得失敗・128ピアの取得範囲外は未確認です。
+**All Clusters** の「Cluster の状態」には、クラスターごとの稼働状態、Readyピア数、今回確認できたピア数、コーディネーター、最終確認時刻を表示します。単一・全クラスター概要とも一度に128ピアまで状態を照会し、複数のクラスターを同じページで確認できます。状態照会の応答と実体が一致した結果だけを確認済みとし、古い値・取得失敗・128ピアの取得範囲外は未確認です。
 
 発見後に見えなくなったクラスターは1分間保持して通信不能を示します。
 

@@ -47,6 +47,7 @@ public sealed class UpdateHealthProbeTests
             ClusterResponse response = new(EOutcome.Succeeded, NodeValue.FromObject(reply));
             await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
+
         target.Start();
         int startTimeout = expire ? 100
                                   : 20000;

@@ -83,7 +83,7 @@ public sealed class DesktopTrayProcessTests
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string path = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration
-            + "/net10.0/Clutch-CS.CoreService.exe", AppContext.BaseDirectory);
+            + "/net11.0/Clutch-CS.CoreService.exe", AppContext.BaseDirectory);
         ProcessStartInfo start = new(path) { UseShellExecute = false, CreateNoWindow = true };
         start.ArgumentList.Add("--desktop-worker");
         start.ArgumentList.Add(pipe);

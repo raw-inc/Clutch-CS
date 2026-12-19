@@ -25,7 +25,7 @@ public sealed class WorkflowSampleTests
         {
             string text = await File.ReadAllTextAsync(path).ConfigureAwait(true);
             WorkflowDefinition? definition;
-            if (text.TrimStart().StartsWith('{'))
+            if (text.TrimStart().StartsWith('{', StringComparison.Ordinal))
             {
                 definition = JsonSerializer.Deserialize<WorkflowDefinition>(text, ContractJson.Options);
             }

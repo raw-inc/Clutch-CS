@@ -249,6 +249,10 @@ public sealed partial class NodePreviewPanel
                 await media.InvokeVoidAsync("clear", UiCancellation).ConfigureAwait(true);
             }
         }
+        catch (JSException)
+        {
+            problem = "preview.unavailable";
+        }
         finally
         {
             mediaGate.Release();
@@ -302,6 +306,10 @@ public sealed partial class NodePreviewPanel
         }
         catch (JSDisconnectedException)
         {
+        }
+        catch (JSException)
+        {
+            problem = "preview.unavailable";
         }
         finally
         {

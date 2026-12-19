@@ -188,6 +188,7 @@ public sealed class WorkflowHistoryCodecTests
         {
             ["text"] = text, ["number"] = number, ["binary"] = NodeValue.FromBytes(new byte[] { 0, 255, 7 }),
         });
+
         ExecutionReport report = new(Guid.NewGuid(), "flow", "revision", outcome, now, now.AddMilliseconds(10),
             Enumerable.Range(0, 4).Select(index => new NodeExecutionReport("node-" + index, outcome, [new("peer", result)])).ToArray());
         return new(sequence, new(report));

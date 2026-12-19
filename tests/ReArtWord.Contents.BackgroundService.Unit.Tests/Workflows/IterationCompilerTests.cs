@@ -22,6 +22,7 @@ public sealed class IterationCompilerTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(context.Inputs["value"], "false"));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = IterationTests.Definition(end: false);
         definition = definition with
@@ -29,6 +30,7 @@ public sealed class IterationCompilerTests
             Nodes = [.. definition.Nodes, WorkflowFixture.Definition("inactive") with { Target = new(EExecutionScope.Any, ["absent"]) }],
             Wires = [.. definition.Wires, new("body", "value", "inactive", "value", "true")],
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(3, calls);
@@ -45,6 +47,7 @@ public sealed class IterationCompilerTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = IterationTests.Definition(end: false);
         definition = definition with { Wires = [new("each", "item", "body", "value", "failure")] };
@@ -67,6 +70,7 @@ public sealed class IterationCompilerTests
             Nodes = [original.Nodes[0], WorkflowFixture.Definition("inner", IterationNodeTypes.ForEach), original.Nodes[1], original.Nodes[2]],
             Wires = [new("each", "item", "inner", "value"), new("inner", "item", "body", "value"), new("body", "value", "end", "value"), new("each", "loop", "end", "loop")],
         };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Null(compiled.Workflow);
         Assert.Contains(compiled.Issues, issue => string.Equals(issue.Code, "iteration.endScope", StringComparison.Ordinal));
@@ -85,6 +89,7 @@ public sealed class IterationCompilerTests
             Nodes = [.. original.Nodes, original.Nodes[0] with { Id = "other" }],
             Wires = [.. original.Wires, new("other", "item", "body", "trigger")],
         };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Null(compiled.Workflow);
         Assert.Contains(compiled.Issues, issue => string.Equals(issue.Code, "iteration.crossing", StringComparison.Ordinal));
@@ -103,6 +108,7 @@ public sealed class IterationCompilerTests
             Nodes = [.. original.Nodes, WorkflowFixture.Definition("after")],
             Wires = [.. original.Wires, new("each", "result", "after", "value"), new("after", "value", "body", "trigger")],
         };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Null(compiled.Workflow);
         Assert.Contains(compiled.Issues, issue => string.Equals(issue.Code, "iteration.dependencyCycle", StringComparison.Ordinal));
@@ -136,6 +142,7 @@ public sealed class IterationCompilerTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(context.Inputs["value"]));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = IterationTests.Definition();
         definition = definition with { Nodes = [.. definition.Nodes, WorkflowFixture.Definition("blocked")], Wires = [.. definition.Wires, new("each", "item", "blocked", "value")] };

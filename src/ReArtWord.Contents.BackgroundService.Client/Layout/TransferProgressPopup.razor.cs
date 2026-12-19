@@ -100,8 +100,7 @@ public sealed partial class TransferProgressPopup
 
     /// <summary>レイアウトの定期取得を利用し、閉じている間や取得中は追加要求を送りません。</summary>
     /// <returns>実行中、または今回開始する一回の読み取りです。</returns>
-    // 抑制理由: 読取りTaskを所有フィールドへ保持して返し、DisposeAsyncでも完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "readingへ保持して呼出元へ返し、DisposeAsyncでもawaitします。")]
+    // 呼び出し元と画面の破棄処理の両方が、同じ読み取りの完了を待てるようにします。
     internal Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         if (ComponentDisposed || !open || !reading.IsCompleted)

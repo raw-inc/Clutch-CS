@@ -22,9 +22,8 @@ internal static class DesktopWorker
     /// <summary>親が所有するローカルpipeへ接続し、切断ですべて停止します。</summary>
     /// <remarks>注釈の共有名は内部呼出しでのみ指定し、通常起動では既定のセッション共有を使います。</remarks>
     /// <returns>接続の終了です。</returns>
-    // 抑制理由: 映像・音声・生存・カーソル通知をfinallyで回収してからpipe、入力、sendを解放します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "保持した映像を切替時、接続寿命の全taskをfinallyでawaitします。"),
-     SuppressMessage("Reliability", "CA2025", Justification = "finallyで全taskをawaitしてから借用資源を解放します。") ]
+    // 抑制理由: 映像・音声・生存通知・カーソル通知の終了を待ってから、共有のパイプと送信資源を解放します。
+    [SuppressMessage("Reliability", "CA2025", Justification = "finallyで全taskをawaitしてから借用資源を解放します。")]
     internal static async Task RunAsync(string pipeName, string executable, string? annotationGroup = null, CancellationToken cancellationToken = default)
     {
         using NamedPipeClientStream pipe = new(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
@@ -150,7 +149,7 @@ internal static class DesktopWorker
                 DesktopVideoSettings settings = DesktopVideoSettings.FromWire(BinaryPrimitives.ReadInt32BigEndian(message.AsSpan(20)), codec == 1) with { CodecDetails = codecDetails };
                 codecDetails?.Validate(codec == 1);
                 settings.Validate();
-                if (selected < -1 || monitors.Length <= selected || codec is < 0 or > 2)
+                if (selected < -1 || monitors.Length <= selected || codec is not (0 or 1 or 2))
                 {
                     throw new InvalidDataException("Unknown desktop monitor.");
                 }
@@ -234,8 +233,7 @@ internal static class DesktopWorker
     /// <summary>一画面の失敗で接続を閉じ、残りのencoderも停止します。</summary>
     /// <returns>全画面タスクの回収です。</returns>
     private static async Task CaptureAsync(IReadOnlyList<DesktopMonitor> monitors, DesktopEncoding?[] encoders, string executable, Stream pipe,
-        SemaphoreSlim send, CancellationTokenSource capture, CancellationTokenSource lifetime, DesktopFault fault, DesktopVideoSettings settings, CancellationToken cancellationToken = default)
-    {
+        SemaphoreSlim send, CancellationTokenSource capture, CancellationTokenSource lifetime, DesktopFault fault, DesktopVideoSettings settings, CancellationToken cancellationToken = default){
         Task[] tasks = monitors.Select(monitor => DesktopVideo.RunAsync(executable, monitor, encoders[monitor.Id]!, pipe, send, settings, lifetime.Token, cancellationToken)).ToArray();
         try
         {

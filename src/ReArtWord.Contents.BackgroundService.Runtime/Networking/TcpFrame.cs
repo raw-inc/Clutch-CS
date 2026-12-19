@@ -64,7 +64,7 @@ public static class TcpFrame
     private static async Task<byte[]?> ReadCoreAsync(Stream stream, string framing, int maximum, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        if (maximum is < 1 or > 536870912)
+        if (maximum < 1 || 536870912 < maximum)
         {
             throw new FormatException("TCP受信上限が不正です。");
         }

@@ -286,6 +286,7 @@ public sealed class NodeExecutor
                 Hooks = request.Hooks,
                 ContractVersion = NodeBehaviorContracts.Expected(request.Node),
             };
+
             await NodeExecutionLog.WriteInputsAsync(log, peers.LocalPeerId, clock, request, CancellationToken.None).ConfigureAwait(false);
             lifetime.Token.ThrowIfCancellationRequested();
             result = await overlap.ExecuteAsync(request.WorkflowId, request.Node.Id, peers.LocalPeerId, request.Node.Overlap, async token =>

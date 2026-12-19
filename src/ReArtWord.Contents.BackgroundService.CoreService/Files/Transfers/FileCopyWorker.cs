@@ -42,6 +42,7 @@ internal sealed class FileCopyWorker(PeerManagementClient remote)
                 TotalBytes = manifest.Sum(entry => entry.Length),
                 UpdatedAt = DateTimeOffset.UtcNow
             };
+
             report(job);
             phase = "destination preparation";
             using FileTransferClient destinationClient = await remote.OpenFileTransferAsync(request.Destination, cancellationToken).ConfigureAwait(false);
@@ -72,6 +73,7 @@ internal sealed class FileCopyWorker(PeerManagementClient remote)
                         BytesCopied = job.BytesCopied + chunk.Data.Length,
                         UpdatedAt = DateTimeOffset.UtcNow
                     };
+
                     report(job);
                 }
                 while (offset < info.Length);

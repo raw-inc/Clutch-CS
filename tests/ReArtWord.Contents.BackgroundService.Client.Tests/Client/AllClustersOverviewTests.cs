@@ -82,6 +82,7 @@ public sealed class AllClustersOverviewTests
                 }
             }
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry overview = new(new(client, new(clock)));
         await overview.RefreshAsync(timeout.Token);
@@ -113,6 +114,7 @@ public sealed class AllClustersOverviewTests
             }
             return await ResponseAsync(request, catalog, Guid.NewGuid(), clock.GetUtcNow(), token).ConfigureAwait(false);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry overview = new(new(client, new(clock)));
         await overview.RefreshAsync();
@@ -217,6 +219,7 @@ public sealed class AllClustersOverviewTests
             }
             return await ResponseAsync(request, catalog, Guid.NewGuid(), clock.GetUtcNow(), token).ConfigureAwait(false);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry overview = new(new(client, new(clock)));
         await overview.RefreshAsync();
@@ -269,6 +272,7 @@ public sealed class AllClustersOverviewTests
             }
             return ResponseAsync(request, [cluster], Guid.NewGuid(), clock.GetUtcNow(), token);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry overview = new(new(client, new(clock)));
         await overview.RefreshAsync();
@@ -297,6 +301,7 @@ public sealed class AllClustersOverviewTests
             }
             return ResponseAsync(request, [cluster], Guid.NewGuid(), clock.GetUtcNow(), token);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry overview = new(new(client, new(clock)));
         await overview.RefreshAsync();

@@ -20,8 +20,7 @@ public sealed record ClusterRequest(Guid Id, string Kind, string TargetPeerId, G
     /// <summary>新しい時刻付きIDと受付期限を、一回の時刻取得から作成します。</summary>
     /// <returns>IDの生成日時と受付期間の基準が一致する要求です。</returns>
     public static ClusterRequest Start(string kind, string targetPeerId, Guid targetInstanceId, TimeSpan lifetime,
-        NodeValue payload, TimeProvider? timeProvider = null)
-    {
+        NodeValue payload, TimeProvider? timeProvider = null){
         Contracts.Execution.RequestAdmission admission = Contracts.Execution.RequestAdmission.Start(timeProvider ?? TimeProvider.System, lifetime);
         return new(Guid.CreateVersion7(admission.SourceNow), kind, targetPeerId, targetInstanceId, admission.ExpiresAt, payload) { Admission = admission };
     }
@@ -29,8 +28,7 @@ public sealed record ClusterRequest(Guid Id, string Kind, string TargetPeerId, G
     /// <summary>新規要求の本文と受付期間を発行時に固定します。保存済み要求の再送には使いません。</summary>
     /// <returns>時計が補正されても、発行からの経過時間で期限を守る要求です。</returns>
     public static ClusterRequest Start(Guid id, string kind, string targetPeerId, Guid targetInstanceId, TimeSpan lifetime,
-        NodeValue payload, TimeProvider? timeProvider = null)
-    {
+        NodeValue payload, TimeProvider? timeProvider = null){
         Contracts.Execution.RequestAdmission admission = Contracts.Execution.RequestAdmission.Start(timeProvider ?? TimeProvider.System, lifetime);
         return new(id, kind, targetPeerId, targetInstanceId, admission.ExpiresAt, payload) { Admission = admission };
     }

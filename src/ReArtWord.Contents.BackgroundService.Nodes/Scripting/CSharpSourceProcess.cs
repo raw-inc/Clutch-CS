@@ -13,8 +13,7 @@ internal static class CSharpSourceProcess
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW333", Justification = "強制停止を協調取消の成功として返しません。"),
      System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2219", Justification = "後始末で停止不明が判明した場合は通常取消を上書きして報告します。")]
     internal static async Task RunAsync(ScriptHostCommand host, ScriptWorkspace workspace, CSharpWorkerRequest request, long memory,
-        Func<JsonElement, CancellationToken, ValueTask<bool>> receive, CancellationToken cancellationToken = default)
-    {
+        Func<JsonElement, CancellationToken, ValueTask<bool>> receive, CancellationToken cancellationToken = default){
         string name = "contents-script-" + Guid.NewGuid().ToString("N");
         using NamedPipeServerStream pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
         string input = await workspace.WriteAsync(request with { SourcePipe = name }, 16777216, cancellationToken).ConfigureAwait(false);

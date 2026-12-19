@@ -81,6 +81,7 @@ public sealed class FleetUpdateBannerTests
             FleetUpdateView result = view with { Completed = 2 < calls };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new FleetUpdateOverview([result], []), options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler, disposeHandler: false) { BaseAddress = new Uri("http://localhost") };
         FleetUpdateProgress progress = new(new(http));
         await progress.RefreshAsync().ConfigureAwait(true);

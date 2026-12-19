@@ -265,13 +265,11 @@ public sealed partial class NodeGraph
         {
             ports.Add(common);
         }
-
         if (outbound && descriptor?.Kind == ENodeKind.Source)
         {
             ports.Add("source");
         }
-
-        if (!outbound && nodeId is not null)
+        else if (!outbound && nodeId is not null)
         {
             ports.AddRange(GraphSettingPorts.Collapsed(Model.Draft.Document, nodeId, descriptor, ShowDetails));
         }
@@ -341,10 +339,4 @@ public sealed partial class NodeGraph
         }
         return GraphPresentation.Path(from, to, View.WireShape, detour);
     }
-
-    /// <summary>ブラウザーの表示座標をキャンバス内の座標へ変換します。</summary>
-    /// <returns>倍率と表示位置を反映したキャンバス座標です。</returns>
-    // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
-    public async Task<NodePosition> ClientToGraphAsync(double x, double y) => await Script.InvokeAsync<NodePosition>("contentsBrowser.point", UiCancellation, canvas, x, y).ConfigureAwait(true);
 }

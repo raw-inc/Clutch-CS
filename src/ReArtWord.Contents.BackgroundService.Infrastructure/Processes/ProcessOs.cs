@@ -45,6 +45,7 @@ internal static partial class ProcessOs
             WindowStyle = definition.Launch?.Window switch { EProcessWindowMode.NoWindow => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal },
             WorkingDirectory = definition.WorkingDirectory,
         };
+
         foreach (string argument in definition.Arguments)
         {
             start.ArgumentList.Add(argument);
@@ -242,8 +243,7 @@ internal static partial class ProcessOs
 
     /// <summary>OSが公開する起動時刻とPIDを一つの識別子にします。</summary>
     /// <returns>別のプロセスに再利用されるPIDだけでは一致しない識別子です。</returns>
-    // 抑制理由: BCLのProcess.StartTimeだけがOS起動時刻を公開するため、取得直後にUTCのDateTimeOffsetへ変換します。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "PID再利用防止に必要なBCL起動時刻を直ちにDateTimeOffsetへ変換します。")]
+    // PID が再利用された別のプロセスと区別するため、開始時刻を UTC に揃えます。
     internal static ProcessIdentity Identity(Process process)
     {
         return new ProcessIdentity(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));

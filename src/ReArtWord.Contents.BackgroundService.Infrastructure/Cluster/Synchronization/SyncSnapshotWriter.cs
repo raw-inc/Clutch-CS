@@ -12,8 +12,7 @@ internal static class SyncSnapshotWriter
     /// <summary>元ファイルから不足区分だけを書き出し、新しい本文と索引を一緒に返します。</summary>
     /// <returns>元の実体・期限を維持した差分マニフェストと索引です。</returns>
     internal static async Task<(SyncManifest Manifest, SyncSnapshotIndex Index)> NarrowAsync(SyncExport source, string path, IReadOnlyList<string> knownHashes,
-        long maximumBytes, CancellationToken cancellationToken = default)
-    {
+        long maximumBytes, CancellationToken cancellationToken = default){
         using SyncSnapshotStream stream = new(path, maximumBytes);
         using FileStream input = new(source.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 65536);
         SyncSnapshotIndex index = Copy(input, stream, source.Index, source.Hashes, knownHashes, cancellationToken);
@@ -26,8 +25,7 @@ internal static class SyncSnapshotWriter
     /// <summary>先行状態と従来の固定書出しを同じwriterへ接続します。</summary>
     /// <returns>実際に転送する本文と索引です。</returns>
     internal static Task<(string[] Hashes, SyncSnapshotIndex Index)> WriteSourceAsync(Stream stream, IDurableRepository repository, SyncPreparedExport? prepared,
-        RepositorySnapshot? supplied, bool inventory, SyncInventoryRequest? known, bool retirementRanges, CancellationToken cancellationToken = default)
-    {
+        RepositorySnapshot? supplied, bool inventory, SyncInventoryRequest? known, bool retirementRanges, CancellationToken cancellationToken = default){
         Task<(string[] Hashes, SyncSnapshotIndex Index)> Write(SnapshotExport source)
         {
             if (!retirementRanges)
@@ -50,8 +48,7 @@ internal static class SyncSnapshotWriter
     /// <summary>保持境界の重なりと固定指紋を使い、必要な区分だけを一度書き出します。</summary>
     /// <returns>元の全区分指紋と実際に書いた本文の索引です。</returns>
     internal static (string[] Hashes, SyncSnapshotIndex Index) WriteSelected(Stream stream, SnapshotExport source, bool inventory, SyncInventoryRequest? known,
-        IReadOnlyList<string>? fixedHashes, CancellationToken cancellationToken)
-    {
+        IReadOnlyList<string>? fixedHashes, CancellationToken cancellationToken){
         bool full = known is null || !SyncInventory.Overlaps(source.Snapshot.HistoryBoundary, known.Boundary);
         if (full && fixedHashes is null)
         {
@@ -85,8 +82,7 @@ internal static class SyncSnapshotWriter
     /// <summary>同じ読取り取引の本文だけを使用し、履歴全体のDTOを作りません。</summary>
     /// <returns>書き出したJSONの要素索引です。</returns>
     internal static SyncSnapshotIndex Write(Stream stream, SnapshotExport export, IReadOnlyList<string> hashes, IReadOnlyList<string>? known, CancellationToken cancellationToken,
-        List<(Guid Id, string Hash)>? observed = null)
-    {
+        List<(Guid Id, string Hash)>? observed = null){
         RepositorySnapshot snapshot = export.Snapshot;
         bool[] selected = Select(hashes, known);
         Dictionary<string, IReadOnlyList<SyncSnapshotRange>> sections = new(StringComparer.Ordinal);
@@ -99,6 +95,7 @@ internal static class SyncSnapshotWriter
             observed?.Add((receipt.OperationId, receipt.Hash(value)));
             JsonSerializer.Serialize(output, value);
         });
+
         WriteArray(nameof(snapshot.OperationOwners), snapshot.OperationOwners, owner => SyncInventory.ReceiptBucket(owner.OperationId), (output, value) => JsonSerializer.Serialize(output, value));
         WriteArray(nameof(snapshot.CausalEntries), snapshot.CausalEntries, entry => SyncInventory.KeyBucket(entry.Scope, entry.Key), (output, value) => JsonSerializer.Serialize(output, value));
         WriteArray(nameof(snapshot.LegacyEntries), snapshot.LegacyEntries, entry => SyncInventory.KeyBucket(entry.Scope, entry.Key), (output, value) => JsonSerializer.Serialize(output, value));

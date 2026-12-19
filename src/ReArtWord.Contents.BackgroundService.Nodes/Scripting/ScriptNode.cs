@@ -55,17 +55,18 @@ internal sealed class ScriptNode : IActionNode
             "maxMemoryMb":{"type":"integer","minimum":64,"maximum":4096,"default":256}}}
             """)) { HasAsyncCompletion = true };
         JsonObject schema = JsonNode.Parse(Descriptor.SettingsSchema.GetRawText())!.AsObject();
+        JsonObject properties = schema["properties"]!.AsObject();
         if (!python)
         {
-            schema["properties"]!.AsObject().Remove("pythonPath");
+            properties.Remove("pythonPath");
         }
         if (!javascript)
         {
-            schema["properties"]!.AsObject().Remove("nodePath");
-        }
-        if (!python && !javascript)
-        {
-            schema["properties"]!.AsObject().Remove("manualContract");
+            properties.Remove("nodePath");
+            if (!python)
+            {
+                properties.Remove("manualContract");
+            }
         }
         Descriptor = Descriptor with { SettingsSchema = JsonSerializer.SerializeToElement(schema) };
     }
@@ -177,14 +178,7 @@ internal sealed class ScriptNode : IActionNode
             {
                 JavaScriptRuntime.ValidateNumbers(arguments.Json);
             }
-            if (arguments.DataType is not null)
-            {
-                arguments = PathTypeMetadata.Apply(arguments, arguments.DataType, OperatingSystem.IsWindows());
-            }
-            if (PathTypeMetadata.Copy(argumentType) is not null)
-            {
-                arguments = PathTypeMetadata.Apply(arguments, argumentType, OperatingSystem.IsWindows());
-            }
+            arguments = ApplyArgumentPaths(arguments, argumentType);
             JsonObject supplied = JsonNode.Parse(arguments.Json.GetRawText())!.AsObject();
             foreach (string name in contract.Arguments.Keys)
             {
@@ -330,5 +324,20 @@ internal sealed class ScriptNode : IActionNode
             }
         }
         return NodeValue.FromObject(supplied);
+    }
+
+    /// <summary>入力値の型情報を適用してから、引数の宣言に従ってパスを補います。</summary>
+    /// <returns>両方の型情報を反映した引数です。</returns>
+    private static NodeValue ApplyArgumentPaths(NodeValue arguments, ValueTypeDefinition argumentType)
+    {
+        if (arguments.DataType is not null)
+        {
+            arguments = PathTypeMetadata.Apply(arguments, arguments.DataType, OperatingSystem.IsWindows());
+        }
+        if (PathTypeMetadata.Copy(argumentType) is not null)
+        {
+            arguments = PathTypeMetadata.Apply(arguments, argumentType, OperatingSystem.IsWindows());
+        }
+        return arguments;
     }
 }

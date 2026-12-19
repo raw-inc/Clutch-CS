@@ -14,6 +14,20 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Values;
 /// <summary>Pathを文字列として運び、区切り・型情報・不正入力の境界を確認します。</summary>
 public sealed class PathValueTests
 {
+    /// <summary>Windows の番号付き予約名と、よく似た通常のファイル名を区別します。</summary>
+    [Fact]
+    public void NumberedDeviceNamesRequireExactlyOneReservedDigit()
+    {
+        foreach (string reserved in new[] { "COM1.txt", "lpt9.log", "COM¹", "LPT².bin", "COM³" })
+        {
+            Assert.Equal("path.reservedName", Assert.Throws<FormatException>(() => PathValues.Normalize(reserved)).Message);
+        }
+        foreach (string name in new[] { "COM0.txt", "LPT10", "COM４", "LPT⁴.bin" })
+        {
+            Assert.Equal(name, PathValues.Normalize(name));
+        }
+    }
+
     /// <summary>ルートを維持し、相対要素やUnicode名も区切りだけを正規化します。</summary>
     [Theory]
     [InlineData(@"C:\content\日本語.wav", "C:/content/日本語.wav")]

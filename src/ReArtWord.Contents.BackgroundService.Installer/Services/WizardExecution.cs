@@ -91,18 +91,7 @@ internal static class WizardExecution
                 state.Selected[index] = target with { Installation = record };
             }
         }
-        if (state.Operation == EInstallerOperation.Repair && state.Repair.Reinstall && !state.KeepDatabase)
-        {
-            foreach (ObservedTarget target in state.Selected)
-            {
-                bool survivor = state.Observed.Any(other => other.Binding == target.Binding && string.Equals(other.ClusterId, target.ClusterId, StringComparison.Ordinal)
-                    && !state.Selected.Any(selected => selected.Binding == other.Binding && string.Equals(selected.ClusterId, other.ClusterId, StringComparison.Ordinal) && string.Equals(selected.PeerId, other.PeerId, StringComparison.Ordinal)) && other.Peer?.Status == Contracts.Cluster.EPeerStatus.Ready);
-                if (!survivor)
-                {
-                    throw new InvalidDataException(state.Text("To retrieve data, leave at least one working installation unselected in each cluster.", "データを取り直すには、各クラスターに正常に動作する対象を1つ以上残してください。"));
-                }
-            }
-        }
+        ValidateRecoverySources(state);
     }
 
     /// <summary>対象別の結果を表示し、一つの失敗で結果全体を失いません。</summary>
@@ -211,8 +200,7 @@ internal static class WizardExecution
     /// <summary>Webクライアントは個別に更新し、依存するCoreの成功だけを引き継ぎます。</summary>
     /// <returns>このPCで更新できたクライアントです。</returns>
     internal static async Task<WebClientInstallation?> UpdateClientsAsync(InstallationViewModel state, Dictionary<ObservedTarget, UpdatePeerResult> cores,
-        StringBuilder report, StringBuilder details, IProgress<OperationProgress> progress, CancellationToken cancellationToken = default)
-    {
+        StringBuilder report, StringBuilder details, IProgress<OperationProgress> progress, CancellationToken cancellationToken = default){
         WebClientInstallation? local = null;
         foreach (ObservedWebClient selected in state.SelectedWebClients)
         {
@@ -298,4 +286,22 @@ internal static class WizardExecution
     /// <summary>段階・結果・操作IDを揃えて表示します。</summary>
     /// <returns>保存記録へ辿れる結果です。</returns>
     private static string Format(SetupResult result) => result.Outcome + " · " + result.Stage + Environment.NewLine + result.Detail + Environment.NewLine + result.Root + Environment.NewLine + "Operation: " + result.OperationId;
+
+    /// <summary>データを再取得する各クラスタに、復旧元として利用できるピアが残ることを確認します。</summary>
+    private static void ValidateRecoverySources(InstallationViewModel state)
+    {
+        if (state.Operation != EInstallerOperation.Repair || !state.Repair.Reinstall || state.KeepDatabase)
+        {
+            return;
+        }
+        foreach (ObservedTarget target in state.Selected)
+        {
+            bool survivor = state.Observed.Any(other => other.Binding == target.Binding && string.Equals(other.ClusterId, target.ClusterId, StringComparison.Ordinal)
+                && !state.Selected.Any(selected => selected.Binding == other.Binding && string.Equals(selected.ClusterId, other.ClusterId, StringComparison.Ordinal) && string.Equals(selected.PeerId, other.PeerId, StringComparison.Ordinal)) && other.Peer?.Status == Contracts.Cluster.EPeerStatus.Ready);
+            if (!survivor)
+            {
+                throw new InvalidDataException(state.Text("To retrieve data, leave at least one working installation unselected in each cluster.", "データを取り直すには、各クラスターに正常に動作する対象を1つ以上残してください。"));
+            }
+        }
+    }
 }

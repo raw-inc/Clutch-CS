@@ -159,7 +159,7 @@ public sealed class ScriptPackageProcessTests
     private static string NodeRuntime()
     {
         string variable = "CONTENTS_TEST_NODE";
-        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } configured)
+        if (Environment.GetEnvironmentVariable(variable) is { Length: not 0 } configured)
         {
             return configured;
         }

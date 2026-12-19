@@ -116,6 +116,7 @@ public sealed partial class InternalDataPanel
                         }
                     }
                 };
+
                 raw = retained!.Raw ?? JsonText(cached.Current.Value);
                 rawDirty = retained.Raw is not null;
                 command = retained.PendingCommandId;

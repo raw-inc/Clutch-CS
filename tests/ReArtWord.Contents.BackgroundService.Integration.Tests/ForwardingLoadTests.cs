@@ -14,7 +14,7 @@ public sealed class ForwardingLoadTests(ITestOutputHelper output)
     {
         int interval = 17;
         bool configured = int.TryParse(Environment.GetEnvironmentVariable("CONTENTS_PROBE_INTERVAL_MS"), out int requested);
-        if (configured && requested is >= 1 and <= 1000)
+        if (configured && 1 <= requested && requested <= 1000)
         {
             interval = requested;
         }

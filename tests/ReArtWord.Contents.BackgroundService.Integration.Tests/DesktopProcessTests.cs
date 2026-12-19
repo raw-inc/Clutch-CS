@@ -249,42 +249,49 @@ public sealed class DesktopProcessTests(Xunit.Abstractions.ITestOutputHelper out
             }
             while (!result.EndOfMessage);
             int kind = BinaryPrimitives.ReadInt32BigEndian(buffer);
-            if (kind == 8)
+            switch (kind)
             {
-                Assert.Fail("Desktop worker fault: " + System.Text.Encoding.UTF8.GetString(buffer, DesktopWire.HeaderSize, offset - DesktopWire.HeaderSize));
-            }
-            if (kind == 7)
-            {
-                using JsonDocument connection = JsonDocument.Parse(buffer.AsMemory(24, offset - 24));
-                Assert.True(connection.RootElement.GetProperty("localAudioMuted").GetBoolean());
-                Assert.True(connection.RootElement.GetProperty("cursorShapes").GetBoolean());
-                Assert.True(connection.RootElement.GetProperty("codecDetails").GetBoolean());
-                Assert.True(connection.RootElement.GetProperty("viewOnly").GetBoolean());
-            }
-            if (kind == 11)
-            {
-                Assert.Equal(4, DesktopWire.PayloadLength(buffer.AsSpan(0, 24)));
-                Assert.InRange(BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(24)), 0, (int)EDesktopCursorShape.Hidden);
-                if (cursorExpected)
+                case 8:
                 {
-                    cursorExpected = false;
-                    return offset;
+                    Assert.Fail("Desktop worker fault: " + System.Text.Encoding.UTF8.GetString(buffer, DesktopWire.HeaderSize, offset - DesktopWire.HeaderSize));
+                    break;
                 }
-            }
-            if (kind == 4)
-            {
-                using JsonDocument format = JsonDocument.Parse(buffer.AsMemory(24, offset - 24));
-                Assert.Equal(48000, format.RootElement.GetProperty("sampleRate").GetInt32());
-                Assert.Equal(2, format.RootElement.GetProperty("channels").GetInt32());
-                string opusFormat = "opus";
-                string? receivedFormat = format.RootElement.GetProperty("format").GetString();
-                if (string.Equals(receivedFormat, opusFormat, StringComparison.Ordinal))
+                case 7:
                 {
-                    Assert.True(compressedAudio);
-                    Assert.Equal(192, format.RootElement.GetProperty("bitrateKbps").GetInt32());
-                    opusAcknowledged = true;
+                    using JsonDocument connection = JsonDocument.Parse(buffer.AsMemory(24, offset - 24));
+                    Assert.True(connection.RootElement.GetProperty("localAudioMuted").GetBoolean());
+                    Assert.True(connection.RootElement.GetProperty("cursorShapes").GetBoolean());
+                    Assert.True(connection.RootElement.GetProperty("codecDetails").GetBoolean());
+                    Assert.True(connection.RootElement.GetProperty("viewOnly").GetBoolean());
+                    break;
                 }
-                audioFormatSeen = true;
+                case 11:
+                {
+                    Assert.Equal(4, DesktopWire.PayloadLength(buffer.AsSpan(0, 24)));
+                    Assert.InRange(BinaryPrimitives.ReadInt32BigEndian(buffer.AsSpan(24)), 0, (int)EDesktopCursorShape.Hidden);
+                    if (cursorExpected)
+                    {
+                        cursorExpected = false;
+                        return offset;
+                    }
+                    break;
+                }
+                case 4:
+                {
+                    using JsonDocument format = JsonDocument.Parse(buffer.AsMemory(24, offset - 24));
+                    Assert.Equal(48000, format.RootElement.GetProperty("sampleRate").GetInt32());
+                    Assert.Equal(2, format.RootElement.GetProperty("channels").GetInt32());
+                    string opusFormat = "opus";
+                    string? receivedFormat = format.RootElement.GetProperty("format").GetString();
+                    if (string.Equals(receivedFormat, opusFormat, StringComparison.Ordinal))
+                    {
+                        Assert.True(compressedAudio);
+                        Assert.Equal(192, format.RootElement.GetProperty("bitrateKbps").GetInt32());
+                        opusAcknowledged = true;
+                    }
+                    audioFormatSeen = true;
+                    break;
+                }
             }
             if (kind is 5 or 6)
             {

@@ -22,7 +22,7 @@ internal static class SqliteHistoryProtection
         {
             historyScope = "workflow.history:" + JsonSerializer.Deserialize<string[]>(key)![1];
         }
-        if (string.Equals(scope, operational, StringComparison.Ordinal) || string.Equals(scope, effective, StringComparison.Ordinal))
+        else if (string.Equals(scope, operational, StringComparison.Ordinal) || string.Equals(scope, effective, StringComparison.Ordinal))
         {
             historyScope = "cluster.operational.history";
         }
@@ -32,7 +32,7 @@ internal static class SqliteHistoryProtection
             command.Parameters.AddWithValue("$history", historyScope);
             command.ExecuteNonQuery();
         }
-        if (string.Equals(scope, snapshots, StringComparison.Ordinal))
+        else if (string.Equals(scope, snapshots, StringComparison.Ordinal))
         {
             command.CommandText = """
                 UPDATE history_candidates SET reviewed_hash=NULL WHERE eligible_after=9223372036854775807 AND kind='entry'
@@ -41,7 +41,7 @@ internal static class SqliteHistoryProtection
                 """;
             command.ExecuteNonQuery();
         }
-        if (string.Equals(scope, operations, StringComparison.Ordinal))
+        else if (string.Equals(scope, operations, StringComparison.Ordinal))
         {
             command.CommandText = "UPDATE history_candidates SET reviewed_hash=NULL WHERE kind='entry' AND key=$member";
             command.Parameters.AddWithValue("$member", DurableRepository.GetAddress("cluster:replication-members", JsonSerializer.Deserialize<string[]>(key)![1]));

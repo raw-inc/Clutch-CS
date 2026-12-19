@@ -225,6 +225,7 @@ internal sealed class SourceRunner
         {
             ["source"] = NodeValue.FromObject(session.Info with { Revision = context.Revision, Result = null }),
         };
+
         emission = emission with { Result = emission.Result with { Outputs = outputs } };
         WorkflowDefinition? definition = context.CapturedWorkflow?.ExecutionDefinition;
         if (context.TracePolicy?.Enabled == true)

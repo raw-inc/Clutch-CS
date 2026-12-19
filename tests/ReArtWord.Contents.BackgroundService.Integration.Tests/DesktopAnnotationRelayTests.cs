@@ -30,7 +30,7 @@ public sealed class DesktopAnnotationRelayTests
         string groupVariable = "CONTENTS_TEST_ANNOTATION_GROUP";
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string executable = Path.GetFullPath("../../../../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/bin/"
-            + configuration + "/net10.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
+            + configuration + "/net11.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
         int port = CorePeer.AvailablePort();
         CorePeer first = new(cluster + "a", "a", port, true, "annotation-host", executablePath: executable);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);

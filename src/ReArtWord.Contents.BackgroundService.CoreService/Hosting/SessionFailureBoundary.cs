@@ -12,9 +12,8 @@ internal sealed class SessionFailureBoundary(IWorkflowLog log, string peerId)
 {
     /// <summary>通常取消を区別し、非致命的な失敗だけをセッションの終了として扱います。</summary>
     /// <returns>処理または失敗の記録が完了したことです。</returns>
-    // 抑制理由: セッション所有境界では例外の列挙漏れをCore停止へ波及させません。致命的例外は除外します。
-    [SuppressMessage("Design", "CA1031", Justification = "個別セッションの非致命的な失敗だけを記録し、所有者が後始末を続けます。"),
-     SuppressMessage("SourceQuality", "RAW511", Justification = "代入直後に必ずawaitし、集約例外に致命的障害がないか確認するため同じTaskを保持します。")]
+    // 抑制理由: 個別の障害で Core が停止しないよう、元のタスクの集約例外も確認し、致命的な例外を含まない場合だけ処理します。
+    [SuppressMessage("Design", "CA1031", Justification = "個別セッションの非致命的な失敗だけを記録し、所有者が後始末を続けます。")]
     internal async Task RunAsync(Func<Task> action, string component, Guid id, string phase, CancellationToken cancellationToken = default)
     {
         Task? operation = null;
@@ -101,7 +100,7 @@ internal sealed class SessionFailureBoundary(IWorkflowLog log, string peerId)
         {
             try
             {
-                await Console.Error.WriteLineAsync($"Session.Failed {component} {id:D} {phase} {exceptionType}").ConfigureAwait(false);
+                await Console.Error.WriteLineAsync($"Session.Failed {component} {id:D} {phase} {exceptionType}", CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception fallbackError) when (IsRecoverable(fallbackError))
             {

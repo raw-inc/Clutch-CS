@@ -32,6 +32,7 @@ internal sealed class WfDashboardFixture : IAsyncDisposable
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         Store = new(repository, cluster, Compiler)
         {
             GetEffective = id => effective.GetValueOrDefault(id),

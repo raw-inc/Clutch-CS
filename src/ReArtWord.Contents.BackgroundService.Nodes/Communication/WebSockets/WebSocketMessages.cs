@@ -13,9 +13,8 @@ internal static class WebSocketMessages
 {
     /// <summary>先頭断片後は正常停止で中断せず、その一件の期限まで読取りを続けます。</summary>
     /// <returns>完全メッセージ、正常なcloseならnullです。</returns>
-    internal static async Task<WebSocketMessage?> ReadAsync(WebSocket socket, Func<NodeExecutionContext> capture, CancellationToken stop,
-        CancellationToken cancellationToken = default)
-    {
+    internal static async Task<WebSocketMessage?> ReadAsync(
+        WebSocket socket, Func<NodeExecutionContext> capture, CancellationToken stop, CancellationToken cancellationToken = default){
         byte[] buffer = new byte[8192];
         using CancellationTokenSource idle = CancellationTokenSource.CreateLinkedTokenSource(stop, cancellationToken);
         ValueWebSocketReceiveResult fragment = await socket.ReceiveAsync(buffer.AsMemory(), idle.Token).ConfigureAwait(false);

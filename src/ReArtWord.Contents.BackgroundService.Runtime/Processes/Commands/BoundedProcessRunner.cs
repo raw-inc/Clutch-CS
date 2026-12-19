@@ -72,6 +72,7 @@ public static class BoundedProcessRunner
             RedirectStandardInput = limits.StandardInput is not null,
             WorkingDirectory = limits.WorkingDirectory ?? string.Empty,
         };
+
         if (limits.StandardInput is not null)
         {
             start.StandardInputEncoding = new UTF8Encoding(false);
@@ -280,10 +281,11 @@ public static class BoundedProcessRunner
                 {
                     await limitReached().ConfigureAwait(false);
                 }
-                if (retain && result.Length < limits.OutputCharacters)
+                if (!retain || limits.OutputCharacters <= result.Length)
                 {
-                    result.Append(buffer, 0, Math.Min(count, limits.OutputCharacters - result.Length));
+                    continue;
                 }
+                result.Append(buffer, 0, Math.Min(count, limits.OutputCharacters - result.Length));
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

@@ -45,6 +45,7 @@ public sealed class IterationSourceCancellationTests
             requested.Add(request);
             return await fixture.Executor.RequestCancellationAsync(request.Id, request.ExpiresAt, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition original = IterationTests.Definition(end: false);
         WorkflowDefinition definition = original with
         {
@@ -52,6 +53,7 @@ public sealed class IterationSourceCancellationTests
             Nodes = [WorkflowFixture.Definition("source", "test.iterationSource") with { StartOnLoad = true }, original.Nodes[0] with { Inputs = null }, original.Nodes[1]],
             Wires = [new("source", "value", "each", "value"), .. original.Wires],
         };
+
         CompiledWorkflow plan = IterationTests.Compile(fixture, definition);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         try

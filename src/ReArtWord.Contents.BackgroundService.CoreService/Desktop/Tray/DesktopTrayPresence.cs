@@ -41,8 +41,7 @@ internal sealed class DesktopTrayPresence : IAsyncDisposable
     internal static string ViewOnlyProperty => "ReArtWord.Contents.RemoteDesktop.ViewOnly";
 
     /// <summary>既存worker内の専用threadを使い、映像・入力threadへwindowを作りません。</summary>
-    // 抑制理由: UI専用taskはcompletionで保持しDisposeAsyncで終了を確認します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "専用message loopをcompletionで所有します。")]
+    // トレイの表示処理が終了するまで DisposeAsync で待てるよう、タスクを保持します。
     internal DesktopTrayPresence(string? group = null)
     {
         windowClass = group ?? ClassName;
@@ -214,6 +213,7 @@ internal sealed class DesktopTrayPresence : IAsyncDisposable
             Size = (uint)Marshal.SizeOf<WindowsTrayNative.WindowClass>(), Name = name,
             Instance = WindowsTrayNative.GetModuleHandleW(null), Procedure = Marshal.GetFunctionPointerForDelegate(procedure),
         };
+
         ushort atom = WindowsTrayNative.RegisterClassUnsafe(ref definition);
         if (atom == 0)
         {

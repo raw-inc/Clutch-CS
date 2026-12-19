@@ -60,6 +60,7 @@ public sealed class LogExportControlTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ExportActivator activator = new();
         ServiceCollection services = new();
@@ -82,6 +83,7 @@ public sealed class LogExportControlTests
                 [nameof(LogExportControl.ClusterId)] = "cluster",
                 [nameof(LogExportControl.PeerId)] = "peer",
             });
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<LogExportControl>(parameters).ConfigureAwait(true);
             Assert.Contains(zipLabel, output.ToHtmlString(), StringComparison.Ordinal);
             Assert.Contains("Save .log", output.ToHtmlString(), StringComparison.Ordinal);
@@ -103,6 +105,8 @@ public sealed class LogExportControlTests
     }
 
     /// <summary>本文を受け取らず、リンク起動だけを観測します。</summary>
+    // 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
     private sealed class DownloadScript : IJSRuntime
     {
         internal string? Url

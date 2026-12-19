@@ -30,6 +30,7 @@ public sealed class SynchronizationConflictRaceTests
         {
             HeartbeatInterval = TimeSpan.FromHours(1),
         };
+
         PeerCluster cluster = new(options, repository) { ReadinessCheck = _ => ValueTask.FromResult(true) };
         await using ConfiguredAsyncDisposable clusterLifetime = cluster.ConfigureAwait(true);
         await cluster.StartAsync().ConfigureAwait(true);

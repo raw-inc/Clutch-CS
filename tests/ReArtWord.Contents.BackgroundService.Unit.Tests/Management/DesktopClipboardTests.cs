@@ -23,7 +23,7 @@ public sealed class DesktopClipboardTests
             return;
         }
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string path = Path.GetFullPath("../../../Management/FixtureHost/bin/" + configuration + "/net10.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
+        string path = Path.GetFullPath("../../../Management/FixtureHost/bin/" + configuration + "/net11.0/ContentsDesktopFixture.exe", AppContext.BaseDirectory);
         System.Diagnostics.ProcessStartInfo start = new(path) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden, RedirectStandardError = true };
         start.ArgumentList.Add("clipboard-isolated");
         using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start)!;
@@ -67,6 +67,7 @@ public sealed class DesktopClipboardTests
             version++;
             return true;
         });
+
         using MemoryStream stream = new();
         using SemaphoreSlim send = new(1, 1);
         byte[] value = Encoding.UTF8.GetBytes("日本語\r\n🌐");
@@ -107,6 +108,7 @@ public sealed class DesktopClipboardTests
             }
             return false;
         });
+
         clipboard.Configure(true);
         using MemoryStream stream = new();
         using SemaphoreSlim send = new(1, 1);

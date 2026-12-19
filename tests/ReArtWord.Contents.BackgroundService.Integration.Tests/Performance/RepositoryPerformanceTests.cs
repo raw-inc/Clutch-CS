@@ -146,6 +146,7 @@ public sealed class RepositoryPerformanceTests(ITestOutputHelper output)
         string report = JsonSerializer.Serialize(new { scenario, historyCount, allocatedBytes = allocated, elapsedMilliseconds = elapsed.Elapsed.TotalMilliseconds,
             cpuMilliseconds = after.CpuMilliseconds - before.CpuMilliseconds, processReadBytes = after.ReadBytes - before.ReadBytes, processWriteBytes = after.WriteBytes - before.WriteBytes,
             before, after });
+
         File.WriteAllText(Path.Combine(root, "measurement.json"), report);
         output.WriteLine(report);
         output.WriteLine(root);

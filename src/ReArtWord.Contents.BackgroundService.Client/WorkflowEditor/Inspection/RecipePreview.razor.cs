@@ -73,8 +73,8 @@ public sealed partial class RecipePreview
 
     /// <summary>配置の切替時だけ最初の内部レイアウトを取得します。</summary>
     /// <returns>初期表示の完了です。</returns>
-    // 抑制理由: Blazorの固定署名です。監視TaskはDisposeAsyncで終了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "監視Taskはpollingが所有し、DisposeAsyncで終了を確認します。")]
+    // 抑制理由: OnParametersSetAsync は引数を取らないため、監視には UiCancellation を使い、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名です。")]
     protected override async Task OnParametersSetAsync()
     {
         string key = ClusterId + "/" + WorkflowId + "/" + NodeId;
@@ -154,10 +154,11 @@ public sealed partial class RecipePreview
                     await activity.RefreshAsync(ClusterId, observed, Peers, true, cancellationToken).ConfigureAwait(true);
                     await previews.RefreshAsync(ClusterId, observed.Document, Peers, cancellationToken).ConfigureAwait(true);
                 }
-                if (!ComponentDisposed)
+                if (ComponentDisposed)
                 {
-                    StateHasChanged();
+                    return;
                 }
+                StateHasChanged();
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -247,7 +248,7 @@ public sealed partial class RecipePreview
 
     /// <summary>配置接頭辞の代わりに定義内の識別子を表示します。</summary>
     /// <returns>読みやすい元のIDです。</returns>
-    private static string LocalId(string id) => Uri.UnescapeDataString(id[(id.LastIndexOf('/') + 1)..]);
+    private static string LocalId(string id) => Uri.UnescapeDataString(id[(id.LastIndexOf('/', StringComparison.Ordinal) + 1)..]);
 
     /// <summary>長い公開名は全体レイアウトを崩さず表示します。</summary>
     /// <returns>ポートの短い表示名です。</returns>

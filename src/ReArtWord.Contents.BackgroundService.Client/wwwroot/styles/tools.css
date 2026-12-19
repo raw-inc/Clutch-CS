@@ -1,0 +1,544 @@
+.app-shell .transfer-modes {
+    display: inline-flex;
+    vertical-align: middle;
+    margin: 0 0 12px;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+.app-shell .transfer-modes a {
+    min-height: 31px;
+    font-size: 12px;
+    padding: 4px 13px;
+}
+
+.app-shell .transfer-modes a[aria-current="page"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow: none;
+    border-radius: 5px;
+}
+
+.app-shell .files-tool .file-transfer-scope {
+    display: flex;
+    align-items: center;
+    padding: 10px 14px;
+    gap: 8px 20px;
+    flex-wrap: wrap;
+    background: var(--panel);
+    border-radius: 9px;
+}
+
+.app-shell .file-transfer-scope > label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    flex: 0 0 auto;
+    font-size: 12px;
+}
+
+.app-shell .files-tool .file-transfer-scope > button {
+    order: 4;
+    margin-left: auto;
+}
+
+.app-shell .file-transfer-scope .tool-status {
+    margin: 0;
+    color: var(--accent);
+    font-size: 12px;
+}
+
+.app-shell .file-transfer-scope .file-overwrite-option {
+    flex-basis: auto;
+}
+
+.app-shell .files-tool .tool-help {
+    margin: 4px 0 6px;
+}
+
+.app-shell .files-tool .tool-help summary {
+    border: none;
+    background: transparent;
+    padding-block: 3px;
+    min-height: 28px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.app-shell .file-workspace {
+    gap: 14px;
+    margin: 6px 0 15px;
+}
+
+.app-shell .file-pane > label {
+    background: var(--panel);
+    font-size: 13px;
+}
+
+.app-shell .file-pane > label select {
+    background-color: var(--nested);
+    font-size: 14px;
+}
+
+.app-shell .file-tree {
+    height: clamp(208px, calc(100dvh - 590px), 50vh);
+    min-height: 206px;
+    background: var(--nested);
+}
+
+.app-shell .file-pane-footer {
+    padding: 10px;
+    gap: 6px;
+}
+
+.app-shell .file-pane-footer button {
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
+.app-shell .file-pane-footer button.primary:enabled {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.app-shell .file-navigation button {
+    font-size: 12px;
+}
+
+.app-shell .desktop-workspace:not([data-state="connected"]) .desktop-deck {
+    background: var(--panel);
+}
+
+.app-shell .desktop-workspace:not([data-state="connected"]) .desktop-targets {
+    padding: 12px;
+    gap: 12px;
+    align-items: end;
+}
+
+.app-shell .desktop-workspace:not([data-state="connected"]) .desktop-targets label {
+    font-size: 12px;
+    gap: 6px;
+}
+
+.app-shell .desktop-workspace:not([data-state="connected"]) .desktop-targets select {
+    font-size: 13px;
+    height: 35px;
+    background-color: var(--nested);
+}
+
+.app-shell .desktop-workspace[data-state="connected"] .desktop-targets > strong {
+    flex: 1 1 auto;
+    font-size: 12px;
+}
+
+.app-shell .desktop-workspace[data-state="connected"] .desktop-targets {
+    flex: 0 1 auto;
+}
+
+.app-shell .desktop-workspace[data-state="connected"] .desktop-targets .desktop-connection {
+    margin: 0;
+}
+
+.app-shell .desktop-workspace[data-state="connected"] .desktop-rail > details > summary {
+    width: 33px;
+    min-height: 32px;
+    padding: 4px;
+    display: inline-flex;
+    justify-content: center;
+}
+
+.app-shell .desktop-workspace[data-state="connected"] .desktop-rail > details > summary .control-label {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+@media (max-width: 620px) {
+    .app-shell .transfer-modes {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    .app-shell .transfer-modes a {
+        flex: auto;
+        padding: 4px;
+        font-size: 11px;
+    }
+
+    .app-shell .file-transfer-scope > label {
+        flex-wrap: wrap;
+    }
+
+    .app-shell .files-tool .file-transfer-scope > button {
+        margin-left: 0;
+    }
+
+    .app-shell .desktop-workspace[data-state="connected"] .desktop-targets > strong {
+        max-width: 36vw;
+    }
+}
+
+.app-shell .dashboard-content .health-card {
+    box-shadow: none;
+}
+
+.app-shell :is(.hm-workspace,.files-tool,.remote-tools,.page) :is(.file-pane,.hm-sidebar,.hm-main,.hm-content,.hm-view,.panel,.health-card,.terminal-workspace,.file-location,.transfer-jobs,.tool-toolbar,.terminal-toolbar,.tool-help summary,.tool-connection) {
+    border-color: var(--line);
+}
+
+.app-shell .file-pane {
+    background: var(--panel);
+    border: 0;
+    border-radius: 10px;
+}
+
+.app-shell .file-pane :is(.file-navigation,.file-pane-footer,.file-location) {
+    background: var(--panel);
+    border: 0;
+}
+
+.app-shell .file-pane .file-navigation {
+    padding: 3px 14px 12px;
+    gap: 8px;
+}
+
+.app-shell .file-pane .file-location {
+    padding: 0 14px 10px;
+}
+
+.app-shell .file-tree .file-row {
+    border-bottom-color: var(--soft-line);
+    min-height: 39px;
+    font-size: 13px;
+}
+
+.app-shell .file-tree .file-row .ui-icon {
+    color: var(--accent);
+}
+
+.app-shell .file-pane:focus-within {
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.app-shell .file-pane .file-pane-footer {
+    padding: 13px;
+}
+
+.app-shell .files-tool .file-pane > label {
+    padding: 14px;
+    font-weight: 600;
+}
+
+.app-shell .files-tool .file-pane > label select {
+    font-size: 16px;
+    background-color: var(--raised);
+    color: var(--ink);
+    font-weight: 550;
+    border-color: transparent;
+}
+
+.app-shell .page tr :is(th,td) {
+    border-color: var(--line);
+}
+
+.app-shell .hm-area .hm-host-list button,
+.app-shell .hm-area .hm-tab {
+    box-shadow: none;
+}
+
+.app-shell .page .remote-message:empty {
+    display: none;
+}
+
+.app-shell .log-page .log-search {
+    border: none;
+    background: var(--panel);
+    padding: 19px 21px;
+}
+
+.app-shell .log-page .log-search :is(input[type="text"],select,.search-field input) {
+    font-size: 13px;
+    background-color: var(--paper);
+}
+
+.app-shell .log-page .log-search label {
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.app-shell .log-page .log-search .secondary-details {
+    border: 0;
+    margin: 0;
+    background: var(--nested);
+    padding: 0 12px;
+}
+
+.app-shell .log-page .log-search .secondary-details summary {
+    background: none;
+    border: none;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 36px;
+}
+
+.app-shell .log-page .log-table tr:not(:hover) > td {
+    border-bottom-color: var(--soft-line);
+    background: var(--panel);
+}
+
+.app-shell .log-page .log-results-heading {
+    margin-bottom: 10px;
+}
+
+.app-shell .log-page .log-table .log-level:not(.warn,.bad) {
+    background: var(--raised);
+    color: var(--muted);
+}
+
+.app-shell .log-page .log-search .log-search-actions button.primary {
+    min-height: 37px;
+    padding-inline: 20px;
+}
+
+.app-shell .remote-tools .scope-results,
+.app-shell .remote-tools .scope-sidebar {
+    border: none;
+    border-radius: 10px;
+    background: var(--panel);
+}
+
+.app-shell .scope-workspace .scope-toolbar .primary,
+.app-shell .terminal-workspace button.primary {
+    border-color: transparent;
+}
+
+.app-shell .scope-hosts .scope-host {
+    border-bottom-color: var(--line);
+    padding: 4px;
+}
+
+.app-shell .terminal-workspace .terminal-screen {
+    border: 0;
+    border-radius: 7px;
+}
+
+.app-shell .terminal-workspace .terminal-sidebar .row-button {
+    border: 0;
+    border-radius: 6px;
+    min-height: 32px;
+    padding: 5px 8px;
+    margin-block: 2px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+@media (max-width: 650px) {
+    .app-shell .terminal-workspace .terminal-sidebar .row-button {
+        min-height: 44px;
+    }
+}
+
+.app-shell .terminal-workspace .terminal-sidebar .row-button:hover {
+    background: var(--raised);
+}
+
+.app-shell .remote-tools .terminal-workspace .terminal-keys button {
+    background-color: var(--raised);
+    border: 0;
+    border-bottom: 2px solid var(--edge);
+    font-size: 12px;
+}
+
+.app-shell .remote-tools .terminal-workspace .terminal-keys button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.app-shell .studio .dashboard-workspace .dashboard-cards {
+    gap: 15px;
+    align-items: stretch;
+}
+
+.app-shell .studio .dashboard-card:not(.drop-target) {
+    border: 0;
+    background: var(--panel);
+}
+
+.app-shell .studio .dashboard-card > header {
+    border: 0;
+    background: transparent;
+    padding: 17px 17px 6px;
+}
+
+.app-shell .studio .dashboard-card > header strong {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.app-shell .studio .dashboard-card .dashboard-card-content {
+    padding: 10px 16px 15px;
+    gap: 10px;
+}
+
+.app-shell .studio .dashboard-card .dashboard-push:enabled {
+    background: var(--accent-soft);
+    border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--accent);
+    padding: 12px;
+    border-radius: 7px;
+    box-shadow: none;
+}
+
+.app-shell .studio .dashboard-card .dashboard-push:enabled:hover {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.app-shell .studio .dashboard-card .dashboard-push:enabled:active {
+    transform: translateY(1px);
+}
+
+.app-shell .studio .dashboard-card .board-action-note {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--muted);
+}
+
+.app-shell .studio .dashboard-heading {
+    background: var(--panel);
+    border-bottom-color: var(--line);
+}
+
+.app-shell .studio .dashboard-heading input:not(:focus) {
+    border-color: transparent;
+}
+
+.app-shell .hm-workspace .hm-host-list > label {
+    border-radius: 6px;
+}
+
+.app-shell .hm-workspace .hm-host-list > label:has(input:checked) {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent);
+}
+
+.app-shell .hm-workspace .hm-host-list > label:hover {
+    background: var(--raised);
+}
+
+.app-shell .hm-workspace .hm-main,
+.app-shell .hm-workspace .hm-content {
+    border-radius: 10px;
+}
+
+.app-shell .hm-workspace .hm-content {
+    background: var(--panel);
+    padding: 8px 12px;
+}
+
+.app-shell .hm-workspace .hm-main .hm-target-picker {
+    background: var(--panel);
+    padding: 7px 16px 13px;
+    border-bottom: 1px solid var(--line);
+}
+
+.app-shell .hm-workspace .hm-main .hm-area {
+    background: var(--panel);
+}
+
+@media (min-width: 1050px) {
+    .app-shell .log-page .log-search {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 12px 14px;
+        align-items: end;
+    }
+
+    .app-shell .log-page .log-search .log-search-main {
+        grid-row: 1;
+        grid-column: 1;
+    }
+
+    .app-shell .log-page .log-search .log-search-main label:last-child select {
+        min-width: 165px;
+    }
+
+    .app-shell .log-page .log-search .log-search-actions {
+        grid-row: 1;
+        grid-column: 2;
+        margin: 0;
+        align-self: end;
+    }
+
+    .app-shell .log-page .log-search .log-search-actions button {
+        height: 40px;
+    }
+
+    .app-shell .log-page .log-observation-controls {
+        grid-column: 1/-1;
+        margin: 0;
+    }
+
+    .app-shell .log-page .log-search details {
+        grid-column: 1/-1;
+    }
+
+    .app-shell .remote-tools .files-tool:has(.browser-file-scope) .file-tree {
+        height: clamp(190px, calc(100dvh - 700px), 42vh);
+        min-height: 185px;
+        flex: auto;
+    }
+
+    .app-shell .remote-tools .files-tool:has(.browser-file-scope) .browser-access {
+        padding: 7px 12px;
+        gap: 6px;
+        background: var(--panel);
+        border: 0;
+    }
+
+    .app-shell .remote-tools .file-pane .file-pane-title {
+        padding: 10px 14px;
+        background: var(--panel);
+    }
+
+    .app-shell .remote-tools .files-tool .file-tree .file-row {
+        min-height: 36px;
+    }
+
+    .app-shell .remote-tools .files-tool .file-tree {
+        min-height: 185px;
+        height: clamp(208px, calc(100dvh - 655px), 53vh);
+    }
+
+    .app-shell .remote-tools .files-tool .file-pane:has(.file-pane-title) {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .app-shell .files-tool .transfer-jobs {
+        border: 0;
+        padding-top: 0;
+    }
+}
+
+@media (max-width: 640px) {
+    .app-shell .log-page .log-search {
+        padding: 12px;
+    }
+
+    .app-shell .log-page .log-search .log-search-main {
+        flex-wrap: wrap;
+    }
+}
+
+@media (min-width: 1080px) {
+    .app-shell .files-tool:not(:has(.browser-file-scope)) .file-tree {
+        height: clamp(258px, calc(100dvh - 638px), 53vh);
+    }
+}

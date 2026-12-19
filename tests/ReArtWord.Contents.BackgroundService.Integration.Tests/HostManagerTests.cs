@@ -44,6 +44,7 @@ public sealed class HostManagerTests
             DiscoveredCluster[]? clusters = await response.Content.ReadFromJsonAsync<DiscoveredCluster[]>(ClientObservationJson.Options, token).ConfigureAwait(true);
             return clusters?.Any(item => string.Equals(item.ClusterId, cluster, StringComparison.Ordinal) && item.Peers.Count == 2) == true;
         });
+
         using HttpResponseMessage listing = await client.SendAsync(HttpMethod.Get, "client/host-manager/hosts");
         listing.EnsureSuccessStatusCode();
         DeviceHostInfo[] hosts = (await listing.Content.ReadFromJsonAsync<DeviceHostInfo[]>(ContractJson.Options))!;
@@ -91,6 +92,7 @@ public sealed class HostManagerTests
             finished = await response.Content.ReadFromJsonAsync<DeviceBatchState>(ContractJson.Options, token).ConfigureAwait(true);
             return finished?.Running == false;
         });
+
         Assert.Equal(EOutcome.NotExecuted, Assert.Single(finished!.Results)!.Outcome);
         using HttpResponseMessage unchanged = await client.SendAsync(HttpMethod.Post, "client/host-manager/read", new DeviceTargetRead(selected.Target, query));
         Assert.Equal(before.Revision, (await unchanged.Content.ReadFromJsonAsync<DeviceSnapshot>(ContractJson.Options))!.Revision);
@@ -114,6 +116,7 @@ public sealed class HostManagerTests
             DiscoveredCluster[]? current = await discovery.Content.ReadFromJsonAsync<DiscoveredCluster[]>(ClientObservationJson.Options, token).ConfigureAwait(true);
             return current?.SelectMany(item => item.Peers).Any(peer => peer.InstanceId == selected.Target.InstanceId) == true;
         });
+
         using HttpResponseMessage recovered = await client.SendAsync(HttpMethod.Post, "client/host-manager/batches/" + batch.OperationId + "/reconcile", new { });
         recovered.EnsureSuccessStatusCode();
         DeviceBatchState queried = (await recovered.Content.ReadFromJsonAsync<DeviceBatchState>(ContractJson.Options))!;

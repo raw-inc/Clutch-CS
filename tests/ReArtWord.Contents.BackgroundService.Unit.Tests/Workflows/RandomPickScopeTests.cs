@@ -34,6 +34,7 @@ public sealed class RandomPickScopeTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         JsonElement empty = NodeSettings.Schema("{}");
         WorkflowDefinition definition = new("random-events", "Random events", [new("source", "test.settingSource", NodeSettings.Schema("{\"port\":1}")),
             new("comment", "value.comment", empty), new("draw", "data.randomPick", empty), new("left", "control.pass", empty), new("right", "control.pass", empty)],
@@ -76,6 +77,7 @@ public sealed class RandomPickScopeTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         JsonElement empty = NodeSettings.Schema("{}");
         string loop = "control.forEach";
         int expected = 1;

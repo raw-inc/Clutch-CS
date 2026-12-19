@@ -39,8 +39,10 @@ public sealed class FileReservationRecoveryTests
             {
                 BeforeExecution = _ => Task.FromResult<NodeResult?>(NodeResult.Failure("fixture.ended", "Fixture outcome", outcome) with { FileAccessCompleted = ended }),
             };
+
             return controlled;
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.Cluster.StartAsync().ConfigureAwait(true);
         string path = Path.Combine(peer.Root, "output.txt");

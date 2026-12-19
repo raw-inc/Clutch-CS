@@ -41,6 +41,7 @@ public sealed class EventPendingOutcomeTests
                     return NodeResult.Success();
             }
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("each", new TestStateStore()), new ForEachNode(), new ForEachEndNode(), new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         NodeDefinition loop = Node("loop", "control.forEach") with { Inputs = new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(elements) } };

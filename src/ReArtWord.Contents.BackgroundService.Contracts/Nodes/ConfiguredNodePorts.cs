@@ -19,8 +19,7 @@ public static class ConfiguredNodePorts
     /// <summary>入力と信号の契約を共用し、編集・接続検証の場合だけ派生出力を追加します。</summary>
     /// <returns>指定用途に適合するポート定義です。</returns>
     private static NodeDescriptor? ResolveCore(NodeDescriptor? descriptor, NodeDefinition? node, WorkflowDefinition? document,
-        Values.WorkflowTypeInference? inference, Values.WorkflowTypeInference? sharedInference, bool includePropertyOutputs)
-    {
+        Values.WorkflowTypeInference? inference, Values.WorkflowTypeInference? sharedInference, bool includePropertyOutputs){
         descriptor = OscPorts.Resolve(descriptor, node);
         if (descriptor is not null && node is not null)
         {

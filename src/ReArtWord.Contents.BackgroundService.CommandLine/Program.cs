@@ -1,5 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace ReArtWord.Contents.BackgroundService.CommandLine;
 
 /// <summary>CLIの標準入出力と取消を管理します。</summary>
@@ -7,9 +5,6 @@ internal static class Program
 {
     /// <summary>管理操作の実施結果をプロセス終了コードへ返します。</summary>
     /// <returns>CLIの終了コードです。</returns>
-    // 抑制理由: C#の固定エントリポイントにはCancellationTokenとAsync接尾辞を追加できません。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "C#実行エントリポイントの固定signatureです。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C#実行エントリポイントはMainです。")]
     private static async Task<int> Main(string[] args)
     {
         string secret = "secret";
@@ -25,6 +20,7 @@ internal static class Program
             eventArgs.Cancel = true;
             cancellation.Cancel();
         };
+
         Console.CancelKeyPress += stop;
         try
         {

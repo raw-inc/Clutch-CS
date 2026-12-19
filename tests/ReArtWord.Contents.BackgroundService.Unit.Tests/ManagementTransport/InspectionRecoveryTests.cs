@@ -78,6 +78,7 @@ public sealed class InspectionRecoveryTests
             ClusterResponse response = new(outcome, NodeValue.FromObject(new ManagementReply(outcome, NodeValue.FromObject(true))));
             await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
+
         target.Start();
         await observer.StartAsync();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -106,6 +107,7 @@ public sealed class InspectionRecoveryTests
             Assert.Equal(instance, request.TargetInstanceId);
             Assert.Equal(command.ExpiresAt, request.ExpiresAt);
         });
+
         EOutcome expected = EOutcome.Succeeded;
         if (dropEveryReply)
         {
@@ -169,6 +171,7 @@ public sealed class InspectionRecoveryTests
             ClusterResponse response = new(EOutcome.Succeeded, NodeValue.FromObject(new ManagementReply(EOutcome.Succeeded, NodeValue.FromObject(true))));
             await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
+
         target.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         await observer.StartAsync(timeout.Token).ConfigureAwait(true);

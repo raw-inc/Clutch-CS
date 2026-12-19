@@ -156,6 +156,7 @@ public sealed class MultiPortListenerTests
                 await resume.Task.WaitAsync(token).ConfigureAwait(true);
             }
         });
+
         Task<NodeResult> run = ((ISourceNode)SocketNodeTests.Find(type)).RunAsync(source, timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable runLifetime = new TestTaskLifetime(run, timeout).ConfigureAwait(true);
         await unavailable.Task.WaitAsync(timeout.Token);

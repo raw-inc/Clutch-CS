@@ -19,7 +19,7 @@ internal static class GpuMemoryAggregation
             double? total = adapter.DedicatedBytes;
             double? limit = adapter.SharedLimitBytes;
             double? percent = null;
-            if (used is not null && total is > 0)
+            if (used is not null && 0 < total)
             {
                 percent = 100 * used / total;
             }

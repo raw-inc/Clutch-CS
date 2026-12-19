@@ -42,6 +42,7 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         NodeRegistry registry = new([new PassNode()]);
         registry.Dynamic = new SubworkflowCatalog(registry, () => Effective.Values.ToArray());
         Workflows = new(repository, Cluster, new WorkflowCompiler(registry))
@@ -58,6 +59,7 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         Common = new(repository, Cluster);
         Log = new(new("one", Path.Combine(Root, "logs")), repository, new SecretStore(repository));
         Archives = new(Root, repository, Cluster, Workflows, Common, Log);

@@ -94,7 +94,7 @@ internal sealed class WorkflowNodeDispatch(IRemoteNodeDispatcher dispatcher, Wor
     /// <returns>対応していない配送先の拒否、またはnullです。</returns>
     private ValueTask<NodeResult?> CheckScopeAsync(RemoteExecutionRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.SourceScopes is not { Count: > 0 })
+        if (request.SourceScopes is null or { Count: <= 0 })
         {
             return ValueTask.FromResult<NodeResult?>(null);
         }
@@ -117,8 +117,8 @@ internal sealed class WorkflowNodeDispatch(IRemoteNodeDispatcher dispatcher, Wor
         IReadOnlyList<RemoteExecutionRequest> fixedRequests = requests;
         if (input?.Schedule is not null)
         {
-            ScheduledTargetPreparation[] prepared = await Task.WhenAll(requests.Select(request => schedules.PrepareAsync(request,
-                () => input.IsCancellationRequested, cancellationToken))).ConfigureAwait(false);
+            ScheduledTargetPreparation[] prepared = await Task.WhenAll(requests.Select(request => schedules.PrepareAsync(
+                request, () => input.IsCancellationRequested, cancellationToken))).ConfigureAwait(false);
             if (prepared.Any(item => item.Rejection is not null))
             {
                 TargetNodeResult[] results = prepared.Select(item => new TargetNodeResult(item.Request.TargetPeerId, item.Rejection

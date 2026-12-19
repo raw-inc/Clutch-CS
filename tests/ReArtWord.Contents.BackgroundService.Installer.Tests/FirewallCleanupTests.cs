@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Installer.Services;
 using ReArtWord.Contents.BackgroundService.Installer.ViewModels;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
@@ -96,6 +97,7 @@ public sealed class FirewallCleanupTests
             Advanced = true, PerUser = true, Root = fixture.Settings.Root, Package = fixture.Settings.PackageRoot,
             Accepted = true, LicenseRead = true, Japanese = japanese, NewCluster = true,
         };
+
         state.Components.Install = false;
         state.Networks.Add(fixture.Settings.Network);
         IOException error = await Assert.ThrowsAsync<IOException>(() => WizardExecution.PrepareAsync(state));
@@ -138,6 +140,7 @@ public sealed class FirewallCleanupTests
         try
         {
             string specification = await WindowsFirewallFiles.WriteAsync(Record(fixture), true, operation, cancellationToken).ConfigureAwait(true);
+            InstallationTestDirectory.Create(fixture.Settings.Root);
             string logs = Path.Combine(fixture.Settings.Root, "logs");
             Directory.CreateDirectory(logs);
             foreach (string path in Directory.GetFiles(Path.GetDirectoryName(specification)!))

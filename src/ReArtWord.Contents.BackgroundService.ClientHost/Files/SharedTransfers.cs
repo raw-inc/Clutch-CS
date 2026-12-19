@@ -40,6 +40,7 @@ internal sealed class SharedTransfers(ObserverConnection connection, PeerManagem
                 Port = destination.Port
             }
         };
+
         string operation = "transfer.queue.enqueue";
         UdpObserver observer = connection.FindObserver(request.Destination.ClusterId, request.Destination.PeerId)
             ?? throw new IOException("The original destination route is unavailable.");
@@ -61,6 +62,7 @@ internal sealed class SharedTransfers(ObserverConnection connection, PeerManagem
             }
             return previous with { Jobs = previous.Jobs.Append(job).TakeLast(133).ToArray(), Changed = Math.Max(previous.Changed, received), Seen = clock.GetTimestamp() };
         });
+
         return job;
     }
 
@@ -152,6 +154,7 @@ internal sealed class SharedTransfers(ObserverConnection connection, PeerManagem
                 }
                 return new(jobs, clock.GetTimestamp(), true, poll, poll);
             });
+
             return refreshed.Confirmed;
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or JsonException or InvalidOperationException)

@@ -28,7 +28,7 @@
         <p class="footer-note">@Ui["Changing the contract version does not convert settings. Check the affected settings and connections, then validate and apply the definition."]</p>
         @if(!string.IsNullOrWhiteSpace(Descriptor?.ContractNotes)){<p>@Descriptor.ContractNotes</p>}
     </div></details>
-    <details class="inspector-section secondary-details" open><summary>@Ui["Execution"]</summary><div class="inspector-fields">
+    <details class="inspector-section secondary-details" open="@(Descriptor?.CanEvaluateStatically != true && Node.Inputs?.Count is not > 0)"><summary>@Ui["Execution"]</summary><div class="inspector-fields">
     @if(Descriptor?.Kind==ENodeKind.Source){<label>
 <input type="checkbox" checked="@Node.StartOnLoad" @onchange="e=>Update(n=>n with{StartOnLoad=(bool)e.Value!})" />@Ui["Start automatically on activation or restart"]</label>
         <p class="small muted">@Ui["When enabled, start automatically after activation or restart if the workflow is enabled and startup inputs are ready. When disabled, start through a StartSignal or an explicit node run. Changing this option does not stop an existing listener."]</p>}
@@ -71,7 +71,7 @@
     </div></details>
     @if(Descriptor?.Inputs.Count>0)
     {
-        <details class="inspector-section secondary-details"><summary>@Ui["Inputs"]</summary><div class="inspector-fields">
+        <details class="inspector-section secondary-details" open="@(Node.Inputs?.Count > 0)"><summary>@Ui["Inputs"]</summary><div class="inspector-fields">
         <NodeInputFields Node="Node" Ports="Descriptor.Inputs" InvalidChanged="InvalidChanged" />
         </div></details>
     }

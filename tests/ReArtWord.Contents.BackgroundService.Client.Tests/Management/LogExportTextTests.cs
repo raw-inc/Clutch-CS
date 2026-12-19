@@ -93,6 +93,7 @@ public sealed class LogExportTextTests
             }, (_, _, _) => Task.FromResult(new LogNames(null, null, new Dictionary<string, string>(StringComparer.Ordinal))), _ =>
             {
             });
+
         Assert.Equal(1, count);
         Assert.False(complete);
         string[] lines = Encoding.UTF8.GetString(output.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);

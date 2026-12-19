@@ -41,8 +41,7 @@ internal sealed class PreviewTextRead
 
     /// <summary>読取りだけを最大3回試し、成功した本文と取得時刻を一緒に置き換えます。</summary>
     /// <returns>新しい本文の取得、または前回表示を維持した失敗です。</returns>
-    // 抑制理由: 取消Taskと前の取得をReadOwnedAsyncで観測し、新しい取得Taskを呼出元へ返します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "completionを呼出元へ返し、前の取得も次の取得からawaitします。")]
+    // 前回の読み取りとそのキャンセルの完了を ReadOwnedAsync で待ち、呼び出し元には今回のタスクを返します。
     internal Task UpdateAsync(NodePreviewSnapshot snapshot, Func<CancellationToken, Task<byte[]>> read, CancellationToken cancellationToken = default)
     {
         if (Snapshot?.Id == snapshot.Id || pending == snapshot.Id)

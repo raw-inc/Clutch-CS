@@ -52,6 +52,7 @@
 
 .desktop-connection {
     flex: none;
+    white-space: nowrap;
     align-self: center;
     justify-self: start;
     margin: 0;
@@ -659,6 +660,7 @@
 
 .desktop-workspace[data-state="connected"] .desktop-targets > strong {
     min-width: 0;
+    max-width: 21vw;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -912,16 +914,11 @@
         min-height: 24px;
         margin: 0;
         padding: 2px 4px;
-        white-space: nowrap;
     }
 
 }
 
 @media (min-width: 480px) and (max-height: 500px) and (orientation: landscape) {
-    .desktop-workspace[data-state="connected"] .desktop-deck {
-        flex-wrap: nowrap;
-    }
-
     :root:has(.desktop-workspace[data-state="connected"]) {
         --topbar-height: 44px;
     }
@@ -933,6 +930,13 @@
 
 .desktop-workspace[data-state="connected"] .desktop-deck > details {
     flex: none;
+    margin-inline-start: auto;
+}
+
+/* 共通の開閉アニメーションは閉じた内容もレイアウトに残すため、
+   ポップアップ内のボタン幅で接続先や切断ボタンが押し出されないようにします。 */
+.desktop-workspace[data-state="connected"] .desktop-deck > details:not([open]) > .desktop-control-scroll {
+    display: none;
 }
 
 .desktop-workspace[data-state="connected"] .desktop-deck details[open] > .desktop-control-scroll {
@@ -1146,7 +1150,7 @@
     padding-inline: 6px;
 }
 
-@media (min-width: 1280px) and (min-height: 620px) {
+@media (min-width: 1440px) and (min-height: 620px) {
     .desktop-workspace[data-state="connected"] .desktop-rail :is(summary, button.desktop-labeled) {
         gap: 5px;
         width: auto;
@@ -1218,4 +1222,66 @@
         border-color: var(--accent);
         color: var(--accent);
     }
+}
+
+.desktop-workspace[data-pinned] .desktop-deck > details {
+    display: none;
+}
+
+.desktop-workspace[data-pinned] .desktop-toolbar {
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    padding: 2px 6px;
+    align-items: center;
+    border: 0;
+    overflow: auto;
+}
+
+.desktop-workspace[data-pinned] .desktop-toolbar button {
+    padding: 3px;
+    min-width: 27px;
+    min-height: 29px;
+    height: 30px;
+}
+
+.desktop-workspace[data-pinned] .desktop-display-controls {
+    margin-left: auto;
+}
+
+.desktop-workspace[data-pinned] :is(.desktop-display-controls, .desktop-screen-tabs, .desktop-keybar) {
+    flex: none;
+    flex-wrap: nowrap;
+}
+
+.desktop-workspace[data-pinned] .desktop-keybar {
+    gap: 2px;
+}
+
+.desktop-workspace[data-pinned] .desktop-keybar button {
+    font-size: 10px;
+}
+
+.desktop-workspace[data-pinned] .desktop-targets .desktop-connect {
+    display: none;
+}
+
+.desktop-workspace[data-pinned] .desktop-targets {
+    padding: 2px 7px;
+    flex: none;
+    border-right: 1px solid var(--line);
+}
+
+.desktop-workspace[data-pinned] .desktop-targets > strong {
+    max-width: min(10vw, 152px);
+}
+
+.desktop-workspace[data-pinned] .desktop-targets button {
+    height: 30px;
+    min-height: 30px;
+}
+
+.desktop-workspace[data-pinned] .desktop-viewport:not([data-single-monitor="true"]) .desktop-monitor:only-child > span {
+    display: none;
 }

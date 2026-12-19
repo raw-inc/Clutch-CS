@@ -31,6 +31,7 @@ public sealed class SubworkflowIterationTests
             Assert.Empty(context.Inputs);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(Interlocked.Increment(ref calls).ToString(System.Globalization.CultureInfo.InvariantCulture))));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         string recipe = await RegisterAsync(fixture, nested).ConfigureAwait(true);
         WorkflowDefinition definition = Parent(recipe, parallel, placements);
@@ -60,6 +61,7 @@ public sealed class SubworkflowIterationTests
             }
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(Interlocked.Increment(ref generated).ToString(System.Globalization.CultureInfo.InvariantCulture))));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         string recipe = await RegisterAsync(fixture, false).ConfigureAwait(true);
         NodeDefinition outer = Loop("outer", true, NodeValue.FromObject(Enumerable.Range(0, 3).Select(_ => Enumerable.Repeat("same", 4).ToArray()).ToArray()));
@@ -111,11 +113,13 @@ public sealed class SubworkflowIterationTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("unexpected")));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         NodeDefinition condition = WorkflowFixture.Definition("condition", "control.ifStart") with
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["condition"] = NodeValue.FromObject(false) },
         };
+
         WorkflowDefinition recipe = new("conditional", "Conditional", [SubworkflowTests.Field("input", false, "unused"), condition, WorkflowFixture.Definition("generate")], [new("condition", "start", "generate", "trigger")]);
         await fixture.Sources.ApplyAsync(SubworkflowTests.Compile(fixture, recipe)).ConfigureAwait(true);
         WorkflowDefinition parent = new("conditional-parent", "Conditional", [Loop("each", false, NodeValue.FromObject(Enumerable.Repeat("same", 2).ToArray())), Call("call", recipe.Id)], [new("each", "item", "call", "unused")]);
@@ -134,6 +138,7 @@ public sealed class SubworkflowIterationTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("unexpected")));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         NodeDefinition field = new("input", SubworkflowInterface.InputType, NodeSettings.Schema("{\"name\":\"unused\",\"valueType\":{\"type\":\"boolean\"}}"));
         WorkflowDefinition recipe = new("unused-branch", "Unused", [field, WorkflowFixture.Definition("generate")], []);
@@ -155,11 +160,13 @@ public sealed class SubworkflowIterationTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("generated")));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         NodeDefinition condition = WorkflowFixture.Definition("condition", "control.ifStart") with
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["condition"] = NodeValue.FromObject(true) },
         };
+
         WorkflowDefinition recipe = new("first-recipe", "First", [SubworkflowTests.Field("input", false, "unused"), condition, WorkflowFixture.Definition("first", "control.signal.first"), WorkflowFixture.Definition("generate"), SubworkflowTests.Field("out", true, "answer")],
             [new("condition", "start", "first", "input1"), new("first", "start", "generate", "trigger"), new("generate", "value", "out", "value")]);
         await fixture.Sources.ApplyAsync(SubworkflowTests.Compile(fixture, recipe)).ConfigureAwait(true);
@@ -180,6 +187,7 @@ public sealed class SubworkflowIterationTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("unexpected")));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         string recipe = await RegisterAsync(fixture, true).ConfigureAwait(true);
         WorkflowDefinition parent = Parent(recipe, false, 1);

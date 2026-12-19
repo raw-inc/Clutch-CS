@@ -64,6 +64,7 @@ public sealed class PcSelectionBindingTests
             requests.Add(request);
             return Task.FromResult(NodeResult.Success());
         };
+
         WorkflowDefinition document = WithComments(Definition(), comments);
         CompilationResult compiled = fixture.Compiler.Compile(document);
         Assert.Empty(compiled.Issues);
@@ -149,6 +150,7 @@ public sealed class PcSelectionBindingTests
             Nodes = [.. document.Nodes, lowest],
             Wires = [new("first", "value", "lowest", PcSelectionPorts.Candidates), new("second", "value", "lowest", PcSelectionPorts.Candidates), new("lowest", "value", "run", PcSelectionPorts.Execution)],
         };
+
         document = WithComments(document, comments);
         CompilationResult compiled = fixture.Compiler.Compile(document);
         Assert.Empty(compiled.Issues);

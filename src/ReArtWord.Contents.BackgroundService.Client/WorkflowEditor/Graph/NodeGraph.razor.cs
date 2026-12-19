@@ -13,6 +13,24 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Graph;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razor が生成する公開 partial 宣言と同じコンポーネント型を構成するため。")]
 public sealed partial class NodeGraph : IAsyncDisposable
 {
+    private bool interopFailed;
+
+    /// <summary>選択したノードに直接つながる配線を強調します。</summary>
+    [Parameter]
+    public bool TracePaths
+    {
+        get; set;
+    }
+
+    private bool renderedTracePaths;
+
+    /// <summary>対象ノードを選び、設定をインスペクターに表示します。</summary>
+    [Parameter]
+    public EventCallback<string> Inspect
+    {
+        get; set;
+    }
+
     /// <summary>押下されたノードを明示入口にした実行を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback<string> ButtonPressed
@@ -46,15 +64,13 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [Inject]
     private EditorDocument Model
     {
-        get;
-        set;
+        get; set;
     } = null!;
 
     [Inject]
     private IJSRuntime Script
     {
-        get;
-        set;
+        get; set;
     } = null!;
 
     [Inject]
@@ -67,24 +83,21 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [Parameter]
     public GraphViewOptions View
     {
-        get;
-        set;
+        get; set;
     } = new();
 
     /// <summary>キャンバスの現在の表示倍率です。</summary>
     [Parameter]
     public double Zoom
     {
-        get;
-        set;
+        get; set;
     } = 1;
 
     /// <summary>表示倍率の変更を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback<double> ZoomChanged
     {
-        get;
-        set;
+        get; set;
     }
 
     private IJSObjectReference? gestureModule, gestures;
@@ -98,11 +111,10 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (disposed)
+        if (disposed || interopFailed)
         {
             return;
         }
-
         await renderGate.WaitAsync(UiCancellation).ConfigureAwait(true);
         try
         {
@@ -133,21 +145,24 @@ public sealed partial class NodeGraph : IAsyncDisposable
                 }
 
                 connections = await connectionModule.InvokeAsync<IJSObjectReference>("attachGraphConnections", canvas, gestureReference).ConfigureAwait(true);
-                if (disposed)
-                {
-                    return;
-                }
             }
-
+            if (disposed)
+            {
+                return;
+            }
             if (gestures is not null)
             {
                 await gestures.InvokeVoidAsync("update", UiCancellation, Zoom).ConfigureAwait(true);
             }
-
             if (connections is not null)
             {
                 await connections.InvokeVoidAsync("update", UiCancellation).ConfigureAwait(true);
             }
+        }
+        catch (JSException)
+        {
+            interopFailed = true;
+            RequestRenderFromEvent();
         }
         finally
         {
@@ -203,26 +218,17 @@ public sealed partial class NodeGraph : IAsyncDisposable
             {
                 try
                 {
-                    if (connections is not null)
+                    foreach ((IJSObjectReference? binding, IJSObjectReference? module) in new[] { (connections, connectionModule), (gestures, gestureModule) })
                     {
-                        await connections.InvokeVoidAsync("dispose").ConfigureAwait(true);
-                        await connections.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (connectionModule is not null)
-                    {
-                        await connectionModule.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (gestures is not null)
-                    {
-                        await gestures.InvokeVoidAsync("dispose").ConfigureAwait(true);
-                        await gestures.DisposeAsync().ConfigureAwait(true);
-                    }
-
-                    if (gestureModule is not null)
-                    {
-                        await gestureModule.DisposeAsync().ConfigureAwait(true);
+                        if (binding is not null)
+                        {
+                            await binding.InvokeVoidAsync("dispose").ConfigureAwait(true);
+                            await binding.DisposeAsync().ConfigureAwait(true);
+                        }
+                        if (module is not null)
+                        {
+                            await module.DisposeAsync().ConfigureAwait(true);
+                        }
                     }
                 }
                 catch (JSDisconnectedException)
@@ -250,8 +256,7 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [Parameter]
     public bool ShowDetails
     {
-        get;
-        set;
+        get; set;
     } = true;
 
     /// <summary>編集に使用するノード定義の一覧です。</summary>
@@ -259,16 +264,14 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [Parameter, System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW170", Justification = "Blazorが描画ごとにParameterを設定するため、受信するコレクション参照のsetterを維持します。")]
     public IReadOnlyList<NodeDescriptor> Catalog
     {
-        get;
-        set;
+        get; set;
     } = [];
 
     /// <summary>ノードまたは接続の選択変更を親画面へ通知します。</summary>
     [Parameter]
     public EventCallback SelectionChanged
     {
-        get;
-        set;
+        get; set;
     }
 
     /// <summary>選択範囲の分離を草稿の保存を所有する親へ通知します。</summary>
@@ -289,8 +292,7 @@ public sealed partial class NodeGraph : IAsyncDisposable
     [Parameter]
     public EventCallback<bool> DragChanged
     {
-        get;
-        set;
+        get; set;
     }
 
     private int connectionGeneration;
@@ -311,7 +313,8 @@ public sealed partial class NodeGraph : IAsyncDisposable
         renderedLanguage = DisplayLanguage;
         choicesVersion = Choices.Version;
         GraphRenderInputs next = GraphRenderInputs.Read(Model, inference, View, Zoom, ShowDetails, DisplayLanguage, Diagnostics, Previews, choicesVersion, DisplayTimeZone.Id, ConcurrencyQueues.Version);
-        skipParentRender = next == renderInputs.Graph && ReferenceEquals(renderInputs.Toggles, ToggleStates);
+        skipParentRender = renderedTracePaths == TracePaths && next == renderInputs.Graph && ReferenceEquals(renderInputs.Toggles, ToggleStates);
+        renderedTracePaths = TracePaths;
         renderInputs = (next, ToggleStates);
         if (!ReferenceEquals(renderedDocument, Model.Draft.Document))
         {

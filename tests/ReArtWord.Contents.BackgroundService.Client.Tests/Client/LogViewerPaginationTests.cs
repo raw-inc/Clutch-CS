@@ -56,6 +56,7 @@ public sealed class LogViewerPaginationTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http, new ServerClock(clock)) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         LogViewerAccessTests.ViewerActivator activator = new();
@@ -86,6 +87,7 @@ public sealed class LogViewerPaginationTests
                 Assert.Equal("original", item.Query.Text);
                 Assert.Equal(searchedAt, item.Query.Until);
             });
+
             int calls = queries.Count;
             await SearchAsync(viewer, -1).ConfigureAwait(true);
             Assert.Equal(calls, queries.Count);
@@ -141,6 +143,7 @@ public sealed class LogViewerPaginationTests
                 Content = JsonContent.Create(new LogQueryResult([LogPageHistoryTests.Entry(0) with { Message = query.Text! }], null, true), options: ContractJson.Options),
             };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         LogViewerAccessTests.ViewerActivator activator = new();

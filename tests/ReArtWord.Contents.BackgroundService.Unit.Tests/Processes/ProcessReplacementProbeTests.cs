@@ -27,6 +27,7 @@ public sealed class ProcessReplacementProbeTests
         {
             Match = EProcessRestartMatch.ExecutableOnly, NotBefore = prior.Wall, AliveOrigin = prior, WaitOrigin = prior
         };
+
         ProcessReplacementProbe probe = new(waits: ProcessWaitClock.OperatingSystemClock);
         (ProcessIdentity? identity, string? problem) = await probe.FindAsync("app", window, timeout.Token).ConfigureAwait(true);
         Assert.Null(identity);
@@ -68,6 +69,7 @@ public sealed class ProcessReplacementProbeTests
                 _ => new OperationCanceledException("fixture query timed out"),
             };
         });
+
         (ProcessIdentity? identity, string? problem) = await probe.FindAsync("application", Window(application, candidate), timeout.Token).ConfigureAwait(true);
         Assert.Equal(1, calls);
         Assert.Null(identity);
@@ -101,6 +103,7 @@ public sealed class ProcessReplacementProbeTests
             }
             return Task.FromException<string[]?>(new InvalidDataException("fixture unreadable candidate"));
         });
+
         (ProcessIdentity? identity, string? problem) = await probe.FindAsync("application", Window(application, first), timeout.Token).ConfigureAwait(true);
         Assert.Null(identity);
         Assert.Equal("process.replacementUnconfirmed", problem);
@@ -123,6 +126,7 @@ public sealed class ProcessReplacementProbeTests
             token.ThrowIfCancellationRequested();
             return [];
         });
+
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => probe.FindAsync("application", Window(application, candidate), timeout.Token).AsTask()).ConfigureAwait(true);
         Assert.False(candidate.HasExited);
     }

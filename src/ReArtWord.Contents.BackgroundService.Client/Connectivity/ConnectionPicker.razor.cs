@@ -131,8 +131,7 @@ public sealed partial class ConnectionPicker : IAsyncDisposable
     }
 
     /// <summary>初回表示で必要な状態と継続監視を準備します。</summary>
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 画面を閉じた後に接続先の一覧が更新されないよう、破棄時に監視の終了を待ちます。
     protected override void OnInitialized()
     {
         polling = PollAsync();
@@ -179,17 +178,22 @@ public sealed partial class ConnectionPicker : IAsyncDisposable
         message = interfaceId.Length == 0 ? "Select a network interface."
                                           : !Ipv4(bindAddress) ? "Select an IPv4 address on this interface."
                                                                : !Ipv4(broadcast) ? "Enter a valid IPv4 broadcast address."
-                                                                                  : !int.TryParse(portText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int parsedPort) || parsedPort is < 1 or > 65535 ? "Enter a UDP port from 1 to 65535."
-                                                                                                                                                                                                                                                           : string.Empty;
+                                                                                  : string.Empty;
         if (message.Length != 0)
         {
+            return;
+        }
+        if (!int.TryParse(portText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int parsedPort)
+            || parsedPort < 1 || 65535 < parsedPort)
+        {
+            message = "Enter a UDP port from 1 to 65535.";
             return;
         }
 
         busy = true;
         try
         {
-            ClientNetworkBinding? request = new ClientNetworkBinding(interfaceId, bindAddress, broadcast, int.Parse(portText, System.Globalization.CultureInfo.InvariantCulture));
+            ClientNetworkBinding? request = new ClientNetworkBinding(interfaceId, bindAddress, broadcast, parsedPort);
             ClientNetworkBinding[]? bindings = new[]
             {
                 request

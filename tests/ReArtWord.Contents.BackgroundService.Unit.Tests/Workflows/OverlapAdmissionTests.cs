@@ -28,6 +28,7 @@ public sealed class OverlapAdmissionTests
             await release.Task.WaitAsync(cancellation).ConfigureAwait(true);
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         fixture.Safety.ManualStopCheck = (_, _) =>
@@ -39,6 +40,7 @@ public sealed class OverlapAdmissionTests
             }
             return false;
         };
+
         NodeDefinition node = WorkflowFixture.Definition("n") with { Overlap = EOverlapPolicy.Queue, Safety = new(StopWhenSingleton: false, Inputs: EStoppedInputPolicy.All) };
         Task<NodeResult> first = fixture.Executor.ExecuteAsync(Request(node, "first", fixture), timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = new TestTaskLifetime(first, timeout).ConfigureAwait(true);
@@ -72,6 +74,7 @@ public sealed class OverlapAdmissionTests
             await release.Task.WaitAsync(cancellation).ConfigureAwait(true);
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         NodeDefinition node = WorkflowFixture.Definition("n") with { Overlap = EOverlapPolicy.Queue };

@@ -33,6 +33,7 @@ public sealed class HistoryRangeCompatibilityTests
             Assert.Equal(RepositoryHistoryGuard.ExpiredReason, item.Reason);
             Assert.Empty(item.Fingerprint);
         });
+
         Assert.Equal(new RetiredHistoryKey(scope, key), Assert.Single(expanded.RetiredKeys!));
         RepositoryDocument restored = new();
         Assert.True(RepositoryMerge.Merge(restored, expanded));

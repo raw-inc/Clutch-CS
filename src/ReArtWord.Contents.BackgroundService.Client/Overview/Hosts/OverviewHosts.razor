@@ -1,14 +1,33 @@
 @using ReArtWord.Contents.BackgroundService.Client.Overview.Telemetry
 @using ReArtWord.Contents.BackgroundService.Client.Components
 @using ReArtWord.Contents.BackgroundService.Contracts.Management
+@{
+    var hosts = displayPeers.ToLookup(peer=>peer.Peer.HostId,StringComparer.Ordinal);
+}
+@ChildContent?.Invoke(hosts.Count)
 @if(problem is not null){<p class="notice warn metrics-warning">@Ui[problem]</p>}
 @if(displayPeers.Count==0){<div class="overview-empty"><UiIcon Name="monitor" /><strong>@Ui["Waiting for PC measurements"]</strong></div>}
 else
 {
-    var busyHosts = displayPeers.Where(peer => !Previous(peer) && DashboardMetrics.AboveThreshold(peer.Latest) > 0).Select(peer => peer.Peer.HostId).Distinct(StringComparer.Ordinal).ToArray();
-    @if (busyHosts.Length > 0){<p class="notice warn metrics-warning"><UiIcon Name="warning" />@Ui["PCs above 80%"]: @string.Join(", ",busyHosts)</p>}
+    var busyHosts = displayPeers.Where(peer=>!Previous(peer))
+        .SelectMany(peer=>
+        {
+            var host = hosts[peer.Peer.HostId].Skip(1).Any()
+                ? $"{peer.Peer.HostId} ({peer.ClusterId} / {peer.Peer.PeerId})"
+                : peer.Peer.HostId;
+            return DashboardMetrics.HighUsage(peer.Latest).Select(metric=>$"{host} · {metric.Name} {metric.Value:0.0}%");
+        })
+        .Distinct(StringComparer.Ordinal).ToArray();
+    @if (busyHosts.Length > 0)
+    {
+        <div class="notice warn metrics-warning load-alert"><UiIcon Name="warning" /><strong>@Ui["PCs above 80%"]</strong><span class="load-detail">@string.Join(", ",busyHosts)</span></div>
+    }
+    @if (!Detailed)
+    {
+        <div class="comparison-head" aria-hidden="true"><span>@Ui["Host"] <small>@Ui["Cluster / Peer"]</small></span><span>CPU</span><span>MEM</span><span>IO</span><span>GPU</span><span>VRAM</span><span>NW</span><span>@Ui["Actions"]</span></div>
+    }
     <clutch-card-rows><div class="host-grid @(Detailed ? "detailed" : "summary") @(ClusterId is null ? "all-clusters" : null)">
-    @foreach(var host in displayPeers.GroupBy(item=>item.Peer.HostId).OrderBy(group=>group.Key))
+    @foreach(var host in hosts.OrderBy(group=>group.Key))
     {
         <OverviewHostCard @key="host.Key" Peers="host.ToArray()" PowerPeers="records.Where(item=>item.Peer.HostId==host.Key).ToArray()" Detailed="Detailed" IsPrevious="Previous" Removed="ReloadAsync" Memberships="@string.Join(", ",host.Select(item=>item.ClusterId+" / "+item.Peer.PeerId).Distinct())" />
     }

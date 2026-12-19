@@ -29,6 +29,7 @@ public sealed class PackageRegistryTests : IDisposable
             };
             return Task.FromResult(Reply(json));
         });
+
         using HttpClient http = new(handler);
         using PackageRegistryClient registry = new(directory, http);
         ScriptPackageSearchResult found = await registry.SearchAsync(new(EScriptPackageKind.Nuget, "Example")).ConfigureAwait(true);
@@ -58,6 +59,7 @@ public sealed class PackageRegistryTests : IDisposable
             };
             return Task.FromResult(Reply(json));
         });
+
         using HttpClient http = new(handler);
         using PackageRegistryClient registry = new(directory, http);
         ScriptPackageDetails details = await registry.DetailsAsync(new(EScriptPackageKind.Npm, "@scope/example")).ConfigureAwait(true);
@@ -79,6 +81,7 @@ public sealed class PackageRegistryTests : IDisposable
             reads++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new ChunkedStream(Encoding.UTF8.GetBytes(json))) });
         });
+
         using HttpClient http = new(handler);
         using (PackageRegistryClient registry = new(directory, http))
         {
@@ -135,6 +138,7 @@ public sealed class PackageRegistryTests : IDisposable
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
             return Reply("{}");
         });
+
         using HttpClient http = new(handler);
         using PackageRegistryClient registry = new(directory, http);
         using CancellationTokenSource cancel = new();

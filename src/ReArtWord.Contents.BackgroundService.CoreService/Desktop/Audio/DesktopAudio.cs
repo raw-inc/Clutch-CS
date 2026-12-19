@@ -56,6 +56,7 @@ internal sealed class DesktopAudio
                     }
                     byte[] format = JsonSerializer.SerializeToUtf8Bytes(new { sampleRate = 48000, channels = 2, format = formatName,
                         bitrateKbps = settings.BitrateKbps, codecs, opusBitrates = DesktopAudioSettings.OpusBitrates });
+
                     DesktopWire.WriteHeader(header, 4, 0, format.Length, false, 0);
                     Write(stream, send, header, format, cancellationToken);
                     active = settings;

@@ -2,9 +2,12 @@
 
 [ドキュメント一覧](../README.md) · [開発環境とビルド](build.md) · [バージョン管理](versioning.md)
 
-配布物には Installer、CoreService、ClientHost、Updater、CLI、通信キャプチャ用プログラム、ライセンス表記を含めます。
+配布物には Installer、CoreService、ClientHost、Updater、CLI、ライセンス表記を含めます。
+`linux-arm` 以外では、通信キャプチャ用の SignalCapture も同梱します。
 ビルド用の環境は[開発環境とビルド](build.md)に従って用意してください。
-発行ツールの実行には、SDKに加えて .NET Runtime 10.0.15 以降の10.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)をインストールしてください。
+発行ツールの実行には、SDKに加えて .NET Runtime 11.0.1 以降の11.0系が必要です。`dotnet --list-runtimes` の `Microsoft.NETCore.App` を確認し、不足している場合は[.NET Runtime](https://dotnet.microsoft.com/download/dotnet/11.0)をインストールしてください。
+
+Windows・Linux の x64 版は、AVX2 を利用できる環境で導入・更新を検証してください。仮想マシンを使う場合は、ゲスト OS からも AVX2 を利用できることを確認してください。
 
 ## Windows の配布物を生成する
 
@@ -44,7 +47,7 @@ SQLiteは、`Directory.Packages.props`で指定したNuGetの`SQLite`パッケ�
 Skia は、DNG SDK と piex を無効にした固定版のソースからビルドします。
 初回のビルドには Git、Python 3、C++ ツールチェーン、Ninja が必要です。
 
-生成済みの DLL を再利用する場合は、対応するビルド記録があるフォルダーを `-NativeSkiaDirectory` に指定してください。
+生成済みの Skia ライブラリを再利用する場合は、対応するビルド記録があるフォルダーを `-NativeSkiaDirectory` に指定してください。
 版・対象 OS・ハッシュ・ビルド記録が一致しない場合は配布物を生成しません。
 
 ## 公開ソースから生成する場合
@@ -136,19 +139,37 @@ Windows の検証は、次の2つのジョブで順に実行します。リポ�
 | ジョブ | 工程 | Actions 変数 |
 | --- | --- | --- |
 | `Regression and performance tests (4 vCPU)` | ビルド・静的解析・スクリプト試験・単体試験・Client試験・Installer通常試験・結合試験・性能試験 | `TEST_WINDOWS_RUNNER` |
-| `Package and installation tests (8 vCPU)` | 配布物生成・実インストール試験・AVX2無効時の検証・配布物の保存 | `RELEASE_WINDOWS_RUNNER` |
+| `Package and installation tests (8 vCPU)` | 配布物生成・実インストール試験・オフライン導入とクラスター参加の検証・配布物の保存 | `RELEASE_WINDOWS_RUNNER` |
 
 配布物生成のジョブも同じコミットを取得し、必要なツールと実インストール試験の実行物を用意します。前のジョブの試験結果を引き継いで集計し、テスト失敗を最終結果に残します。`skip_package=true` の手動実行では、配布物生成のジョブを起動しません。
 
-変更する場合は、組織の Actions 設定で `Windows Server 2025 with VS2026` イメージの Windows x64 ランナーを作成し、このリポジトリに利用を許可してください。そのラベルを対象の Actions 変数に設定すると、次回から使用されます。ランナーには `global.json` に対応する .NET SDK が必要です。
+変更する場合は、組織の Actions 設定で `Windows Server 2025 with VS2026` イメージの Windows x64 ランナーを作成し、このリポジトリに利用を許可してください。そのラベルを対象の Actions 変数に設定すると、次回から使用されます。ランナーに `global.json` に対応する .NET SDK がない場合は、ワークフローがインストールします。
 
 ## OS ごとの確認範囲
 
 Windows は必須対応環境です。Linux・macOS は Best-Effort とし、配布に必要なネイティブビルド環境と、OS 固有機能の動作をそれぞれ確認してください。
-対象 RID の指定が受け付けられることだけでは、その OS での導入・稼働確認が済んだことにはなりません。
+Linux・macOS 向けの配布物は、対象と同じ OS・CPU アーキテクチャの環境で作成してください。Windows から各アプリを発行できても、配布用の Skia や Native AOT 版 SignalCapture は生成できません。
+
+| 対象 RID | 配布時の確認事項 |
+| --- | --- |
+| `linux-x64`、`linux-arm64` | CoreService に `libporta_pty.so`、Installer に `libSkiaSharp.so` が含まれること |
+| `linux-arm`（32 ビット） | SignalCapture と Terminal 用の `libporta_pty.so` は同梱されません |
+| `osx-arm64` | CoreService に `libporta_pty.dylib`、Installer に `libSkiaSharp.dylib` が含まれること |
+
+配布先で実行権限と依存ライブラリを確認し、隔離した環境で起動・停止・更新・切り戻しを検証してください。
 
 ## 第三者ライブラリの表記を更新する
 
-依存版を更新した際は restore 後に `installer/Update-OssNotices.ps1` を実行し、生成された版・本文を確認してコミットしてください。既定の対象は Windows x64 です。別の配布先やランタイムを使う場合は、配布ビルドと同じ `-RuntimeIdentifier`、`-RuntimeVersion` を指定してください。
+依存パッケージを更新したら、配布先のランタイムも復元してから Web クライアントのライセンス一覧を生成してください。Windows x64 の場合は次のコマンドを実行します。
+
+~~~powershell
+dotnet restore Clutch-CS.slnx
+dotnet restore src/ReArtWord.Contents.BackgroundService.ClientHost -p:RuntimeIdentifier=win-x64 -p:SelfContained=true -p:RuntimeFrameworkVersion=11.0.1
+./installer/Update-OssNotices.ps1
+~~~
+
+別の配布先やランタイムを使う場合は、ClientHost の復元時に指定する値と、`Update-OssNotices.ps1` の `-RuntimeIdentifier`、`-RuntimeVersion` を配布ビルドに揃えてください。
+
+インストーラーのライセンス一覧は配布物の作成時に `.work/third-party` に生成されます。生成された版と本文を確認し、`src/ReArtWord.Contents.BackgroundService.Installer/ThirdParty/catalog.json` に反映して、Web クライアントの一覧と一緒にコミットしてください。
 
 ライセンスの選択と補足通知は `installer/ThirdParty/packages.json` で管理し、インストーラーと Web クライアントに反映します。

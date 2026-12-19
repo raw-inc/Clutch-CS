@@ -10,8 +10,7 @@ internal static class DesktopCursor
     /// <summary>初期状態と種類・画面の変更だけを、既存streamの排他内で送ります。</summary>
     /// <returns>接続終了までの通知です。</returns>
     internal static async Task RunAsync(Func<(int Monitor, EDesktopCursorShape Shape)> read, Stream stream, SemaphoreSlim send,
-        CancellationTokenSource lifetime, DesktopFault fault, CancellationToken cancellationToken = default)
-    {
+        CancellationTokenSource lifetime, DesktopFault fault, CancellationToken cancellationToken = default){
         byte[] message = new byte[DesktopWire.HeaderSize + 4];
         (int Monitor, EDesktopCursorShape Shape)? previous = null;
         using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(50));

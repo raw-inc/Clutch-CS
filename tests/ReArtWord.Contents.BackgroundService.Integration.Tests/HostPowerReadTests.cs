@@ -26,7 +26,7 @@ public sealed class HostPowerReadTests
         string name = "contents-input-test-" + Guid.NewGuid().ToString("N");
         using NamedPipeServerStream pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string executable = Path.GetFullPath($"../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/{configuration}/net10.0/Clutch-CS.CoreService.exe", AppContext.BaseDirectory);
+        string executable = Path.GetFullPath($"../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/{configuration}/net11.0/Clutch-CS.CoreService.exe", AppContext.BaseDirectory);
         ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
         start.ArgumentList.Add("--device-display-worker");
         start.ArgumentList.Add(name);

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ReArtWord.Contents.BackgroundService.Unit.Tests" />
@@ -15,7 +15,6 @@
     <PackageReference Include="SQLite" />
     <PackageReference Include="Npgsql" />
     <PackageReference Include="NuGet.Commands" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.0.0" />
   </ItemGroup>
   <ItemGroup>

@@ -53,9 +53,8 @@ public sealed partial class ScriptPackagePanel
 
     /// <summary>取得元を固定し、親のkeyが変わるまで別Peerへ要求を送信しません。</summary>
     /// <returns>初回取得と結果監視の開始です。</returns>
-    // 抑制理由: Blazorの固定署名です。監視Taskを保持し、DisposeAsyncで取消・awaitします。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でUiCancellationを使います。"),
-     SuppressMessage("SourceQuality", "RAW511", Justification = "監視Taskをフィールドで保持し、終了時にawaitします。")]
+    // 抑制理由: Blazor の初期化処理では画面のキャンセルトークンを使い、破棄時に監視の終了を待ちます。
+    [SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でUiCancellationを使います。")]
     protected override async Task OnInitializedAsync()
     {
         peer = Api.SelectedPeerId;

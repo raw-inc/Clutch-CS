@@ -17,6 +17,7 @@ internal static class RemoteNodeCompletion
         ArgumentNullException.ThrowIfNull(request);
         request = ContractJson.Copy(request) with { Admission = request.Admission,
             DeliveryPrepared = request.DeliveryPrepared, DeliveryTiming = request.DeliveryTiming };
+
         if (string.Equals(request.TargetPeerId, cluster.LocalPeerId, StringComparison.Ordinal))
         {
             if (request.DeliveryTiming is { } timing)

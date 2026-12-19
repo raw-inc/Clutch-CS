@@ -105,7 +105,7 @@ public sealed class ServiceRunTests
             string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
             string filename = OperatingSystem.IsWindows() ? "ContentsCommandLineFixture.exe"
                                                           : "ContentsCommandLineFixture";
-            string path = executable ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../CommandLine/FixtureHost/bin", configuration, "net10.0", filename));
+            string path = executable ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../CommandLine/FixtureHost/bin", configuration, "net11.0", filename));
             using StringReader input = new(string.Empty);
             return await CommandLineApplication.RunAsync(["service", "run", "--executable", path, "--config", Config], input, output, error, cancellationToken).ConfigureAwait(false);
         }

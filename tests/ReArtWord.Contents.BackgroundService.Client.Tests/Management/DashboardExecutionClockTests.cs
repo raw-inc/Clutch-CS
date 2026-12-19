@@ -55,6 +55,7 @@ public sealed class DashboardExecutionClockTests
             browser.Advance(TimeSpan.FromSeconds(2));
             return await Task.FromResult(response).ConfigureAwait(false);
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         ManagementApi api = new(http, new(browser));
         DashboardPeerSnapshot first = (await api.GetAsync<DashboardPeerSnapshot>("/client/dashboard").ConfigureAwait(true))!;

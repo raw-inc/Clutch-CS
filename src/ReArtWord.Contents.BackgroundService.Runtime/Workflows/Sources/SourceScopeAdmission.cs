@@ -17,7 +17,7 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
     /// <returns>開始拒否、または許可された場合はnullです。</returns>
     internal static async ValueTask<NodeResult?> CheckStartAsync(ISourceScopeControl? control, RemoteExecutionRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.SourceScopes is not { Count: > 0 } scopes)
+        if (request.SourceScopes is not { } scopes || scopes.Count <= 0)
         {
             return null;
         }
@@ -44,9 +44,8 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
 
     /// <summary>既存待受の範囲だけを保持し、終了確認済みと一時的な通信不能を区別します。</summary>
     /// <returns>正常終了を要求すべき範囲です。</returns>
-    // 抑制理由: 遅い所有元照会を全WFの保存・自動起動から切り離し、一つのpollingを次の完了確認とDisposeAsyncでawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "一件だけのpollingを保持し、完了時またはDisposeAsyncで必ずawaitします。"),
-     System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "Taskの共有参照だけを読み、WaitHandleを作らず完了済みTaskをawaitします。共有Taskをここでは破棄しません。")]
+    // 抑制理由: 所有元への照会が遅れても他のワークフローの起動を妨げないよう、照会は一つだけ保持し、破棄時にも完了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "Taskの共有参照だけを読み、WaitHandleを作らず完了済みTaskをawaitします。共有Taskをここでは破棄しません。")]
     internal async ValueTask<IReadOnlySet<SourceScope>> EndedAsync(ISourceScopeControl? control, IEnumerable<SourceSession> sessions, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -97,8 +96,7 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
 
     /// <summary>残っている一組の照会を取り消し、所有タスクを残しません。</summary>
     /// <returns>照会処理と取消資源の回収です。</returns>
-    // 抑制理由: ロック内で取得した所有Taskを、ロック外のtry内で必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "ロック内で取得したpendingを直後のtry内でawaitします。")]
+    // ロック内で待機対象を確定し、ロックを解放してから照会の完了を待ちます。
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
         await stopping.CancelAsync().ConfigureAwait(false);
@@ -121,8 +119,7 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
     /// <summary>元の待受IDを使い、同名で再開済みの別の回へ停止を波及させません。</summary>
     /// <returns>この範囲の元待受がすべて終了したかです。</returns>
     internal static async ValueTask<bool> EndAsync(SourceScope scope, IEnumerable<SourceSession> sessions,
-        Func<SourceSession, CancellationToken, Task<NodeResult>> stop, CancellationToken cancellationToken = default)
-    {
+        Func<SourceSession, CancellationToken, Task<NodeResult>> stop, CancellationToken cancellationToken = default){
         // 登録直後で実Taskが設定される前のSourceも含めます。停止側は開始と同じ変更境界を通り、元のIDを再確認します。
         SourceSession[] owned = sessions.Where(session => session.Request.SourceScopes?.Contains(scope) == true).ToArray();
         bool[] stopped = await Task.WhenAll(owned.Select(async session =>

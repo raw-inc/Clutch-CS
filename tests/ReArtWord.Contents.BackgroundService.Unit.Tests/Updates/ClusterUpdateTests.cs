@@ -37,6 +37,7 @@ public sealed class ClusterUpdateTests
         {
             BeforeDispatch = async token => Assert.True(await replica.ImportAsync(await source.ExportAsync(token).ConfigureAwait(true), token).ConfigureAwait(true)),
         };
+
         await new ClusterUpdateCoordinator(source, transport, "owner").ExecuteAsync(request).ConfigureAwait(true);
         RepositorySnapshot exported = await source.ExportAsync().ConfigureAwait(true);
         Assert.True(await replica.ImportAsync(exported).ConfigureAwait(true));

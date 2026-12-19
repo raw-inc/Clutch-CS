@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Runtime.Scheduling;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
@@ -18,8 +19,8 @@ internal static class ProcessSchedulePlan
     internal static (SchedulePlan? Plan, string Timeline) Create(ProcessSchedule schedule, DateTimeOffset activatedAt)
     {
         if (string.IsNullOrWhiteSpace(schedule.Id) || 128 < schedule.Id.Length || !modes.Contains(schedule.Mode, StringComparer.Ordinal)
-            || !Enum.IsDefined(schedule.AlreadyRunning) || schedule.BootDelayMilliseconds is < 0 or > 86400000
-            || schedule.StopTimeoutMilliseconds is < 1 or > 3600000 || schedule.StopPolicy is { } policy && !Enum.IsDefined(policy)
+            || !Enum.IsDefined(schedule.AlreadyRunning) || !IntegerRange.Contains(schedule.BootDelayMilliseconds, 0, 86400000)
+            || !IntegerRange.Contains(schedule.StopTimeoutMilliseconds, 1, 3600000) || schedule.StopPolicy is { } policy && !Enum.IsDefined(policy)
             || schedule.AlreadyRunning == EProcessRunningPolicy.Restart && schedule.StopPolicy is null)
         {
             throw new FormatException("起動予定の種類、識別子、起動済み時の動作または停止方針が不正です。");
@@ -31,18 +32,9 @@ internal static class ProcessSchedulePlan
         ArgumentException.ThrowIfNullOrWhiteSpace(schedule.TimeZoneId);
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(schedule.TimeZoneId);
         Dictionary<string, object?> settings = new(StringComparer.Ordinal) { ["mode"] = schedule.Mode };
-        if (schedule.At is not null)
-        {
-            settings["at"] = schedule.At;
-        }
-        if (schedule.Time is not null)
-        {
-            settings["time"] = schedule.Time;
-        }
-        if (schedule.Weekdays is not null)
-        {
-            settings["weekdays"] = schedule.Weekdays;
-        }
+        AddSetting(settings, "at", schedule.At);
+        AddSetting(settings, "time", schedule.Time);
+        AddSetting(settings, "weekdays", schedule.Weekdays);
         JsonElement json = JsonSerializer.SerializeToElement(settings);
         return (new SchedulePlan(json, zone, activatedAt), ScheduleTimeline.Key(json, zone));
     }
@@ -69,5 +61,14 @@ internal static class ProcessSchedulePlan
         }
         DateTimeOffset due = now + TimeSpan.FromMilliseconds(schedule.BootDelayMilliseconds) - observed.Uptime;
         return new(schedule.Id, due, cursor?.ScheduledAt, cursor?.Outcome, cursor?.Reason);
+    }
+
+    /// <summary>指定された項目だけをスケジュールの設定に含めます。</summary>
+    private static void AddSetting(Dictionary<string, object?> settings, string key, object? value)
+    {
+        if (value is not null)
+        {
+            settings[key] = value;
+        }
     }
 }

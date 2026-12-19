@@ -73,6 +73,7 @@ public sealed class QwenAudio3Tests
                 output = new { finish_reason = "stop", audio = new { url = new Uri(origin!, "audio").AbsoluteUri } },
             })));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = server.ConfigureAwait(true);
         origin = server.BaseUri;
         string output = Path.Combine(files.Root, "generated.wav");

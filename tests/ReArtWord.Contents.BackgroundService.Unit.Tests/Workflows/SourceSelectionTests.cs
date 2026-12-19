@@ -33,6 +33,7 @@ public sealed class SourceSelectionTests
             await observed.Writer.WriteAsync(context, token).ConfigureAwait(false);
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(false);
         ClusterOperationalSnapshot? current = Snapshot("old", true);
         OperationalProvider operational = new(() => current);

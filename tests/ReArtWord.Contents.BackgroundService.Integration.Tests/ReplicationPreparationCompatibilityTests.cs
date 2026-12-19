@@ -42,6 +42,7 @@ public sealed class ReplicationPreparationCompatibilityTests(ITestOutputHelper o
             sender = senderHealth.GetProperty("buildVersion").GetString(),
             receiver = receiverHealth.GetProperty("buildVersion").GetString(),
         }));
+
         string? revision = null;
         WorkflowSaveRequest? last = null;
         WorkflowSaveResult? saved = null;

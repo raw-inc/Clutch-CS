@@ -24,6 +24,7 @@ public sealed class IterationControlTests
             calls++;
             return ValueTask.FromResult(IterationControlTestNode.Result(context.Inputs["value"].Json.GetInt32(), true));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Peers.Others = [new("b", Guid.NewGuid(), "host-b", "127.0.0.2", 0, Contracts.Cluster.EPeerStatus.Ready, 1, DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow)];
         fixture.Dispatcher.Handler = (request, token) =>
@@ -35,6 +36,7 @@ public sealed class IterationControlTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition source = IterationResultTests.Definition(false);
         NodeDefinition choose = WorkflowFixture.Definition("choose", "control.ifStart") with { Target = new(EExecutionScope.All, ["a", "b"]) };
         WorkflowDefinition document = source with
@@ -42,6 +44,7 @@ public sealed class IterationControlTests
             Nodes = [.. source.Nodes.Select(node => node with { Target = new(EExecutionScope.One, ["a"]) }), choose],
             Wires = [.. source.Wires, new("body", "condition", "choose", "condition"), new("choose", "start", "end", "break")],
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(1, calls);
@@ -80,6 +83,7 @@ public sealed class IterationControlTests
             }
             return IterationControlTestNode.Result(value, value == 2);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ObserveControl(fixture, controlled);
         string port = IterationNodeTypes.ContinuePort;
@@ -150,6 +154,7 @@ public sealed class IterationControlTests
             }
             return IterationControlTestNode.Result(value, value == 1);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ObserveControl(fixture, controlled);
         WorkflowDefinition baseGraph = IterationResultTests.Definition(true, "[1,2,3,4,5]");
@@ -158,6 +163,7 @@ public sealed class IterationControlTests
             Nodes = [.. baseGraph.Nodes, WorkflowFixture.Definition("choose", "control.ifStart")],
             Wires = [.. baseGraph.Wires, new("body", "condition", "choose", "condition"), new("choose", "start", "end", "break")],
         };
+
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document), cancellationToken: cancellation.Token);
         try
         {
@@ -190,6 +196,7 @@ public sealed class IterationControlTests
             calls++;
             return ValueTask.FromResult(IterationControlTestNode.Result(context.Inputs["value"].Json.GetInt32()));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition source = IterationResultTests.Definition(false);
         WorkflowDefinition document = source with { Wires = [.. source.Wires, new("body", CompletionPorts.Signal, "end", "continue"), new("body", CompletionPorts.Signal, "end", "break")] };
@@ -226,6 +233,7 @@ public sealed class IterationControlTests
             }
             return IterationControlTestNode.Result(value, value == 2);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ObserveControl(fixture, controlled);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Controlled("break", false)), cancellationToken: cancellation.Token);

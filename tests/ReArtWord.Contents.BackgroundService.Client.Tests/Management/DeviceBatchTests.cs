@@ -27,6 +27,7 @@ public sealed class DeviceBatchTests
                     await store.SaveAsync(state).ConfigureAwait(false);
                 }
             });
+
             Task reader = Task.Run(async () =>
             {
                 for (int index = 0; index < 200; index++)
@@ -37,6 +38,7 @@ public sealed class DeviceBatchTests
                     Assert.Single(await store.ReadAllAsync().ConfigureAwait(false));
                 }
             });
+
             await Task.WhenAll(writer, reader);
         }
         finally
@@ -53,6 +55,7 @@ public sealed class DeviceBatchTests
         Guid switchId = Guid.NewGuid();
         DeviceChangeRequest request = source.Request with { Action = EDeviceAction.VirtualSwitchDelete, Read = new(EDeviceArea.Network, "switch/" + switchId.ToString("D")),
             Change = DeviceSnapshots.Create(new Contracts.DeviceManagement.Network.DeviceVirtualSwitchChange()).Data, AcknowledgeDisconnect = true };
+
         DevicePlannedChange first = source with { Request = request };
         DevicePlannedChange duplicate = source with { Request = request with { OperationId = Guid.NewGuid(), Read = request.Read with { ResourceId = "switch/" + switchId.ToString("B").ToUpperInvariant() } } };
         DeviceBatches.Validate(new(Guid.NewGuid(), [first]));

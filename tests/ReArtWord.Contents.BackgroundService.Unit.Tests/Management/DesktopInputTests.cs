@@ -13,6 +13,54 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public sealed class DesktopInputTests
 {
+    /// <summary>仮想キーとスキャンコードの両端を受け付け、拡張キーにだけ拡張フラグを付けます。</summary>
+    [WindowsTheory]
+    [InlineData(1, 0)]
+    [InlineData(0x20, 0)]
+    [InlineData(0x21, 1)]
+    [InlineData(0x2e, 1)]
+    [InlineData(0x2f, 0)]
+    [InlineData(0x5a, 0)]
+    [InlineData(0x5b, 1)]
+    [InlineData(0x5d, 1)]
+    [InlineData(0x5e, 0)]
+    [InlineData(0x6f, 1)]
+    [InlineData(255, 0)]
+    [InlineData(257, 8)]
+    [InlineData(383, 8)]
+    public void KeyBoundariesPreserveNativeFlags(int code, int expectedFlags)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        int offset = Environment.Is64BitProcess ? 8
+                                                : 4;
+        List<int> flags = [];
+        using DesktopInput input = new(Monitors(), (pointer, _) => flags.Add(Marshal.ReadInt32(pointer, offset + 4)));
+        input.Apply(Message(4, 0, 0, 0, code, 1));
+        input.Apply(Message(4, 0, 0, 0, code, 0));
+        Assert.Equal([expectedFlags, expectedFlags | 2], flags);
+    }
+
+    /// <summary>コードだけでなく、入力種別と押下状態も正しい場合に限りキーを送信します。</summary>
+    [WindowsFact]
+    public void InvalidKeyCommandsNeverReachNativeInput()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        int calls = 0;
+        using DesktopInput input = new(Monitors(), (_, _) => calls++);
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 0, 1)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 255, 2)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 257, -1)));
+        Assert.Throws<InvalidDataException>(() => input.Apply(Message(6, 0, 0, 0, 257, 1)));
+        input.Release();
+        Assert.Equal(0, calls);
+    }
+
     /// <summary>長押し中の各押下をOSへ渡し、離脱時の解放は一回だけにします。</summary>
     [WindowsTheory]
     [InlineData(65)]
@@ -97,6 +145,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         input.Apply(Message(10, 0, 0, 0, code, 0));
         input.Release();
         Assert.Equal(expected.Length * 2, sent.Count);
@@ -161,6 +210,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         int offset = Environment.Is64BitProcess ? 8
                                                 : 4;
         input.Apply(Message(4, 0, 0, 0, 0x100 | scan, 1));
@@ -173,6 +223,7 @@ public sealed class DesktopInputTests
             Assert.Equal(0, BitConverter.ToInt16(bytes, offset));
             Assert.Equal(scan, BitConverter.ToInt16(bytes, offset + 2));
         });
+
         Assert.Equal(8, BitConverter.ToInt32(sent[0], offset + 4));
         Assert.Equal(10, BitConverter.ToInt32(sent[1], offset + 4));
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 256, 1)));
@@ -212,6 +263,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         input.Apply(Message(2, monitor, x, y, 0, 1));
         Assert.Single(sent);
         int offset = 4;
@@ -244,6 +296,7 @@ public sealed class DesktopInputTests
             calls++;
             throw new Win32Exception(5);
         });
+
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(2, 0, 1, 1, 9, 1)));
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(1, 0, 3840, 1, 0, 0)));
         Assert.Equal(0, calls);
@@ -263,6 +316,7 @@ public sealed class DesktopInputTests
         using DesktopInput input = new(Monitors(), static (_, _) =>
         {
         });
+
         byte[] message = Message(1, 0, 469, 258, 0, 0);
         for (int index = 0; index < 1000; index++)
         {

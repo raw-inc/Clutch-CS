@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
@@ -14,23 +15,11 @@ internal static class ProcessDefinitionValidation
         ArgumentNullException.ThrowIfNull(definition.Arguments);
         ProcessRecoveryPolicy? recovery = definition.Recovery;
         bool invalid = !Enum.IsDefined(definition.Mode) || string.IsNullOrWhiteSpace(definition.ExecutablePath) || string.IsNullOrWhiteSpace(definition.WorkingDirectory) || definition.Arguments.Any(argument => argument is null) || recovery?.MaximumAttempts is < 0 || recovery?.DelayMilliseconds is < 0 || recovery?.StopTimeoutMilliseconds is <= 0 || definition.ExistingProcess?.ProcessId is <= 0;
-        if (definition.Launch is { } launch && (!Enum.IsDefined(launch.Session) || !Enum.IsDefined(launch.Window)))
-        {
-            invalid = true;
-        }
-        if (definition.RestartDetection is { } detection && (detection.TimeoutMilliseconds is < 0 or > 3600000 || !Enum.IsDefined(detection.Match)))
-        {
-            invalid = true;
-        }
-        if (definition.Mode == EProcessMode.ObserveOnly && definition.ExistingProcess is null)
-        {
-            invalid = true;
-        }
-        if (definition.LogicalName is { Length: > 160 } || 32 < definition.Schedules?.Count
-            || (definition.Schedules ?? []).Select(schedule => schedule.Id).Distinct(StringComparer.Ordinal).Count() != (definition.Schedules?.Count ?? 0))
-        {
-            invalid = true;
-        }
+        invalid |= definition.Launch is { } launch && (!Enum.IsDefined(launch.Session) || !Enum.IsDefined(launch.Window));
+        invalid |= definition.RestartDetection is { } detection && (!IntegerRange.Contains(detection.TimeoutMilliseconds, 0, 3600000) || !Enum.IsDefined(detection.Match));
+        invalid |= definition.Mode == EProcessMode.ObserveOnly && definition.ExistingProcess is null;
+        invalid |= 160 < definition.LogicalName?.Length || 32 < definition.Schedules?.Count
+            || (definition.Schedules ?? []).Select(schedule => schedule.Id).Distinct(StringComparer.Ordinal).Count() != (definition.Schedules?.Count ?? 0);
         if (invalid)
         {
             return false;

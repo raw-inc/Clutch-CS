@@ -61,6 +61,7 @@ public sealed class RuntimeReceiptRetirementTests
             effects++;
             return Task.FromResult(NodeResult.Success());
         };
+
         ClusterRequest wrong = new(node.Id, "node.execute", "p", node.TargetInstanceId, node.ExpiresAt, NodeValue.FromObject(node)) { Admission = admission };
         ClusterResponse refused = await executor.ExecuteAsync(wrong, executor.InvokeRegisteredAsync, true, true).ConfigureAwait(true);
         Assert.Equal(EOutcome.NotExecuted, refused.Outcome);
@@ -177,6 +178,7 @@ public sealed class RuntimeReceiptRetirementTests
             RequestAdmission extension = RequestAdmission.Start(source, TimeSpan.FromMinutes(5));
             ClusterRequest extended = original with { ExpiresAt = extension.ExpiresAt, Admission = extension,
                 Payload = NodeValue.FromObject(node with { BufferedReceipt = runtimeMode, ExpiresAt = extension.ExpiresAt }) };
+
             ClusterRequest replay = server.Accept((await client.PrepareAsync(extended, Probe).ConfigureAwait(true))!);
             RequestExecutor retried = new(repository, "p", target);
             try

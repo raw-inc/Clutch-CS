@@ -11,8 +11,7 @@ internal sealed class FileReleaseBatch
     /// <summary>受付の一つが保存を所有し、常駐workerや時間待ちを追加しません。</summary>
     /// <returns>元の解放要求だけに対応する結果です。</returns>
     internal async Task<ClusterResponse> WriteAsync(Guid id, FileGateRelease release,
-        Func<Func<IReadOnlyList<Request>>, CancellationToken, Task<IReadOnlyList<ClusterResponse>>> apply, CancellationToken cancellationToken = default)
-    {
+        Func<Func<IReadOnlyList<Request>>, CancellationToken, Task<IReadOnlyList<ClusterResponse>>> apply, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         Pending item = new(new(id, release), cancellationToken);
         Batch batch;
@@ -37,8 +36,7 @@ internal sealed class FileReleaseBatch
     /// <summary>調停権を取得するまでの同時到着分だけを引き取り、取消済み要求を除きます。</summary>
     /// <returns>全要求の結果通知です。</returns>
     private async Task FlushAsync(Batch batch,
-        Func<Func<IReadOnlyList<Request>>, CancellationToken, Task<IReadOnlyList<ClusterResponse>>> apply, CancellationToken cancellationToken = default)
-    {
+        Func<Func<IReadOnlyList<Request>>, CancellationToken, Task<IReadOnlyList<ClusterResponse>>> apply, CancellationToken cancellationToken = default){
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         Pending[]? active = null;
         IReadOnlyList<Request> Take()

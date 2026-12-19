@@ -59,11 +59,11 @@ public sealed class AiRouterTests
         {
             extra["inputFormat"] = "wav";
         }
-        if (string.Equals(kind, pictureKind, StringComparison.Ordinal))
+        else if (string.Equals(kind, pictureKind, StringComparison.Ordinal))
         {
             extra["inputFormat"] = "png";
         }
-        if (string.Equals(kind, videoKind, StringComparison.Ordinal))
+        else if (string.Equals(kind, videoKind, StringComparison.Ordinal))
         {
             extra["frameTimesSeconds"] = new[] { 0.0, 0.1 };
         }

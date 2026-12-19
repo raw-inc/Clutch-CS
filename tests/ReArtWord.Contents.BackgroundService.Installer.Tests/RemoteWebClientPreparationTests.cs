@@ -112,6 +112,7 @@ public sealed class RemoteWebClientPreparationTests
                 await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
             }
         };
+
         target.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         Task<PeerInfo> found = observer.FindAsync("target", instance, timeout.Token);

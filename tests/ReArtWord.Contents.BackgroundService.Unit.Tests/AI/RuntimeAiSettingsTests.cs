@@ -33,6 +33,7 @@ public sealed class RuntimeAiSettingsTests
             }
             return Task.FromResult(AiWireResponse.Json(JsonSerializer.Serialize(new { output = new { finish_reason = "stop", audio = new { url = new Uri(origin!, "speech.wav").AbsoluteUri } } })));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable serverLifetime = server.ConfigureAwait(true);
         origin = server.BaseUri;
         int count = 0;
@@ -43,6 +44,7 @@ public sealed class RuntimeAiSettingsTests
             languageType = "Japanese",
             endpoint = new Uri(origin, "api/v1/services/aigc/multimodal-generation/generation").AbsoluteUri,
         }))));
+
         WorkflowFixture fixture = new(supply, AiGeneratorTests.Node(server, files, "ai.audio.qwen.generate"));
         fixture.Executor.FileExecutionHandler = static (node, context, token) => node.ExecuteAsync(context, token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -92,6 +94,7 @@ public sealed class RuntimeAiSettingsTests
             ["metadata"] = new { request = "dynamic" }, ["tools"] = Array.Empty<object>(),
             ["endpoint"] = new Uri(server.BaseUri, "generate").AbsoluteUri,
         };
+
         WorkflowFixture fixture = new(new WorkflowFixture.ActionNode((_, _) => ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(supplied)))), AiGeneratorTests.Node(server, files, type));
         fixture.Executor.FileExecutionHandler = static (node, context, token) => node.ExecuteAsync(context, token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);

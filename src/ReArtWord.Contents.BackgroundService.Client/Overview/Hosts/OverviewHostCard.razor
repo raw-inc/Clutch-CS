@@ -7,7 +7,7 @@
 @{
     var aboveThreshold = stale ? 0 : DashboardMetrics.AboveThreshold(sample);
 }
-                <article class="health-card host-card @(Detailed ? "detailed" : "summary") @(stale ? "stale" : "")">
+                <article data-host="@item.Peer.HostId" class="health-card host-card @(Detailed ? "detailed" : "summary") @(stale ? "stale" : "")">
                     <header data-card-header>
                         <div class="host-name">
                             <span class="host-icon"><UiIcon Name="monitor" /></span>
@@ -32,6 +32,15 @@
                                 {
                                     <small class="host-membership" title="@Memberships">@(Memberships ?? item.Peer.PeerId) · @item.Peer.Address@if(Peers.Count>1){<span> · @Ui.Format("{0} peers on this host", Peers.Count)</span>}</small>
                                 }
+                            </div>
+                        }
+                    @if (!Detailed)
+                        {
+                            <div class="relations">
+                            @foreach (var membership in Peers.GroupBy(record => record.ClusterId))
+                            {
+                                <span class="membership"><b>@membership.Key</b><span aria-hidden="true"> / </span>@string.Join(", ", membership.Select(member => member.Peer.PeerId).Distinct())</span>
+                            }
                             </div>
                         }
                     </header>

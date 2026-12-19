@@ -28,6 +28,7 @@ public sealed class ManagementRegistryTests
             applied++;
             return Task.FromResult<object?>(nested);
         });
+
         ManagementReply result = await registry.ExecuteAsync(Command("write")).ConfigureAwait(true);
         Assert.Equal(1, applied);
         Assert.Equal(EOutcome.Unknown, result.Outcome);
@@ -61,6 +62,7 @@ public sealed class ManagementRegistryTests
             applied++;
             return Task.FromResult<object?>(true);
         });
+
         ManagementReply result = await registry.ExecuteAsync(Command("input") with { Payload = NodeValue.FromObject(42) }).ConfigureAwait(true);
         Assert.Equal(0, applied);
         Assert.Equal(EOutcome.NotExecuted, result.Outcome);

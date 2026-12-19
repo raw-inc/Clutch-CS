@@ -19,7 +19,7 @@ public static partial class WindowsIdleInput
         }
         try
         {
-            if (count is < 0 or > 1024)
+            if (count < 0 || 1024 < count)
             {
                 return null;
             }
@@ -157,15 +157,26 @@ public static partial class WindowsIdleInput
         {
             return null;
         }
-        uint input = BitConverter.ToUInt32(data, 4);
-        long uptime = Environment.TickCount64;
+
+        // LASTINPUTINFO.dwTime はスリープ中も進む Windows の起動時計の下位32ビットです。
+        // .NET 11 以降の Environment.TickCount64 はスリープ時間を含まないため、
+        // 両者を引くと復帰直後の入力を約49日前のものと誤認することがあります。
+        // https://learn.microsoft.com/dotnet/core/compatibility/core-libraries/11/environment-tickcount-windows-behavior
+        return ConsoleActivity(process.SessionId, BitConverter.ToUInt32(data, 4), Processes.WindowsUptime.Milliseconds, DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>入力時刻の折り返しを考慮し、起動前に相当する値は採用しません。</summary>
+    /// <returns>直近の入力、または判定できない場合は null。</returns>
+    internal static DeviceUserActivity? ConsoleActivity(int sessionId, uint input, long uptime, DateTimeOffset now)
+    {
         uint elapsed = unchecked((uint)uptime - input);
         long inputTick = uptime - elapsed;
         if (inputTick < 0)
         {
             return null;
         }
-        return new(process.SessionId, DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(elapsed), $"console:{process.SessionId}:{inputTick}") { IdleFor = TimeSpan.FromMilliseconds(elapsed) };
+        TimeSpan idle = TimeSpan.FromMilliseconds(elapsed);
+        return new(sessionId, now - idle, $"console:{sessionId}:{inputTick}") { IdleFor = idle };
     }
 
     /// <summary>このプロセスの対話セッションの最終入力tickを取得します。</summary>

@@ -165,6 +165,7 @@ public sealed class OscWorkflowTests
             ["argument3"] = NodeValue.FromBytes(new byte[] { 0, 127, 255 }),
             ["argument4"] = NodeValue.FromObject(true),
         };
+
         request = request with { Inputs = inputs };
         NodeResult sent = await ((IActionNode)SocketNodeTests.Find("osc.udp.send")).ExecuteAsync(request, timeout.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, sent.Outcome);

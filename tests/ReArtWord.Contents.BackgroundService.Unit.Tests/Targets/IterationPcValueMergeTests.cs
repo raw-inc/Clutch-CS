@@ -39,6 +39,7 @@ public sealed class IterationPcValueMergeTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = IterationValueMergeTests.Definition(parallel, true);
         NodeDefinition[] nodes = definition.Nodes.Select(node => node.Id switch
         {

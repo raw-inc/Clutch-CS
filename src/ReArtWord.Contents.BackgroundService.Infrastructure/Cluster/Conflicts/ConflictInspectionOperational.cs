@@ -23,30 +23,12 @@ internal static class ConflictInspectionOperational
     {
         ClusterOperationalSettings?[] settings = candidates.Select(Read).ToArray();
         List<string> fields = [];
-        if (Different(settings.Select(static item => item?.TimeZoneId)))
-        {
-            fields.Add("TimeZoneId");
-        }
-        if (Different(settings.Select(static item => item?.FileConflictPolicy)))
-        {
-            fields.Add("FileConflictPolicy");
-        }
-        if (Different(settings.Select(static item => item?.FileInternalFailurePolicy)))
-        {
-            fields.Add("FileInternalFailurePolicy");
-        }
-        if (Different(settings.Select(static item => item?.LogRetention)))
-        {
-            fields.Add("LogRetention");
-        }
-        if (Different(settings.Select(static item => item?.DataRetention)))
-        {
-            fields.Add("DataRetention");
-        }
-        if (Different(settings.Select(static item => item?.LiveWorkflowUpdates)))
-        {
-            fields.Add("LiveWorkflowUpdates");
-        }
+        AddDifference(fields, "TimeZoneId", settings.Select(static item => item?.TimeZoneId));
+        AddDifference(fields, "FileConflictPolicy", settings.Select(static item => item?.FileConflictPolicy));
+        AddDifference(fields, "FileInternalFailurePolicy", settings.Select(static item => item?.FileInternalFailurePolicy));
+        AddDifference(fields, "LogRetention", settings.Select(static item => item?.LogRetention));
+        AddDifference(fields, "DataRetention", settings.Select(static item => item?.DataRetention));
+        AddDifference(fields, "LiveWorkflowUpdates", settings.Select(static item => item?.LiveWorkflowUpdates));
         foreach (string group in settings.SelectMany(static item => item?.HostGroups.Keys ?? []).Distinct(StringComparer.Ordinal))
         {
             if (Different(settings.Select(item => item?.HostGroups.GetValueOrDefault(group)?.Order(StringComparer.Ordinal).ToArray())))
@@ -86,4 +68,13 @@ internal static class ConflictInspectionOperational
     /// <summary>項目の並びによらず同じ契約値かを比較します。</summary>
     /// <returns>異なる値を含むか。</returns>
     private static bool Different<T>(IEnumerable<T> values) => values.Select(ContractJson.Hash).Distinct(StringComparer.Ordinal).Skip(1).Any();
+
+    /// <summary>候補間で値の異なる項目を一覧に加えます。</summary>
+    private static void AddDifference<T>(List<string> fields, string name, IEnumerable<T> values)
+    {
+        if (Different(values))
+        {
+            fields.Add(name);
+        }
+    }
 }

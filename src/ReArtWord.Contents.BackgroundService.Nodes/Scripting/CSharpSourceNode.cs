@@ -126,8 +126,9 @@ internal sealed class CSharpSourceNode : ISourceNode
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException or OperationCanceledException or System.ComponentModel.Win32Exception or ProcessStopUnconfirmedException)
         {
             await NodeExecutionLog.WriteExceptionAsync(context.Initial, "script.operationUnconfirmed", exception, cancellationToken: CancellationToken.None).ConfigureAwait(false);
-            return NodeResult.Failure("script.operationUnconfirmed", "継続スクリプトの完了を確認できません。外部副作用の再実行は行いません。", dispatched ? EOutcome.Unknown
-                                                                                                                       : EOutcome.NotExecuted);
+            EOutcome outcome = dispatched ? EOutcome.Unknown
+                                          : EOutcome.NotExecuted;
+            return NodeResult.Failure("script.operationUnconfirmed", "継続スクリプトの完了を確認できません。外部副作用の再実行は行いません。", outcome);
         }
     }
 }

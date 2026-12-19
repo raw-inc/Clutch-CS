@@ -97,6 +97,7 @@ public sealed class WorkflowStoreTests : IDisposable
                 [EWorkflowChangeKind.Policy] = EActivationPolicy.ConfirmImpact,
             },
         };
+
         WorkflowDefinition candidate = SettingsWorkflow(2);
         Assert.Equal(EActivationPolicy.ConfirmImpact, WorkflowActivationPolicy.Resolve(original, candidate, EActivationPolicy.Auto));
         Assert.Contains(EWorkflowChangeKind.Values, WorkflowChangeInspection.Kinds(original, candidate));
@@ -275,6 +276,7 @@ public sealed class WorkflowStoreTests : IDisposable
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         return store;
     }
 
@@ -295,5 +297,42 @@ public sealed class WorkflowStoreTests : IDisposable
         {
             ReadinessCheck = token => ValueTask.FromResult(true),
         };
+    }
+
+    /// <summary>複数の箇所をまとめて編集しても、反映方針に必要な変更種別を一つずつ返します。</summary>
+    [Fact]
+    public void OneEditCanAffectAllActivationRules()
+    {
+        WorkflowDefinition original = SettingsWorkflow(1);
+        WorkflowDefinition edited = SettingsWorkflow(2) with
+        {
+            Name = "Renamed",
+            Enabled = true,
+            Trace = true,
+            IsDashboard = true,
+            ActivationRules = new Dictionary<EWorkflowChangeKind, EActivationPolicy> { [EWorkflowChangeKind.Diagnostics] = EActivationPolicy.Explicit },
+        };
+
+        Assert.Equal([EWorkflowChangeKind.Appearance, EWorkflowChangeKind.Structure, EWorkflowChangeKind.Values,
+            EWorkflowChangeKind.Execution, EWorkflowChangeKind.Diagnostics, EWorkflowChangeKind.Policy], WorkflowChangeInspection.Kinds(original, edited));
+    }
+
+    /// <summary>一つの接続に入出力と経路の誤りがある場合、まとめて修正できるようすべて報告します。</summary>
+    [Fact]
+    public void InvalidWireReportsBothPortsAndRoute()
+    {
+        WorkflowCompiler compiler = new(new NodeRegistry([new PassNode()]));
+        WorkflowDefinition original = SettingsWorkflow(1);
+        WorkflowDefinition invalid = original with
+        {
+            Nodes = [.. original.Nodes, original.Nodes[0] with { Id = "other" }],
+            Wires = [new("pass", "missing-output", "other", "missing-input", "unknown-route")],
+        };
+
+        CompilationResult result = compiler.Compile(invalid);
+        (string Code, string? Path)[] issues = result.Issues.Select(issue => (issue.Code, issue.Path)).ToArray();
+        Assert.Contains(("wire.output", "missing-output"), issues);
+        Assert.Contains(("wire.input", "missing-input"), issues);
+        Assert.Contains(("wire.route", "missing-output"), issues);
     }
 }

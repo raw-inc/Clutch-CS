@@ -45,6 +45,36 @@ public sealed class ScriptRuntimeArchiveTests
         }
     }
 
+    /// <summary>展開中に CRC の不一致が分かっても、導入済みのファイルを変更しません。</summary>
+    /// <returns>不整合の検出と既存ファイルの確認です。</returns>
+    [Fact]
+    public async Task CorruptRuntimeEntryFailsInStagingAsync()
+    {
+        string root = Directory.CreateTempSubdirectory("clutch-runtime-crc-").FullName;
+        try
+        {
+            string archive = Path.Combine(root, "runtime.zip"), installed = Path.Combine(root, "python.exe");
+            await File.WriteAllTextAsync(installed, "original").ConfigureAwait(true);
+            using (ZipArchive zip = await ZipFile.OpenAsync(archive, ZipArchiveMode.Create).ConfigureAwait(true))
+            {
+                using Stream output = await zip.CreateEntry("python.exe", CompressionLevel.NoCompression).OpenAsync().ConfigureAwait(true);
+                await output.WriteAsync("replacement"u8.ToArray()).ConfigureAwait(true);
+            }
+            byte[] bytes = await File.ReadAllBytesAsync(archive).ConfigureAwait(true);
+            int payload = bytes.AsSpan().IndexOf("replacement"u8);
+            Assert.True(0 <= payload);
+            bytes[payload] ^= 1;
+            await File.WriteAllBytesAsync(archive, bytes).ConfigureAwait(true);
+            ScriptRuntimeRelease release = new("python", "3.15.0", "win-x64", false, new("https://www.python.org/unused.zip"), new string('a', 64));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ScriptRuntimeArchive.ExtractAsync(archive, Path.Combine(root, "stage"), release)).ConfigureAwait(true);
+            Assert.Equal("original", await File.ReadAllTextAsync(installed).ConfigureAwait(true));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     /// <summary>受信できても公式ハッシュが一致しなければ採用しません。</summary>
     /// <returns>ダウンロード成功と検証成功を区別する確認です。</returns>
     [Fact]

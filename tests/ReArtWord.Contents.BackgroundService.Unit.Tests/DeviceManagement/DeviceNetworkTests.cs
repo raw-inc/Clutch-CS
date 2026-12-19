@@ -9,6 +9,21 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.DeviceManagement;
 /// <summary>部分更新、一括候補、実設定との矛盾を同じ境界で検証します。</summary>
 public sealed class DeviceNetworkTests
 {
+    /// <summary>自動設定のときは未指定を許し、手動指定では両端を含めてメトリックを検証します。</summary>
+    [Fact]
+    public void ManualMetricRequiresAValueWithinBounds()
+    {
+        DeviceNetworkChange automatic = new(4, AutomaticMetric: true);
+        DeviceNetworks.Validate(automatic);
+        DeviceNetworkChange manual = automatic with { AutomaticMetric = false };
+        DeviceNetworks.Validate(manual with { Metric = 0 });
+        DeviceNetworks.Validate(manual with { Metric = 9999 });
+        Assert.Throws<ArgumentException>(() => DeviceNetworks.Validate(manual));
+        Assert.Throws<ArgumentException>(() => DeviceNetworks.Validate(manual with { Metric = -1 }));
+        Assert.Throws<ArgumentException>(() => DeviceNetworks.Validate(manual with { Metric = 10000 }));
+        Assert.Throws<ArgumentException>(() => DeviceNetworks.Validate(automatic with { Metric = 0 }));
+    }
+
     /// <summary>IPv4/IPv6をprefix長に従って同じネットワークへまとめます。</summary>
     [Theory]
     [InlineData("10.0.10.121", 18, 4, "10.0.0.0/18")]

@@ -11,6 +11,10 @@ internal sealed class SqlitePreparationCache(TimeProvider? timeProvider = null)
     private readonly Lock validation = new();
     private readonly Dictionary<Guid, Verified> entries = [];
 
+    /// <summary>SQL を経由しない変更も検出できるよう、前回の検証から30秒経ったら保存内容を読み直します。</summary>
+    /// <returns>経過時間が負の場合も、前回の検証結果は再利用できません。</returns>
+    internal static bool IsVerificationFresh(TimeSpan elapsed) => TimeSpan.Zero <= elapsed && elapsed < TimeSpan.FromSeconds(30);
+
     /// <summary>内容版の変化と削除を毎回確認し、同じ大きな準備本文の再復元を省きます。</summary>
     /// <returns>現在の準備の検証済み指紋です。</returns>
     internal string? Read(string path, Guid operationId, CancellationToken cancellationToken)
@@ -95,7 +99,7 @@ internal sealed class SqlitePreparationCache(TimeProvider? timeProvider = null)
         using (gate.EnterScope())
         {
             if (entries.TryGetValue(id, out Verified? previous) && string.Equals(previous.Hash, hash, StringComparison.Ordinal)
-                && clock.GetElapsedTime(previous.CheckedAt) is { TotalSeconds: >= 0 and < 30 })
+                && IsVerificationFresh(clock.GetElapsedTime(previous.CheckedAt)))
             {
                 return previous;
             }

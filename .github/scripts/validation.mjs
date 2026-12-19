@@ -12,7 +12,7 @@ const stages = {
     performance_tests: 'Performance tests',
     native_capture_tests: 'Packaged native capture tests',
     install_tests: 'Installation lifecycle tests',
-    avx2_tests: 'Installation without AVX2',
+    offline_install_tests: 'Offline installation and cluster join',
 };
 
 // continue-on-errorで成功へ変換される前の成否を集計し、前のジョブの失敗も引き継ぎます。

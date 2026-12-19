@@ -13,7 +13,6 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Local;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -45,7 +44,7 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
         Binding = new(nic, "127.0.0.1", "127.255.255.255", port);
         string build = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string repository = Path.GetFullPath("../../../../../", AppContext.BaseDirectory);
-        string updater = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", build, "net10.0", Executable("ReArtWord.Contents.BackgroundService.Updater"));
+        string updater = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", build, "net11.0", Executable("ReArtWord.Contents.BackgroundService.Updater"));
         configuration = Path.Combine(directory, "contents.toml");
         File.WriteAllText(configuration, $$"""
             [cluster]
@@ -155,25 +154,14 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
     /// <returns>新旧試験実体と監視ソケットの終了です。</returns>
     public async ValueTask DisposeAsync()
     {
-        foreach (Process process in Process.GetProcessesByName("Clutch-CS.CoreService"))
+        try
         {
-            using (process)
-            {
-                try
-                {
-                    if (string.Equals(process.MainModule?.FileName, executable, StringComparison.OrdinalIgnoreCase))
-                    {
-                        process.Kill(true);
-                        await ProcessCompletion.WaitAsync(process).ConfigureAwait(false);
-                    }
-                }
-                catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception)
-                {
-                    // 別ユーザーのプロセスは参照不能でも終了対象にしません。
-                }
-            }
+            await UpdateTestProcess.StopAsync(executable, true).ConfigureAwait(false);
         }
-        await ((IAsyncDisposable)observer).DisposeAsync().ConfigureAwait(false);
+        finally
+        {
+            await ((IAsyncDisposable)observer).DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>Coreのビルド出力を、更新試験用の配布元へコピーします。</summary>
@@ -182,7 +170,7 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
     {
         const string application = "Clutch-CS.CoreService";
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration + "/net10.0", AppContext.BaseDirectory);
+        string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration + "/net11.0", AppContext.BaseDirectory);
         List<ReleaseFile> entries = [];
         foreach (string file in TestApplicationOutput.EnumerateFiles(source, application))
         {

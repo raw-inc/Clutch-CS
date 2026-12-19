@@ -84,6 +84,7 @@ public sealed class RepositoryRuntimeTests
         {
             using RepositoryRuntime rejected = await RepositoryFactory.CreateRuntimeAsync(files.Root, "other", new(EStorageBackend.Sqlite)).ConfigureAwait(true);
         });
+
         AssertReleased(Path.Combine(files.Root, "state.db"));
     }
 

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/MediaFactAttribute.cs" Link="Shared/MediaFactAttribute.cs" />
     <Compile Include="../Shared/MediaTheoryAttribute.cs" Link="Shared/MediaTheoryAttribute.cs" />
@@ -12,6 +12,7 @@
     <Compile Include="../Shared/PublishedFixtureFile.cs" Link="Applications/PublishedFixtureFile.cs" />
     <ProjectReference Include="../ReArtWord.Contents.BackgroundService.Unit.Tests/CommandLine/FixtureHost/FixtureHost.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../ReArtWord.Contents.BackgroundService.Unit.Tests/Management/FixtureHost/FixtureHost.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../Shared/TestDirectoryLink.cs" Link="Shared/TestDirectoryLink.cs" />
     <Compile Include="../Shared/PerformanceTestGroup.cs" Link="Performance/PerformanceTestGroup.cs" />
     <Compile Include="../Shared/HostedDesktopFactAttribute.cs" Link="Desktop/HostedDesktopFactAttribute.cs" />
     <Compile Include="../Shared/HostedDesktopTheoryAttribute.cs" Link="Desktop/HostedDesktopTheoryAttribute.cs" />

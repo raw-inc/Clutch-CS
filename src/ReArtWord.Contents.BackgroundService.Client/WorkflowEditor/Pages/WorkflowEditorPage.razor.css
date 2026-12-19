@@ -650,11 +650,12 @@
     flex-shrink: 0;
 }
 
-.editor-cluster-tabs ~ div .studio {
-    height: calc(100dvh - var(--topbar-height) - 38px - var(--statusbar-height));
+.editor-shelf {
+    flex: none;
+    min-width: 0;
 }
 
-.editor-cluster-tabs + p {
+.editor-shelf ::deep .editor-cluster-tabs + p {
     margin: 0;
     padding: 6px 15px;
     font-size: 11px;

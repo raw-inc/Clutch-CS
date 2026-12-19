@@ -42,6 +42,7 @@ internal sealed class PipeTestClient : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true
         };
+
         if (executable is null)
         {
             start.ArgumentList.Add(typeof(WorkerSession).Assembly.Location);
@@ -79,7 +80,7 @@ internal sealed class PipeTestClient : IAsyncDisposable
         var header = new byte[4];
         await Output.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
         int length = BinaryPrimitives.ReadInt32BigEndian(header);
-        if (length is < 1 or > 2097152)
+        if (length < 1 || 2097152 < length)
         {
             throw new InvalidDataException("Invalid worker output frame.");
         }

@@ -45,7 +45,7 @@ internal static class RegexCaptureShape
                     {
                         char end = kind == '<' ? '>'
                                                : '\'';
-                        int close = pattern.IndexOf(end, index + 3);
+                        int close = pattern.IndexOf(end, index + 3, StringComparison.Ordinal);
                         if (close == -1)
                         {
                             return all;
@@ -148,7 +148,7 @@ internal static class RegexCaptureShape
         {
             return false;
         }
-        int close = pattern.IndexOf('}', index + 1);
+        int close = pattern.IndexOf('}', index + 1, StringComparison.Ordinal);
         if (close == -1)
         {
             return false;

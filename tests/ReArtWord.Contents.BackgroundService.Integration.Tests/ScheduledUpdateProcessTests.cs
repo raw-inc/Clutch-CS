@@ -22,18 +22,22 @@ public sealed class ScheduledUpdateProcessTests
     /// <summary>指定日時で一つの実Peerを更新し、通常Hookワークフローが元IDを受け取ります。</summary>
     /// <returns>GUI管理経路・永続予約・独立Updater・後続処理の確認です。</returns>
     [Fact]
-    public async Task ReservationUpdatesOwnedPeerAndTriggersWorkflowHookAsync()
+    public Task ReservationUpdatesOwnedPeerAndTriggersWorkflowHookAsync()
+        => UpdateTestWorkspace.RunAsync(VerifyScheduleAsync);
+
+    /// <summary>予約した更新の結果をワークフローから確認します。</summary>
+    /// <returns>試験用プロセスと通信の終了までを含む検証です。</returns>
+    private static async Task VerifyScheduleAsync(string root)
     {
-        string root = Path.Combine(Path.GetTempPath(), "contents-scheduled-update", Guid.NewGuid().ToString("N"));
         string package = Path.Combine(root, "package");
         ReleaseManifest old = await RollingUpdatePeer.PackageAsync(package).ConfigureAwait(true);
         string cluster = Guid.NewGuid().ToString("N");
         int port = CorePeer.AvailablePort();
         RollingUpdatePeer owner = new(root, cluster, "a", port, package, old, true);
-        RollingUpdatePeer target = new(root, cluster, "b", port, package, old, false);
-        ClientHostProcess client = new(Path.Combine(root, "client"));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable ownerLifetime = owner.ConfigureAwait(true);
+        RollingUpdatePeer target = new(root, cluster, "b", port, package, old, false);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable targetLifetime = target.ConfigureAwait(true);
+        ClientHostProcess client = new(Path.Combine(root, "client"));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable clientLifetime = ((IAsyncDisposable)client).ConfigureAwait(true);
         TimeSpan testTimeout = TimeSpan.FromMinutes(3);
         using CancellationTokenSource timeout = new(testTimeout);
@@ -88,6 +92,7 @@ public sealed class ScheduledUpdateProcessTests
         {
             finished.Schedule.State, finished.Schedule.Outcome, finished.Schedule.Reason, Peers = finished.Schedule.Update?.Peers, Local = local,
         }));
+
         Assert.NotEqual(previous, (await target.HealthAsync(timeout.Token).ConfigureAwait(true)).GetProperty("instanceId").GetGuid());
         NodeResult? observed = null;
         await CorePeer.WaitAsync(async token =>

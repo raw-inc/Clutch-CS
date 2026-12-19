@@ -60,8 +60,7 @@ internal sealed class ReplicationStart
     /// <summary>同じ媒体なら一取引、対応しない構成なら従来の順序で保存します。</summary>
     /// <returns>開始記録、準備結果、全Peerへ渡す同じ因果情報付き変更です。</returns>
     internal static async ValueTask<ReplicationStartResult> BeginAsync(IDurableRepository repository, Guid operationId,
-        IReadOnlyList<DurableMutation> mutations, IReadOnlyList<DurableMutation> initialization, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyList<DurableMutation> mutations, IReadOnlyList<DurableMutation> initialization, CancellationToken cancellationToken = default){
         ReplicationStart start = new(operationId, mutations, initialization);
         if (repository is IReplicationTransactionStore store && await store.TryStartAsync(start, cancellationToken).ConfigureAwait(false) is { } atomic)
         {

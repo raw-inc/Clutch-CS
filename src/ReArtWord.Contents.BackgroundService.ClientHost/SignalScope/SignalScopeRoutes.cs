@@ -6,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transfers;
 using ReArtWord.Contents.BackgroundService.Contracts.SignalScope;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.SignalScope;
 
@@ -54,7 +55,7 @@ internal static class SignalScopeRoutes
             // PC間の時計差だけで有効なチケットを拒否してしまいます。
             // 受付期限はCore側のSignalScopeSession.RunAsyncが管理します。TCP接続待ちからトークン受信までを
             // 共通の15秒タイマーで打ち切るため、ここではポート番号とトークンの形式だけを検査します。
-            if (ticket.Port is < 1 or > 65535 || ticket.Token.Length != 64)
+            if (!IntegerRange.Contains(ticket.Port, 1, 65535) || ticket.Token.Length != 64)
             {
                 throw new InvalidDataException("Invalid capture ticket.");
             }

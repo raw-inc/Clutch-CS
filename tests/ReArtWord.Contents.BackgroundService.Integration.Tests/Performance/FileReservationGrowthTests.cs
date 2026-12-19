@@ -38,6 +38,7 @@ public sealed class FileReservationGrowthTests(ITestOutputHelper output)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         using ClusterFileGate gate = new(cluster, repository);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = cluster.ConfigureAwait(true);
         await cluster.StartAsync().ConfigureAwait(true);
@@ -57,6 +58,7 @@ public sealed class FileReservationGrowthTests(ITestOutputHelper output)
         await MeasureAsync(repository, cluster, gate, root, "after-retention", measurements).ConfigureAwait(true);
         string report = JsonSerializer.Serialize(new { runs, simulatedDays = runs / 30.0, rawDays = 7, totalDays = 30, retainedFileHistoryBodies = bodies,
             databaseBytes = new FileInfo(database).Length, measurements });
+
         await File.WriteAllTextAsync(Path.Combine(root, "file-reservation-growth.json"), report).ConfigureAwait(true);
         output.WriteLine(root);
         output.WriteLine(report);
@@ -74,6 +76,7 @@ public sealed class FileReservationGrowthTests(ITestOutputHelper output)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         using ClusterFileGate gate = new(cluster, repository);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = cluster.ConfigureAwait(true);
         await cluster.StartAsync().ConfigureAwait(true);
@@ -106,8 +109,7 @@ public sealed class FileReservationGrowthTests(ITestOutputHelper output)
     /// <summary>総履歴と無関係に、同時に3件だけを予約して実ファイルを書きます。</summary>
     /// <returns>現役予約をゼロへ戻した、固定回数の操作費用です。</returns>
     private static async Task MeasureAsync(SqliteRepository repository, PeerCluster cluster, ClusterFileGate gate, string root, string phase,
-        List<object> measurements, int writes = 12, int concurrency = 3, int rounds = 3, CancellationToken cancellationToken = default)
-    {
+        List<object> measurements, int writes = 12, int concurrency = 3, int rounds = 3, CancellationToken cancellationToken = default){
         PeerInfo member = Assert.Single(cluster.GetPeers());
         byte[] payload = new byte[65536];
         System.Security.Cryptography.RandomNumberGenerator.Fill(payload);
@@ -149,6 +151,7 @@ public sealed class FileReservationGrowthTests(ITestOutputHelper output)
             ProcessResourceSample after = ProcessResourceSample.Capture(Environment.ProcessId);
             measurements.Add(new { phase, round, writes, concurrency, activeReservations = 0, milliseconds = elapsed.Elapsed.TotalMilliseconds, allocatedBytes = allocated,
                 cpuMilliseconds = after.CpuMilliseconds - before.CpuMilliseconds, processWriteBytes = after.WriteBytes - before.WriteBytes, before, after });
+
             Assert.InRange(allocated, 0, Math.Max(64L * 1024 * 1024, writes * 12L * 1024 * 1024));
             if (before.WriteBytes is long initial && after.WriteBytes is long final)
             {

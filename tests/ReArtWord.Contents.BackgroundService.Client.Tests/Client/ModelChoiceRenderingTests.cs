@@ -33,6 +33,7 @@ public sealed class ModelChoiceRenderingTests
     {
         JsonElement settings = JsonSerializer.SerializeToElement(new { model = connected ? "known-model"
                                                                                          : "custom-model" });
+
         NodeDefinition target = new("target", "ai.audio.qwen.audio3.generate", settings);
         NodeDefinition source = new("source", "value.constant", JsonSerializer.SerializeToElement(new { type = "string", text = "custom-model" }));
         IReadOnlyList<WireDefinition> wires = [];
@@ -61,6 +62,7 @@ public sealed class ModelChoiceRenderingTests
         {
             properties = new { model = new Dictionary<string, object>(StringComparer.Ordinal) { ["type"] = "string", [choiceKey] = models } },
         });
+
         string html = await renderer.Dispatcher.InvokeAsync(async () =>
         {
             Dictionary<string, object?> parameters = new(StringComparer.Ordinal)
@@ -69,6 +71,7 @@ public sealed class ModelChoiceRenderingTests
                 [nameof(SchemaFields.Settings)] = settings,
                 [nameof(SchemaFields.Schema)] = schema,
             };
+
             return (await renderer.RenderComponentAsync<SchemaFields>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true)).ToHtmlString();
         }).ConfigureAwait(true);
         Assert.Contains("<select", html, StringComparison.Ordinal);

@@ -20,6 +20,7 @@ internal static class FrameDecoder
             Time = time,
             OriginalLength = Math.Max(data.Length, originalLength)
         };
+
         Decode(packet);
         return packet;
     }

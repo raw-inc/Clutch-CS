@@ -19,12 +19,12 @@ internal static class ServiceRunner
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            await error.WriteLineAsync("service input invalid; no child started; require service run --executable PATH --config TOML").ConfigureAwait(false);
+            await error.WriteLineAsync("service input invalid; no child started; require service run --executable PATH --config TOML", CancellationToken.None).ConfigureAwait(false);
             return 2;
         }
         if (cancellationToken.IsCancellationRequested)
         {
-            await output.WriteLineAsync(JsonSerializer.Serialize(new { state = "notStarted", cancelled = true })).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(new { state = "notStarted", cancelled = true }), CancellationToken.None).ConfigureAwait(false);
             return 130;
         }
         using Process child = new() { StartInfo = start };
@@ -32,18 +32,18 @@ internal static class ServiceRunner
         {
             if (!child.Start())
             {
-                await error.WriteLineAsync("service start failed; no child confirmed").ConfigureAwait(false);
+                await error.WriteLineAsync("service start failed; no child confirmed", CancellationToken.None).ConfigureAwait(false);
                 return 7;
             }
         }
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
         {
-            await error.WriteLineAsync("service start failed; no child confirmed").ConfigureAwait(false);
+            await error.WriteLineAsync("service start failed; no child confirmed", CancellationToken.None).ConfigureAwait(false);
             return 7;
         }
         int processId = child.Id;
         Guid launchId = Guid.NewGuid();
-        await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "started", readinessConfirmed = false })).ConfigureAwait(false);
+        await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "started", readinessConfirmed = false }), CancellationToken.None).ConfigureAwait(false);
         bool cancelled = false;
         bool forced = false;
         try
@@ -68,13 +68,13 @@ internal static class ServiceRunner
                 }
                 if (!await WaitAsync(child, TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false))
                 {
-                    await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "unknown", cancelled, forcedTerminationRequested = forced })).ConfigureAwait(false);
+                    await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "unknown", cancelled, forcedTerminationRequested = forced }), CancellationToken.None).ConfigureAwait(false);
                     return 5;
                 }
             }
         }
         int childExitCode = child.ExitCode;
-        await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "exited", childExitCode, cancelled, forcedTerminationRequested = forced })).ConfigureAwait(false);
+        await output.WriteLineAsync(JsonSerializer.Serialize(new { launchId, processId, state = "exited", childExitCode, cancelled, forcedTerminationRequested = forced }), CancellationToken.None).ConfigureAwait(false);
         return cancelled ? 130
                          : childExitCode;
     }

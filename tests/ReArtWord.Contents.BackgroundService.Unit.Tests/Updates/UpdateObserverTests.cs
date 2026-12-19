@@ -45,6 +45,7 @@ public sealed class UpdateObserverTests
                 await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
             }
         };
+
         target.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         Task<PeerInfo> found = observer.FindAsync("target", instance, timeout.Token);
@@ -146,6 +147,7 @@ public sealed class UpdateObserverTests
                 await target.SendAsync(new(Guid.NewGuid(), cluster, "target", instance, "reply", message.SenderId, message.Id, JsonSerializer.SerializeToElement(result), message.InstanceId), token).ConfigureAwait(false);
             }
         };
+
         target.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         Task<PeerInfo> found = observer.FindAsync("target", instance, timeout.Token);

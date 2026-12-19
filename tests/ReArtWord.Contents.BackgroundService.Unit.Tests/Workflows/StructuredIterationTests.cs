@@ -53,6 +53,7 @@ public sealed class StructuredIterationTests
             Interlocked.Increment(ref called);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         string data = """[{"item-id":1,"quantity":10,"name":"valid"},{"item-id":2,"quantity":"wrong","name":"invalid"}]""";
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(data, mode, parallel, "item-id"))).ConfigureAwait(true);
@@ -135,6 +136,7 @@ public sealed class StructuredIterationTests
             elementType = JsonSerializer.Deserialize<JsonElement>(Manual),
             elementSchema = JsonSerializer.Deserialize<JsonElement>(Schema),
         });
+
         NodeDefinition start = definition.Nodes[0] with { Settings = settings };
         string itemPort = "item";
         return definition with

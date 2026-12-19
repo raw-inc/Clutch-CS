@@ -1,7 +1,7 @@
 {
-  "node.script.csharp-source.name": "C# continuous listener (.NET 10)",
+  "node.script.csharp-source.name": "C# continuous listener (.NET 11)",
   "node.script.csharp-source.description": "Emit a typed value and signal for each yield return from IAsyncEnumerable<T>. An optional CancellationToken ends waits when the workflow stops.",
-  "node.script.csharp.name": "C# script (.NET 10)",
+  "node.script.csharp.name": "C# script (.NET 11)",
   "node.script.csharp.description": "Run public static Run(...) with typed JSON arguments and a typed result. The dedicated analyzer checks the current code before saving and executing.",
   "node.script.python.name": "Python script",
   "node.script.python.description": "Run def run(...) on the selected peer. Choose individual or named JSON inputs. Infer types from hints and simple expressions; unknown types accept any JSON value.",

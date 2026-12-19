@@ -114,6 +114,7 @@ internal sealed class ProcessSession
             RecoveryAttempts = recovering ? checked(state.RecoveryAttempts + 1)
                                           : state.RecoveryAttempts,
             Ready = null, Healthy = null, ExitCode = null, ExitedAt = null, NextRecoveryAt = null, RecoveryOrigin = null, RestartRequested = restarting, ExitUnobserved = false, Replacement = null, ReplacementProblem = null, RecoveryReplacement = null };
+
         if (!await SaveAsync(pending, cancellationToken).ConfigureAwait(false))
         {
             return Result(EOutcome.Unknown, "process.launchIntentUnconfirmed");

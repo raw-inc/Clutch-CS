@@ -302,6 +302,19 @@
     ]
   },
   {
+    "name": "Gen Interface JP",
+    "version": "0.8.1",
+    "license": "OFL-1.1",
+    "authors": "The Gen Interface JP Project Authors",
+    "project": "https://gen.typesetting.jp/",
+    "notices": [
+      {
+        "label": "License",
+        "href": "/licenses/gen-interface-jp-license.txt"
+      }
+    ]
+  },
+  {
     "name": "highlight.js",
     "version": "11.12.0",
     "license": "BSD-3-Clause",
@@ -368,19 +381,6 @@
     ]
   },
   {
-    "name": "M PLUS 2",
-    "version": "1.100",
-    "license": "OFL-1.1",
-    "authors": "The M+ FONTS Project Authors",
-    "project": "https://github.com/coz-m/MPLUS_FONTS",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/m-plus-2-license.txt"
-      }
-    ]
-  },
-  {
     "name": "Material Icons Outlined",
     "version": "2022-08-02",
     "license": "Apache-2.0",
@@ -395,7 +395,7 @@
   },
   {
     "name": "Microsoft.AspNetCore.App.Runtime.win-x64",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -403,17 +403,17 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Authorization",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -421,17 +421,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Components",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -439,17 +439,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Components.Forms",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -457,17 +457,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Components.Web",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -475,17 +475,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Components.WebAssembly",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -493,17 +493,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Components.WebAssembly.Server",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -511,17 +511,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.AspNetCore.Metadata",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -529,11 +529,11 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
@@ -547,7 +547,7 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
@@ -565,7 +565,7 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
@@ -575,7 +575,7 @@
   },
   {
     "name": "Microsoft.Data.Sqlite.Core",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://docs.microsoft.com/dotnet/standard/data/sqlite/",
@@ -583,13 +583,13 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -597,71 +597,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.Abstractions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.Binder",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -669,35 +615,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.Binder",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.CommandLine",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -705,17 +633,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.EnvironmentVariables",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -723,17 +651,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.FileExtensions",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -741,35 +669,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.FileExtensions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.Json",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -777,35 +687,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.Json",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Configuration.UserSecrets",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -813,17 +705,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.DependencyInjection",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -831,71 +723,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.DependencyInjection",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Diagnostics",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -903,107 +741,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Diagnostics",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Diagnostics.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Diagnostics.Abstractions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.FileProviders.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.FileProviders.Abstractions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.FileProviders.Physical",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1011,35 +759,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.FileProviders.Physical",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.FileSystemGlobbing",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1047,35 +777,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.FileSystemGlobbing",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Hosting",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1083,35 +795,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Hosting.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Hosting.Systemd",
-    "version": "10.0.11",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1119,17 +813,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Hosting.WindowsServices",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1137,17 +831,35 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
+      }
+    ]
+  },
+  {
+    "name": "Microsoft.Extensions.Localization.Abstractions",
+    "version": "11.0.1",
+    "license": "MIT",
+    "authors": "Microsoft",
+    "project": "https://asp.net/",
+    "copyright": "© Microsoft Corporation. All rights reserved.",
+    "notices": [
+      {
+        "label": "dotnet",
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
+      },
+      {
+        "label": "Third-party notices",
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1155,71 +867,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.Abstractions",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.Abstractions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging.Configuration",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1227,17 +885,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging.Console",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1245,17 +903,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging.Debug",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1263,17 +921,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging.EventLog",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1281,17 +939,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Logging.EventSource",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1299,53 +957,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Options",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Options",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Options.ConfigurationExtensions",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1353,71 +975,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Options.ConfigurationExtensions",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Primitives",
-    "version": "10.0.12",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Primitives",
-    "version": "10.0.15",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.Extensions.Validation",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -1425,17 +993,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.JSInterop",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -1443,17 +1011,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.JSInterop.WebAssembly",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://asp.net/",
@@ -1461,17 +1029,17 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-10.0.15-third-party.txt"
+        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.NETCore.App.Runtime.Mono.browser-wasm",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1479,17 +1047,17 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
   {
     "name": "Microsoft.NETCore.App.Runtime.win-x64",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1497,11 +1065,11 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
@@ -1515,7 +1083,7 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "License",
@@ -1525,7 +1093,7 @@
   },
   {
     "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
-    "version": "10.0.15",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1533,7 +1101,7 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       }
     ]
   },
@@ -1567,7 +1135,7 @@
   },
   {
     "name": "NuGet.Commands",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1575,17 +1143,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Common",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1593,17 +1157,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Configuration",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1611,17 +1171,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Credentials",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1629,17 +1185,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.DependencyResolver.Core",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1647,17 +1199,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Frameworks",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1665,17 +1213,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.LibraryModel",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1683,17 +1227,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Packaging",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1701,17 +1241,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.ProjectModel",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1719,17 +1255,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Protocol",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1737,17 +1269,13 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
   {
     "name": "NuGet.Versioning",
-    "version": "7.9.0",
+    "version": "7.9.1",
     "license": "Apache-2.0",
     "authors": "Microsoft",
     "project": "https://aka.ms/nugetprj",
@@ -1755,11 +1283,7 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
-      },
-      {
-        "label": "Copyright notice",
-        "href": "/licenses/NuGet-7.9.0-notice.txt"
+        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
       }
     ]
   },
@@ -1774,19 +1298,6 @@
       {
         "label": "License",
         "href": "/licenses/Porta.Pty-2.2.2-license.txt"
-      }
-    ]
-  },
-  {
-    "name": "Roboto",
-    "version": "3.015",
-    "license": "OFL-1.1",
-    "authors": "The Roboto Project Authors",
-    "project": "https://github.com/googlefonts/roboto-classic",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/roboto-license.txt"
       }
     ]
   },
@@ -1873,7 +1384,7 @@
   },
   {
     "name": "System.Diagnostics.EventLog",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1881,11 +1392,11 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
@@ -1899,7 +1410,7 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
@@ -1917,7 +1428,7 @@
     "notices": [
       {
         "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
@@ -1927,7 +1438,7 @@
   },
   {
     "name": "System.ServiceProcess.ServiceController",
-    "version": "10.0.12",
+    "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
     "project": "https://dot.net/",
@@ -1935,11 +1446,11 @@
     "notices": [
       {
         "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-10.0.15-license.txt"
+        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
       },
       {
         "label": "Third-party notices",
-        "href": "/licenses/Microsoft.NETCore.App.Runtime.win-x64-10.0.13-third-party.txt"
+        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
       }
     ]
   },
@@ -1998,19 +1509,6 @@
       {
         "label": "YamlDotNet",
         "href": "/licenses/YamlDotNet-18.1.0-license.txt"
-      }
-    ]
-  },
-  {
-    "name": "Zen Kaku Gothic New",
-    "version": "1.002",
-    "license": "OFL-1.1",
-    "authors": "The Zen Kaku Gothic Project Authors",
-    "project": "https://github.com/googlefonts/zen-kakugothic",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/zen-kaku-gothic-new-license.txt"
       }
     ]
   },

@@ -287,8 +287,7 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
     /// <summary>準備前と準備後の取消が行き違っても、各媒体に確定済みの取消記録と所有先を維持します。</summary>
     /// <returns>指紋の未取得だけが異なる取消を、保存済みの結果で扱えるかです。</returns>
     private async Task<bool> KeepLocalAbortAsync(DurableReceipt incoming, RoutingOwner? owner, Dictionary<EStorageBackend, IReadOnlySet<Guid>> matching, DurableReceipt original,
-        Dictionary<EStorageBackend, IReadOnlyDictionary<Guid, DurableReceipt>> compared, CancellationToken cancellationToken = default)
-    {
+        Dictionary<EStorageBackend, IReadOnlyDictionary<Guid, DurableReceipt>> compared, CancellationToken cancellationToken = default){
         if (!IsAborted(incoming) || owner?.Result is not null)
         {
             return false;

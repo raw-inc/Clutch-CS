@@ -1,0 +1,247 @@
+.app-shell .brand {
+    gap: 6px;
+    font-size: 17px;
+    line-height: 1.2;
+    letter-spacing: -0.4px;
+}
+
+.app-shell .brand-mark .ui-icon {
+    width: 24px;
+    height: 24px;
+}
+
+.app-shell .brand small {
+    font-size: 10px;
+    letter-spacing: 0.7px;
+    color: var(--muted);
+}
+
+.app-shell .navigation-links > a {
+    padding-inline: 10px;
+    font-size: 12px;
+    gap: 6px;
+}
+
+.app-shell .page-title {
+    margin-bottom: 16px;
+    gap: 12px;
+}
+
+.app-shell .page h1 {
+    font-size: 26px;
+    letter-spacing: -0.8px;
+    line-height: 1.25;
+    font-weight: 700;
+}
+
+.app-shell .page h2 {
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.15px;
+}
+
+.app-shell .page h3 {
+    font-size: 15px;
+    font-weight: 650;
+}
+
+.workspace-layout {
+    display: grid;
+    grid-template-columns: clamp(184px, 14vw, 192px) minmax(0, 1fr);
+    gap: 20px;
+}
+
+.workspace-navigation {
+    min-width: 0;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--topbar-height) + 14px);
+    max-height: calc(100dvh - var(--topbar-height) - var(--statusbar-height) - 28px);
+    overflow: auto;
+    scrollbar-width: thin;
+}
+
+.workspace-picker {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .workspace-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .workspace-navigation {
+        position: static;
+        max-height: none;
+        overflow: visible;
+    }
+
+    .workspace-picker {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        margin: 0;
+    }
+
+    .workspace-picker select {
+        margin: 0;
+    }
+}
+
+.app-shell .app-statusbar {
+    font-size: 11px;
+    color: var(--muted);
+    border-color: var(--line);
+    background: var(--panel);
+    padding-inline: 20px;
+    z-index: 20;
+}
+
+.app-shell .app-statusbar a,
+.app-shell .app-statusbar button:not(.primary) {
+    text-decoration: none;
+    color: var(--muted);
+}
+
+.app-shell .app-statusbar a:hover,
+.app-shell .app-statusbar button:enabled:hover {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.app-shell :is(input:not([type="checkbox"],[type="radio"],[type="range"]),select,textarea):not(:focus) {
+    border-color: var(--edge);
+}
+
+.app-shell .topbar .connection-button {
+    min-height: 33px;
+    font-size: 12px;
+    background: transparent;
+    border: none;
+    gap: 6px;
+}
+
+.app-shell .topbar .connection-button:hover {
+    background: var(--raised);
+}
+
+.app-shell .brand-mark {
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+}
+
+.app-shell .topbar {
+    gap: 12px;
+    padding-inline: 17px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+}
+
+.app-shell .page-title button,
+.app-shell .hm-actions .hm-button,
+.app-shell .file-navigation button {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 5px 12px;
+}
+
+.app-shell .page-title .toolbar {
+    gap: 8px;
+}
+
+.app-shell .page-title .toolbar button.quiet {
+    color: var(--muted);
+    background: none;
+}
+
+.app-shell .page tr :is(th,td) {
+    border-color: var(--line);
+}
+
+.app-shell .studio .document-title input:not(:focus,:hover) {
+    border-color: transparent;
+}
+
+.app-shell :is(.dashboard-page, .host-manager) .page-title {
+    justify-content: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.app-shell :is(.dashboard-page, .host-manager) .page-title .toolbar {
+    margin-left: auto;
+}
+
+@media (min-width: 901px) {
+    .app-shell.workspace .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 15;
+    }
+
+    .app-shell.workspace .page {
+        padding: 18px clamp(16px, 1.8vw, 34px) 36px;
+    }
+
+    .app-shell.workspace :is(.dashboard-page, .host-manager) {
+        max-width: none;
+    }
+
+    .dashboard-page .page-title > .badge {
+        display: none;
+    }
+}
+
+@media (min-width: 1080px) and (max-height: 820px) {
+    .app-shell :is(.dashboard-page, .host-manager) .page-title {
+        margin-bottom: 8px;
+    }
+}
+
+@media (max-width: 750px) {
+    .app-shell :is(.dashboard-page, .host-manager) .page-title .toolbar {
+        margin: 0;
+    }
+}
+
+@media (max-width: 680px) {
+    .app-shell .topbar {
+        padding-inline: 8px;
+        gap: 6px;
+    }
+
+    .app-shell .app-statusbar {
+        padding-inline: 10px;
+    }
+}
+
+.app-shell .theme-switch {
+    display: none;
+}
+
+@media (min-width: 1080px) {
+    .app-shell .topbar .theme-switch {
+        display: inline-flex;
+        margin-left: auto;
+        padding: 0 8px;
+        line-height: 1;
+        font-size: 20px;
+        color: var(--muted);
+    }
+}
+
+.app-shell .theme-warning {
+    position: absolute;
+    top: var(--topbar-height);
+    right: 12px;
+    z-index: 20;
+    background: var(--warn-soft);
+    color: var(--warn);
+    padding: 8px 14px;
+    border-radius: var(--radius-control);
+    max-width: min(380px, 95vw);
+}

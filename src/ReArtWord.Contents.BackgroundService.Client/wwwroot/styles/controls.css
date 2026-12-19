@@ -366,8 +366,11 @@ meter::-moz-meter-bar {
     justify-content: flex-start;
     text-align: start;
     white-space: normal;
-    min-height: 40px;
-    padding: 10px 12px 8px;
+    min-height: 38px;
+    padding: 8px 10px;
+    gap: 8px;
+    border: 0;
+    font-weight: 500;
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--muted);
@@ -375,6 +378,7 @@ meter::-moz-meter-bar {
 }
 
 .workspace-index[role="tablist"] > button[aria-selected="true"] {
+    font-weight: 650;
     box-shadow: inset 3px 0 var(--accent);
     background: var(--accent-soft);
     color: var(--accent);

@@ -6,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.History;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
@@ -56,8 +57,7 @@ internal sealed class WorkflowRunService : IAsyncDisposable
 
     /// <summary>同一Peerへの同時再送を直列化し、記録済み要求を再起動しません。</summary>
     /// <returns>受付と再照会の結果です。</returns>
-    // 抑制理由: 実行はAPI応答より長いため、runningで所有し、照会時と終了時にawaitします。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "開始したタスクはrunningに保存し、ReadAsyncまたはDisposeAsyncで終了をawaitします。")]
+    // API の応答後も実行が続くため、running にタスクを保持し、結果の照会時とサービス終了時に完了を待ちます。
     private async Task<WorkflowRunStatus> StartCoreAsync(WorkflowRunRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -159,7 +159,7 @@ internal sealed class WorkflowRunService : IAsyncDisposable
     /// <returns>実行中の処理と次ページの位置。</returns>
     internal async Task<ActiveRunsPage> ActiveAsync(ActiveRunsQuery query, CancellationToken cancellationToken = default)
     {
-        if (query.Limit is < 1 or > 100)
+        if (!IntegerRange.Contains(query.Limit, 1, 100))
         {
             throw new ArgumentException("実行一覧の件数は1から100を指定してください。", nameof(query));
         }

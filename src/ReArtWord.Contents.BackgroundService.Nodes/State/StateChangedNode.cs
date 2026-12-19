@@ -74,6 +74,7 @@ internal sealed class StateChangedNode(INodeStateStore store) : ISourceNode
                     ["version"] = NodeValue.FromObject(change.Version),
                     ["exists"] = NodeValue.FromObject(change.Value is not null),
                 });
+
                 await context.EmitAsync(context.BeginItem(), result, linked.Token).ConfigureAwait(false);
             }
         }

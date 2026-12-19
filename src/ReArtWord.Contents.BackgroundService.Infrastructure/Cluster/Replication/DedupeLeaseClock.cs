@@ -141,20 +141,7 @@ internal sealed class DedupeLeaseClock(PeerCluster cluster, IDurableRepository r
                 bound = new(version, LocalTime(), upper - TimeProvider.System.GetElapsedTime(sent), upper);
             }
         }
-        if (sameVersion && known is not null)
-        {
-            bool sameBoot = string.Equals(bound.Boot.Id, known.Boot.Id, StringComparison.Ordinal);
-            bool osRebooted = !sameBoot && !bound.Boot.Id.StartsWith(RuntimePrefix, StringComparison.Ordinal) && !known.Boot.Id.StartsWith(RuntimePrefix, StringComparison.Ordinal);
-            TimeSpan elapsed = bound.Boot.Uptime;
-            if (sameBoot)
-            {
-                elapsed -= known.Boot.Uptime;
-            }
-            if ((sameBoot || osRebooted) && TimeSpan.Zero <= elapsed && known.Latest - elapsed < bound.Latest)
-            {
-                bound = bound with { Latest = known.Latest - elapsed };
-            }
-        }
+        bound = LimitByPreviousObservation(bound, known, sameVersion);
         if (!sameVersion || TimeSpan.Zero < bound.Earliest || !string.Equals(known?.Boot.Id, now.Id, StringComparison.Ordinal))
         {
             // 別プロセスでの初回観測が競合しても、先に保存された起点を上書きしません。
@@ -182,4 +169,26 @@ internal sealed class DedupeLeaseClock(PeerCluster cluster, IDurableRepository r
 
     /// <summary>このピアが同じ保存版について確認した、失効までの時間幅です。</summary>
     private sealed record Observation(string Version, SystemBootSession Boot, TimeSpan Earliest, TimeSpan Latest);
+
+    /// <summary>同じ版の経過時間が分かる場合は、前回確認した残り時間を上限にします。</summary>
+    /// <returns>直前の観測結果を反映した有効期間です。</returns>
+    private static Observation LimitByPreviousObservation(Observation bound, Observation? known, bool sameVersion)
+    {
+        if (!sameVersion || known is null)
+        {
+            return bound;
+        }
+        bool sameBoot = string.Equals(bound.Boot.Id, known.Boot.Id, StringComparison.Ordinal);
+        bool osRebooted = !sameBoot && !bound.Boot.Id.StartsWith(RuntimePrefix, StringComparison.Ordinal) && !known.Boot.Id.StartsWith(RuntimePrefix, StringComparison.Ordinal);
+        TimeSpan elapsed = bound.Boot.Uptime;
+        if (sameBoot)
+        {
+            elapsed -= known.Boot.Uptime;
+        }
+        if ((sameBoot || osRebooted) && TimeSpan.Zero <= elapsed && known.Latest - elapsed < bound.Latest)
+        {
+            bound = bound with { Latest = known.Latest - elapsed };
+        }
+        return bound;
+    }
 }

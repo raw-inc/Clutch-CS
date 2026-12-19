@@ -28,6 +28,7 @@ internal sealed class ManagementTestPeer : IAsyncDisposable
         {
             HeartbeatInterval = TimeSpan.FromMilliseconds(50), RequestTimeout = TimeSpan.FromSeconds(3),
         };
+
         IDurableRepository storage = decorate?.Invoke(Repository) ?? Repository;
         Cluster = new(options, storage);
         SecretStore secrets = new(storage);

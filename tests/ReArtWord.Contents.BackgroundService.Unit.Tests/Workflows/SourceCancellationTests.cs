@@ -56,6 +56,7 @@ public sealed class SourceCancellationTests
             cancellations.Add(request);
             return await fixture.Executor.RequestCancellationAsync(request.Id, request.ExpiresAt, token).ConfigureAwait(false);
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         CompiledWorkflow plan = fixture.Compiler.Compile(Definition("source-workflow")).Workflow!;
         try
@@ -134,12 +135,14 @@ public sealed class SourceCancellationTests
             await delivery.Task.ConfigureAwait(false);
             return await fixture.Executor.ExecuteAsync(request, CancellationToken.None).ConfigureAwait(false);
         };
+
         fixture.Engine.NodeCancellationHandler = async (request, token) =>
         {
             bool accepted = await fixture.Executor.RequestCancellationAsync(request.Id, request.ExpiresAt, token).ConfigureAwait(false);
             delivery.TrySetResult();
             return accepted;
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         try
         {

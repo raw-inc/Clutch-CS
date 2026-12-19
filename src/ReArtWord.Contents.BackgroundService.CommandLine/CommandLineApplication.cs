@@ -25,7 +25,11 @@ internal static class CommandLineApplication
         string help = "--help";
         if (args.Length == 1 && string.Equals(args[0], help, StringComparison.Ordinal))
         {
-            await output.WriteLineAsync("Usage: --url http(s)://127.0.0.1:port [--cluster CLUSTER --peer PEER] [--display-name NAME] COMMAND [--id ID] [--body JSON_FILE|-] [--operation-id GUID]\nLocal ClientHost: network get|set --body binding.json; cluster list; request status --id GUID; fleet preview|start --body FILE; fleet list; fleet status|reconcile --id GUID. Core commands (including archive) require --cluster and --peer. Archive: archive export --file FILE [--logs true|false]; archive preview --file FILE [--mode merge|replace]; archive import --id GUID --confirmation TOKEN; archive status|reconcile --id GUID. Commands: service run --executable PATH --config TOML (no URL); configuration get|save|activate|impact|status; resources get|history; trace get|set|status; log statistics|retention|retention-set; script analyze --body FILE; workflow parse|validate --yaml FILE|-; status; catalog; conflict list|query|detail|resolve|status; workflow list|query|get|impact|definition-chunk|validate|save|activate|run|run-status|compatibility|running|running-query|cancel|cancel-status|operation|detached|detached-query|detached-detail|detached-resolve|detached-status; execution list|query; source stop; cluster detach|rejoin; secret set --name NAME (--stdin|--env ENV_NAME); snapshot list|query|capture|capture-status|restore|restore-status|recover; file operation|recover; safety list|set|status; update start|status|schedules|schedule-save|schedule-cancel|schedule-status|schedule-operation; log query; operation status\nExit: 0 confirmed, 2 input, 3 HTTP error, 4 failed/partial, 5 unknown/pending, 6 offline, 130 cancelled/read timeout. Detached resolution JSON requires expectedLocalRevision, expectedCurrentRevision (null allowed), and currentRevisionConfirmed:true. No automatic mutation retry.").ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return 130;
+            }
+            await output.WriteLineAsync("Usage: --url http(s)://127.0.0.1:port [--cluster CLUSTER --peer PEER] [--display-name NAME] COMMAND [--id ID] [--body JSON_FILE|-] [--operation-id GUID]\nLocal ClientHost: network get|set --body binding.json; cluster list; request status --id GUID; fleet preview|start --body FILE; fleet list; fleet status|reconcile --id GUID. Core commands (including archive) require --cluster and --peer. Archive: archive export --file FILE [--logs true|false]; archive preview --file FILE [--mode merge|replace]; archive import --id GUID --confirmation TOKEN; archive status|reconcile --id GUID. Commands: service run --executable PATH --config TOML (no URL); configuration get|save|activate|impact|status; resources get|history; trace get|set|status; log statistics|retention|retention-set; script analyze --body FILE; workflow parse|validate --yaml FILE|-; status; catalog; conflict list|query|detail|resolve|status; workflow list|query|get|impact|definition-chunk|validate|save|activate|run|run-status|compatibility|running|running-query|cancel|cancel-status|operation|detached|detached-query|detached-detail|detached-resolve|detached-status; execution list|query; source stop; cluster detach|rejoin; secret set --name NAME (--stdin|--env ENV_NAME); snapshot list|query|capture|capture-status|restore|restore-status|recover; file operation|recover; safety list|set|status; update start|status|schedules|schedule-save|schedule-cancel|schedule-status|schedule-operation; log query; operation status\nExit: 0 confirmed, 2 input, 3 HTTP error, 4 failed/partial, 5 unknown/pending, 6 offline, 130 cancelled/read timeout. Detached resolution JSON requires expectedLocalRevision, expectedCurrentRevision (null allowed), and currentRevisionConfirmed:true. No automatic mutation retry.", cancellationToken).ConfigureAwait(false);
             return 0;
         }
         CliCommand? command = null;
@@ -43,7 +47,7 @@ internal static class CommandLineApplication
             Guid? operationId = PrepareOperation(command, body);
             if (operationId is not null)
             {
-                await error.WriteLineAsync("operationId=" + operationId.Value.ToString("D")).ConfigureAwait(false);
+                await error.WriteLineAsync("operationId=" + operationId.Value.ToString("D"), cancellationToken).ConfigureAwait(false);
             }
             using SocketsHttpHandler handler = new() { AllowAutoRedirect = false, UseProxy = false };
             using HttpClient client = new(handler) { BaseAddress = command.BaseAddress, Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = 16777216 };
@@ -65,17 +69,12 @@ internal static class CommandLineApplication
                 request.Headers.Add("X-Contents-Display-Name", displayName);
             }
             Guid? requestId = null;
-            string clusterOption = "--cluster";
-            if (command.Options.TryGetValue(clusterOption, out string? cluster))
-            {
-                request.Headers.Add("X-Contents-Cluster", cluster);
-                request.Headers.Add("X-Contents-Peer", command.Options["--peer"]);
-            }
+            SetTargetHeaders(request, command);
             if (command.Method != HttpMethod.Get)
             {
                 requestId = operationId ?? Guid.NewGuid();
                 request.Headers.Add("X-Contents-Request", requestId.Value.ToString("D"));
-                await error.WriteLineAsync("requestId=" + requestId.Value.ToString("D")).ConfigureAwait(false);
+                await error.WriteLineAsync("requestId=" + requestId.Value.ToString("D"), cancellationToken).ConfigureAwait(false);
             }
             if (body is not null)
             {
@@ -99,7 +98,11 @@ internal static class CommandLineApplication
             {
                 visible = new { responseHidden = true };
             }
-            await output.WriteLineAsync(JsonSerializer.Serialize(new { operationId, requestId, httpStatus, exitCode = code, response = visible })).ConfigureAwait(false);
+
+            // 送信済みの変更要求は、取消しが重なっても確認できた結果を出力します。
+            CancellationToken report = mutationSent ? CancellationToken.None
+                                                    : cancellationToken;
+            await output.WriteLineAsync(JsonSerializer.Serialize(new { operationId, requestId, httpStatus, exitCode = code, response = visible }), report).ConfigureAwait(false);
             return code;
         }
         catch (OperationCanceledException)
@@ -107,20 +110,20 @@ internal static class CommandLineApplication
             int code = mutationSent ? 5
                                     : 130;
             await error.WriteLineAsync(code == 5 ? "request outcome unknown; query the same operation ID; no automatic retry"
-                                                 : "request cancelled or timed out").ConfigureAwait(false);
+                                                 : "request cancelled or timed out", CancellationToken.None).ConfigureAwait(false);
             return code;
         }
         catch (HttpRequestException exception)
         {
             if (exception.StatusCode is not null)
             {
-                await error.WriteLineAsync("API rejected YAML parsing; validation not sent").ConfigureAwait(false);
+                await error.WriteLineAsync("API rejected YAML parsing; validation not sent", CancellationToken.None).ConfigureAwait(false);
                 return 3;
             }
             int code = mutationSent ? 5
                                     : 6;
             await error.WriteLineAsync(code == 5 ? "API unavailable; mutation outcome unknown; query the same operation ID"
-                                                 : "API unavailable").ConfigureAwait(false);
+                                                 : "API unavailable", CancellationToken.None).ConfigureAwait(false);
             return code;
         }
         catch (Exception exception) when (exception is ArgumentException or FormatException or JsonException or KeyNotFoundException or IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -128,7 +131,7 @@ internal static class CommandLineApplication
             int code = sent ? 5
                             : 2;
             await error.WriteLineAsync(sent ? "API response could not be confirmed"
-                                            : "invalid input; use a loopback ClientHost --url and explicit --cluster/--peer for Core commands; JSON bodies use --body file or --body -; secret set uses --name and --stdin or --env").ConfigureAwait(false);
+                                            : "invalid input; use a loopback ClientHost --url and explicit --cluster/--peer for Core commands; JSON bodies use --body file or --body -; secret set uses --name and --stdin or --env", CancellationToken.None).ConfigureAwait(false);
             return code;
         }
     }
@@ -266,6 +269,17 @@ internal static class CommandLineApplication
         catch (JsonException)
         {
             return default;
+        }
+    }
+
+    /// <summary>クラスタを指定した場合は対応するピアも同じ要求に含めます。</summary>
+    private static void SetTargetHeaders(HttpRequestMessage request, CliCommand command)
+    {
+        string clusterOption = "--cluster";
+        if (command.Options.TryGetValue(clusterOption, out string? cluster))
+        {
+            request.Headers.Add("X-Contents-Cluster", cluster);
+            request.Headers.Add("X-Contents-Peer", command.Options["--peer"]);
         }
     }
 }

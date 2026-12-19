@@ -56,7 +56,7 @@ internal static class DesktopEncoder
         // changes are not mistaken for an unchanged desktop.
         string? filters = "pad=ceil(iw/2)*2+16:ceil(ih/2)*2+16:8:8,mpdecimate=hi=0:lo=0:frac=0,crop=iw-16:ih-16:8:8,format=yuv420p";
         int duplicateFrames = 0;
-        if (settings.CodecDetails?.MaximumBFrames is > 0)
+        if (0 < settings.CodecDetails?.MaximumBFrames)
         {
             // B-frameは未来の参照を待つため、静止時も供給して最後の変化を排出します。
             duplicateFrames = 1;

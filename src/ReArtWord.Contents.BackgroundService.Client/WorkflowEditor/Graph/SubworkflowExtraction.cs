@@ -62,6 +62,7 @@ internal sealed class SubworkflowExtraction(WorkflowDefinition original, IReadOn
                                                                                                                                                                           : node), instance],
             Wires = outside.ToArray(),
         };
+
         return new(original, parent, ContractJson.Copy(recipe), instanceId);
     }
 
@@ -157,7 +158,7 @@ internal sealed class SubworkflowExtraction(WorkflowDefinition original, IReadOn
             length--;
         }
         basis = basis[..length];
-        if (basis.StartsWith('$'))
+        if (basis.StartsWith('$', StringComparison.Ordinal))
         {
             basis = "＄" + basis[1..];
         }

@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop;
 
 namespace ReArtWord.Contents.BackgroundService.DesktopFixture;
@@ -8,9 +7,6 @@ internal static class Program
 {
     /// <summary>試験用の起動モードを選び、対応する製品処理へ渡します。</summary>
     /// <returns>実行結果の終了コードです。</returns>
-    // 抑制理由: C#固定entrypointにはCancellationTokenとAsync接尾辞を追加できません。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "C#固定entrypointです。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C#固定entrypointです。")]
     private static async Task<int> Main(string[] args)
     {
         string core = "--config", desktop = "--desktop-worker";

@@ -60,7 +60,7 @@ internal static class HttpResponseValues
     {
         string statusKey = "statusCode", bodyKey = "body", encodingKey = "bodyEncoding";
         if (input.Kind != EValueKind.Json || input.Json.ValueKind != JsonValueKind.Object
-            || !input.Json.TryGetProperty(statusKey, out JsonElement status) || !status.TryGetInt32(out int code) || code is < 100 or > 599
+            || !input.Json.TryGetProperty(statusKey, out JsonElement status) || !status.TryGetInt32(out int code) || code < 100 || 599 < code
             || !input.Json.TryGetProperty(bodyKey, out JsonElement body) || body.ValueKind != JsonValueKind.String)
         {
             throw new FormatException("http.response.envelope");
@@ -121,7 +121,7 @@ internal static class HttpResponseValues
     private static string Decode(byte[] bytes, string contentType)
     {
         Encoding? declared = null;
-        if (MediaTypeHeaderValue.TryParse(contentType, out MediaTypeHeaderValue? header) && header.CharSet is { Length: > 0 } charset)
+        if (MediaTypeHeaderValue.TryParse(contentType, out MediaTypeHeaderValue? header) && header.CharSet is { Length: not 0 } charset)
         {
             string name = charset.Trim('"');
             declared = CodePagesEncodingProvider.Instance.GetEncoding(name, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)

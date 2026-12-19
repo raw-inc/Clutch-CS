@@ -51,7 +51,9 @@ test('build failures are separate from test results and malformed outcomes are r
     assert.throws(() => validationReport({}, { unit_tests: 'unknown' }), /Unexpected test outcome/u);
 });
 
-test('packaging preserves earlier failures and adds installation outcomes', () => {
+test('packaging preserves earlier failures and adds installation outcomes', {
+    skip: '旧仕様では AVX2 を無効にした導入試験を別項目として集計していました。',
+}, () => {
     const report = validationReport({ install_tests: { outcome: 'failure', conclusion: 'success' },
         avx2_tests: { outcome: 'success' } },
     { unit_tests: 'failure', integration_tests: 'success', performance_tests: 'cancelled', install_tests: 'skipped' });
@@ -62,6 +64,29 @@ test('packaging preserves earlier failures and adds installation outcomes', () =
     assert.equal(outcomes.performance_tests, 'cancelled');
     assert.equal(outcomes.install_tests, 'failure');
     assert.equal(outcomes.avx2_tests, 'success');
+});
+
+test('packaging distinguishes offline installation from lifecycle tests and retains earlier results', () => {
+    const report = validationReport({ install_tests: { outcome: 'failure', conclusion: 'success' },
+        offline_install_tests: { outcome: 'success' } },
+    { unit_tests: 'failure', integration_tests: 'success', performance_tests: 'cancelled' });
+    const outcomes = Object.fromEntries(report.results.map(result => [result.id, result.outcome]));
+    assert.equal(report.failed, true);
+    assert.equal(outcomes.unit_tests, 'failure');
+    assert.equal(outcomes.integration_tests, 'success');
+    assert.equal(outcomes.performance_tests, 'cancelled');
+    assert.equal(outcomes.install_tests, 'failure');
+    assert.equal(outcomes.offline_install_tests, 'success');
+    assert.equal(Object.hasOwn(outcomes, 'avx2_tests'), false);
+});
+
+test('offline installation failures and cancellations fail validation even when lifecycle tests pass', () => {
+    for (const outcome of ['failure', 'cancelled']) {
+        const report = validationReport({ install_tests: { outcome: 'success' },
+            offline_install_tests: { outcome, conclusion: 'success' } });
+        assert.equal(report.failed, true);
+        assert.equal(report.results.find(result => result.id === 'offline_install_tests').outcome, outcome);
+    }
 });
 
 test('passing or skipped installation tests cannot erase an earlier failure or cancellation', () => {

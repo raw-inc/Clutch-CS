@@ -208,13 +208,6 @@
     flex: none;
 }
 
-.dashboard-card > .board-action-note {
-    display: block;
-    padding: 0 14px 16px;
-    margin: 0;
-    line-height: 1.5;
-}
-
 @media (max-width: 680px) {
     .dashboard-heading,
     .dashboard-heading > .toolbar {

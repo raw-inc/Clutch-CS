@@ -46,8 +46,8 @@ internal sealed class UpdateTestScope : IDisposable
         }
         string repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         string configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
-        fixtureDirectory = Path.Combine(repository, "tests", "ReArtWord.Contents.BackgroundService.Unit.Tests", "Updates", "FixtureHost", "bin", configuration, "net10.0");
-        UpdaterAssembly = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", configuration, "net10.0", "ReArtWord.Contents.BackgroundService.Updater.dll");
+        fixtureDirectory = Path.Combine(repository, "tests", "ReArtWord.Contents.BackgroundService.Unit.Tests", "Updates", "FixtureHost", "bin", configuration, "net11.0");
+        UpdaterAssembly = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", configuration, "net11.0", "ReArtWord.Contents.BackgroundService.Updater.dll");
     }
 
     /// <summary>この試験の操作rootです。</summary>

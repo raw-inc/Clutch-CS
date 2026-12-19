@@ -19,8 +19,7 @@ internal sealed class SignalScopeSession : IAsyncDisposable
     private readonly Guid id;
 
     /// <summary>元のCore実体へ一回だけ接続する受付を準備します。</summary>
-    // 抑制理由: この型が開始処理の寿命を所有し、解放時に完了を確認します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "Completionを所有し、サービス回収時に必ずawaitします。")]
+    // セッションの破棄時に処理の終了を待つため、開始したタスクを保持します。
     internal SignalScopeSession(string address, SessionFailureBoundary failures, Guid id)
     {
         this.failures = failures;

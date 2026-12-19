@@ -29,6 +29,7 @@ public sealed class ExperimentalEditorPolicyTests
             requests++;
             return Task.FromResult(Reply<object?>(null));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         EditorLivePolicy policy = new(api, new(api, new(new BrowserTestRuntime())));
@@ -67,6 +68,7 @@ public sealed class ExperimentalEditorPolicyTests
             }
             return Reply(state);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         EditorLivePolicy policy = new(api, new(api, new(new BrowserTestRuntime())));

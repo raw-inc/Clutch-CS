@@ -381,5 +381,30 @@ window.inputs=[];window.WebSocket=class{
         assert.equal(operations.filter(o => o.path.endsWith('/close')).length, 1);
         assert.equal(sessions.length, 0);
     });
+    await t.test('Peer と共有セッションが多くても、それぞれの一覧を独立してスクロールできる', async() =>
+    {
+        const entries = Array.from({ length: 20 }, (_, index) => ({
+            clusterId: peer.clusterId,
+            peer: { ...peer, peerId: 'peer-' + index, hostId: 'host-' + index, instanceId: 'instance-' + index },
+            sessions: [{ sessionId: 'session-' + index, shell: 'pwsh.exe', exited: false }],
+            confirmed: true
+        }));
+        await page.route('**/client/terminal/sessions', route => route.fulfill({ json: entries }));
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.goto(base + '/terminal?language=en');
+        const first = page.locator('.terminal-session').first();
+        await first.waitFor();
+        const bounds = await first.boundingBox();
+        const sidebar = await page.locator('.terminal-sidebar').boundingBox();
+        assert.ok(bounds.y + bounds.height <= sidebar.y + sidebar.height);
+        const peers = page.locator('.terminal-peer-list');
+        await peers.getByRole('button').last().scrollIntoViewIfNeeded();
+        const offset = await peers.evaluate(element => element.scrollTop);
+        assert.ok((0) < (offset));
+        assert.deepEqual(await first.boundingBox(), bounds);
+        await page.locator('.terminal-session').last().scrollIntoViewIfNeeded();
+        assert.ok(await page.locator('.terminal-session-list').evaluate(element => (0) < (element.scrollTop)));
+        assert.equal(await peers.evaluate(element => element.scrollTop), offset);
+    });
     assert.deepEqual(errors, []);
 });

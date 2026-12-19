@@ -71,7 +71,7 @@ public static class ListenPorts
         foreach (string field in text.Split(',', StringSplitOptions.TrimEntries))
         {
             string[] range = field.Split('-', StringSplitOptions.TrimEntries);
-            if (range.Length is < 1 or > 2 || !int.TryParse(range[0], NumberStyles.None, CultureInfo.InvariantCulture, out int first))
+            if (range.Length is not (1 or 2) || !int.TryParse(range[0], NumberStyles.None, CultureInfo.InvariantCulture, out int first))
             {
                 throw Invalid();
             }
@@ -94,7 +94,7 @@ public static class ListenPorts
     /// <summary>範囲外と過大な待受数をソケット確保前に拒否します。</summary>
     private static void Add(SortedSet<int> ports, int port)
     {
-        if (port is < 0 or > 65535)
+        if (port < 0 || 65535 < port)
         {
             throw Invalid();
         }

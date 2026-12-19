@@ -33,6 +33,7 @@ public sealed class ToggleButtonInputTests
                 calls++;
                 return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("unexpected")));
             }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = store;
         WorkflowDefinition definition = Definition(selectedOn);

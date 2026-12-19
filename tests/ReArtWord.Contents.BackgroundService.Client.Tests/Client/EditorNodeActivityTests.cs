@@ -38,6 +38,7 @@ public sealed class EditorNodeActivityTests
             requests++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply, options: ContractJson.Options) });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorNodeActivity activity = new(new(client, new(clock)));
         await activity.RefreshAsync("cluster", draft, [peer], true).ConfigureAwait(true);
@@ -79,6 +80,7 @@ public sealed class EditorNodeActivityTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(reply, options: ContractJson.Options) });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorNodeActivity activity = new(new(client, new(clock)));
         await activity.RefreshAsync("cluster", model.Draft, [peer], false).ConfigureAwait(true);

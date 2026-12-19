@@ -47,6 +47,7 @@ public sealed class ScriptRuntimePickerTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(catalog, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedClusterId = "other-cluster", SelectedPeerId = "other-peer" };
         RuntimePickerActivator activator = new();
@@ -66,6 +67,7 @@ public sealed class ScriptRuntimePickerTests
                 [nameof(ScriptRuntimePicker.ClusterId)] = "cluster-a", [nameof(ScriptRuntimePicker.PeerId)] = "peer-a",
                 [nameof(ScriptRuntimePicker.Language)] = "python", [nameof(ScriptRuntimePicker.Value)] = "C:/Python/python.exe", [nameof(ScriptRuntimePicker.Manage)] = true,
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent rendered = await renderer.RenderComponentAsync<ScriptRuntimePicker>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             Assert.Equal(0, reads);
             Assert.Contains("Default runtime", rendered.ToHtmlString(), StringComparison.Ordinal);

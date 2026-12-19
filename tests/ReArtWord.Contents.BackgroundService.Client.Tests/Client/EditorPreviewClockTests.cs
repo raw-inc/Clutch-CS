@@ -26,6 +26,7 @@ public sealed class EditorPreviewClockTests
         {
             Session = new(Guid.NewGuid(), "peer", Guid.NewGuid(), capturedAt), Progress = new(10, 1), CaptureAgeTicks = TimeSpan.FromSeconds(60).Ticks
         };
+
         int calls = 0;
         bool available = true;
         using ClientHttpHandler handler = new((_, _) =>
@@ -38,6 +39,7 @@ public sealed class EditorPreviewClockTests
             clock.Advance(TimeSpan.FromSeconds(1));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { snapshot }, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         ManagementApi api = new(http, new(clock)) { SelectedClusterId = "cluster" };
         EditorPreviews previews = new(api);

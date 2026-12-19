@@ -44,6 +44,7 @@ public sealed class RealWebClientUpdateTests
         reservation.Close();
         InstallationSettings settings = fixture.Settings with { PackageRoot = package, ClusterId = "client-update-" + Guid.NewGuid().ToString("N"),
             Network = fixture.Settings.Network with { Port = managementPort }, WebClient = new(true, port), Appearance = new("Retained title", "Retained subtitle") };
+
         InstallationRecord owner = new(Guid.NewGuid(), settings, "fixture", "unused-core", "unused-updater", "unused-client", DateTimeOffset.UtcNow);
         WebClientInstallation client = (await new WebClientInstaller(fixture.Platform).InstallAsync(owner, cancellationToken).ConfigureAwait(true))!;
         string program = WebClientCatalog.ProgramRoot(client);

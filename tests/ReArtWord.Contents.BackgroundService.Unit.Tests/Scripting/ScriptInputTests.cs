@@ -118,6 +118,7 @@ public sealed class ScriptInputTests
             [ScriptInputPorts.Name("b")] = NodeValue.FromObject(2.5),
             [ScriptInputPorts.Name("c")] = NodeValue.FromObject("hello"),
         };
+
         NodeDefinition definition = new("script", node.Descriptor.Type, JsonSerializer.SerializeToElement(settings), inputs);
         NodeDescriptor ports = ConfiguredNodePorts.Resolve(node.Descriptor, definition)!;
         Assert.Equal(3, ports.Inputs.Count);

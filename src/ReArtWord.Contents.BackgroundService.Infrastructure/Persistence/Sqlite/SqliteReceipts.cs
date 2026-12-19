@@ -111,8 +111,7 @@ internal static class SqliteReceipts
     /// <summary>旧版が後から書いた未分類行も扱い、採用する行のチェックサムを必ず検査します。</summary>
     /// <returns>同期または予約照合に必要な履歴です。</returns>
     internal static IReadOnlyList<DurableReceipt> Read(SqliteConnection connection, SqliteTransaction transaction,
-        Action<string, string> remember, bool exportOnly, IReadOnlySet<string>? localScopes)
-    {
+        Action<string, string> remember, bool exportOnly, IReadOnlySet<string>? localScopes){
         using SqliteCommand command = new("SELECT key,payload,hash FROM records WHERE kind='receipt' AND (scope='shared' OR scope IS NULL)", connection, transaction);
         if (!exportOnly)
         {
@@ -143,11 +142,12 @@ internal static class SqliteReceipts
             {
                 selected = receipt.Entries.Any(entry => localScopes.Contains(entry.Scope));
             }
-            if (selected)
+            if (!selected)
             {
-                remember(reader.GetString(0), payload);
-                receipts.Add(receipt);
+                continue;
             }
+            remember(reader.GetString(0), payload);
+            receipts.Add(receipt);
         }
         return receipts;
     }

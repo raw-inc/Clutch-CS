@@ -55,8 +55,7 @@ internal static class ArchiveDownloadRoutes
     // 抑制理由: HTTP本文の開始後はエラー本文へ変更できないため、診断を残して接続を中断します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "出力の障害を診断し、HTTP応答を明示的に中断します。")]
     private static async Task SendAsync(Stream output, ArchiveTransfer file, Func<string, object, CancellationToken, Task<JsonElement>> read,
-        HttpContext context, ILogger logger, CancellationToken cancellationToken = default)
-    {
+        HttpContext context, ILogger logger, CancellationToken cancellationToken = default){
         try
         {
             await ArchiveFileTransfer.DownloadAsync(output, file, read, cancellationToken).ConfigureAwait(false);

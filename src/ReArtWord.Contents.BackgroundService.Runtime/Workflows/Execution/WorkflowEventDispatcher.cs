@@ -109,8 +109,7 @@ internal sealed class WorkflowEventDispatcher(CompiledWorkflow workflow,
     // 抑制理由: 子実行は集合に保持し、通常完了と所有元WorkflowDemandRunnerの破棄がFinishAsyncを通して必ず終了を待ちます。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "子実行を追跡し、完了と破棄の両経路で集合全体をawaitします。")]
     private async Task ReceiveAsync(NodeDefinition node, WireDefinition wire, (Guid Id, NodeValue Value, ExecutionFrame Origin) input,
-        Func<string, Task<ExecutionFrame>?> read, bool inlineValue, Guid iterationScope, CancellationToken cancellationToken = default)
-    {
+        Func<string, Task<ExecutionFrame>?> read, bool inlineValue, Guid iterationScope, CancellationToken cancellationToken = default){
         Dictionary<string, NodeValue> inputs = new(StringComparer.Ordinal) { [wire.ToPort] = input.Value, ["$signalEvent"] = NodeValue.FromObject(input.Id) };
         ExecutionFrame[] parents = workflow.Incoming[node.Id].Select(item => item.FromNode).Distinct(StringComparer.Ordinal).Select(Placeholder).ToArray();
         ExecutionFrame received = (await execute(node, parents, true, inputs).ConfigureAwait(false)) with { SignalId = input.Id };

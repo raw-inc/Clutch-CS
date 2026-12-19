@@ -22,8 +22,7 @@ internal sealed class TerminalCatalog(ObserverConnection connection, PeerManagem
 
     /// <summary>最短3秒間隔・最大4並列で取得し、閲覧者の切断で他の照会を取り消しません。</summary>
     /// <returns>成功または未確認を明示した一覧です。</returns>
-    // 抑制理由: 共有refreshはフィールドで所有し、DisposeAsyncで回収します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "共有取得はrefreshで所有し、DisposeAsyncで完了を待ちます。")]
+    // 他の閲覧者の照会を中断しないよう、一覧の取得は共有し、各自の待機だけを取り消します。
     internal Task<TerminalPeerSessions[]> ReadAsync(CancellationToken cancellationToken = default)
     {
         using (sync.EnterScope())
@@ -72,8 +71,8 @@ internal sealed class TerminalCatalog(ObserverConnection connection, PeerManagem
 
     /// <summary>Host停止時に共有照会を取り消し、完了を確認します。</summary>
     /// <returns>取得タスクの終了です。</returns>
-    // 抑制理由: 固定署名の終了処理で、共有Taskをlock外に取り出してawaitします。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposable固定署名です。"), SuppressMessage("SourceQuality", "RAW511", Justification = "共有Taskをlock外でawaitします。")]
+    // 抑制理由: DisposeAsync は引数を取らず、共有の取得処理が完了するまでロックの外で待ちます。
+    [SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposable固定署名です。")]
     public async ValueTask DisposeAsync()
     {
         Task? pending;

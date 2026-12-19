@@ -9,8 +9,7 @@ internal sealed class RequestReceiptBatch
     /// <summary>呼出し元のいずれかが一回の保存を所有し、常駐workerや周期的なflushを作りません。</summary>
     /// <returns>この要求の比較保存結果です。</returns>
     internal async ValueTask<DurableEntry?> WriteAsync(ReceiptWrite write,
-        Func<Func<IReadOnlyList<ReceiptWrite>>, CancellationToken, ValueTask<IReadOnlyList<DurableEntry?>>> apply, CancellationToken cancellationToken = default)
-    {
+        Func<Func<IReadOnlyList<ReceiptWrite>>, CancellationToken, ValueTask<IReadOnlyList<DurableEntry?>>> apply, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         RequestReceiptPersistence.Validate(write.Scope, write.Key, write.Value);
         Pending item = new(write, cancellationToken);
@@ -36,8 +35,7 @@ internal sealed class RequestReceiptBatch
     /// <summary>一度だけ実行権を譲り、同時到着分を同じ取引へ渡します。意図した時間待ちは入れません。</summary>
     /// <returns>対象全員への、コミットまたは失敗の通知完了です。</returns>
     private async Task FlushAsync(Batch batch,
-        Func<Func<IReadOnlyList<ReceiptWrite>>, CancellationToken, ValueTask<IReadOnlyList<DurableEntry?>>> apply, CancellationToken cancellationToken = default)
-    {
+        Func<Func<IReadOnlyList<ReceiptWrite>>, CancellationToken, ValueTask<IReadOnlyList<DurableEntry?>>> apply, CancellationToken cancellationToken = default){
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         Pending[]? active = null;
         IReadOnlyList<ReceiptWrite> Take()

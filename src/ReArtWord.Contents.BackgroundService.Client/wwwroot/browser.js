@@ -316,26 +316,42 @@ window.contentsBrowser.closeDialog = id =>
     }
 };
 
-// 矢印キーで表示可能な項目に移動し、クリックと同じ経路で内容を切り替える。
+// Dashboard と HostManager の項目移動は、選べない項目を飛ばしてクリックと同じ切り替え処理を通す。
 document.addEventListener('keydown', event =>
 {
-    const previousKey = 'ArrowUp', nextKey = 'ArrowDown', firstKey = 'Home', lastKey = 'End';
-    const tab = event.target.closest?.('.dashboard-sections [role="tab"]');
-    if (!tab || ![previousKey, nextKey, firstKey, lastKey].includes(event.key))
+    const tab = event.target.closest?.('.workspace-index > [role="tab"]:enabled');
+    if (!tab || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey)
     {
         return;
     }
-    const tabs = [...tab.parentElement.querySelectorAll('[role="tab"]:enabled')];
-    const position = tabs.indexOf(tab);
-    const delta = event.key === previousKey ? -1 : 1;
-    let index = (tabs.length + position + delta) % tabs.length;
-    if (event.key === firstKey || event.key === lastKey)
+    const firstKey = 'Home', lastKey = 'End', previousKeys = ['ArrowUp', 'ArrowLeft'], nextKeys = ['ArrowDown', 'ArrowRight'];
+    if (![firstKey, lastKey, ...previousKeys, ...nextKeys].includes(event.key))
     {
-        index = event.key === firstKey ? 0 : tabs.length - 1;
+        return;
     }
     event.preventDefault();
-    tabs[index].focus();
-    tabs[index].click();
+    const items = Array.from(tab.parentElement.querySelectorAll('[role="tab"]:enabled'));
+    const delta = previousKeys.includes(event.key) ? -1 : 1;
+    const index = event.key === firstKey ? 0 : event.key === lastKey ? items.length - 1 : (items.indexOf(tab) + delta + items.length) % items.length;
+    items[index].click();
+    items[index].focus();
+});
+
+// 編集中のコードや端末のショートカット、モーダル内の入力を奪わない。
+document.addEventListener('keydown', event =>
+{
+    const findWorkflow = 'k';
+    if (event.defaultPrevented || event.repeat || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== findWorkflow
+        || document.querySelector('dialog[open], [aria-modal="true"]') || event.target.closest('input,textarea,select,.cm-editor,[contenteditable="true"]'))
+    {
+        return;
+    }
+    const button = document.querySelector('.studio .jump-wf');
+    if (button)
+    {
+        event.preventDefault();
+        button.click();
+    }
 });
 
 window.contentsBrowser.narrowEditor = () => window.matchMedia('(max-width: 760px)').matches;
@@ -348,6 +364,7 @@ function revealEditorTab(strip)
     {
         const tab = active.getBoundingClientRect(), bounds = strip.getBoundingClientRect();
         strip.scrollLeft += Math.min(0, tab.left - bounds.left) + Math.max(0, tab.right - bounds.right);
+        strip.scrollTop += Math.min(0, tab.top - bounds.top) + Math.max(0, tab.bottom - bounds.bottom);
     }
 }
 

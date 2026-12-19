@@ -88,13 +88,13 @@ internal static class InstallVerification
             {
                 stage = "preflight";
             }
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new { success = true, stage, configurationHash, manifestHash, startedAfter = DateTimeOffset.UtcNow, supportsProcessIdentity = true, peerId = configuration.Cluster.PeerId, clusterId = configuration.Cluster.Id, platform = manifest.Platform, manifest.ExpectedBuildVersion }, ContractJson.Options)).ConfigureAwait(false);
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new { success = true, stage, configurationHash, manifestHash, startedAfter = DateTimeOffset.UtcNow, supportsProcessIdentity = true, peerId = configuration.Cluster.PeerId, clusterId = configuration.Cluster.Id, platform = manifest.Platform, manifest.ExpectedBuildVersion }, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
             return 0;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new { success = false, stage, reason = "install.verificationFailed" }, ContractJson.Options)).ConfigureAwait(false);
+            await Console.Out.WriteLineAsync(JsonSerializer.Serialize(new { success = false, stage, reason = "install.verificationFailed" }, ContractJson.Options), CancellationToken.None).ConfigureAwait(false);
             return 1;
         }
     }

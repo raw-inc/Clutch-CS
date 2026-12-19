@@ -67,16 +67,10 @@ public sealed partial class OperationList
             yield break;
         }
 
-        if (value.TryGetProperty(MatchDetailReason, out JsonElement omitted) && omitted.ValueKind == JsonValueKind.String)
+        foreach (string notice in DetailNotices(value))
         {
-            yield return Ui["Execution detail omitted: "] + omitted.GetString();
+            yield return notice;
         }
-
-        if (value.TryGetProperty(MatchDetailsUnavailable, out JsonElement unavailable) && unavailable.ValueKind == JsonValueKind.True)
-        {
-            yield return Ui["Full execution output is unavailable on this peer. The confirmed outcome and summary are shown."];
-        }
-
         if (value.TryGetProperty(MatchPeers, out JsonElement peers) && peers.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement peer in peers.EnumerateArray())
@@ -84,7 +78,6 @@ public sealed partial class OperationList
                 yield return $"{Text(peer, "peerId")}: {Ui[Text(peer, "phase")]} / {Ui[Text(peer, "outcome")]}";
             }
         }
-
         if (value.TryGetProperty(MatchTargets, out JsonElement targets) && targets.ValueKind == JsonValueKind.Array)
         {
             foreach (JsonElement target in targets.EnumerateArray())
@@ -180,6 +173,20 @@ public sealed partial class OperationList
         catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or JSException or OperationCanceledException or FormatException)
         {
             problem = Ui.Deferred("The result is unconfirmed. The original ID and request are retained.");
+        }
+    }
+
+    /// <summary>実行の詳細を表示できない理由を、ピアごとの進捗より先に示します。</summary>
+    /// <returns>該当する案内を表示順に返します。</returns>
+    private IEnumerable<string> DetailNotices(JsonElement value)
+    {
+        if (value.TryGetProperty(MatchDetailReason, out JsonElement omitted) && omitted.ValueKind == JsonValueKind.String)
+        {
+            yield return Ui["Execution detail omitted: "] + omitted.GetString();
+        }
+        if (value.TryGetProperty(MatchDetailsUnavailable, out JsonElement unavailable) && unavailable.ValueKind == JsonValueKind.True)
+        {
+            yield return Ui["Full execution output is unavailable on this peer. The confirmed outcome and summary are shown."];
         }
     }
 }

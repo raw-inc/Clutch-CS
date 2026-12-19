@@ -88,6 +88,7 @@ public sealed class HostPowerRenderingTests
                 [nameof(HostPowerControl.Stale)] = stale,
                 [nameof(HostPowerControl.Offline)] = offline,
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<HostPowerControl>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             return WebUtility.HtmlDecode(output.ToHtmlString());
         }).ConfigureAwait(true);

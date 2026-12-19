@@ -25,6 +25,7 @@ internal static class ConfigurationAudit
             operation, target = Protect(target, sensitiveValue), saved,
             originMachine = Protect(origin?.MachineName, sensitiveValue), displayName = Protect(origin?.DisplayName, sensitiveValue),
         });
+
         return WorkflowLogBoundary.WriteAsync(log, new WorkflowLogEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, level, peerId, message, Data: metadata), cancellationToken);
     }
 

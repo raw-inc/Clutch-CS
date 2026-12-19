@@ -77,6 +77,7 @@ public sealed class WorkflowCancellationBoundaryTests
                 }
                 return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
             }));
+
             definition = Merge(merge.Descriptor.Type, string.Equals(boundary, signal, StringComparison.Ordinal));
         }
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -91,6 +92,7 @@ public sealed class WorkflowCancellationBoundaryTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: cancellation.Token);
         CancellationTokenRegistration delayed = default;
         Task cancelling = Task.CompletedTask;
@@ -102,6 +104,7 @@ public sealed class WorkflowCancellationBoundaryTests
                 callbackEntered.TrySetResult();
                 resumeCallbacks.Wait();
             });
+
             if (cancel)
             {
                 cancelling = cancellation.CancelAsync();
@@ -195,6 +198,7 @@ public sealed class WorkflowCancellationBoundaryTests
             }
             return NodeResult.Success(NodeValue.FromObject(1));
         };
+
         NodeDefinition node = WorkflowFixture.Definition("action") with { Target = new TargetDefinition(EExecutionScope.All, ["a", "b", "c"]) };
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, new("cancel-targets", "Cancel targets", [node], [])), cancellationToken: cancellation.Token);
         CancellationTokenRegistration delayed = default;
@@ -207,6 +211,7 @@ public sealed class WorkflowCancellationBoundaryTests
                 callbackEntered.TrySetResult();
                 resumeCallbacks.Wait();
             });
+
             if (cancel)
             {
                 cancelling = cancellation.CancelAsync();

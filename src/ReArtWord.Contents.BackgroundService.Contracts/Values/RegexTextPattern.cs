@@ -14,23 +14,14 @@ public sealed class RegexTextPattern
     public RegexTextPattern(string pattern, bool ignoreCase = false, bool multiline = false, bool singleline = false, int timeoutMilliseconds = 1000)
     {
         ArgumentNullException.ThrowIfNull(pattern);
-        if (8192 < pattern.Length || timeoutMilliseconds is < 1 or > 10000)
+        if (8192 < pattern.Length || timeoutMilliseconds < 1 || 10000 < timeoutMilliseconds)
         {
             throw new FormatException("regex.limits");
         }
-        RegexOptions options = RegexOptions.CultureInvariant;
-        if (ignoreCase)
-        {
-            options |= RegexOptions.IgnoreCase;
-        }
-        if (multiline)
-        {
-            options |= RegexOptions.Multiline;
-        }
-        if (singleline)
-        {
-            options |= RegexOptions.Singleline;
-        }
+        RegexOptions options = RegexOptions.CultureInvariant
+            | Enabled(ignoreCase, RegexOptions.IgnoreCase)
+            | Enabled(multiline, RegexOptions.Multiline)
+            | Enabled(singleline, RegexOptions.Singleline);
         Expression = new(pattern, options, TimeSpan.FromMilliseconds(timeoutMilliseconds));
         Names = Expression.GetGroupNames();
         if (128 < Names.Count)
@@ -99,4 +90,11 @@ public sealed class RegexTextPattern
         }
     }
 
+    /// <summary>指定が有効なオプションだけを合成します。</summary>
+    /// <returns>無効な場合はフラグを追加しません。</returns>
+    private static RegexOptions Enabled(bool enabled, RegexOptions option)
+    {
+        return enabled ? option
+                       : RegexOptions.None;
+    }
 }

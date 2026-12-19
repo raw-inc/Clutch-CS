@@ -20,8 +20,7 @@ internal static class InstallerFleetUpdate
     // 抑制理由: 作成した監視処理はリストへ所有権を渡し、finallyで全件の終了を待ちます。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "作成済みの全監視をfinallyで非同期解放します。")]
     internal static async Task<FleetUpdateStatus> ExecuteAsync(IReadOnlyList<ObservedTarget> targets, string payload,
-        IProgress<OperationProgress> progress, CancellationToken cancellationToken = default)
-    {
+        IProgress<OperationProgress> progress, CancellationToken cancellationToken = default){
         FleetUpdateTarget[] selected = targets.Select(target => new FleetUpdateTarget(target.ClusterId,
             target.Peer ?? throw new InvalidDataException("Select observed peers for Fleet Update."), target.Binding))
             .OrderBy(target => target.Peer.HostId, StringComparer.Ordinal).ThenBy(target => target.ClusterId, StringComparer.Ordinal)
@@ -79,6 +78,7 @@ internal static class InstallerFleetUpdate
                     _ => peer with { State = "Deferred" },
                 }).ToArray(),
             };
+
             await UpdateProgressFile.WriteAsync(journal, latest, CancellationToken.None).ConfigureAwait(false);
             return latest;
         }
@@ -94,8 +94,7 @@ internal static class InstallerFleetUpdate
     /// <summary>選択時と同じInstanceIdのCoreServiceが応答するまで待ちます。</summary>
     /// <returns>全対象からの応答待ち。</returns>
     private static async Task WaitForTargetsAsync(IReadOnlyList<FleetUpdateTarget> targets, Dictionary<ClientNetworkBinding, UdpObserver> observers,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         while (targets.Any(target => !observers[target.Binding].GetClusters().Where(cluster => string.Equals(cluster.ClusterId, target.ClusterId, StringComparison.Ordinal))

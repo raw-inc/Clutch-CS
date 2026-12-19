@@ -36,6 +36,7 @@ public sealed class HostFileTransferTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         NodeDefinition transfer = Transfer("unavailable-old-host");
         WorkflowDefinition definition = new("dynamic-transfer", "Transfer", [WorkflowFixture.Definition("supply"), transfer], [new("supply", "value", transfer.Id, SettingPorts.Name("sourceHost"))]);
         CompilationResult compiled = fixture.Compiler.Compile(definition);
@@ -66,6 +67,7 @@ public sealed class HostFileTransferTests
             fixture.Peers.Others = [Peer("replacement", "host-source")];
             return Task.FromResult(NodeResult.Success());
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(compiled.Workflow!);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(["a", "b"], requests.Select(request => request.TargetPeerId).Order(StringComparer.Ordinal));
@@ -91,6 +93,7 @@ public sealed class HostFileTransferTests
             dispatched++;
             return Task.FromResult(NodeResult.Success());
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(compiled.Workflow!);
         Assert.Equal(EOutcome.NotExecuted, report.Outcome);
         Assert.Equal(0, dispatched);

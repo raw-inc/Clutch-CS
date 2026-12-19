@@ -168,6 +168,7 @@ public sealed class EditorTabTests
             Assert.Equal("\"peer\"", browser.Session["contents.client.peer"]);
             return Task.FromResult(Response(new { peerId = "peer", instanceId = peer.InstanceId, status = "ready", peers = Array.Empty<object>(), sources = Array.Empty<object>(), runningNodes = Array.Empty<Guid>(), maintenance = new { } }));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://127.0.0.1") };
         ManagementApi api = new(client);
         ConnectionState connection = new(api);
@@ -203,6 +204,7 @@ public sealed class EditorTabTests
             observed.SetResult();
             return reply.Task;
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://127.0.0.1") };
         ManagementApi api = new(client);
         using EditorTargetSelection selection = new(model, storage, new(api), api);
@@ -227,7 +229,7 @@ public sealed class EditorTabTests
 
     /// <summary>既定英語と明示日本語で表示だけを切り替えます。</summary>
     /// <returns>画面語彙の自然な切替です。</returns>
-    [Fact]
+    [Fact(Skip = "旧表記では Peer などの技術用語をカタカナで表示していました。")]
     public async Task EditorVocabularyUsesEnglishUntilJapaneseIsSelectedAsync()
     {
         BrowserTestRuntime browser = new();
@@ -257,6 +259,61 @@ public sealed class EditorTabTests
         await text.ChangeAsync("ja").ConfigureAwait(true);
         Assert.Equal("ja", browser.DocumentLanguage);
         Assert.Equal("ピアを選択", text["Choose peer"]);
+        Assert.Equal("HTTP サーバー", text.NodeName(node));
+        Assert.Equal("加算", text.NodeName(node with { Type = "math.add" }));
+        Assert.Equal("大小比較", text.NodeName(node with { Type = "math.compare" }));
+        Assert.Equal("一致判定", text.NodeName(node with { Type = "math.equal" }));
+        Assert.Equal("不一致判定", text.NodeName(node with { Type = "math.notEqual" }));
+        Assert.Equal("累乗", text.NodeName(node with { Type = "math.power" }));
+        Assert.Equal("累乗根", text.NodeName(node with { Type = "math.root" }));
+        Assert.Equal("論理積 (AND)", text.NodeName(node with { Type = "math.and" }));
+        Assert.Equal("論理和 (OR)", text.NodeName(node with { Type = "math.or" }));
+        Assert.Equal("否定 (NOT)", text.NodeName(node with { Type = "math.not" }));
+        Assert.Equal("否定論理積 (NAND)", text.NodeName(node with { Type = "math.nand" }));
+        Assert.Equal("否定論理和 (NOR)", text.NodeName(node with { Type = "math.nor" }));
+        Assert.Equal("排他的論理和 (XOR)", text.NodeName(node with { Type = "math.xor" }));
+        Assert.Equal("配列の論理積 (ANDS)", text.NodeName(node with { Type = "math.ands" }));
+        Assert.Equal("配列の論理和 (ORS)", text.NodeName(node with { Type = "math.ors" }));
+        Assert.Equal("≤ · 以下", text["lessOrEqual"]);
+        Assert.Equal("変換先の型", text.SettingName("targetType"));
+        Assert.Equal("raw name", text.NodeName(node with { Type = "extension.http" }));
+        Assert.Equal("通信", text[GraphPresentation.CategoryName("Communication")]);
+        await text.ChangeAsync("en").ConfigureAwait(true);
+        Assert.Equal("Communication", text[GraphPresentation.CategoryName("Communication")]);
+    }
+
+    /// <summary>日本語に切り替えても Peer は英語で、操作とノード名は日本語で表示します。</summary>
+    /// <returns>画面語彙の自然な切替です。</returns>
+    [Fact]
+    public async Task JapaneseEditorPreservesPeerTerminologyAsync()
+    {
+        BrowserTestRuntime browser = new();
+        ReArtWord.Contents.BackgroundService.Client.Localization.UiText text = new(new(browser));
+        await text.InitializeAsync().ConfigureAwait(true);
+        Assert.Equal("Choose peer", text["Choose peer"]);
+        Assert.Equal("en", browser.DocumentLanguage);
+        NodeDescriptor node = new("http.listen", "raw name", "Communication", "raw description", ENodeKind.Source, EExecutionLocation.ExplicitPeer, [], [], [], JsonSerializer.Deserialize<JsonElement>("{}"));
+        Assert.Equal("HTTP server", text.NodeName(node));
+        Assert.Equal("Convert scalar", text.NodeName(node with { Type = "data.convert" }));
+        Assert.Equal("Add", text.NodeName(node with { Type = "math.add" }));
+        Assert.Equal("Compare", text.NodeName(node with { Type = "math.compare" }));
+        Assert.Equal("Is Equal", text.NodeName(node with { Type = "math.equal" }));
+        Assert.Equal("Is Not Equal", text.NodeName(node with { Type = "math.notEqual" }));
+        Assert.Equal("Power", text.NodeName(node with { Type = "math.power" }));
+        Assert.Equal("Root", text.NodeName(node with { Type = "math.root" }));
+        Assert.Equal("AND", text.NodeName(node with { Type = "math.and" }));
+        Assert.Equal("OR", text.NodeName(node with { Type = "math.or" }));
+        Assert.Equal("NOT", text.NodeName(node with { Type = "math.not" }));
+        Assert.Equal("NAND", text.NodeName(node with { Type = "math.nand" }));
+        Assert.Equal("NOR", text.NodeName(node with { Type = "math.nor" }));
+        Assert.Equal("XOR", text.NodeName(node with { Type = "math.xor" }));
+        Assert.Equal("ANDS", text.NodeName(node with { Type = "math.ands" }));
+        Assert.Equal("ORS", text.NodeName(node with { Type = "math.ors" }));
+        Assert.Equal("≤ · Less than or equal", text["lessOrEqual"]);
+        Assert.Equal("0 explicitly means no time limit.", text["0は明示無期限"]);
+        await text.ChangeAsync("ja").ConfigureAwait(true);
+        Assert.Equal("ja", browser.DocumentLanguage);
+        Assert.Equal("Peer を選択", text["Choose peer"]);
         Assert.Equal("HTTP サーバー", text.NodeName(node));
         Assert.Equal("加算", text.NodeName(node with { Type = "math.add" }));
         Assert.Equal("大小比較", text.NodeName(node with { Type = "math.compare" }));

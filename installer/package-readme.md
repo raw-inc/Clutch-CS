@@ -2,6 +2,8 @@
 
 ## セットアップを始める
 
+Windows・Linux の x64 版では AVX2 が必須です。インストールまたは更新の前に、対象の各 PC で AVX2 が利用できることを確認してください。
+
 Windows では、このフォルダーの一つ上にある **Clutch-CS-Setup.exe** を起動してください。
 セットアップからインストール・更新・修復・アンインストールを選択できます。
 
@@ -26,4 +28,4 @@ Windows では、このフォルダーの一つ上にある **Clutch-CS-Setup.ex
 ## ライセンス
 
 Clutch-CS のライセンスは、このフォルダーの `LICENSE` に記載しています。
-第三者ライブラリの表記は、セットアップの **Third-party licenses** または管理画面の **OSS License** から確認できます。
+同梱ライブラリとフォントのライセンスは、セットアップの **Third-party licenses** または管理画面の **Third-party licenses** から確認できます。

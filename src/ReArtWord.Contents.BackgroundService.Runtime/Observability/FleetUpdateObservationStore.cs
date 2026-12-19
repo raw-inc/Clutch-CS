@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Updates.Fleet;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Runtime.Observability;
 
@@ -63,7 +64,7 @@ public sealed class FleetUpdateObservationStore(TimeProvider? time = null)
         ArgumentNullException.ThrowIfNull(activity.Current);
         ArgumentException.ThrowIfNullOrWhiteSpace(activity.ReleaseId);
         if (observation.PublisherId == Guid.Empty || observation.Sequence < 1 || activity.OperationId == Guid.Empty
-            || 256 < activity.ReleaseId.Length || activity.Total is < 0 or > 65536
+            || 256 < activity.ReleaseId.Length || !IntegerRange.Contains(activity.Total, 0, 65536)
             || activity.Confirmed < 0 || activity.Total < activity.Confirmed || activity.Attention < 0 || activity.Total < activity.Attention
             || 32 < activity.Current.Count)
         {

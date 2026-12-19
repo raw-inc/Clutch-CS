@@ -175,6 +175,7 @@ public sealed partial class RetentionDialog
                                            : FormInput.Integer(row.TotalDays, Ui.Format("{0} total retention days", row.Level), raw);
                 return new RetentionWindow(raw, total);
             });
+
             DataRetentionSettings data = new(commonRaw, commonTotal, overrides,
                 FormInput.Integer(checkpointEvents, Ui["Checkpoint after committed changes"], 1), FormInput.Integer(checkpointDays, Ui["Checkpoint after days with changes"], 1),
                 rollingTime, timeZone, applyExisting);

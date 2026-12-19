@@ -73,6 +73,7 @@ public sealed class AiOutputPolicyTests
             }
             return new AiWireResponse(200, "audio/wav", response);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = server.ConfigureAwait(true);
         NodeResult result = await ExecuteAsync(server, files, Settings("ai.audio.generate", "gpt-4o-mini-tts", output)).ConfigureAwait(true);
         Assert.Single(server.Requests);
@@ -105,6 +106,7 @@ public sealed class AiOutputPolicyTests
             await File.WriteAllTextAsync(output, "late original", token).ConfigureAwait(false);
             return new AiWireResponse(200, "audio/wav", wave);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = server.ConfigureAwait(true);
         Dictionary<string, object> settings = Settings("ai.audio.generate", "gpt-4o-mini-tts", output);
         settings["existingFileMode"] = mode;

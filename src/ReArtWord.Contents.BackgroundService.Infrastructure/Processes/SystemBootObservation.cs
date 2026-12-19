@@ -1,12 +1,11 @@
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
 /// <summary>起動IDを一度取得し、待機中の時刻判定にはOSの経過時間を使います。</summary>
-internal static partial class SystemBootObservation
+internal static class SystemBootObservation
 {
     private static readonly Lazy<string?> identity = new(ReadIdentity);
 
@@ -23,7 +22,7 @@ internal static partial class SystemBootObservation
             double milliseconds;
             if (OperatingSystem.IsWindows())
             {
-                milliseconds = GetTickCount64();
+                milliseconds = WindowsUptime.Milliseconds;
             }
             else
             {
@@ -68,8 +67,7 @@ internal static partial class SystemBootObservation
 
     /// <summary>OS自身の起動イベントを読み、時計補正やCore再起動でIDを変えません。</summary>
     /// <returns>同じ起動イベントを示すキーです。</returns>
-    // 抑制理由: EventRecord.TimeCreatedの固定DateTime署名を、その場でUTCのDateTimeOffsetへ変換します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW171", Justification = "OS起動ログの固定署名をUTCへ変換する境界です。")]
+    // タイムゾーンが変わっても同じ起動を識別できるよう、起動イベントの時刻を UTC に揃えます。
     [SupportedOSPlatform("windows")]
     private static string? WindowsIdentity()
     {
@@ -83,11 +81,4 @@ internal static partial class SystemBootObservation
         DateTimeOffset timestamp = new(created.ToUniversalTime());
         return "windows:" + record.ToString(CultureInfo.InvariantCulture) + ":" + timestamp.UtcTicks.ToString(CultureInfo.InvariantCulture);
     }
-
-    /// <summary>.NET側のawake-time実装ではなく、休止期間も含むWindowsの経過時間を取得します。</summary>
-    /// <returns>OS起動からのミリ秒です。</returns>
-    [LibraryImport("kernel32.dll")]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [SupportedOSPlatform("windows")]
-    private static partial ulong GetTickCount64();
 }

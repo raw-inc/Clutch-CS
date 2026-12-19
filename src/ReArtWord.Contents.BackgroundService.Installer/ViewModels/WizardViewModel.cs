@@ -336,7 +336,7 @@ internal sealed partial class WizardViewModel : ObservableObject
         {
             await Settings.Components.RefreshAsync(IsUninstall, cancellationToken).ConfigureAwait(true);
         }
-        if (next == EWizardPage.Review)
+        else if (next == EWizardPage.Review)
         {
             await WizardExecution.PrepareAsync(Settings, cancellationToken).ConfigureAwait(true);
             ReviewText = WizardSummary.Create(Settings);

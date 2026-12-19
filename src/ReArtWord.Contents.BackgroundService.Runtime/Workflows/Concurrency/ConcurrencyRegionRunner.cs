@@ -13,8 +13,7 @@ internal sealed class ConcurrencyRegionRunner(WorkflowConcurrencyExecution concu
     /// <returns>一回だけ実行したボディと境界の結果です。</returns>
     internal async Task<Dictionary<string, ExecutionFrame>> RunAsync(IterationRegion region, ExecutionFrame first,
         Dictionary<string, ExecutionFrame> available, Func<string, Task<ExecutionFrame>?> read, IterationControl? parentControl, Guid parentScope,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         if (first.Outcome != EOutcome.Succeeded || first.Targets.Count != 1 || first.ConfigurationOnly && !first.RetainedValue)
         {
             return Unstarted(region, first);
@@ -83,6 +82,7 @@ internal sealed class ConcurrencyRegionRunner(WorkflowConcurrencyExecution concu
                 [CompletionPorts.Signal] = NodeValue.FromObject(outcome is EOutcome.Succeeded or EOutcome.Failed),
                 [CompletionPorts.Success] = NodeValue.FromObject(CompletionPorts.Status(outcome)),
             };
+
             string route = "success";
             if (outcome != EOutcome.Succeeded)
             {

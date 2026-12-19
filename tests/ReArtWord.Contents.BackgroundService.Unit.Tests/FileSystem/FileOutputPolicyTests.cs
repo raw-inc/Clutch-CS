@@ -164,14 +164,8 @@ public sealed class FileOutputPolicyTests
         bool relocate = operation is "file.copy" or "file.move" or "file.rename";
         Dictionary<string, object> settings = new() { ["path"] = relocate ? source
                                                                           : output };
-        if (exists is not null)
-        {
-            settings["existingFileMode"] = exists;
-        }
-        if (locked is not null)
-        {
-            settings["lockedFileMode"] = locked;
-        }
+
+        SetFilePolicies(settings, exists, locked);
         if (relocate)
         {
             settings["destination"] = output;
@@ -186,5 +180,18 @@ public sealed class FileOutputPolicyTests
         Assert.True(result.Outputs["value"].Json.GetProperty("skipped").GetBoolean());
         Assert.Equal(reason, result.Outputs["value"].Json.GetProperty("skipReason").GetString());
         Assert.Equal(Path.GetFullPath(output), Path.GetFullPath(result.Outputs["value"].Json.GetProperty("path").GetString()!));
+    }
+
+    /// <summary>省略された方針には設定値を補わず、既定動作を検証します。</summary>
+    private static void SetFilePolicies(Dictionary<string, object> settings, string? exists, string? locked)
+    {
+        if (exists is not null)
+        {
+            settings["existingFileMode"] = exists;
+        }
+        if (locked is not null)
+        {
+            settings["lockedFileMode"] = locked;
+        }
     }
 }

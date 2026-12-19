@@ -24,7 +24,7 @@ public static class PropertyPorts
     {
         ArgumentNullException.ThrowIfNull(port);
         int separator = port.IndexOf('/', StringComparison.Ordinal);
-        if (separator <= 0 || port.IndexOf('/', separator + 1) != -1 || 4096 < port.Length || !JsonPointer.IsValid(port[separator..]))
+        if (separator <= 0 || port.IndexOf('/', separator + 1, StringComparison.Ordinal) != -1 || 4096 < port.Length || !JsonPointer.IsValid(port[separator..]))
         {
             return null;
         }
@@ -72,7 +72,8 @@ public static class PropertyPorts
         {
             ValueTypeDefinition? type = inference.PropertyType(node.Id, output.Name);
             string any = "any";
-            bool candidatesOnly = type?.Properties is { Count: > 0 } hints && hints.Values.All(property => property.Optional && string.Equals(property.Type, any, StringComparison.Ordinal));
+            bool candidatesOnly = type?.Properties is { } hints && 0 < hints.Count
+                && hints.Values.All(property => property.Optional && string.Equals(property.Type, any, StringComparison.Ordinal));
             if (type?.Properties is { } properties)
             {
                 outputs.AddRange(properties.Take(128).Select(property => new PortDescriptor(Name(output.Name, property.Key), EPortValueKind.Json)).Where(port => Parse(port.Name) is not null));

@@ -108,7 +108,11 @@ public sealed partial class EditorNavigator
     private DotNetObjectReference<EditorNavigator>? reference;
     private string query = string.Empty;
     private string? owner, consumedInitial, pendingFocus, lastError, problem;
-    private bool mapVisible = true;
+
+    /// <summary>次の描画で、既存の検索と同じ座標変換を使って移動します。</summary>
+    internal void CenterNode(string id) => pendingFocus = id;
+
+    private bool mapVisible;
     private bool searchVisible, focusSearch;
     private int matchIndex;
     private (double X, double Y)? pendingMapCenter;
@@ -179,11 +183,12 @@ public sealed partial class EditorNavigator
                     await InvokeAsync(StateHasChanged).ConfigureAwait(true);
                 }
             }
-            if (focusSearch)
+            if (!focusSearch)
             {
-                focusSearch = false;
-                await searchInput.FocusAsync().ConfigureAwait(true);
+                return;
             }
+            focusSearch = false;
+            await searchInput.FocusAsync().ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (ComponentDisposed)
         {

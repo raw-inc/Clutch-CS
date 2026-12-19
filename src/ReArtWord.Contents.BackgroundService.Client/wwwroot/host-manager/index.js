@@ -61,12 +61,10 @@ export async function mount(element, labels)
     }
     const screen = { abort: new AbortController(), hosts: [], selected: new Set(), area: 'network', generation: 0, dialogs: new Set(), views: new Map(), history: [], pending: new Set() };
     screens.set(element, screen);
-    const title = node('div', '', 'hm-page-heading'), titleCopy = node('div'), titleTools = node('div', '', 'hm-actions');
-    titleCopy.append(node('h1', 'HostManager'), node('p', labels['Manage operating system settings across discovered hosts.'], 'hm-muted'));
-    title.append(titleCopy, titleTools);
-    const workspace = node('div', '', 'hm-workspace'), sidebar = node('aside', '', 'hm-sidebar'), main = node('div', '', 'hm-main');
-    const tabs = node('div', '', 'hm-tabs');
-    tabs.classList.add('workspace-index');
+    const title = node('div', '', 'page-title'), titleTools = node('div', '', 'toolbar hm-actions');
+    title.append(node('h1', 'HostManager'), titleTools);
+    const workspace = node('div', '', 'hm-workspace workspace-layout'), sidebar = node('aside', '', 'hm-sidebar'), main = node('div', '', 'hm-main');
+    const tabs = node('div', '', 'workspace-index');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-orientation', 'vertical');
     tabs.setAttribute('aria-label', 'HostManager');
@@ -75,13 +73,13 @@ export async function mount(element, labels)
     const content = node('div', '', 'hm-content'), activity = node('button', '', 'hm-activity');
     activity.type = 'button';
     activity.hidden = true;
-    const areaPicker = node('select', '', 'hm-area-picker');
-    areaPicker.setAttribute('aria-label', labels['Settings category'] ?? 'Settings category');
+    const areaPicker = node('select');
+    const category = labels['Settings category'] ?? 'Settings category';
     areaPicker.addEventListener('change', () => tabs.querySelector('#hm-tab-' + areaPicker.value)?.click(), { signal: screen.abort.signal });
-    const navigation = node('nav', '', 'hm-navigation');
-    navigation.setAttribute('aria-label', labels['Settings category'] ?? 'Settings category');
-    const pickerLabel = field(labels['Settings category'] ?? 'Settings category', areaPicker);
-    pickerLabel.className = 'hm-compact-navigation';
+    const navigation = node('nav', '', 'workspace-navigation');
+    navigation.setAttribute('aria-label', category);
+    const pickerLabel = field(category, areaPicker);
+    pickerLabel.className = 'workspace-picker';
     navigation.append(tabs, pickerLabel);
     const targets = node('details', '', 'hm-target-picker'), summary = node('summary');
     targets.open = true;
@@ -492,22 +490,6 @@ export async function mount(element, labels)
         option.selected = area === screen.area;
         areaPicker.append(option);
     }
-    tabs.addEventListener('keydown', event =>
-    {
-        const expectedHome = 'Home';
-        const expectedEnd = 'End';
-        const nextKeys = ['ArrowDown', 'ArrowRight'];
-
-        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key))
-        {
-            return;
-        }
-        event.preventDefault();
-        const buttons = [...tabs.children], index = buttons.indexOf(document.activeElement);
-        const next = event.key === expectedHome ? 0 : event.key === expectedEnd ? buttons.length - 1 : (index + (nextKeys.includes(event.key) ? 1 : -1) + buttons.length) % buttons.length;
-        buttons[next].click();
-        buttons[next].focus();
-    });
     search.oninput = renderTargets;
     selectionTools.append(ctx.button('Select visible', () => changeSelection(new Set([...screen.selected, ...visibleHosts().filter(supportedHost).map(host => host.target.hostId)]))), ctx.button('Clear selection', () => changeSelection(new Set())));
     const historyButton = action(ctx, 'Host configuration history', 'history', openHistory), refreshButton = action(ctx, 'Refresh hosts', 'refresh', () => ctx.discard(refreshHostsAsync));
@@ -523,7 +505,7 @@ export async function mount(element, labels)
         content.inert = true;
         hostList.setAttribute('aria-busy', 'true');
         renderTargets();
-        for (const button of [...tabs.children, ...selectionTools.children])
+        for (const button of [areaPicker, ...tabs.children, ...selectionTools.children])
         {
             button.disabled = true;
         }
@@ -544,7 +526,7 @@ export async function mount(element, labels)
             screen.refreshing = false;
             content.inert = false;
             hostList.removeAttribute('aria-busy');
-            for (const button of [...tabs.children, ...selectionTools.children])
+            for (const button of [areaPicker, ...tabs.children, ...selectionTools.children])
             {
                 button.disabled = false;
             }

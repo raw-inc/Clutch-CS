@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.Availability;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Availability;
 
@@ -22,7 +23,11 @@ public sealed class AvailabilityService : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(peerId);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(journalRepository);
-        if (!Path.IsPathFullyQualified(dataDirectory) || options.MaximumItems is < 1 or > 10000 || options.MaximumBytes is < 1024 or > 67108864 || options.Purposes?.Any(pair => !Enum.IsDefined(pair.Key) || pair.Value is null || !Enum.IsDefined(pair.Value.SaveFailure) || !Enum.IsDefined(pair.Value.Offline) || (pair.Value.FallbackBackend.HasValue && !Enum.IsDefined(pair.Value.FallbackBackend.Value))) == true)
+        if (!Path.IsPathFullyQualified(dataDirectory)
+            || !IntegerRange.Contains(options.MaximumItems, 1, 10000) || !IntegerRange.Contains(options.MaximumBytes, 1024, 67108864)
+            || options.Purposes?.Any(pair => !Enum.IsDefined(pair.Key) || pair.Value is null
+                || !Enum.IsDefined(pair.Value.SaveFailure) || !Enum.IsDefined(pair.Value.Offline)
+                || (pair.Value.FallbackBackend.HasValue && !Enum.IsDefined(pair.Value.FallbackBackend.Value))) == true)
         {
             throw new ArgumentException("保存用途方針または有限上限が不正です。", nameof(options));
         }

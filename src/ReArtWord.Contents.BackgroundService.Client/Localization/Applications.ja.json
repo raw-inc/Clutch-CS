@@ -9,7 +9,7 @@
   "Registration was not removed. Refresh the list and check the current registration.": "登録を削除できませんでした。一覧を更新して登録内容を確認してください。",
   "Removal could not be confirmed. Refresh the list to check the registration.": "削除結果を確認できません。一覧を更新して登録状態を確認してください。",
   "Application name": "アプリケーション名",
-  "Application host": "管理するホスト",
+  "Application host": "管理する Host",
   "Automatic monitoring": "自動監視",
   "Scheduled starts": "スケジュール起動",
   "This application is registered on this host and cluster peer only.": "このアプリの登録と監視は、選択したホストのピアが担当します。",

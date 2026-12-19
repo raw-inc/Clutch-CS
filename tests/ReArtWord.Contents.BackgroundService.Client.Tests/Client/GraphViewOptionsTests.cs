@@ -34,4 +34,23 @@ public sealed class GraphViewOptionsTests
         await storage.WriteAsync(key, saved).ConfigureAwait(true);
         Assert.Equal(saved, await storage.ReadAsync<GraphViewOptions>(key).ConfigureAwait(true));
     }
+
+    /// <summary>従来の表示設定ではノードの入力欄を隠し、切り替えた場合だけ保存値を適用します。</summary>
+    /// <returns>ブラウザー保存後の復元を確認します。</returns>
+    [Theory]
+    [InlineData("{}", false)]
+    [InlineData("{\"showNodeFields\":true,\"showPortTypes\":false}", true)]
+    [InlineData("{\"showNodeFields\":false}", false)]
+    public async Task NodeFieldVisibilityRoundTripsIndependentlyAsync(string json, bool visible)
+    {
+        BrowserTestRuntime browser = new();
+        string key = "contents.editor.view.v1";
+        browser.Local[key] = json;
+        BrowserStorage storage = new(browser);
+        GraphViewOptions view = Assert.IsType<GraphViewOptions>(await storage.ReadAsync<GraphViewOptions>(key).ConfigureAwait(true));
+        Assert.Equal(visible, view.ForEditor(false).ShowNodeFields);
+        GraphViewOptions changed = view with { ShowNodeFields = !visible };
+        await storage.WriteAsync(key, changed).ConfigureAwait(true);
+        Assert.Equal(changed, await storage.ReadAsync<GraphViewOptions>(key).ConfigureAwait(true));
+    }
 }

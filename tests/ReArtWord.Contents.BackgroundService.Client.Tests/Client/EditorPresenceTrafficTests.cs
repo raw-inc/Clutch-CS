@@ -37,6 +37,7 @@ public sealed class EditorPresenceTrafficTests(ITestOutputHelper output)
             }
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { other }, options: ContractJson.Options) };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         model.Import(new("flow", "name", [], []));

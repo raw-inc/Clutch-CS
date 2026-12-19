@@ -67,9 +67,10 @@ public sealed class SetupExecutor
                 }
                 await progress.BeginAsync("verify-package", cancellationToken).ConfigureAwait(false);
                 record = await PrepareRecordAsync(selected, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await progress.BeginAsync("permissions", cancellationToken).ConfigureAwait(false);
                 PrepareDirectories(record, Directory.Exists(root));
-                await InstallationFiles.CreateRecordAsync(record, cancellationToken).ConfigureAwait(false);
                 await progress.BeginAsync("copy", cancellationToken).ConfigureAwait(false);
+                await InstallationFiles.CreateRecordAsync(record, cancellationToken).ConfigureAwait(false);
                 await CopyPackageAsync(record, cancellationToken).ConfigureAwait(false);
                 if (record.Settings.WebClient is not null)
                 {
@@ -139,6 +140,7 @@ public sealed class SetupExecutor
                 {
                     throw new InvalidDataException("Unsupported setup action.");
                 }
+                await progress.BeginAsync("permissions", cancellationToken).ConfigureAwait(false);
                 PrepareDirectories(record, true);
                 await progress.BeginAsync("backup", cancellationToken).ConfigureAwait(false);
                 await ReinstallAsync(record, owned, progress, cancellationToken).ConfigureAwait(false);
@@ -313,22 +315,7 @@ public sealed class SetupExecutor
         {
             await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "client", cancellationToken).ConfigureAwait(false);
         }
-        if (!job.KeepDatabase)
-        {
-            await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "data", cancellationToken).ConfigureAwait(false);
-        }
-        if (!job.KeepConfiguration)
-        {
-            if (retainedClient && record.Settings.WebClient is null)
-            {
-                await InstallationFiles.DeleteFileAsync(record.Settings.Root, Path.Combine("config", "contents.toml"), cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "config", cancellationToken).ConfigureAwait(false);
-            }
-            await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "client-state", cancellationToken).ConfigureAwait(false);
-        }
+        await RemoveSavedDataAsync(record, job, retainedClient, cancellationToken).ConfigureAwait(false);
         if (!retainedClient)
         {
             await InstallationFiles.DeleteFileAsync(record.Settings.Root, "Open-Client.cmd", cancellationToken).ConfigureAwait(false);
@@ -350,4 +337,25 @@ public sealed class SetupExecutor
         return ["core", "updater", "cli"];
     }
 
+    /// <summary>データと設定の保持指定を個別に適用し、残す Web クライアントの設定は削除しません。</summary>
+    /// <returns>保持対象以外の削除が完了するまでの処理です。</returns>
+    private static async Task RemoveSavedDataAsync(InstallationRecord record, SetupJob job, bool retainedClient, CancellationToken cancellationToken = default)
+    {
+        if (!job.KeepDatabase)
+        {
+            await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "data", cancellationToken).ConfigureAwait(false);
+        }
+        if (!job.KeepConfiguration)
+        {
+            if (retainedClient && record.Settings.WebClient is null)
+            {
+                await InstallationFiles.DeleteFileAsync(record.Settings.Root, Path.Combine("config", "contents.toml"), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "config", cancellationToken).ConfigureAwait(false);
+            }
+            await InstallationFiles.DeleteDirectoryAsync(record.Settings.Root, "client-state", cancellationToken).ConfigureAwait(false);
+        }
+    }
 }

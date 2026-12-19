@@ -164,6 +164,7 @@ public static class ContractJson
             RespectRequiredConstructorParameters = true,
             MaxDepth = 64,
         };
+
         options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
         options.MakeReadOnly(populateMissingResolver: true);
         return options;

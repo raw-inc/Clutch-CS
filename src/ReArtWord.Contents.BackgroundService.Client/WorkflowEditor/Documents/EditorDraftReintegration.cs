@@ -31,7 +31,7 @@ internal static class EditorDraftReintegration
             Pending = null,
             LocalOnly = false,
             Conflicts = merged.Conflicts,
-            Dirty = draft.InputDrafts?.Count is > 0 || !string.Equals(ContractJson.Hash(document), shared.Revision, StringComparison.Ordinal),
+            Dirty = 0 < draft.InputDrafts?.Count || !string.Equals(ContractJson.Hash(document), shared.Revision, StringComparison.Ordinal),
         };
     }
 }

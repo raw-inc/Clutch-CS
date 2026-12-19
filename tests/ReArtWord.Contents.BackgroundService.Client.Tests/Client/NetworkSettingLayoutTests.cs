@@ -60,6 +60,7 @@ public sealed class NetworkSettingLayoutTests
             networkBindings = new[] { new { hostId = "pc", interfaceId = "pc-nic", localAddress = "192.0.2.20" } },
             localPort = 9000,
         });
+
         JsonElement schema = NetworkBindingSettings.Schema(JsonSerializer.Deserialize<JsonElement>("""
             {"type":"object","required":["interfaceId","localAddress"],"properties":{
               "interfaceId":{"type":"string"},"localAddress":{"type":"string"},

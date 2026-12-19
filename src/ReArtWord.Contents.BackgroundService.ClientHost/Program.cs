@@ -15,14 +15,13 @@ namespace ReArtWord.Contents.BackgroundService.ClientHost;
 internal static class Program
 {
     /// <summary>GUIとAPI中継だけを起動します。</summary>
-    /// <returns>正常終了は0、配信開始不能は1です。</returns>
-    // 抑制理由: C#固定entrypointでHost所有資源を非同期解放し、最上位の起動障害だけを終了コードへ変換します。
+    /// <returns>正常終了は0、起動・稼働・停止時の異常は1です。</returns>
+    // 抑制理由: Main でホストの非同期終了を待ち、起動時と稼働中の例外を終了コードに変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期contextのないentrypointでawait usingによるHost終了を確認します。"),
-     SuppressMessage("Design", "CA1031", Justification = "最上位の起動失敗を秘密を含まない終了説明に変換します。"),
-     SuppressMessage("SourceQuality", "RAW510", Justification = "C# Mainの固定署名にはCancellationTokenを追加できません。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C# Mainの固定名にAsync接尾辞を付けられません。")]
+     SuppressMessage("Design", "CA1031", Justification = "起動前後の障害を区別し、秘密を含み得る例外本文は表示しません。")]
     private static async Task<int> Main(string[] args)
     {
+        bool started = false;
         try
         {
             ClientHostOptions options = ClientHostOptions.Parse(args);
@@ -46,6 +45,7 @@ internal static class Program
                 json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
                 json.SerializerOptions.Converters.Add(new PeerObservationJsonConverter());
             });
+
             builder.Services.AddSingleton(_ => new ObserverConnection(options.StateDirectory));
             builder.Services.AddSingleton<DashboardCache>();
             builder.Services.AddSingleton<DashboardHostStore>();
@@ -62,6 +62,7 @@ internal static class Program
                 ObserverConnection connection = services.GetRequiredService<ObserverConnection>();
                 return new UdpFleetUpdateRemote(connection.FindObserver, connection.GetClusters);
             });
+
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdates>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Updates.Fleet.FleetUpdates>());
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdateEvents>();
@@ -125,11 +126,20 @@ internal static class Program
             app.MapFallback("/api/{**path}", () => Results.NotFound());
             app.MapFallback("/client/{**path}", () => Results.NotFound());
             app.MapFallbackToFile("index.html");
-            await app.RunAsync().ConfigureAwait(false);
+            await app.StartAsync().ConfigureAwait(false);
+            started = true;
+            await app.WaitForShutdownAsync().ConfigureAwait(false);
             return 0;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            // .NET 11 では常駐処理の例外が停止待ちにも伝わるため、起動後の障害と設定エラーを区別します。
+            // https://learn.microsoft.com/dotnet/core/compatibility/extensions/11/ihost-runasync-stopasync-throw-backgroundservice-failure
+            if (started)
+            {
+                await Console.Error.WriteLineAsync($"ClientHost の稼働中または停止処理中にエラーが発生しました（{exception.GetType().Name}）。").ConfigureAwait(false);
+                return 1;
+            }
             await Console.Error.WriteLineAsync("ClientHostを起動できません。--listen <ローカルGUI URL> と --state <保存directory>、待受権限・配布資材を確認してください。").ConfigureAwait(false);
             return 1;
         }

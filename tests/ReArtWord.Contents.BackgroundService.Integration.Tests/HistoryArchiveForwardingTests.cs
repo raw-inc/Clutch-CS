@@ -37,6 +37,7 @@ public sealed class HistoryArchiveForwardingTests(ITestOutputHelper output)
                     ExpiresAt = DateTimeOffset.UtcNow.AddDays(-10),
                     Response = new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(new { index, text = new string('x', 256) })),
                 });
+
                 mutations.Add(new("receipts:" + id, key, null, value));
             }
             Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(), mutations, cancellationToken).ConfigureAwait(false)).Outcome);

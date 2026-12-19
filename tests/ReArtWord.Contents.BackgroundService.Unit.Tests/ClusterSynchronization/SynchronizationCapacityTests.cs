@@ -29,6 +29,7 @@ public sealed class SynchronizationCapacityTests
             {
                 HeartbeatInterval = TimeSpan.FromMilliseconds(100), RequestTimeout = TimeSpan.FromMilliseconds(500), MaximumSyncSnapshotBytes = 65536, MaximumSyncSessions = 1,
             };
+
             PeerCluster first = new(options, source) { ReadinessCheck = _ => ValueTask.FromResult(true) };
             await using ConfiguredAsyncDisposable firstLifetime = ((IAsyncDisposable)first).ConfigureAwait(true);
             await first.StartAsync().ConfigureAwait(true);

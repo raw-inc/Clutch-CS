@@ -36,6 +36,7 @@ public sealed class ExperimentalEditorSharingTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<PresenceView>(), options: ContractJson.Options) });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         await model.LoadAsync(new(saved, ContractJson.Hash(saved), DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);

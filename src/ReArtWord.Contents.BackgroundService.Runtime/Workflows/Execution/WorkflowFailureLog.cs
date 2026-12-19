@@ -11,8 +11,7 @@ internal static class WorkflowFailureLog
     /// <summary>ノード出力を複製せず、実行IDと失敗箇所を記録します。</summary>
     /// <returns>ログ障害が本来の結果へ伝播しない記録試行です。</returns>
     internal static ValueTask WriteAsync(IWorkflowLog? log, string peerId, ExecutionReport report, IReadOnlyList<WorkflowHookStep>? hooks, Exception? error = null,
-        bool containsPersonalData = false, Guid? parentExecutionId = null, CancellationToken cancellationToken = default)
-    {
+        bool containsPersonalData = false, Guid? parentExecutionId = null, CancellationToken cancellationToken = default){
         if (log is null || report.Outcome == EOutcome.Succeeded)
         {
             return ValueTask.CompletedTask;
@@ -57,6 +56,7 @@ internal static class WorkflowFailureLog
                         }),
                 }),
         });
+
         return WorkflowLogBoundary.WriteAsync(log, new(Guid.NewGuid(), report.CompletedAt, level, peerId, message,
             report.WorkflowId, CausationId: report.Id, Data: data, Hooks: hooks), cancellationToken);
     }
@@ -65,7 +65,7 @@ internal static class WorkflowFailureLog
     /// <returns>長さを制限した値です。</returns>
     private static string? Short(string? value)
     {
-        if (value is { Length: > 256 })
+        if (256 < value?.Length)
         {
             return value[..256] + "…";
         }

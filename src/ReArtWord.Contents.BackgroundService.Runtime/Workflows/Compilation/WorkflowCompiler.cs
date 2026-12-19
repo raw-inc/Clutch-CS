@@ -191,26 +191,20 @@ public sealed class WorkflowCompiler
         {
             issues.Add(incompatible);
         }
-        if (node.Settings.ValueKind != System.Text.Json.JsonValueKind.Object)
-        {
-            issues.Add(new ValidationIssue("settings.object", "設定はオブジェクトで指定してください。", node.Id));
-        }
-        if (implementation.Descriptor.Inputs.Any(port => SettingsBinding.IsPort(port.Name)))
-        {
-            issues.Add(new ValidationIssue("settings.port.reserved", "設定接続の予約prefixを通常入力に宣言できません。", node.Id));
-        }
-        if (!Enum.IsDefined(node.Overlap))
-        {
-            issues.Add(new ValidationIssue("node.overlap", "重複実行方針が定義されていません。", node.Id));
-        }
-        if (node.Safety is not null && (!Enum.IsDefined(node.Safety.Inputs) || (node.Safety.Confirmation is not null && !Enum.IsDefined(node.Safety.Confirmation.Value))))
-        {
-            issues.Add(new ValidationIssue("node.safety", "安全停止または操作前確認の方針が定義されていません。", node.Id));
-        }
-        if (node.StartOnLoad && implementation.Descriptor.Kind != ENodeKind.Source)
-        {
-            issues.Add(new ValidationIssue("node.startOnLoad", "自動開始はSourceに指定し、有限処理は起動や事象のSourceから接続してください。", node.Id));
-        }
+        WorkflowIssues.AddIf(issues,
+            node.Settings.ValueKind != System.Text.Json.JsonValueKind.Object,
+            "settings.object", "設定はオブジェクトで指定してください。", node.Id);
+        WorkflowIssues.AddIf(issues,
+            implementation.Descriptor.Inputs.Any(port => SettingsBinding.IsPort(port.Name)),
+            "settings.port.reserved", "設定接続の予約prefixを通常入力に宣言できません。", node.Id);
+        WorkflowIssues.AddIf(issues, !Enum.IsDefined(node.Overlap),
+            "node.overlap", "重複実行方針が定義されていません。", node.Id);
+        WorkflowIssues.AddIf(issues,
+            node.Safety is not null && (!Enum.IsDefined(node.Safety.Inputs) || (node.Safety.Confirmation is not null && !Enum.IsDefined(node.Safety.Confirmation.Value))),
+            "node.safety", "安全停止または操作前確認の方針が定義されていません。", node.Id);
+        WorkflowIssues.AddIf(issues,
+            node.StartOnLoad && implementation.Descriptor.Kind != ENodeKind.Source,
+            "node.startOnLoad", "自動開始はSourceに指定し、有限処理は起動や事象のSourceから接続してください。", node.Id);
         WorkflowTargetValidation.Validate(node, issues);
         if (node.Inputs is not null)
         {
@@ -252,39 +246,32 @@ public sealed class WorkflowCompiler
         {
             return;
         }
-        if (!string.Equals(wire.FromPort, ResultPort, StringComparison.Ordinal)
-            && !(registry.Find(from.Type) is ICompensableFileNode && string.Equals(wire.FromPort, FileTransactionPort, StringComparison.Ordinal))
-            && !(output.Kind == ENodeKind.Source && string.Equals(wire.FromPort, SourcePort, StringComparison.Ordinal))
-            && !output.Outputs.Any(port => string.Equals(port.Name, wire.FromPort, StringComparison.Ordinal)))
-        {
-            issues.Add(new ValidationIssue("wire.output", "出力ポートが存在しません。", from.Id, wire.FromPort));
-        }
-        if (!HasInput(input, wire.ToPort))
-        {
-            issues.Add(new ValidationIssue("wire.input", "入力ポートが存在しません。", to.Id, wire.ToPort));
-        }
-        if (wire.When is null || (!CommonRoutes.Contains(wire.When) && !output.Routes.Contains(wire.When, StringComparer.Ordinal)
-            && !(output.Kind == ENodeKind.Source && SourceRoutes.Contains(wire.When))))
-        {
-            issues.Add(new ValidationIssue("wire.route", "出力ノードに存在しない結果経路です。", from.Id, wire.FromPort));
-        }
+        WorkflowIssues.AddIf(issues,
+            !string.Equals(wire.FromPort, ResultPort, StringComparison.Ordinal)
+                && !(registry.Find(from.Type) is ICompensableFileNode && string.Equals(wire.FromPort, FileTransactionPort, StringComparison.Ordinal))
+                && !(output.Kind == ENodeKind.Source && string.Equals(wire.FromPort, SourcePort, StringComparison.Ordinal))
+                && !output.Outputs.Any(port => string.Equals(port.Name, wire.FromPort, StringComparison.Ordinal)),
+            "wire.output", "出力ポートが存在しません。", from.Id, wire.FromPort);
+        WorkflowIssues.AddIf(issues, !HasInput(input, wire.ToPort),
+            "wire.input", "入力ポートが存在しません。", to.Id, wire.ToPort);
+        WorkflowIssues.AddIf(issues,
+            wire.When is null || (!CommonRoutes.Contains(wire.When) && !output.Routes.Contains(wire.When, StringComparer.Ordinal)
+                && !(output.Kind == ENodeKind.Source && SourceRoutes.Contains(wire.When))),
+            "wire.route", "出力ノードに存在しない結果経路です。", from.Id, wire.FromPort);
         PortDescriptor? outputPort = output.Outputs.FirstOrDefault(port => string.Equals(port.Name, wire.FromPort, StringComparison.Ordinal));
         PortDescriptor? inputPort = input.Inputs.FirstOrDefault(port => string.Equals(port.Name, wire.ToPort, StringComparison.Ordinal));
-        if (wire.Path is null && outputPort is not null && inputPort is not null
-            && outputPort.ValueKind != EPortValueKind.Any && inputPort.ValueKind != EPortValueKind.Any && outputPort.ValueKind != inputPort.ValueKind)
-        {
-            issues.Add(new ValidationIssue("wire.type", "接続する値の種類が一致しません。変換ノードを使用してください。", to.Id, wire.ToPort));
-        }
-        if ((to.Inputs?.ContainsKey(wire.ToPort) ?? false) || (!PcSelectionPorts.AllowsMultiple(input, wire.ToPort)
-            && 1 < incoming[to.Id].Count(item => string.Equals(item.ToPort, wire.ToPort, StringComparison.Ordinal)))
-            || 1 < incoming[to.Id].Count(item => item == wire))
-        {
-            issues.Add(new ValidationIssue("input.multiple", "一つの入力には定数または一つの接続だけを指定してください。", to.Id, wire.ToPort));
-        }
-        if (wire.Path is not null && !JsonPointer.IsValid(wire.Path))
-        {
-            issues.Add(new ValidationIssue("wire.path", "抽出パスはJSON Pointerで指定してください。", to.Id, wire.ToPort));
-        }
+        WorkflowIssues.AddIf(issues,
+            wire.Path is null && outputPort is not null && inputPort is not null
+                && outputPort.ValueKind != EPortValueKind.Any && inputPort.ValueKind != EPortValueKind.Any && outputPort.ValueKind != inputPort.ValueKind,
+            "wire.type", "接続する値の種類が一致しません。変換ノードを使用してください。", to.Id, wire.ToPort);
+        WorkflowIssues.AddIf(issues,
+            (to.Inputs?.ContainsKey(wire.ToPort) ?? false) || (!PcSelectionPorts.AllowsMultiple(input, wire.ToPort)
+                && 1 < incoming[to.Id].Count(item => string.Equals(item.ToPort, wire.ToPort, StringComparison.Ordinal)))
+                || 1 < incoming[to.Id].Count(item => item == wire),
+            "input.multiple", "一つの入力には定数または一つの接続だけを指定してください。", to.Id, wire.ToPort);
+        WorkflowIssues.AddIf(issues,
+            wire.Path is not null && !JsonPointer.IsValid(wire.Path),
+            "wire.path", "抽出パスはJSON Pointerで指定してください。", to.Id, wire.ToPort);
     }
 
     /// <summary>必須入力が定数または接続から供給されることを検証します。</summary>

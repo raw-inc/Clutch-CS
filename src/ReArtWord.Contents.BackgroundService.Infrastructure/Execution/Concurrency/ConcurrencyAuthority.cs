@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.Concurrency;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
@@ -22,9 +23,8 @@ internal sealed class ConcurrencyAuthority(PeerCluster cluster, IDurableReposito
 
     /// <summary>同じノードの先頭だけが空き枠を取得し、取消と期限を待機中も確認します。</summary>
     /// <returns>共有確認済みの枠、または後続を開始しない理由です。</returns>
-    // 抑制理由: Changedはキューが所有する通知Taskを借用し、排他の外で同じ世代をawaitします。待機者から破棄しません。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "通知Taskは共有キューが所有し、待機者は借用だけを行います。"),
-     System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "排他内で通知世代を固定し、排他外のWaitAsyncで必ずawaitします。")]
+    // 抑制理由: 変更通知はキューが管理します。待機側はロックの外で同じ世代の通知を待ち、通知用のタスクは破棄しません。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "通知Taskは共有キューが所有し、待機者は借用だけを行います。")]
     internal async Task<ClusterResponse> AcquireAsync(ClusterRequest command, CancellationToken cancellationToken = default)
     {
         WorkflowConcurrencyRequest request = ReadRequest(command);
@@ -213,8 +213,7 @@ internal sealed class ConcurrencyAuthority(PeerCluster cluster, IDurableReposito
     /// <summary>所有確認の通信を排他外でまとめ、低速なPeerで解放や表示を止めません。</summary>
     /// <returns>受付元の終了を確認できた場合はfalse、未確認ならnullです。</returns>
     private async Task<bool?> RecoverAsync(WorkflowConcurrencyTarget target, ConcurrencyGateQueue queue, WorkflowConcurrencyRequest request,
-        TimeSpan budget, CancellationToken cancellationToken = default)
-    {
+        TimeSpan budget, CancellationToken cancellationToken = default){
         WorkflowConcurrencyRequest[] checking;
         await queue.Changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -318,7 +317,7 @@ internal sealed class ConcurrencyAuthority(PeerCluster cluster, IDurableReposito
     {
         WorkflowConcurrencyRequest request = command.Payload.Json.Deserialize<WorkflowConcurrencyRequest>() ?? throw new InvalidDataException("制限区間の要求がありません。");
         if (request.TicketId == Guid.Empty || request.RunId == Guid.Empty || request.OwnerInstanceId == Guid.Empty || string.IsNullOrWhiteSpace(request.OwnerPeerId)
-            || string.IsNullOrWhiteSpace(request.WorkflowId) || string.IsNullOrWhiteSpace(request.NodeId) || request.MaximumConcurrency is < 1 or > 1024 || request.WaitTimeoutMilliseconds < 0)
+            || string.IsNullOrWhiteSpace(request.WorkflowId) || string.IsNullOrWhiteSpace(request.NodeId) || !IntegerRange.Contains(request.MaximumConcurrency, 1, 1024) || request.WaitTimeoutMilliseconds < 0)
         {
             throw new InvalidDataException("制限区間の所有者または設定が不正です。");
         }

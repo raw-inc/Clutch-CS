@@ -49,6 +49,7 @@ internal sealed class PypiProjectIndex(HttpClient http, string directory) : IDis
                 return rank == 0 ? StringComparer.Ordinal.Compare(left, right)
                                  : rank;
             }));
+
             using StreamReader reader = new(Cache);
             while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } name)
             {

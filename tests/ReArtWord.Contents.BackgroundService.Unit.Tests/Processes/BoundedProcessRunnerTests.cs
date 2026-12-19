@@ -300,6 +300,6 @@ public sealed class BoundedProcessRunnerTests
             suffix = ".exe";
         }
         return Path.GetFullPath("../../../../../tests/ReArtWord.Contents.BackgroundService.Unit.Tests/CommandLine/FixtureHost/bin/" + configuration
-            + "/net10.0/ContentsCommandLineFixture" + suffix, AppContext.BaseDirectory);
+            + "/net11.0/ContentsCommandLineFixture" + suffix, AppContext.BaseDirectory);
     }
 }

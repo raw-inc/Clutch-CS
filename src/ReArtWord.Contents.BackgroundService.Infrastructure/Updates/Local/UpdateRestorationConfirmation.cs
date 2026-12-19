@@ -54,6 +54,7 @@ public static class UpdateRestorationConfirmation
         }
         UpdatePeerResult result = record.Result with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.Failed,
             ReleaseId = installed.ReleaseId, InstanceId = instanceId, Reason = "update.failedOldReleaseRestored" };
+
         await journal.WriteAsync(job, result, cancellationToken).ConfigureAwait(false);
         return result;
     }

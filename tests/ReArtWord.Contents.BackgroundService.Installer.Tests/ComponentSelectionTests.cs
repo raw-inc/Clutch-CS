@@ -108,7 +108,7 @@ public sealed class ComponentSelectionTests
                 Assert.Empty(state.Selected);
                 executed = true;
                 return Task.FromResult(new WizardResult("Fixture completed", string.Empty));
-            }) { LanguageIndex = 1, OperationIndex = (int)EInstallerOperation.Uninstall, Page = EWizardPage.Components };
+            }){ LanguageIndex = 1, OperationIndex = (int)EInstallerOperation.Uninstall, Page = EWizardPage.Components };
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             Dispatcher.UIThread.RunJobs();

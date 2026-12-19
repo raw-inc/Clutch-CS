@@ -58,6 +58,7 @@ public sealed class LogViewerAccessTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http);
         ViewerActivator activator = new();
@@ -72,6 +73,7 @@ public sealed class LogViewerAccessTests
                 builder.OpenComponent<LogViewer>(0);
                 builder.CloseComponent();
             };
+
             ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(MainLayout.Body)] = body });
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<MainLayout>(parameters).ConfigureAwait(true);
             string initial = output.ToHtmlString();
@@ -135,6 +137,7 @@ public sealed class LogViewerAccessTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http, new(clock));
         if (selected)
@@ -153,6 +156,7 @@ public sealed class LogViewerAccessTests
                 builder.OpenComponent<LogViewer>(0);
                 builder.CloseComponent();
             };
+
             ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(MainLayout.Body)] = body });
             await renderer.RenderComponentAsync<MainLayout>(parameters).ConfigureAwait(true);
             await SearchAsync(activator.Viewer!).ConfigureAwait(true);
@@ -269,6 +273,8 @@ public sealed class LogViewerAccessTests
     }
 
     /// <summary>保存領域は実テスト実装を使い、ブラウザー専用の装飾だけを省略します。</summary>
+    // 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
     private sealed class LayoutScript : IJSRuntime
     {
         private readonly BrowserTestRuntime storage = new();

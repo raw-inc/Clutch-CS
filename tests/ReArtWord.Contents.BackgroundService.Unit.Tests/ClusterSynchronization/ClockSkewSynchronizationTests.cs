@@ -53,7 +53,7 @@ public sealed class ClockSkewSynchronizationTests
         await target.StartAsync(watchdog.Token);
         while (source.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2 || target.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2
             || await right.ReadReceiptAsync(operations[^1], watchdog.Token) is not { Outcome: EOutcome.Succeeded }
-            || target.HistorySynchronization is { Pending: > 0 } || source.SynchronizationProblem is not null || target.SynchronizationProblem is not null)
+            || 0 < target.HistorySynchronization?.Pending || source.SynchronizationProblem is not null || target.SynchronizationProblem is not null)
         {
             await Task.Delay(20, watchdog.Token);
         }

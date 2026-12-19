@@ -13,6 +13,28 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>操作ごとの永続化と、副作用の前後に起きる保存障害を確認します。</summary>
 public sealed class OperationJournalTests
 {
+    /// <summary>同じ切断でも画面側が取り消したときだけ、元のトークンを伴う取消しとして通知します。</summary>
+    /// <returns>ブラウザー切断と取消しの区別です。</returns>
+    [Fact]
+    public async Task DisconnectedStorageHonorsTheCallersCancellationAsync()
+    {
+        BrowserTestRuntime browser = new()
+        {
+            RejectRead = _ => throw new JSDisconnectedException("disconnected"),
+            RejectWrite = (_, _) => throw new JSDisconnectedException("disconnected"),
+        };
+
+        BrowserStorage storage = new(browser);
+        await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.ReadTextAsync("test").AsTask()).ConfigureAwait(true);
+        await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.WriteTextAsync("test", "value").AsTask()).ConfigureAwait(true);
+        using CancellationTokenSource stop = new();
+        await stop.CancelAsync().ConfigureAwait(true);
+        OperationCanceledException read = await Assert.ThrowsAsync<OperationCanceledException>(() => storage.ReadTextAsync("test", cancellationToken: stop.Token).AsTask()).ConfigureAwait(true);
+        OperationCanceledException write = await Assert.ThrowsAsync<OperationCanceledException>(() => storage.WriteTextAsync("test", "value", cancellationToken: stop.Token).AsTask()).ConfigureAwait(true);
+        Assert.Equal(stop.Token, read.CancellationToken);
+        Assert.Equal(stop.Token, write.CancellationToken);
+    }
+
     /// <summary>履歴を記録できない場合は送信せず、そのIDを案内します。</summary>
     /// <returns>送信前保存の確認です。</returns>
     [Fact]
@@ -25,6 +47,7 @@ public sealed class OperationJournalTests
             sent++;
             return Task.FromResult(Reply(new { }));
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http), new(browser));
         Guid id = Guid.NewGuid();
@@ -59,6 +82,7 @@ public sealed class OperationJournalTests
             }
             return Task.FromResult(Reply(new { operationId = id, outcome = "succeeded", output = "confirmed" }));
         });
+
         using HttpClient http = Client(handler);
         ManagementApi api = new(http) { SelectedPeerId = "peer-a", SelectedClusterId = "cluster-a" };
         OperationJournal journal = new(api, new(browser));
@@ -92,6 +116,7 @@ public sealed class OperationJournalTests
             using JsonDocument body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false));
             return Reply(new { operationId = body.RootElement.GetProperty("operationId").GetGuid(), outcome = "succeeded" });
         });
+
         using HttpClient http = Client(handler);
         OperationJournal first = new(new(http), new(browser)), second = new(new(http), new(browser));
         await Task.WhenAll(first.LoadAsync(), second.LoadAsync()).ConfigureAwait(true);
@@ -119,6 +144,7 @@ public sealed class OperationJournalTests
             Assert.Equal("original", request.Headers.GetValues("X-Contents-Peer").Single());
             return Task.FromResult(Reply(new { operationId = id, outcome = "unknown" }));
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http) { SelectedPeerId = "other" }, new(browser));
         await journal.LoadAsync().ConfigureAwait(true);
@@ -162,6 +188,7 @@ public sealed class OperationJournalTests
             using JsonDocument body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false));
             return Reply(new { operationId = body.RootElement.GetProperty("operationId").GetGuid(), outcome = "succeeded" });
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http), new(browser));
         Task first = StartAsync(journal, Guid.NewGuid());

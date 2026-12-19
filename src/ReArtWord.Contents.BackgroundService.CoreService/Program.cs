@@ -30,16 +30,15 @@ namespace ReArtWord.Contents.BackgroundService.CoreService;
 internal static class Program
 {
     /// <summary>通常実行・Windows Service・systemdで共通のHostを起動します。</summary>
-    /// <returns>正常終了は0、起動不能は1です。</returns>
+    /// <returns>正常終了は0、起動・稼働・停止時の異常は1です。</returns>
     // 抑制理由: エントリポイントで全所有資源をawait usingし、初期化例外を秘密を含まない起動結果へ変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期コンテキストのないエントリポイントでawait usingによりHost・ログ・通信の終了を確認します。"),
-     SuppressMessage("Design", "CA1031", Justification = "最上位だけで起動失敗を終了コードへ変換し、設定や秘密を含み得る例外本文を出力しません。"),
-     SuppressMessage("SourceQuality", "RAW510", Justification = "C#の実行エントリポイントMainはCancellationToken引数を追加できません。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C#の実行エントリポイントMainはAsync接尾辞へ変更できません。"),
+     SuppressMessage("Design", "CA1031", Justification = "最上位だけで障害を終了コードへ変換し、設定や秘密を含み得る例外本文を出力しません。"),
      SuppressMessage("SourceQuality", "RAW141", Justification = "標準GenericHostをIAsyncDisposableへ渡し、直後のawait usingで非同期サービスの解放まで確認します。"),
      SuppressMessage("Reliability", "CA2000", Justification = "ログinstanceをDIへ渡しますが所有権はMainにあり、await usingで実際の非同期解放を必ず待ちます。")]
     private static async Task<int> Main(string[] args)
     {
+        bool started = false;
         try
         {
             string scriptArgument = "--script-worker";
@@ -164,6 +163,7 @@ internal static class Program
                 return new Infrastructure.Configuration.Archives.ClusterArchiveService(configuration.DataDirectory, repository, cluster,
                     runtime.Workflows, runtime.Operational, log);
             });
+
             builder.Services.AddSingleton<ArchiveManagement>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<ArchiveManagement>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<SetupManagement>());
@@ -175,6 +175,7 @@ internal static class Program
             ManagementRegistry management = CreateManagement(app.Services, log);
             _ = new PeerManagementEndpoint(cluster, management.ExecuteAsync, management.IsReadOnly, management.IsTransient);
             await app.StartAsync().ConfigureAwait(false);
+            started = true;
             await app.WaitForShutdownAsync().ConfigureAwait(false);
             if (app.Services.GetRequiredService<ServiceRuntime>().StartupFailed)
             {
@@ -182,8 +183,15 @@ internal static class Program
             }
             return 0;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            // .NET 11 では常駐処理の例外が停止待ちにも伝わるため、起動後の障害と設定エラーを区別します。
+            // https://learn.microsoft.com/dotnet/core/compatibility/extensions/11/ihost-runasync-stopasync-throw-backgroundservice-failure
+            if (started)
+            {
+                await Console.Error.WriteLineAsync($"CoreService の稼働中または停止処理中にエラーが発生しました（{exception.GetType().Name}）。").ConfigureAwait(false);
+                return 1;
+            }
             await Console.Error.WriteLineAsync("Clutch-CS を起動できません。設定の型・指定IPとポート・保存先の権限・導入ファイルを確認してください。").ConfigureAwait(false);
             return 1;
         }

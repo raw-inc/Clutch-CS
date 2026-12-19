@@ -104,6 +104,27 @@ public sealed partial class MainLayout : IAsyncDisposable
         ("signal-scope", "signal", "SignalScope"), ("logs", "logs", "LogViewer")
     ];
 
+    private bool themeSaveFailed;
+    private bool IsFullWidth => NavigationRoute is "desktop" or "terminal";
+
+    private bool IsDisplaySettings => IsDashboard
+        && string.Equals(Navigation.Uri, Navigation.GetUriWithQueryParameter("view", "Settings & maintenance"), StringComparison.Ordinal);
+
+    /// <summary>配色は表示設定と同じブラウザー設定に保存します。</summary>
+    /// <returns>配色の切り替えと保存です。</returns>
+    private async Task ToggleThemeAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            themeSaveFailed = false;
+            await Script.InvokeVoidAsync("contentsTheme.toggle", cancellationToken).ConfigureAwait(true);
+        }
+        catch (JSException)
+        {
+            themeSaveFailed = true;
+        }
+    }
+
     private string NavigationRoute => new Uri(Navigation.Uri).AbsolutePath.Trim('/') switch
     {
         "" => "dashboard",
@@ -122,7 +143,7 @@ public sealed partial class MainLayout : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazorの固定署名でlifetime.Tokenを使用します。")]
     protected override async Task OnParametersSetAsync()
     {
-        if (!initialized || !IsEditor || EditorWorkflowLocation.Read(Navigation.Uri) is not { ClusterId: { Length: > 0 } cluster, PeerId: { Length: > 0 } peer }
+        if (!initialized || !IsEditor || EditorWorkflowLocation.Read(Navigation.Uri) is not { ClusterId: { Length: not 0 } cluster, PeerId: { Length: not 0 } peer }
             || (string.Equals(Api.SelectedClusterId, cluster, StringComparison.Ordinal) && string.Equals(Api.SelectedPeerId, peer, StringComparison.Ordinal)))
         {
             return;
@@ -141,9 +162,8 @@ public sealed partial class MainLayout : IAsyncDisposable
 
     /// <summary>初回表示に必要なデータを取得し、画面の状態を準備します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 抑制理由: OnInitializedAsync は引数を取らないため、画面側で監視を取り消し、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
         Ui.Changed += LanguageChanged;
@@ -179,8 +199,7 @@ public sealed partial class MainLayout : IAsyncDisposable
     }
 
     /// <summary>表示言語の変更を共通レイアウトの再描画へ通知します。</summary>
-    // 抑制理由: 同期イベントで開始する描画Taskをフィールドで保持し、終了時にawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "言語変更の描画TaskはlanguageRefreshで保持し、DisposeAsyncで完了を確認します。")]
+    // 言語変更の通知元は描画完了を待たないため、画面の破棄時に languageRefresh の完了を待ちます。
     private void LanguageChanged()
     {
         if (!lifetime.IsCancellationRequested && languageRefresh.IsCompletedSuccessfully)
@@ -199,7 +218,14 @@ public sealed partial class MainLayout : IAsyncDisposable
     {
         if (!string.Equals(visibleNavigation, Navigation.Uri, StringComparison.Ordinal))
         {
-            await Script.InvokeVoidAsync("contentsBrowser.revealNavigation", lifetime.Token).ConfigureAwait(true);
+            try
+            {
+                await Script.InvokeVoidAsync("contentsBrowser.revealNavigation", lifetime.Token).ConfigureAwait(true);
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+                // 選択中の項目へのスクロールに失敗しても、ページの移動は完了しています。
+            }
             visibleNavigation = Navigation.Uri;
         }
     }

@@ -49,6 +49,8 @@ public sealed class PwaStatusTests
     }
 
     /// <summary>ブラウザーが観測したworker状態だけを返します。</summary>
+    // 抑制理由: ブラウザーを呼び出さず、保存失敗などの例外を試験対象に返す IJSRuntime の代役です。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "BL0016", Justification = "模擬した例外を呼出元の試験で検証します。")]
     private sealed class StatusRuntime(bool waiting, bool ready) : IJSRuntime
     {
         /// <summary>取消しを持たないInteropを同じ観測へ接続します。</summary>

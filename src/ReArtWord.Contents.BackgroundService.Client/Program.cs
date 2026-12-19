@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor;
@@ -16,9 +15,6 @@ internal static class Program
 {
     /// <summary>HTTPとブラウザー境界を構成して画面を起動します。</summary>
     /// <returns>ブラウザーHostの実行です。</returns>
-    // 抑制理由: C#エントリポイントの固定signatureであるためです。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "MainはCancellationTokenを受け取れません。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "MainはC#の固定エントリポイントです。")]
     private static async Task Main(string[] args)
     {
         WebAssemblyHostBuilder builder = WebAssemblyHostBuilder.CreateDefault(args);

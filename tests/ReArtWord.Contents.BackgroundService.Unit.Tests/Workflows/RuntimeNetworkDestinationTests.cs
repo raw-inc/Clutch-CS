@@ -188,12 +188,14 @@ public sealed class RuntimeNetworkDestinationTests
             Nodes = [definition.Nodes[0], Target("osc.tcp.request", new { remotePort = 9, framing = "line" })],
             Wires = [new("source", "value", "target", SettingPorts.Name("remoteAddress"))],
         };
+
         Assert.Contains(fixture.Compiler.Compile(definition).Issues, issue => issue.Code is "settings.value" && issue.Path is "/framing");
         definition = definition with
         {
             Nodes = [definition.Nodes[0], Target("http.request", new { success = "body" })],
             Wires = [new("source", "value", "target", SettingPorts.Name("url"))],
         };
+
         supplied = "http://127.0.0.1:1/";
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Empty(compiled.Issues);

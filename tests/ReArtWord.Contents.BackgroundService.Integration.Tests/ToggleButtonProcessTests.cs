@@ -154,8 +154,7 @@ public sealed class ToggleButtonProcessTests
     /// <summary>元の操作IDを再照会し、別の操作として再送しません。</summary>
     /// <returns>保存された実行結果です。</returns>
     private static async Task<ExecutionReport> RunAsync(CorePeer peer, string entry, IReadOnlyDictionary<string, NodeValue>? inputs = null,
-        EOutcome expected = EOutcome.Succeeded, CancellationToken cancellationToken = default)
-    {
+        EOutcome expected = EOutcome.Succeeded, CancellationToken cancellationToken = default){
         WorkflowRunRequest request = new(Guid.NewGuid(), "toggle-process", EntryNodeId: entry, Inputs: inputs);
         WorkflowRunStatus result = await peer.PostAsync<WorkflowRunStatus>("runs.start", request, cancellationToken).ConfigureAwait(false);
         await CorePeer.WaitAsync(async token =>

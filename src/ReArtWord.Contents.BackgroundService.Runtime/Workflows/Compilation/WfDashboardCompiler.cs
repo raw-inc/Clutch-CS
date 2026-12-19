@@ -31,7 +31,7 @@ internal static class WfDashboardCompiler
                 continue;
             }
             ValidateSettings(definition.Id, node, issues);
-            if (node.StartOnLoad || node.Inputs is { Count: > 0 } || node.Target is not null || node.Safety is not null
+            if (node.StartOnLoad || 0 < node.Inputs?.Count || node.Target is not null || node.Safety is not null
                 || node.Position is { } position && (!double.IsFinite(position.X) || !double.IsFinite(position.Y)))
             {
                 issues.Add(new("dashboard.card", "WFDashboard cards cannot contain executable inputs or execution targets.", node.Id));

@@ -34,8 +34,7 @@ internal sealed class SubworkflowExpansion(NodeRegistry registry, string workflo
     /// <summary>公開契約と展開上限を確認してから通常のコンパイラーへ渡します。</summary>
     /// <returns>保存元と展開後を分離した不変の実行計画です。</returns>
     internal static CompilationResult Compile(WorkflowDefinition definition, NodeRegistry registry,
-        Func<WorkflowDefinition, IReadOnlyDictionary<string, IReadOnlyList<string>>, CompilationResult> compile, IReadOnlyDictionary<string, WorkflowDefinition>? context = null)
-    {
+        Func<WorkflowDefinition, IReadOnlyDictionary<string, IReadOnlyList<string>>, CompilationResult> compile, IReadOnlyDictionary<string, WorkflowDefinition>? context = null){
         try
         {
             SubworkflowExpansion expansion = new(registry, definition.Id, context);

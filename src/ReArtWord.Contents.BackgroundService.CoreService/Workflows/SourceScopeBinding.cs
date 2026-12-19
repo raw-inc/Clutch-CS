@@ -155,6 +155,7 @@ internal sealed class SourceScopeBinding(PeerCluster cluster) : ISourceScopeCont
             SourceScope? scope = request.Payload.Json.Deserialize<SourceScope>(ContractJson.Options);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(scope is not null && CheckLocal(scope, false, string.Empty, Guid.Empty))));
         });
+
         cluster.RegisterHandler("source.scope.enroll", (request, _) =>
         {
             Enrollment? enrollment = request.Payload.Json.Deserialize<Enrollment>(ContractJson.Options);
@@ -162,6 +163,7 @@ internal sealed class SourceScopeBinding(PeerCluster cluster) : ISourceScopeCont
                 && CheckLocal(enrollment.Scope, true, enrollment.PeerId, enrollment.PeerInstanceId);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(accepted)));
         });
+
         cluster.RegisterHandler("source.scope.end", async (request, token) =>
         {
             SourceScope? scope = request.Payload.Json.Deserialize<SourceScope>(ContractJson.Options);

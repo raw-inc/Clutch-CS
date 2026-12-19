@@ -7,6 +7,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.InternalData;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.State;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.State;
 using ReArtWord.Contents.BackgroundService.Runtime.State;
 
@@ -32,7 +33,8 @@ internal sealed class StateStreamDelivery
             return;
         }
         StateStreamTarget[] targets = JsonSerializer.Deserialize<StateStreamTarget[]>(buffer.AsSpan(4, length), ContractJson.Options) ?? [];
-        if (targets.Length is < 1 or > 128 || targets.Any(target => target is null || string.IsNullOrWhiteSpace(target.Id) || 200 < target.Id.Length || target.Target?.IsValid() != true)
+        if (!IntegerRange.Contains(targets.Length, 1, 128)
+            || targets.Any(target => target is null || string.IsNullOrWhiteSpace(target.Id) || 200 < target.Id.Length || target.Target?.IsValid() != true)
             || targets.Select(target => target.Id).Distinct(StringComparer.Ordinal).Count() != targets.Length)
         {
             throw new InvalidDataException("Invalid state observation targets.");

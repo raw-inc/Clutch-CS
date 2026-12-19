@@ -31,6 +31,7 @@ public sealed class UdpDispatchTests
                 await broadcast.SendAsync(packets[index], new IPEndPoint(IPAddress.Parse("127.255.255.255"), pair.Port), token).ConfigureAwait(false);
             }
         };
+
         pair.Sender.Start();
         pair.Receiver.Start();
         WireMessage? reply = await pair.Sender.RequestAsync(pair.ToReceiver("read"), pair.ReceiverId).ConfigureAwait(true);
@@ -52,14 +53,14 @@ public sealed class UdpDispatchTests
             unexpected.TrySetResult();
             return Task.CompletedTask;
         };
+
         pair.Receiver.Received = (message, _, token) => pair.Receiver.SendAsync(WireMessage.Reply(message, "receiver", pair.ReceiverId, JsonSerializer.SerializeToElement(true)), token);
         pair.Sender.Start();
         pair.Receiver.Start();
         await pair.Receiver.SendAsync(WireMessage.Reply(pair.ToReceiver("expired"), "receiver", pair.ReceiverId, JsonSerializer.SerializeToElement(true))).ConfigureAwait(true);
         WireMessage? reply = await pair.Sender.RequestAsync(pair.ToReceiver("current"), pair.ReceiverId).ConfigureAwait(true);
         Assert.NotNull(reply);
-        await Task.WhenAny(unexpected.Task, Task.Delay(100)).ConfigureAwait(true);
-        Assert.False(unexpected.Task.IsCompleted);
+        await Assert.ThrowsAsync<TimeoutException>(() => unexpected.Task.WaitAsync(TimeSpan.FromMilliseconds(100))).ConfigureAwait(true);
     }
 
     /// <summary>別実体の応答が先着しても、確認中の要求を終了させません。</summary>
@@ -75,6 +76,7 @@ public sealed class UdpDispatchTests
             await Task.Delay(50, token).ConfigureAwait(false);
             await pair.Receiver.SendAsync(WireMessage.Reply(message, "receiver", pair.ReceiverId, JsonSerializer.SerializeToElement(true)), token).ConfigureAwait(false);
         };
+
         pair.Sender.Start();
         pair.Receiver.Start();
         WireMessage? reply = await pair.Sender.RequestAsync(pair.ToReceiver("read"), pair.ReceiverId).ConfigureAwait(true);
@@ -100,6 +102,7 @@ public sealed class UdpDispatchTests
             // 応答が届くまでhandlerをactiveに保ち、完了後の再配送との競合を試験対象へ混ぜません。
             await release.Task.WaitAsync(token).ConfigureAwait(false);
         };
+
         pair.Sender.Start();
         pair.Receiver.Start();
         WireMessage request = pair.ToReceiver("slow-read");
@@ -153,6 +156,7 @@ public sealed class UdpDispatchTests
             received.TrySetResult(message);
             return Task.CompletedTask;
         };
+
         string payload = new('x', 128 * 1024);
         WireMessage request = pair.ToReceiver("burst") with { Body = JsonSerializer.SerializeToElement(payload) };
         await pair.Sender.SendAsync(request).ConfigureAwait(true);
@@ -179,6 +183,7 @@ public sealed class UdpDispatchTests
             admitted.TrySetResult();
             await pair.Receiver.SendAsync(new(Guid.NewGuid(), pair.Cluster, "receiver", pair.ReceiverId, "reply", "sender", message.Id, JsonSerializer.SerializeToElement(true), pair.SenderId), token).ConfigureAwait(false);
         };
+
         for (int index = 0; index < 40; index++)
         {
             WireMessage foreign = pair.ToReceiver("reply") with { TargetId = "another-peer", Body = JsonSerializer.SerializeToElement(new string('x', 4096)) };
@@ -222,6 +227,7 @@ public sealed class UdpDispatchTests
             }
             return Task.CompletedTask;
         };
+
         pair.Sender.Received = (message, _, token) => pair.Sender.SendAsync(new(Guid.NewGuid(), pair.Cluster, "sender", pair.SenderId, "reply", "receiver", message.Id, JsonSerializer.SerializeToElement(new { confirmed = true }), pair.ReceiverId), token);
         pair.Receiver.Start();
         pair.Sender.Start();
@@ -264,6 +270,7 @@ public sealed class UdpDispatchTests
             completed.Writer.TryWrite(message.Body.GetInt32());
             return Task.CompletedTask;
         };
+
         pair.Receiver.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         for (int index = 0; index < 80; index++)

@@ -11,8 +11,7 @@ internal static class DashboardExecutionReader
     /// <summary>新形式を確認済みのCoreでは、一時的な欠測を旧形式へ戻して日時で補いません。</summary>
     /// <returns>取得済みの結果と、未確認範囲を示すページです。</returns>
     internal static async Task<ExecutionHistoryPage?> ReadAsync(Func<string, ExecutionHistoryQuery, CancellationToken, Task<JsonElement?>> inspect,
-        Guid instance, bool summariesOnly, bool observed, TimeProvider clock, CancellationToken cancellationToken = default)
-    {
+        Guid instance, bool summariesOnly, bool observed, TimeProvider clock, CancellationToken cancellationToken = default){
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
         List<ExecutionResultView> entries = [];
@@ -53,8 +52,7 @@ internal static class DashboardExecutionReader
     /// <summary>旧Coreとの接続を維持し、経過時間を取得できないことを集計の未確認範囲として伝えます。</summary>
     /// <returns>従来の日時による有限取得です。時計差を補正した結果ではありません。</returns>
     private static async Task<ExecutionHistoryPage?> LegacyAsync(Func<string, ExecutionHistoryQuery, CancellationToken, Task<JsonElement?>> inspect,
-        bool summariesOnly, DateTimeOffset now, CancellationToken cancellationToken = default)
-    {
+        bool summariesOnly, DateTimeOffset now, CancellationToken cancellationToken = default){
         List<ExecutionResultView> entries = [];
         string? cursor = null;
         string operation = summariesOnly ? "executions.activity"
@@ -94,8 +92,7 @@ internal static class DashboardExecutionReader
     /// <summary>一つの不正な応答で定期観測全体を終了させません。</summary>
     /// <returns>復元できたページだけです。</returns>
     private static async Task<ExecutionHistoryPage?> ReadPageAsync(Func<string, ExecutionHistoryQuery, CancellationToken, Task<JsonElement?>> inspect,
-        string operation, ExecutionHistoryQuery query, CancellationToken cancellationToken = default)
-    {
+        string operation, ExecutionHistoryQuery query, CancellationToken cancellationToken = default){
         try
         {
             JsonElement? value = await inspect(operation, query, cancellationToken).ConfigureAwait(false);

@@ -32,6 +32,7 @@ public sealed class InstallationFileTests
             }
             return Task.CompletedTask;
         };
+
         SetupResult installed = await fixture.RunAsync(new(Guid.NewGuid(), ESetupAction.Install, fixture.Settings), "install").ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, installed.Outcome);
         string data = Path.Combine(fixture.Settings.Root, "data", "user.txt");

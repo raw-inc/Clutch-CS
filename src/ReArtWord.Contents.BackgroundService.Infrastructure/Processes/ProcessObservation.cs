@@ -9,8 +9,7 @@ internal static class ProcessObservation
     /// <summary>監視していない間の終了を再送せず、自律再起動の候補が一意なときだけ引き継ぎます。</summary>
     /// <returns>比較保存する次状態、生存観測と保留理由です。</returns>
     internal static async ValueTask<(ProcessStateRecord State, bool? Running, string? Reason)> ReadAsync(ProcessDefinition definition, ProcessStateRecord state,
-        ProcessOptions options, ProcessHandleMonitor monitor, ProcessReplacementProbe replacements, TimeProvider clock, bool preparingLaunch = false, CancellationToken cancellationToken = default)
-    {
+        ProcessOptions options, ProcessHandleMonitor monitor, ProcessReplacementProbe replacements, TimeProvider clock, bool preparingLaunch = false, CancellationToken cancellationToken = default){
         (bool? running, int? exitCode, bool observed) = monitor.Observe(definition.Id, state.Identity);
         if (state.LaunchPending)
         {
@@ -113,8 +112,7 @@ internal static class ProcessObservation
     /// <summary>終了確定時の条件で後継を探し、既存の復旧期限を延長しません。</summary>
     /// <returns>引継ぎ、照合待ち、または後継なしを確認した終了状態です。</returns>
     private static async ValueTask<(ProcessStateRecord State, bool? Running, string? Reason)> ReadRecoveryAsync(ProcessDefinition definition, ProcessStateRecord state,
-        ProcessHandleMonitor monitor, ProcessReplacementProbe replacements, TimeProvider clock, bool preparingLaunch, CancellationToken cancellationToken = default)
-    {
+        ProcessHandleMonitor monitor, ProcessReplacementProbe replacements, TimeProvider clock, bool preparingLaunch, CancellationToken cancellationToken = default){
         if (state.RecoveryReplacement is not { } window || state.PlannedStop || state.RecoverySuppressed || state.RecoveryExhausted || state.ExitUnobserved
             || !RecoveryEnabled(definition.Recovery ?? new(), state.ExitCode))
         {

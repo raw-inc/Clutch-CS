@@ -27,6 +27,7 @@ internal static class WakeScenario
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable peerLifetime = peer.ConfigureAwait(false);
         WakeOnLanSender sender = new(() => [(IPAddress.Loopback, IPAddress.Loopback, 0)], destinationPort);
         ManagementRegistry registry = new();
@@ -40,6 +41,7 @@ internal static class WakeScenario
             }
             return result;
         });
+
         _ = new PeerManagementEndpoint(peer, registry.ExecuteAsync, registry.IsReadOnly, registry.IsTransient);
         await peer.StartAsync(lifetime.Token).ConfigureAwait(false);
         while (!File.Exists(stop))

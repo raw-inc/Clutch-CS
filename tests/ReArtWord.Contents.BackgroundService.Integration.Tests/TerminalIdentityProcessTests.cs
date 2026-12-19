@@ -94,7 +94,7 @@ public sealed class TerminalIdentityProcessTests
                 }, timeout.Token).ConfigureAwait(true);
                 int start = output.IndexOf("{\"name\":", StringComparison.Ordinal);
                 Assert.True(0 <= start, output);
-                int end = output.IndexOf('}', start);
+                int end = output.IndexOf('}', start, StringComparison.Ordinal);
                 using JsonDocument identity = JsonDocument.Parse(output[start..(end + 1)]);
                 JsonElement user = identity.RootElement;
                 shellProcessId = user.GetProperty("pid").GetInt32();

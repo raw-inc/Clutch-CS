@@ -54,6 +54,7 @@ public sealed class HostFileTransferTests
         {
             ["sourceHost"] = "source-host", ["sourcePath"] = sourcePath, ["path"] = destinationPath, ["requestId"] = "host-transfer", ["failurePolicy"] = "rollbackAll",
         };
+
         TargetDefinition? target = null;
         if (legacy)
         {
@@ -78,16 +79,8 @@ public sealed class HostFileTransferTests
                 Wires = [.. workflow.Wires, new("from", "value", "transfer", SettingPorts.Name("sourcePath")), new("to", "value", "transfer", SettingPorts.Name("path"))],
             };
         }
-        if (typedPaths)
-        {
-            string toId = "to";
-            workflow = workflow with
-            {
-                Nodes = [.. workflow.Nodes, new("remote-path", "control.pass", JsonSerializer.SerializeToElement(new { }), Target: new(EExecutionScope.One, ["destination-peer"]))],
-                Wires = [.. workflow.Wires.Where(wire => !string.Equals(wire.FromNode, toId, StringComparison.Ordinal)),
-                    new("to", "value", "remote-path", "value"), new("remote-path", "value", "transfer", SettingPorts.Name("path"))],
-            };
-        }
+        workflow = typedPaths ? RouteThroughRemotePath(workflow)
+                              : workflow;
         WorkflowSaveResult saved = await source.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), workflow, null)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
         WorkflowRunRequest request = new(Guid.NewGuid(), workflow.Id, saved.Revision);
@@ -121,4 +114,17 @@ public sealed class HostFileTransferTests
     /// <summary>両実体が通常参加したことを確認します。</summary>
     /// <returns>転送可能な参加状態です。</returns>
     private static bool Ready(JsonElement status) => status.GetProperty("peers").EnumerateArray().Count(peer => string.Equals(peer.GetProperty("status").GetString(), "ready", StringComparison.Ordinal)) == 2;
+
+    /// <summary>パス型の入力を別のピアで中継する経路に切り替えます。</summary>
+    /// <returns>中継ノードを追加したワークフローです。</returns>
+    private static WorkflowDefinition RouteThroughRemotePath(WorkflowDefinition workflow)
+    {
+        string toId = "to";
+        return workflow with
+        {
+            Nodes = [.. workflow.Nodes, new("remote-path", "control.pass", JsonSerializer.SerializeToElement(new { }), Target: new(EExecutionScope.One, ["destination-peer"]))],
+            Wires = [.. workflow.Wires.Where(wire => !string.Equals(wire.FromNode, toId, StringComparison.Ordinal)),
+                new("to", "value", "remote-path", "value"), new("remote-path", "value", "transfer", SettingPorts.Name("path"))],
+        };
+    }
 }

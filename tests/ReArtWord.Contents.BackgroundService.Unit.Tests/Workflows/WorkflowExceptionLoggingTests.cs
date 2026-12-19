@@ -27,6 +27,7 @@ public sealed class WorkflowExceptionLoggingTests
         {
             AdmissionCheck = () => throw new IOException("admission failed"),
         };
+
         RemoteExecutionRequest request = new(Guid.NewGuid(), Guid.NewGuid(), "workflow", "revision", WorkflowFixture.Definition("node"),
             new Dictionary<string, NodeValue>(), fixture.Peers.LocalPeerId, fixture.Peers.LocalInstanceId, DateTimeOffset.UtcNow.AddMinutes(1));
         await Assert.ThrowsAsync<IOException>(() => executor.ExecuteAsync(request));
@@ -125,6 +126,7 @@ public sealed class WorkflowExceptionLoggingTests
             }
             return ValueTask.FromResult(NodeResult.Failure("value.configuration", "Configuration only", EOutcome.NotExecuted));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, log: log);
         NodeDefinition[] nodes = [.. Enumerable.Range(0, 32).Select(index => WorkflowFixture.Definition("configuration-" + index)), WorkflowFixture.Definition("send")];

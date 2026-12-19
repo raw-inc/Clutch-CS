@@ -90,6 +90,7 @@ public sealed class CompactReplicationTests : IDisposable
                 return Task.CompletedTask;
             }
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable observerLifetime = ((IAsyncDisposable)observer).ConfigureAwait(true);
         observer.Initialize(NetworkInterface.GetAllNetworkInterfaces().Single(network => network.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id);
         observer.Start();
@@ -112,6 +113,7 @@ public sealed class CompactReplicationTests : IDisposable
             Assert.Equal(operation, ReplicationPreparationPayload.Read(message.Body, 1048576).Id);
             Assert.InRange(JsonSerializer.SerializeToUtf8Bytes(message).Length, 1, 4096);
         });
+
         Assert.DoesNotContain(observed, message => string.Equals(message.Kind, prepare, StringComparison.Ordinal));
         Assert.All(observed.Where(message => string.Equals(message.Kind, commit, StringComparison.Ordinal)), message =>
         {

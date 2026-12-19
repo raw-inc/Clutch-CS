@@ -21,7 +21,7 @@ before(async () =>
             if (pathname === '/')
             {
                 response.setHeader('Content-Type', 'text/html; charset=utf-8');
-                response.end('<!doctype html><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/remote-desktop.css"><main id="desktop"></main>');
+                response.end('<!doctype html><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/styles/controls.css"><link rel="stylesheet" href="/styles/status.css"><link rel="stylesheet" href="/remote-desktop.css"><link rel="stylesheet" href="/remote-tools.css"><link rel="stylesheet" href="/styles/workspace.css"><link rel="stylesheet" href="/styles/tools.css"><div class="app-shell"><main class="page remote-tools" style="padding:0"><div id="desktop"></div></main></div>');
                 return;
             }
             const file = path.resolve(root, '.' + decodeURIComponent(pathname));
@@ -81,7 +81,7 @@ async function inputsAsync(sent, count, signal)
 async function desktopControlAsync(page, name)
 {
     const controls = page.locator('.desktop-deck > details');
-    if (!await controls.evaluate(element => element.open))
+    if (await controls.isVisible() && !await controls.evaluate(element => element.open))
     {
         await controls.locator('summary').click();
     }
@@ -254,7 +254,8 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
         await page.waitForFunction(() => document.fullscreenElement === null);
         await page.getByRole('button', { name: 'Connect', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('button[aria-label="Show software keyboard"]')?.disabled === false);
-        for (const [width, height] of [[1280, 720], [844, 390], [667, 375], [390, 844]])
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        for (const [width, height] of [[1280, 720], [988, 660], [1239, 720], [844, 390], [667, 375], [481, 360], [390, 844]])
         {
             await page.setViewportSize({ width, height });
             await page.waitForFunction(() =>
@@ -282,10 +283,37 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
                 assert.ok(bounds.workspace - bounds.video <= 42, JSON.stringify(bounds));
             }
 
-            if (width <= 844)
+            if (width < 1240)
             {
                 const tools = page.locator('.desktop-deck > details'), toolbar = tools.locator('.desktop-toolbar');
                 assert.equal(await tools.evaluate(element => element.open), false);
+
+                // 共通の開閉アニメーションが有効でも、閉じたツールバーが接続情報を押し出さないことを確認します。
+                const positions = await tools.evaluate(element =>
+                {
+                    const workspace = element.closest('.desktop-workspace');
+
+                    const target = workspace.querySelector('.desktop-targets > strong').getBoundingClientRect();
+                    const badge = workspace.querySelector('.desktop-connection').getBoundingClientRect();
+                    const trigger = element.querySelector('summary').getBoundingClientRect();
+
+                    /** 操作の中央が別の要素に覆われていないか確認します。
+                     * @returns 指定した要素かその子にポインターが届く場合は true です。
+                     */
+                    const visible = selector =>
+                    {
+                        const item = workspace.querySelector(selector), box = item.getBoundingClientRect();
+                        return item.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+                    };
+
+                    return {
+                        host: target.width,
+                        endGap: workspace.getBoundingClientRect().right - trigger.right,
+                        separate: badge.right <= trigger.left || badge.bottom <= trigger.top,
+                        accessible: visible('.desktop-connection') && visible('.desktop-targets .desktop-labeled:enabled') && visible('.desktop-deck > details > summary')
+                    };
+                });
+                assert.ok((0) < (positions.host) && Math.abs(positions.endGap) <= 1 && positions.separate && positions.accessible, width + 'px ' + JSON.stringify(positions));
                 await tools.locator('summary').click();
                 assert.ok(await toolbar.isVisible());
                 assert.ok(await toolbar.evaluate(element => element.scrollWidth <= element.clientWidth + 1));

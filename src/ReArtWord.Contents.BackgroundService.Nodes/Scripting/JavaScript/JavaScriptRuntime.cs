@@ -16,6 +16,7 @@ internal static class JavaScriptRuntime
             ["NODE_OPTIONS"] = null,
             ["NODE_PATH"] = null,
         };
+
         string prefix = "npm_config_";
         foreach (DictionaryEntry variable in System.Environment.GetEnvironmentVariables())
         {
@@ -47,27 +48,27 @@ internal static class JavaScriptRuntime
     /// <summary>JSON整数がJavaScriptへの受渡しで別の値へ丸められる前に拒否します。</summary>
     internal static void ValidateNumbers(JsonElement value)
     {
-        if (value.ValueKind == JsonValueKind.Number)
+        switch (value.ValueKind)
         {
-            double number = value.GetDouble();
-            if (!double.IsFinite(number) || Math.Truncate(number) == number && 9007199254740991d < Math.Abs(number))
-            {
-                throw new InvalidDataException("script.javascriptUnsafeNumber");
-            }
-        }
-        if (value.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in value.EnumerateArray())
-            {
-                ValidateNumbers(item);
-            }
-        }
-        if (value.ValueKind == JsonValueKind.Object)
-        {
-            foreach (JsonProperty property in value.EnumerateObject())
-            {
-                ValidateNumbers(property.Value);
-            }
+            case JsonValueKind.Number:
+                double number = value.GetDouble();
+                if (!double.IsFinite(number) || Math.Truncate(number) == number && 9007199254740991d < Math.Abs(number))
+                {
+                    throw new InvalidDataException("script.javascriptUnsafeNumber");
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (JsonElement item in value.EnumerateArray())
+                {
+                    ValidateNumbers(item);
+                }
+                break;
+            case JsonValueKind.Object:
+                foreach (JsonProperty property in value.EnumerateObject())
+                {
+                    ValidateNumbers(property.Value);
+                }
+                break;
         }
     }
 }

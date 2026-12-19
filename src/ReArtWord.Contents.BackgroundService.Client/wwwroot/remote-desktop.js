@@ -155,8 +155,8 @@ export async function desktopView(root, ctx)
     transmissionPreset.title = ctx.t('Choose a transmission preset while disconnected. Manual changes that do not match a preset are shown as Custom.', '切断中に伝送設定をまとめて変更します。手動変更した値がプリセットと一致しない場合は「カスタム」と表示します。');
     const customPreset = option('custom', ctx.t('Custom', 'カスタム'));
     customPreset.disabled = true;
-    cluster.setAttribute('aria-label', ctx.t('Cluster', 'クラスタ'));
-    host.setAttribute('aria-label', ctx.t('Host', 'ホスト'));
+    cluster.setAttribute('aria-label', ctx.t('Cluster', 'Cluster'));
+    host.setAttribute('aria-label', ctx.t('Host', 'Host'));
     const codec = document.createElement('select'), acceleration = document.createElement('select');
     let scaleMode = 'fit', cursorEnabled = false;
     const rendering = document.createElement('select');
@@ -440,9 +440,30 @@ export async function desktopView(root, ctx)
     controlsLabel.textContent = ctx.t('Display and input', '表示・入力');
     const compactControlsWidth = 1000, connectedState = 'connected';
     let compactControls = window.innerWidth <= compactControlsWidth;
+
+    /** 幅に余裕があれば表示・入力操作を接続先と同じ行に置き、操作中も映像を隠さないようにします。 */
+    function placeControls()
+    {
+        const pinned = root.dataset.state === connectedState && 1240 <= window.innerWidth;
+        if (pinned !== (root.dataset.pinned !== undefined))
+        {
+            if (pinned)
+            {
+                root.dataset.pinned = 'true';
+            }
+            else
+            {
+                delete root.dataset.pinned;
+            }
+            controls.open = root.dataset.state !== connectedState && !compactControls;
+            (pinned ? deck : controlScroll).append(toolbar);
+        }
+    }
+
     controls.open = !compactControls;
     window.addEventListener('resize', () =>
     {
+        placeControls();
         const compact = window.innerWidth <= compactControlsWidth;
         if (compact !== compactControls)
         {
@@ -561,6 +582,7 @@ export async function desktopView(root, ctx)
         const pending = 'pending';
         connection.className = 'badge desktop-connection' + (state === connectedState ? ' good' : state === pending ? ' pending' : '');
         root.dataset.state = state;
+        placeControls();
         connectedCluster.textContent = targetCluster ? targetCluster + ' / ' : '';
         connectedHost.textContent = targetHost;
         connectedTarget.title = targetLabel;
@@ -1997,7 +2019,7 @@ export async function desktopView(root, ctx)
     function hosts()
     {
         const previous = host.value;
-        host.replaceChildren(option('', ctx.t('Select a host', 'ホストを選択')));
+        host.replaceChildren(option('', ctx.t('Select a host', 'Host を選択')));
         for (const value of [...new Set(peers.filter(peer => !cluster.value || peer.clusterId === cluster.value).map(peer => peer.hostId))].sort())
         {
             host.append(option(value, value));
@@ -2020,7 +2042,7 @@ export async function desktopView(root, ctx)
             return;
         }
         const previous = cluster.value;
-        cluster.replaceChildren(option('', ctx.t('Automatic cluster', 'クラスタ自動選定')));
+        cluster.replaceChildren(option('', ctx.t('Automatic cluster', 'Cluster を自動選択')));
         for (const value of [...new Set(peers.map(peer => peer.clusterId))].sort())
         {
             cluster.append(option(value, value));
@@ -2049,7 +2071,7 @@ export async function desktopView(root, ctx)
     action(reconnectButton, ctx.t('Automatic reconnect', '自動再接続'), 'history');
     reconnectButton.setAttribute('aria-pressed', 'false');
     reconnectButton.title = ctx.t('Automatically reconnect after communication failures. The default is three attempts: immediately, then 3 seconds after failure, then 10 seconds after failure. Success resets the attempts. Manual disconnection stops retries.', '通信切断時に自動再接続します。既定は即時、失敗後3秒、次の失敗後10秒の3回です。接続成功で試行回数をリセットし、手動切断で中止します。');
-    const reload = ctx.button(ctx.t('Refresh hosts', 'ホスト一覧を更新'), refreshAsync);
+    const reload = ctx.button(ctx.t('Refresh hosts', 'Host 一覧を更新'), refreshAsync);
     const fullscreen = ctx.button(ctx.t('Fullscreen', '全画面表示'), () => document.fullscreenElement ? document.exitFullscreen() : enterFullscreenAsync(root));
     const videoFullscreen = ctx.button(ctx.t('Video fullscreen', '映像のみ全画面'), () =>
     {
@@ -2329,7 +2351,7 @@ export async function desktopView(root, ctx)
     start.className = 'primary desktop-connect';
     setControlLabel(start, ctx.icon('play'));
     action(stop, ctx.t('Disconnect', '接続解除'), 'close', ctx.t('Disconnect', '接続解除'));
-    action(reload, ctx.t('Refresh hosts', 'ホスト一覧を更新'), 'refresh', ctx.t('Refresh hosts', 'ホスト一覧を更新'));
+    action(reload, ctx.t('Refresh hosts', 'Host 一覧を更新'), 'refresh', ctx.t('Refresh hosts', 'Host 一覧を更新'));
     reload.className += ' desktop-reload';
     updateSound();
     action(fullscreen, ctx.t('Fullscreen', '全画面表示'), 'fullscreen', ctx.t('Fullscreen', '全画面'));
@@ -2340,7 +2362,7 @@ export async function desktopView(root, ctx)
     statistics.setAttribute('aria-pressed', String(!overlay.hidden));
     if (experimental)
     {
-        const clusterField = labeled(ctx.t('Cluster', 'クラスタ'), cluster);
+        const clusterField = labeled(ctx.t('Cluster', 'Cluster'), cluster);
         clusterField.classList.add('desktop-cluster-field');
         targets.append(clusterField);
     }

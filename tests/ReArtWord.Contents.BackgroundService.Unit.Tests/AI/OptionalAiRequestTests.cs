@@ -54,7 +54,7 @@ public sealed class OptionalAiRequestTests
             Assert.Equal(0, input.GetProperty("seed").GetInt32());
             Assert.False(input.GetProperty("enable_ssml").GetBoolean());
         }
-        if (provider == 1)
+        else if (provider == 1)
         {
             Assert.False(body.TryGetProperty("previous_text", out _));
             Assert.False(body.TryGetProperty("next_text", out _));
@@ -65,7 +65,7 @@ public sealed class OptionalAiRequestTests
             Assert.False(voice.GetProperty("use_speaker_boost").GetBoolean());
             Assert.DoesNotContain("enable_logging", request.Query, StringComparison.Ordinal);
         }
-        if (1 < provider)
+        else if (1 < provider)
         {
             foreach (string key in new[] { "instructions", "temperature", "conversation", "previous_response_id" })
             {

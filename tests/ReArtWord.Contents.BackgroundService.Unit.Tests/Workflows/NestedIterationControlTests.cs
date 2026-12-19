@@ -22,6 +22,7 @@ public sealed class NestedIterationControlTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(IterationControlTestNode.Result(context.Inputs["value"].Json.GetInt32()));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition source = Nested();
         WorkflowDefinition document = source with { Wires = [.. source.Wires, new("body", CompletionPorts.Signal, "inner-end", "break")] };
@@ -58,6 +59,7 @@ public sealed class NestedIterationControlTests
             }
             return IterationControlTestNode.Result(value);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         IterationControlTests.ObserveControl(fixture, controlled);
         WorkflowDefinition source = Nested();
@@ -66,6 +68,7 @@ public sealed class NestedIterationControlTests
             Nodes = [.. source.Nodes, WorkflowFixture.Definition("stop", "test.iteration")],
             Wires = [.. source.Wires, new("each", "item", "stop", "value"), new("stop", CompletionPorts.Signal, "end", "break")],
         };
+
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document), cancellationToken: cancellation.Token);
         try
         {

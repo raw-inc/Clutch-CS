@@ -83,7 +83,7 @@
   "setting.separator": "区切り文字",
   "setting.size": "サイズ",
   "setting.sourcePath": "元のパス",
-  "setting.sourcePeer": "入力元のピア",
+  "setting.sourcePeer": "入力元の Peer",
   "setting.start": "開始",
   "setting.success": "成功の判定",
   "setting.suppressed": "自動復旧を抑止",

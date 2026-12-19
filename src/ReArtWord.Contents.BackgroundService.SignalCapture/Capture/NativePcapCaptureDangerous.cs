@@ -143,7 +143,7 @@ internal sealed class NativePcapCaptureDangerous : ICaptureSource
                                : 16;
         int captured = Marshal.ReadInt32(header, timeSize);
         int original = Marshal.ReadInt32(header, timeSize + 4);
-        if (captured is < 0 or > 9000 || original < captured)
+        if (captured < 0 || 9000 < captured || original < captured)
         {
             throw new InvalidOperationException("Invalid libpcap packet length.");
         }
@@ -152,7 +152,7 @@ internal sealed class NativePcapCaptureDangerous : ICaptureSource
         long microseconds = windows ? Marshal.ReadInt32(header, 4)
                                     : OperatingSystem.IsMacOS() ? Marshal.ReadInt32(header, 8)
                                                                 : Marshal.ReadInt64(header, 8);
-        if (microseconds is < 0 or >= 1000000)
+        if (microseconds < 0 || 1000000 <= microseconds)
         {
             throw new InvalidOperationException("Invalid libpcap timestamp.");
         }

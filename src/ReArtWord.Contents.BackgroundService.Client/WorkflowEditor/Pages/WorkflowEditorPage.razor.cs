@@ -23,6 +23,12 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Pages;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razor が生成する公開 partial 宣言と同じコンポーネント型を構成するため。")]
 public sealed partial class WorkflowEditorPage : IAsyncDisposable
 {
+    [CascadingParameter(Name = "EditorTargetChanged")]
+    private EventCallback EditorTargetChanged
+    {
+        get; set;
+    }
+
     [Inject]
     private Navigation.EditorNoticeHub Notices
     {
@@ -126,9 +132,11 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
     private string importText = string.Empty;
     private Func<string>? message;
 
-    private double zoom = .9;
+    private double zoom = .8;
 
-    private bool catalogOpen, inspectorOpen, showDetails = true;
+    private bool catalogOpen, inspectorOpen, shelfClosed;
+    private bool tracePaths = true;
+    private bool searchOpen;
     private string? pickedWorkflow;
     private bool documentsOpen, documentToolsOpen, saveOptionsOpen, collaborationOpen, viewOptionsOpen, compatibilityOpen, debugOpen;
     private GraphViewOptions viewOptions = new();
@@ -167,9 +175,8 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
 
     /// <summary>初回表示に必要なデータを取得し、画面の状態を準備します。</summary>
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
-    // 抑制理由: BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。
-    // 抑制理由: 開始した監視Taskはフィールドで所有し、画面終了時に完了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。"), System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "継続監視Taskはpollingで保持し、DisposeAsyncで取消後にawaitします。")]
+    // 抑制理由: OnInitializedAsync は引数を取らないため、画面側で監視を取り消し、破棄時に終了を待ちます。
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "BlazorまたはIAsyncDisposableの固定署名を実装し、取消しは画面が所有するトークンで制御します。")]
     protected override async Task OnInitializedAsync()
     {
         ToggleStates.Reset();
@@ -195,7 +202,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
                 Navigation.NavigateTo(EditorWorkflowLocation.WithoutTarget(Navigation), replace: true);
             }
             documentsOpen = false;
-            catalogOpen = Model.Draft.Document.Nodes.Count == 0;
+            catalogOpen = Model.HasDocument && Model.Draft.Document.Nodes.Count == 0;
         }).ConfigureAwait(true);
         if (Model.HasDocument)
         {
@@ -206,8 +213,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
     }
 
     /// <summary>草稿の変更をローカル保存し、編集状態を再描画へ反映します。</summary>
-    // 抑制理由: 連続編集を一つの保存Taskへまとめ、DisposeAsyncで終了を確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "保存Taskはpersistenceで保持し、画面終了時にawaitします。")]
+    // 連続した編集を一つの保存処理にまとめ、画面を閉じるときにその終了を待ちます。
     private void Changed()
     {
         if (lifetime.IsCancellationRequested)

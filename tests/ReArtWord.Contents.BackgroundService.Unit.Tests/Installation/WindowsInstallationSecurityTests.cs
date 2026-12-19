@@ -164,7 +164,7 @@ public sealed partial class WindowsInstallationSecurityTests
 
     /// <summary>試験で作成したフォルダーだけを返します。</summary>
     /// <returns>一意の一時配置です。</returns>
-    private static string CreateRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "clutch-acl-" + Guid.NewGuid().ToString("N"))).FullName;
+    private static string CreateRoot() => InstallationTestDirectory.Create(Path.Combine(Path.GetTempPath(), "clutch-acl-" + Guid.NewGuid().ToString("N")));
 
     /// <summary>指定グループに許可される権限を集計します。</summary>
     /// <returns>そのグループの許可権限です。</returns>

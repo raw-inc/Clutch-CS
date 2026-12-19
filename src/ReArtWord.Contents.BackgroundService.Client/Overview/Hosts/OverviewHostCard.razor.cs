@@ -217,7 +217,7 @@ public sealed partial class OverviewHostCard
     /// <returns>1Mbps未満はKbps、その他はMbpsで表した小数点以下2桁の値です。</returns>
     internal static (string Number, string Unit) NetworkThroughput(double? value)
     {
-        if (value is >= 0 and < 125000)
+        if (0 <= value && value < 125000)
         {
             return (Throughput(value, 125), "Kbps");
         }
@@ -226,13 +226,13 @@ public sealed partial class OverviewHostCard
 
     /// <summary>取得不能を区別した件数表示を作ります。</summary>
     /// <returns>件数の数値文字列、取得できない場合は未確認を示す表示です。</returns>
-    private static string Count(double? value) => value is > 0 ? value.Value.ToString("0", CultureInfo.CurrentCulture)
-                                                               : "—";
+    private static string Count(double? value) => 0 < value ? value.Value.ToString("0", CultureInfo.CurrentCulture)
+                                                            : "—";
 
     /// <summary>取得したバイト数をGiBの表示へ変換します。</summary>
     /// <returns>小数点以下2桁の数値、未計測ならダッシュです。単位は描画側で添えます。</returns>
-    private static string GiB(double? value) => value is >= 0 ? (value.Value / 1073741824).ToString("0.00", CultureInfo.CurrentCulture)
-                                                              : "—";
+    private static string GiB(double? value) => 0 <= value ? (value.Value / 1073741824).ToString("0.00", CultureInfo.CurrentCulture)
+                                                           : "—";
 
     /// <summary>温度の未計測を区別して摂氏表示を作ります。</summary>
     /// <returns>摂氏温度と単位、または未計測の表示です。</returns>

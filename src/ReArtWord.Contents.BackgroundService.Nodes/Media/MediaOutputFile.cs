@@ -58,8 +58,7 @@ internal static class MediaOutputFile
     // 抑制理由: 確定に失敗した元の例外を診断し、呼出元の失敗分類を維持します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW330", Justification = "診断を追加しても、元のファイル例外とスタックを維持します。")]
     internal static async Task<NodeResult> CommitAsync(MediaOptions media, NodeExecutionContext context, string temporary, string outputPath,
-        string mediaType, string kind, string prefix = "ai", CancellationToken cancellationToken = default)
-    {
+        string mediaType, string kind, string prefix = "ai", CancellationToken cancellationToken = default){
         FileAccessPolicy policy = new(media.Files);
         string output = policy.ResolvePath(outputPath);
         NodeValue artifact = await MediaArtifact.InspectAsync(media, temporary, output, context.PeerId, mediaType, kind, cancellationToken).ConfigureAwait(false);

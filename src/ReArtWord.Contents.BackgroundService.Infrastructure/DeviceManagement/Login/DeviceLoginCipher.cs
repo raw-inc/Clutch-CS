@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Login;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.DeviceManagement.Login;
 
@@ -47,7 +48,7 @@ internal sealed class DeviceLoginCipher : IDisposable
         byte[] plain = new byte[Math.Max(0, body.Length - 16)];
         try
         {
-            if (key.Length != 32 || body.Length is < 16 or > 1040)
+            if (key.Length != 32 || !IntegerRange.Contains(body.Length, 16, 1040))
             {
                 throw new CryptographicException();
             }

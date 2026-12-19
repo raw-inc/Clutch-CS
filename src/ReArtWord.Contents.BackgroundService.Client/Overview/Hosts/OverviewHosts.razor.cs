@@ -17,6 +17,12 @@ public sealed partial class OverviewHosts
         set;
     } = null!;
 
+    /// <summary>過去の観測を含め、画面に並べるホスト数を見出しに渡します。</summary>
+    [Parameter] public RenderFragment<int>? ChildContent
+    {
+        get; set;
+    }
+
     /// <summary>全クラスタはnull、選択クラスタはその識別子です。</summary>
     [Parameter] public string? ClusterId
     {

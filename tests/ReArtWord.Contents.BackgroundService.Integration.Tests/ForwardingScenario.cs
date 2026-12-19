@@ -111,7 +111,7 @@ internal sealed class ForwardingScenario(ITestOutputHelper output)
         List<ResourceSample> resources = [CaptureResources("before", processIds)];
         await File.WriteAllTextAsync(root + "/probe-identities.json", JsonSerializer.Serialize(new { first = firstHealth, second = secondHealth }), cancellationToken).ConfigureAwait(false);
         bool delayed = int.TryParse(Environment.GetEnvironmentVariable("CONTENTS_PROBE_START_DELAY_MS"), out int startDelay);
-        if (delayed && startDelay is >= 1 and <= 10000)
+        if (delayed && 1 <= startDelay && startDelay <= 10000)
         {
             await Task.Delay(startDelay, cancellationToken).ConfigureAwait(false);
         }
@@ -215,7 +215,7 @@ internal sealed class ForwardingScenario(ITestOutputHelper output)
     internal static int Iterations(int fallback)
     {
         bool configured = int.TryParse(Environment.GetEnvironmentVariable("CONTENTS_PROBE_ITERATIONS"), out int requested);
-        if (configured && requested is >= 1 and <= 128)
+        if (configured && 1 <= requested && requested <= 128)
         {
             return requested;
         }
@@ -225,8 +225,7 @@ internal sealed class ForwardingScenario(ITestOutputHelper output)
     /// <summary>前回WFの終了を待たず定周期で入力し、並行出力を元入力へ照合します。</summary>
     /// <returns>全入力の最初・最後の実受信時間と重複のない送信内容です。</returns>
     private static async Task<IReadOnlyList<LatencySample>> MeasurePacedAsync(UdpClient sender, UdpClient receiver, int port, string branch, int iterations, int interval,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(30 + iterations * interval / 1000));
         long[] starts = new long[iterations];

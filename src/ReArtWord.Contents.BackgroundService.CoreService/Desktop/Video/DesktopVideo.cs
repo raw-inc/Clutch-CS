@@ -72,8 +72,7 @@ internal static class DesktopVideo
     /// <summary>フレームごとのmanaged配列生成を行わず、参照破損後はIDRまで待ちます。</summary>
     /// <returns>切断、encoder終了、取消のいずれかまでの転送です。</returns>
     internal static async Task RunAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder, Stream stream, SemaphoreSlim send,
-        DesktopVideoSettings? settings, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default)
-    {
+        DesktopVideoSettings? settings, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default){
         while (!cancellationToken.IsCancellationRequested)
         {
             string? desktop = await WaitForDesktopAsync(cancellationToken).ConfigureAwait(false);
@@ -84,12 +83,10 @@ internal static class DesktopVideo
 
     /// <summary>一回のdesktop取得を所有し、入力desktop変更だけを正常な終了として返します。</summary>
     /// <returns>desktop変更による取得終了です。それ以外のencoder終了は例外です。</returns>
-    // 抑制理由: 終了監視はfinallyでawaitしてからprocessとlifetimeを解放します。
-    [SuppressMessage("Reliability", "CA2025", Justification = "監視taskをfinallyで回収します。"),
-     SuppressMessage("SourceQuality", "RAW511", Justification = "条件付きで保持したdesktop監視もfinallyでawaitします。")]
+    // 抑制理由: デスクトップの監視が終わるまで、監視対象のプロセスとキャンセル用の資源を解放しません。
+    [SuppressMessage("Reliability", "CA2025", Justification = "監視taskをfinallyで回収します。")]
     private static async Task RunCaptureAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder, Stream stream, SemaphoreSlim send,
-        DesktopVideoSettings? settings, string? desktop, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default)
-    {
+        DesktopVideoSettings? settings, string? desktop, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default){
         using Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
 
@@ -234,8 +231,7 @@ internal static class DesktopVideo
     /// <summary>RTP/RTCPの受信順や滞留を接続寿命と分離し、同期済みフレームだけを転送します。</summary>
     /// <returns>受信を中止するまでの有界バッファ処理です。</returns>
     internal static async Task ForwardAsync(Socket socket, int monitorId, Stream stream, SemaphoreSlim send,
-        EDesktopVideoCodec codec, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default)
-    {
+        EDesktopVideoCodec codec, CancellationToken sessionCancellationToken, CancellationToken cancellationToken = default){
         using IMemoryOwner<byte> packetOwner = MemoryPool<byte>.Shared.Rent(65536);
         using IMemoryOwner<byte> frameOwner = MemoryPool<byte>.Shared.Rent(DesktopWire.MaximumFrameBytes);
         Memory<byte> packet = packetOwner.Memory[..65536];

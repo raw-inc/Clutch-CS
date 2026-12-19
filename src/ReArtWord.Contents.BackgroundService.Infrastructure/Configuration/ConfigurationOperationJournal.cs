@@ -17,8 +17,7 @@ internal sealed class ConfigurationOperationJournal(IDurableRepository repositor
     /// <summary>明示反映の元要求と結果を保持し、再送で比較・反映をやり直しません。</summary>
     /// <returns>元の結果、または元IDで照会する必要がある確認不能です。</returns>
     internal async Task<ConfigurationPhaseResult> ActivateAsync(ActivationRequest request, Func<ActivationRequest, CancellationToken, Task<ConfigurationPhaseResult>> apply,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         using DerivedIdentityScope identities = new(EDerivedIdFormat.Uuid8);
         string kind = "workflow-activate";
         try

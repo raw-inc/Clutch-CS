@@ -62,13 +62,13 @@ internal static class OscCodec
             return result.ToString();
         }
 
-        if (!address.StartsWith('/'))
+        if (!address.StartsWith('/', StringComparison.Ordinal))
         {
             throw new FormatException("OSC addresses must start with /");
         }
 
         string tags = ReadString(data, ref offset);
-        if (!tags.StartsWith(','))
+        if (!tags.StartsWith(',', StringComparison.Ordinal))
         {
             throw new FormatException("Missing OSC type tag");
         }
@@ -120,7 +120,7 @@ internal static class OscCodec
     /// <returns>ネットワーク順の OSC ペイロード。</returns>
     internal static byte[] Build(string address, string arguments)
     {
-        if (!address.StartsWith('/') || address.Contains('\0', StringComparison.Ordinal))
+        if (!address.StartsWith('/', StringComparison.Ordinal) || address.Contains('\0', StringComparison.Ordinal))
         {
             throw new FormatException("OSC paths must start with / and must not contain NUL.");
         }

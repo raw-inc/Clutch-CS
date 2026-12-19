@@ -31,6 +31,7 @@ public sealed class ScriptPackagePanelTests
         {
             Content = JsonContent.Create(new ScriptPackageCatalog(null, null, [], false), options: ContractJson.Options),
         }));
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedPeerId = "peer-a", SelectedClusterId = "cluster-a" };
         PanelActivator activator = new();
@@ -103,6 +104,7 @@ public sealed class ScriptPackagePanelTests
             catalog = catalog with { Busy = true, Operations = [operation] };
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(operation, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedPeerId = "peer-a", SelectedClusterId = "cluster-a" };
         OperationJournal journal = new(api, new(browser));

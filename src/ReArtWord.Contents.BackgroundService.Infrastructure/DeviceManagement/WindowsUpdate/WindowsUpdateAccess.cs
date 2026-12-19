@@ -54,7 +54,7 @@ internal sealed partial class WindowsUpdateAccess : IWindowsUpdateAccess
             {
                 completion.SetException(exception);
             }
-        }) { IsBackground = true, Name = "Contents.WindowsUpdatePolicy" };
+        }){ IsBackground = true, Name = "Contents.WindowsUpdatePolicy" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return completion.Task;
@@ -83,7 +83,7 @@ internal sealed partial class WindowsUpdateAccess : IWindowsUpdateAccess
         {
             reasons.Add("Device.UpdateManagementUnconfirmed");
         }
-        if (result == 0 && status == 3)
+        else if (status == 3)
         {
             reasons.Add("Device.UpdateDomainManaged");
         }

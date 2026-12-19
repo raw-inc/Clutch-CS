@@ -94,6 +94,7 @@ public sealed class LocalSnapshotBatchTests
         {
             [EStoragePurpose.Runtime] = EStorageBackend.Json,
         });
+
         IDurableRepository repository = await RepositoryFactory.CreateAsync(files.Root, "a", options).ConfigureAwait(true);
         ILocalSnapshotBatches batches = Assert.IsAssignableFrom<ILocalSnapshotBatches>(repository);
         LocalSnapshotWrite header = new("peer:a:workflow-results", "1", NodeValue.FromObject("saved"));

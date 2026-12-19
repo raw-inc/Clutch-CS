@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Scripting.Packages;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost.Scripting;
 
@@ -38,7 +39,7 @@ internal sealed class PackageRegistryClient : IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Query);
-        if (!Enum.IsDefined(request.Kind) || 100 < request.Query.Length || request.Offset is < 0 or > 1000)
+        if (!Enum.IsDefined(request.Kind) || 100 < request.Query.Length || !IntegerRange.Contains(request.Offset, 0, 1000))
         {
             throw new ArgumentException("script.packages.searchInvalid", nameof(request));
         }

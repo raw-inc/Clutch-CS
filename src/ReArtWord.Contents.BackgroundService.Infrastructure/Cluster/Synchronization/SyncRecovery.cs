@@ -123,14 +123,8 @@ internal sealed class SyncRecovery(TimeProvider clock)
         using (gate.EnterScope())
         {
             confirmed[peerId] = instanceId;
-            if (changing.TryGetValue(peerId, out (Guid Instance, long Started) change) && change.Instance == instanceId)
-            {
-                changing.Remove(peerId);
-            }
-            if (preparing.TryGetValue(peerId, out (Guid Instance, long Started) pending) && pending.Instance == instanceId)
-            {
-                preparing.Remove(peerId);
-            }
+            RemovePending(changing, peerId, instanceId);
+            RemovePending(preparing, peerId, instanceId);
             if (failures.TryGetValue(peerId, out Failure? failure) && failure.Revision <= startedRevision)
             {
                 failures.Remove(peerId);
@@ -140,4 +134,13 @@ internal sealed class SyncRecovery(TimeProvider clock)
 
     /// <summary>相手の最新の未確認結果と有限の再試行間隔です。</summary>
     private sealed record Failure(Guid Instance, string Reason, long Revision, long Started, int DelaySeconds);
+
+    /// <summary>確認済みの実体に対する保留だけを解除します。</summary>
+    private static void RemovePending(Dictionary<string, (Guid Instance, long Started)> pending, string peerId, Guid instanceId)
+    {
+        if (pending.TryGetValue(peerId, out (Guid Instance, long Started) change) && change.Instance == instanceId)
+        {
+            pending.Remove(peerId);
+        }
+    }
 }

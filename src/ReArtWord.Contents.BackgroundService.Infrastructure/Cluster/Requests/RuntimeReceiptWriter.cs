@@ -14,8 +14,7 @@ internal sealed class RuntimeReceiptWriter
     private string? problem;
 
     /// <summary>起動実体の記録先と有限キューを固定します。</summary>
-    // 抑制理由: workerをフィールドで所有し、PeerのDrainAsyncでキュー完了と全件の保存終了を必ずawaitします。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有workerはDrainAsyncで完了を待ち、未所有の背景処理を作りません。")]
+    // 終了時に未保存の記録を残さないよう、DrainAsync でキューの処理が完了するまで待ちます。
     internal RuntimeReceiptWriter(IDurableRepository repository)
     {
         this.repository = repository;

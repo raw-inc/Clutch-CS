@@ -40,17 +40,17 @@ public sealed class UpdateRetentionTests
             ProcessIdentity writer = new(int.MaxValue, DateTimeOffset.UnixEpoch);
             EUpdatePhase phase = EUpdatePhase.Completed;
             UpdatesOptions options = fixture.Options;
-            if (index == 5)
+            switch (index)
             {
-                phase = EUpdatePhase.Interrupted;
-            }
-            if (index == 6)
-            {
-                writer = ProcessOs.CurrentIdentity();
-            }
-            if (index == 7)
-            {
-                options = options with { InstallationRoot = Path.Combine(fixture.Root, "other") };
+                case 5:
+                    phase = EUpdatePhase.Interrupted;
+                    break;
+                case 6:
+                    writer = ProcessOs.CurrentIdentity();
+                    break;
+                case 7:
+                    options = options with { InstallationRoot = Path.Combine(fixture.Root, "other") };
+                    break;
             }
             LocalUpdateJob job = new(operation, "peer", Guid.NewGuid(), writer, new("test", "win-x64", "test.exe", [], []), layout.PayloadRoot, options, []);
             LocalUpdateRecord record = new(ContractJson.Hash(job), job, new(operation, "peer", phase, EOutcome.Succeeded), writer);

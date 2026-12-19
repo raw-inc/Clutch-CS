@@ -180,6 +180,7 @@ internal sealed class LogArchive
             AttributesToSkip = FileAttributes.ReparsePoint,
             IgnoreInaccessible = false,
         };
+
         foreach (string path in Directory.EnumerateFiles(directory, "*", options))
         {
             string[] parts = Path.GetRelativePath(directory, path).Split(Path.DirectorySeparatorChar);

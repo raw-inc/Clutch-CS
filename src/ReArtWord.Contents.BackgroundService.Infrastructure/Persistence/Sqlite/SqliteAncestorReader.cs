@@ -11,8 +11,7 @@ internal static class SqliteAncestorReader
     /// <summary>通常の操作ID版は索引で探し、独自の旧版識別子だけ内容検索へ戻します。</summary>
     /// <returns>同じscope・key・versionの、検証した候補です。</returns>
     internal static IReadOnlyList<DurableEntry> Read(SqliteConnection connection, SqliteTransaction transaction, SqliteHistoryReader history,
-        Func<Guid, DurableReceipt?> readReceipt, string scope, string key, IReadOnlyCollection<string> versions, CancellationToken cancellationToken)
-    {
+        Func<Guid, DurableReceipt?> readReceipt, string scope, string key, IReadOnlyCollection<string> versions, CancellationToken cancellationToken){
         List<DurableEntry> result = [];
         HashSet<string> unresolved = new(versions, StringComparer.Ordinal);
         string operationVersionFormat = "N";

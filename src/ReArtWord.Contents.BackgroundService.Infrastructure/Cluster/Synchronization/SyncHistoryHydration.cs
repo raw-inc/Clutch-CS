@@ -42,8 +42,7 @@ internal sealed class SyncHistoryHydration : IAsyncDisposable
     internal void Confirmed(string peerId) => refresh.TryRemove(peerId, out _);
 
     /// <summary>Core起動後に一つの背景Taskだけを開始します。</summary>
-    // 抑制理由: workがTaskを所有し、DisposeAsyncで完了を必ず観測します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有するLazy Taskを停止時にawaitします。")]
+    // 履歴の取得中に資源を解放しないよう、DisposeAsync で完了を待ちます。
     internal void Start() => _ = work.Value;
 
     /// <summary>同じ背景要求の準備状況を、現在値の取込みと区別して返します。</summary>

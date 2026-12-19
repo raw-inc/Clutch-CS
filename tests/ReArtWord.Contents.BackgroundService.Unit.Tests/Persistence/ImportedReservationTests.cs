@@ -69,18 +69,13 @@ public sealed class ImportedReservationTests
         await second.PrepareAsync(operation, mutations).ConfigureAwait(true);
         DurableReceipt committed = await first.CommitAsync(operation).ConfigureAwait(true);
         RepositorySnapshot snapshot = await first.ExportAsync().ConfigureAwait(true);
-        if (corruption == 0)
+        snapshot = corruption switch
         {
-            snapshot = snapshot with { Receipts = [committed with { Fingerprint = "different", Outcome = EOutcome.Failed, Entries = [], Reason = "Persistence.Aborted" }] };
-        }
-        if (corruption == 1)
-        {
-            snapshot = snapshot with { Receipts = [committed with { Entries = [] }] };
-        }
-        if (corruption == 2)
-        {
-            snapshot = snapshot with { Entries = [], CausalEntries = [] };
-        }
+            0 => snapshot with { Receipts = [committed with { Fingerprint = "different", Outcome = EOutcome.Failed, Entries = [], Reason = "Persistence.Aborted" }] },
+            1 => snapshot with { Receipts = [committed with { Entries = [] }] },
+            2 => snapshot with { Entries = [], CausalEntries = [] },
+            _ => snapshot,
+        };
         await second.ImportAsync(snapshot).ConfigureAwait(true);
         Assert.NotNull(await second.ReadReceiptAsync(operation).ConfigureAwait(true));
         Assert.NotEqual(EOutcome.Succeeded, (await second.CommitAsync(operation).ConfigureAwait(true)).Outcome);

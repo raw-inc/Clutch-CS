@@ -18,6 +18,7 @@ internal static class WorkflowDebugManagement
             }
             return await service.Debug.ArmAsync(request, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("workflow-debug.latest", async (value, cancellation) => await service.Debug.LatestAsync(ManagementRegistry.Id(value), cancellation).ConfigureAwait(false));
         registry.Read("workflow-debug.read", async (value, cancellation) => await service.Debug.ReadAsync(ManagementRegistry.Body<WorkflowDebugQuery>(value), cancellation).ConfigureAwait(false));
         registry.Write("workflow-debug.cancel", async (value, cancellation) => await service.Debug.CancelAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));

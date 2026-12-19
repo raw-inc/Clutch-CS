@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.Power;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.Infrastructure.DeviceManagement.Power;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
@@ -14,6 +15,60 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.DeviceManagement;
 [SupportedOSPlatform("windows")]
 public sealed class DevicePowerTests
 {
+    /// <summary>復帰時に WTS からコンソールの確認に切り替わっても、直前の入力から設定時間を待ちます。</summary>
+    /// <returns>復帰後に新しい入力がない場合の停止判定です。</returns>
+    [Fact]
+    public async Task ConsoleInputAfterResumeStartsANewIdlePeriodAsync()
+    {
+        ManagementTransport.AdmissionTestClock clock = new();
+        DeviceIdleShutdownPolicy policy = new(60, 60, Guid.NewGuid(), clock.GetUtcNow());
+        DeviceUserActivity? sample = new(1, clock.GetUtcNow(), "wts") { InputSample = "before" };
+        HashSet<string> claims = [];
+        IdleShutdownController controller = new(() => policy, () => true, _ => Task.FromResult<DeviceUserActivity?>(sample), claims.Add,
+            _ => Task.FromResult(NodeResult.Success()), clock, _ => TimeSpan.FromHours(1));
+        Assert.Null(await controller.CheckAsync());
+        clock.Advance(TimeSpan.FromSeconds(59));
+
+        // 休止中は監視時間を進めず、復帰直後の入力から最初の確認までに入力 tick が折り返す場合を再現します。
+        clock.Adjust(TimeSpan.FromHours(2));
+        const long input = (long)uint.MaxValue - 1000;
+        clock.Advance(TimeSpan.FromSeconds(5));
+        sample = WindowsIdleInput.ConsoleActivity(1, (uint)input, input + 5000, clock.GetUtcNow());
+        Assert.Null(await controller.CheckAsync());
+        clock.Advance(TimeSpan.FromSeconds(54));
+        sample = WindowsIdleInput.ConsoleActivity(1, (uint)input, input + 59000, clock.GetUtcNow());
+        Assert.Null(await controller.CheckAsync());
+        Assert.Empty(claims);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        sample = WindowsIdleInput.ConsoleActivity(1, (uint)input, input + 60000, clock.GetUtcNow());
+        Assert.Equal(EOutcome.Succeeded, (await controller.CheckAsync())?.Outcome);
+        Assert.Null(await controller.CheckAsync());
+        Assert.Single(claims);
+    }
+
+    /// <summary>復帰直後と32ビットの折り返し直後でも、直前の入力からの経過時間を返します。</summary>
+    [Theory]
+    [InlineData(7200000L)]
+    [InlineData(4320000000L)]
+    [InlineData(4294967297L)]
+    public void ConsoleInputUsesTheBootClockIncludingSleep(long uptime)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        uint last = unchecked((uint)(uptime - 5000));
+        DeviceUserActivity? result = WindowsIdleInput.ConsoleActivity(1, last, uptime, now);
+        Assert.NotNull(result);
+        Assert.Equal(TimeSpan.FromSeconds(5), result.IdleFor);
+        Assert.Equal(now.AddSeconds(-5), result.LastActivity);
+        Assert.Equal($"console:1:{uptime - 5000}", result.Identity);
+    }
+
+    /// <summary>起動前に相当する入力値ではシャットダウンの根拠にしません。</summary>
+    [Fact]
+    public void UnconfirmedConsoleInputIsNotIdle()
+    {
+        Assert.Null(WindowsIdleInput.ConsoleActivity(1, 2000, 1000, DateTimeOffset.UtcNow));
+    }
+
     /// <summary>ACだけの変更でDC・ボタン動作・他の自動タイマーを維持します。</summary>
     [Fact]
     public void ChangesOnlyExplicitValuesAndVerifiesThem()

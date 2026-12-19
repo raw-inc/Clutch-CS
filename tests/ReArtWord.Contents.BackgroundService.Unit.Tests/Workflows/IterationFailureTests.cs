@@ -26,6 +26,7 @@ public sealed class IterationFailureTests
             calls++;
             return ValueTask.FromResult(NodeResult.Failure("test.failure", "fixture", nodeOutcome));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(end: false))).ConfigureAwait(true);
         Assert.Equal(expected, report.Outcome);
@@ -58,6 +59,7 @@ public sealed class IterationFailureTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(context.Inputs["value"]);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(parallel: true)), cancellationToken: cancellation.Token);
         try
@@ -100,6 +102,7 @@ public sealed class IterationFailureTests
                 return NodeResult.Failure("test.cancelled", "Stopped", EOutcome.Cancelled);
             }
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(end: false)), cancellationToken: cancellation.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.Cancelled, report.Outcome);
@@ -127,6 +130,7 @@ public sealed class IterationFailureTests
             fixture.Peers.Others = [remote with { InstanceId = Guid.NewGuid() }];
             return Task.FromResult(NodeResult.Success(request.Inputs["value"]));
         };
+
         WorkflowDefinition definition = IterationTests.Definition();
         definition = definition with { Nodes = definition.Nodes.Select(node =>
         {
@@ -137,6 +141,7 @@ public sealed class IterationFailureTests
             }
             return node;
         }).ToArray() };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(3, identities.Count);
@@ -155,6 +160,7 @@ public sealed class IterationFailureTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(large));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = IterationTests.Definition("[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]");
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition)).ConfigureAwait(true);
@@ -175,17 +181,20 @@ public sealed class IterationFailureTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(context.Inputs["value"]));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition original = IterationTests.Definition(System.Text.Json.JsonSerializer.Serialize(Enumerable.Range(0, 65)), end: false);
         NodeDefinition inner = WorkflowFixture.Definition("inner", IterationNodeTypes.ForEach) with
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(Enumerable.Range(0, 64)) },
         };
+
         WorkflowDefinition definition = original with
         {
             Nodes = [original.Nodes[0], inner, original.Nodes[1]],
             Wires = [new("each", "item", "inner", "trigger"), new("inner", "item", "body", "value")],
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Failed, report.Outcome);
         Assert.InRange(calls, 1, 4096);

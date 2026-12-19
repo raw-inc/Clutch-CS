@@ -69,8 +69,7 @@ public sealed partial class ScriptRuntimeInstallPanel
 
     /// <summary>導入操作を明示したときだけ公式版一覧を取得します。</summary>
     /// <returns>版選択と既存操作の表示です。</returns>
-    // 抑制理由: 監視Taskをフィールドで所有し、DisposeAsyncで終了確認します。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有する監視Taskを終了時にawaitします。")]
+    // 画面の破棄時に監視の終了を待つため、監視タスクを保持します。
     private async Task OpenAsync(CancellationToken cancellationToken = default)
     {
         if (PeerId is null || ClusterId is null || Disabled || busy)

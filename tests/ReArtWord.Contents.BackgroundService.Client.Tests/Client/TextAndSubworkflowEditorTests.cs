@@ -81,6 +81,7 @@ public sealed class TextAndSubworkflowEditorTests
                 [nameof(EditorWorkflowTabs.SelectedName)] = child.Name,
                 [nameof(EditorWorkflowTabs.Dirty)] = true,
             });
+
             string html = (await renderer.RenderComponentAsync<EditorWorkflowTabs>(parameters).ConfigureAwait(true)).ToHtmlString();
             Assert.Contains("aria-label=\"SubWorkflow\"", html, StringComparison.Ordinal);
             Assert.True(html.IndexOf("workflow-kind", StringComparison.Ordinal) < html.IndexOf("Child recipe", StringComparison.Ordinal));

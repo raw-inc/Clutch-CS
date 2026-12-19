@@ -185,7 +185,7 @@ public sealed class H26xRtpAssembler : IDesktopRtpAssembler
         int type = hevc ? (nal[0] >> 1) & 63
                         : nal[0] & 31;
         bool invalid = hevc ? nal.Length < 2 || (nal[1] & 7) == 0 || 47 < type
-                            : type is < 1 or > 23;
+                            : type < 1 || 23 < type;
         if (invalid || (nal[0] & 0x80) != 0 || buffer.Length - length < nal.Length + 4)
         {
             return false;
@@ -194,7 +194,7 @@ public sealed class H26xRtpAssembler : IDesktopRtpAssembler
         length += 4;
         nal.CopyTo(buffer.Span[length..]);
         length += nal.Length;
-        keyFrame |= hevc ? type is >= 16 and <= 21
+        keyFrame |= hevc ? 16 <= type && type <= 21
                          : type == 5;
         return true;
     }

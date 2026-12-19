@@ -48,8 +48,7 @@ internal sealed class FleetPeerUpdater(IFleetUpdateRemote remote)
     // 抑制理由: factoryが返す一試行のtransportはfinallyでIAsyncDisposableを確認して解放します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "一試行のtransportはfinallyで非同期解放します。")]
     internal async Task<FleetUpdatePeerProgress> UpdateAsync(FleetUpdateRequest request, FleetUpdatePeerProgress progress,
-        Func<FleetUpdatePeerProgress, Task<bool>> save, CancellationToken cancellationToken = default)
-    {
+        Func<FleetUpdatePeerProgress, Task<bool>> save, CancellationToken cancellationToken = default){
         FleetUpdateTarget target = progress.Target;
         for (int attempt = 1; attempt <= request.Release.MaximumAttempts; attempt++)
         {

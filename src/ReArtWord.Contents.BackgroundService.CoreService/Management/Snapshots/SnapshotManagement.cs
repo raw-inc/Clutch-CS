@@ -21,6 +21,7 @@ internal static class SnapshotManagement
             }
             return await SnapshotListing.ReadAsync(service, query, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("snapshots.scope", async (value, cancellation) => await service.Snapshots.ExpandScopeAsync(ManagementRegistry.Body<SnapshotScopeRequest>(value), cancellation).ConfigureAwait(false));
         registry.Read("snapshots.prepare", async (value, cancellation) => await service.Snapshots.PrepareRestoreAsync(ManagementRegistry.Body<SnapshotRestoreRequest>(value), cancellation).ConfigureAwait(false));
         registry.Write("snapshots.resolve", async (value, cancellation) => await service.Snapshots.ResolveDraftAsync(ManagementRegistry.Body<SnapshotDraftResolution>(value), cancellation).ConfigureAwait(false));
@@ -30,12 +31,14 @@ internal static class SnapshotManagement
             SnapshotCaptureRequest request = ManagementRegistry.Body<SnapshotCaptureRequest>(value);
             return await service.Snapshots.CaptureAsync(request, cancellation).ConfigureAwait(false);
         });
+
         registry.Write("snapshots.restore", async (value, cancellation) => await service.Snapshots.RestoreAsync(ManagementRegistry.Body<SnapshotRestoreRequest>(value), cancellation).ConfigureAwait(false));
         registry.Write("snapshots.recover", async (value, cancellation) => await service.Snapshots.RecoverAsync(ManagementRegistry.Body<SnapshotRestoreRequest>(value), cancellation).ConfigureAwait(false));
         registry.Read("snapshots.captures", async (value, cancellation) => new
         {
             operationId = ManagementRegistry.OperationId(value), result = await service.Snapshots.GetCaptureOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false),
         });
+
         registry.Read("snapshots.restores", async (value, cancellation) => await service.Snapshots.GetRestoreOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));
         registry.Read("files.operations", async (value, cancellation) => await service.FileTransactions.Transactions.GetOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));
         registry.Write("files.recover", async (value, cancellation) => await service.FileTransactions.Transactions.RecoverAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));

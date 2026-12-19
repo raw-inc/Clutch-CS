@@ -13,7 +13,7 @@ internal sealed class SqliteConnectionLifetime : IDisposable
     /// <summary>ローカル固定ディスクでは、確定時の同期を維持してWALを使用します。</summary>
     internal static void EnableLocalJournal(string path)
     {
-        if ((OperatingSystem.IsWindows() && Path.GetPathRoot(path)!.StartsWith('\\'))
+        if ((OperatingSystem.IsWindows() && Path.GetPathRoot(path)!.StartsWith('\\', StringComparison.Ordinal))
             || new DriveInfo(Path.GetDirectoryName(path)!).DriveType != DriveType.Fixed)
         {
             return;

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.JSInterop;
+using ReArtWord.Contents.BackgroundService.Client.Services;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Operations.Journal;
@@ -11,7 +12,7 @@ internal sealed class OperationJournalStorage(IJSRuntime script)
     /// <returns>端末に保存した操作記録です。</returns>
     internal async Task<IReadOnlyList<OperationRecord>> ReadAsync(CancellationToken cancellationToken = default)
     {
-        string text = await script.InvokeAsync<string>("contentsOperationStore.read", cancellationToken).ConfigureAwait(false);
+        string text = await BrowserStorageInterop.InvokeAsync<string>(script, "contentsOperationStore.read", [], cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize<IReadOnlyList<OperationRecord>>(text, ContractJson.Options) ?? [];
     }
 
@@ -32,7 +33,7 @@ internal sealed class OperationJournalStorage(IJSRuntime script)
     private async Task<OperationRecord> WriteAsync(OperationRecord item, string mode, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(item);
-        string text = await script.InvokeAsync<string>("contentsOperationStore.write", cancellationToken, JsonSerializer.Serialize(item, ContractJson.Options), mode).ConfigureAwait(false);
+        string text = await BrowserStorageInterop.InvokeAsync<string>(script, "contentsOperationStore.write", [JsonSerializer.Serialize(item, ContractJson.Options), mode], cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize<OperationRecord>(text, ContractJson.Options)!;
     }
 }

@@ -30,6 +30,7 @@ internal static class ConflictOperationalMerge
             LogRetention = Select(baseline.Settings.LogRetention, versions.Select(version => version.Settings.LogRetention), "LogRetention", unresolved),
             DataRetention = Select(baseline.Settings.DataRetention, versions.Select(version => version.Settings.DataRetention), "DataRetention", unresolved),
         };
+
         Dictionary<string, IReadOnlyList<string>> groups = new(StringComparer.Ordinal);
         foreach (string key in baseline.Settings.HostGroups.Keys.Concat(versions.SelectMany(version => version.Settings.HostGroups.Keys)).Distinct(StringComparer.Ordinal))
         {

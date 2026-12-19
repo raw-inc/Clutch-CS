@@ -35,6 +35,7 @@ public sealed class ServiceReadinessTests
                 throw new IOException("The activation cannot be read.");
             }
         };
+
         Assert.Equal(EOutcome.Unknown, (await peer.Runtime.Readiness.InitializeOperationalAsync(true, reconcileOnly: true)).Outcome);
         Assert.Equal(revision, peer.Runtime.Operational.Capture()!.Revision);
         Assert.True(await peer.Runtime.Readiness.CheckAsync());

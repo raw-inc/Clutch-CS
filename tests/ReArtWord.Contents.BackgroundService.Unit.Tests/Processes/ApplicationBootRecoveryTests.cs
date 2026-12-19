@@ -140,6 +140,7 @@ public sealed class ApplicationBootRecoveryTests
         ProcessScheduleCursor cursor = entry.Value!.Json.Deserialize<ProcessScheduleCursor>(ContractJson.Options)!;
         ProcessScheduleCursor accepted = cursor with { BootId = fixture.Boot!.Value.Id, After = fixture.Clock.GetUtcNow(),
             ScheduledAt = fixture.Clock.GetUtcNow(), Outcome = EOutcome.Unknown, Reason = "process.scheduleUnconfirmed" };
+
         Assert.Equal(EOutcome.Succeeded, await fixture.Storage.Repository.WriteLocalSnapshotAsync(entry.Scope, entry.Key, ContractJson.ToValue(accepted)));
         for (int attempt = 0; attempt < 2; attempt++)
         {
