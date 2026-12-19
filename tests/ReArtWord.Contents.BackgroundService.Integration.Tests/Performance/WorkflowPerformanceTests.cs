@@ -101,6 +101,7 @@ public sealed class WorkflowPerformanceTests(ITestOutputHelper output)
         }
         WriteReport(cluster, "parallel-download", new { payloadBytes, parallel, itemsPerWorkflow, concurrency, shots, rounds,
             files = expected.Count, presentFiles = expected.Count(item => File.Exists(item.Path)), requests = server.Requests, elapsed, samples });
+
         Assert.Equal(expected.Count, server.Requests);
         foreach ((string path, string key) in expected)
         {

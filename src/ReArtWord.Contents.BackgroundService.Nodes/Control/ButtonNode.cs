@@ -40,6 +40,7 @@ public sealed class ButtonNode : IActionNode
             ["value"] = (NodeSupport.Input(context) ?? NodeValue.Null).Copy(),
             ["start"] = NodeValue.FromObject(true),
         };
+
         foreach ((string name, NodeValue value) in context.Inputs.Where(pair => 1 < ButtonValuePorts.Index(pair.Key)))
         {
             outputs.Add(name, value.Copy());

@@ -31,6 +31,7 @@ public sealed class FileTransferQueueTests
             BytesCopied = 3,
             TotalBytes = 10
         };
+
         FileTransferJob finished = pending with
         {
             Request = request with
@@ -41,6 +42,7 @@ public sealed class FileTransferQueueTests
             BytesCopied = 10,
             TotalBytes = 10
         };
+
         await journal.SaveAsync([pending, running, finished]).ConfigureAwait(true);
         FileTransferJob[] restored = await journal.LoadAsync().ConfigureAwait(true);
         Assert.Equal("Queued", restored[0].State);

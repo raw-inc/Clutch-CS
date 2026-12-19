@@ -38,6 +38,7 @@ public sealed class TransportShutdownTests
             await release.Task.ConfigureAwait(false);
             completed = true;
         };
+
         receiver.Start();
         WireMessage message = new(Guid.NewGuid(), cluster, "sender", senderId, "probe", "receiver", null, JsonSerializer.SerializeToElement(new { })) { TargetInstanceId = receiverId };
         Task stopping = Task.CompletedTask;

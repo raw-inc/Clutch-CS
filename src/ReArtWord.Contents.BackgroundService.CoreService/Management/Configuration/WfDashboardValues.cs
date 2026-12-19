@@ -125,6 +125,7 @@ internal sealed class WfDashboardValues(WorkflowStore workflows, NodeRegistry re
             Nodes = stored.Definition.Nodes.Select(item => string.Equals(item.Id, node.Id, StringComparison.Ordinal) ? edited
                                                                                                                      : item).ToArray(),
         };
+
         return new(new(request.OperationId, definition, stored.Revision, stored.ActivationPolicy), []);
     }
 

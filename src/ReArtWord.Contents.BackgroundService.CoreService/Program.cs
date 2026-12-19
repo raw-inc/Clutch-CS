@@ -34,8 +34,6 @@ internal static class Program
     // 抑制理由: エントリポイントで全所有資源をawait usingし、初期化例外を秘密を含まない起動結果へ変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期コンテキストのないエントリポイントでawait usingによりHost・ログ・通信の終了を確認します。"),
      SuppressMessage("Design", "CA1031", Justification = "最上位だけで障害を終了コードへ変換し、設定や秘密を含み得る例外本文を出力しません。"),
-     SuppressMessage("SourceQuality", "RAW510", Justification = "C#の実行エントリポイントMainはCancellationToken引数を追加できません。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C#の実行エントリポイントMainはAsync接尾辞へ変更できません。"),
      SuppressMessage("SourceQuality", "RAW141", Justification = "標準GenericHostをIAsyncDisposableへ渡し、直後のawait usingで非同期サービスの解放まで確認します。"),
      SuppressMessage("Reliability", "CA2000", Justification = "ログinstanceをDIへ渡しますが所有権はMainにあり、await usingで実際の非同期解放を必ず待ちます。")]
     private static async Task<int> Main(string[] args)
@@ -165,6 +163,7 @@ internal static class Program
                 return new Infrastructure.Configuration.Archives.ClusterArchiveService(configuration.DataDirectory, repository, cluster,
                     runtime.Workflows, runtime.Operational, log);
             });
+
             builder.Services.AddSingleton<ArchiveManagement>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<ArchiveManagement>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<SetupManagement>());

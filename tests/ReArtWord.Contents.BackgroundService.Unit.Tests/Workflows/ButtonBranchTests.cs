@@ -29,6 +29,7 @@ public sealed class ButtonBranchTests
             received.Add(context);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition();
         CompilationResult compiled = fixture.Compiler.Compile(definition);
@@ -63,6 +64,7 @@ public sealed class ButtonBranchTests
             delivered.Enqueue((context.Inputs["address"].GetString()!, context.Inputs["value"].Json.GetProperty("address").GetString()!));
             return NodeResult.Success();
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
         CompiledWorkflow plan = ValueMergeFixture.Compile(fixture, Definition());
@@ -96,6 +98,7 @@ public sealed class ButtonBranchTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition();
         definition = definition with { Wires = definition.Wires.Where(wire => !(wire.ToNode is "packet" && wire.ToPort is "address")).ToArray() };

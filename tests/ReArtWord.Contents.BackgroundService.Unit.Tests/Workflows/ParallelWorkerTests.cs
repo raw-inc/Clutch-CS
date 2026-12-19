@@ -31,6 +31,7 @@ public sealed class ParallelWorkerTests
             release.Wait();
             return NodeResult.Success(context.Inputs["value"]);
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         Task<ExecutionReport> execution = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition("[1,2]", parallel: true)));
         try

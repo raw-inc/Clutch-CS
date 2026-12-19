@@ -185,6 +185,7 @@ internal static class StructuredDataCodec
             HasHeaderRecord = false,
             IgnoreBlankLines = false,
         });
+
         List<string[]> rows = [];
         while (parser.Read())
         {

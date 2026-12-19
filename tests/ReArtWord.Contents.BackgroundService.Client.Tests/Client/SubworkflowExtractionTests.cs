@@ -68,6 +68,7 @@ public sealed class SubworkflowExtractionTests
             Assert.Equal("success", wire.When);
             Assert.Null(wire.Path);
         });
+
         SubworkflowField result = Assert.Single(contract.Outputs, field => string.Equals(field.Name, outgoing[0].FromPort, StringComparison.Ordinal));
         WireDefinition resultWire = Assert.Single(plan.Recipe.Wires, wire => string.Equals(wire.ToNode, result.NodeId, StringComparison.Ordinal));
         Assert.Equal("failure", resultWire.When);

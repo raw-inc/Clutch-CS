@@ -35,6 +35,7 @@ public sealed class SetupOperationOwnershipTests
             Assert.Equal(EOutcome.Unknown, result!.Outcome);
             Assert.False(result.Finished);
         });
+
         Assert.False(File.Exists(Path.Combine(directory, "result.json")));
         Assert.Equal(ContractJson.Hash(job), await File.ReadAllTextAsync(Path.Combine(directory, "started")));
         Assert.Empty(Directory.EnumerateFiles(directory, "*.tmp"));
@@ -165,6 +166,7 @@ public sealed class SetupOperationOwnershipTests
             Assert.Equal(EOutcome.Unknown, result.Outcome);
             Assert.False(result.Finished);
         });
+
         Assert.False(File.Exists(Path.Combine(directory, "result.json")));
         Assert.False(Directory.Exists(job.Settings.Root));
         Assert.Equal(ContractJson.Hash(job), await File.ReadAllTextAsync(Path.Combine(directory, "started")));

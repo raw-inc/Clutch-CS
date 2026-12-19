@@ -100,6 +100,7 @@ public sealed class SettingDisplayTests
                 [nameof(SchemaFields.Settings)] = settings,
                 [nameof(SchemaFields.Inputs)] = new PortDescriptor[] { new("method", EPortValueKind.Json, OverridesSetting: "method") },
             };
+
             HtmlRootComponent output = await renderer.RenderComponentAsync<SchemaFields>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             return output.ToHtmlString();
         }).ConfigureAwait(true);
@@ -155,6 +156,7 @@ public sealed class SettingDisplayTests
                 [nameof(SchemaFields.Settings)] = settings,
                 [nameof(SchemaFields.Inputs)] = new PortDescriptor[] { new("method", EPortValueKind.Json, OverridesSetting: "method") },
             };
+
             HtmlRootComponent output = await renderer.RenderComponentAsync<SchemaFields>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             return output.ToHtmlString();
         }).ConfigureAwait(true);

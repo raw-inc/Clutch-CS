@@ -40,10 +40,12 @@ public sealed class IterationValueLifetimeTests
             received.AddOrUpdate(observed, 1, (_, count) => count + 1);
             return NodeResult.Success(NodeValue.FromObject(observed));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = IterationTests.Definition(JsonSerializer.Serialize(Enumerable.Range(0, 500)), parallel);
         definition = definition with { Nodes = [.. definition.Nodes, WorkflowFixture.Definition("consume")],
             Wires = [new("each", "item", "body", "value"), new("body", "value", "consume", "value"), new("each", "loop", "end", "loop"), new("consume", "value", "end", "value")] };
+
         if (parallel)
         {
             string start = "each";
@@ -91,6 +93,7 @@ public sealed class IterationValueLifetimeTests
             seen.Add(value);
             return NodeResult.Success();
         });
+
         WorkflowFixture fixture = new(new ForEachNode(), new ValueMergeNode(), probe);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         NodeDefinition loop = WorkflowFixture.Definition("loop", IterationNodeTypes.ForEach) with { Inputs = new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(elements) } };

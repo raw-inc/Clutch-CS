@@ -17,8 +17,7 @@ internal static class ConflictResolutionChanges
     /// <summary>新内容による変更範囲を通常保存と同じ規則で確認します。</summary>
     /// <returns>保護を含む変更、復元中ならnullです。</returns>
     internal static async Task<IReadOnlyList<DurableMutation>?> CreateAsync(StateConflict conflict, NodeValue? value, IReadOnlyList<string> versions,
-        IDurableRepository repository, PeerCluster cluster, CancellationToken cancellationToken = default)
-    {
+        IDurableRepository repository, PeerCluster cluster, CancellationToken cancellationToken = default){
         List<DurableMutation> changes = [new(conflict.Scope, conflict.Key, null, value, versions.Order(StringComparer.Ordinal).ToArray())];
         SnapshotEditProtection protection = new(repository, cluster);
         bool definition = conflict.Scope is "workflows" or "workflow.activation";

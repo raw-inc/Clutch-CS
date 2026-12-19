@@ -43,6 +43,7 @@ public sealed class NodeCancellationIntentTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         ManagementTransport.AdmissionTestClock clock = new();
         DateTimeOffset sourceNow = clock.GetUtcNow();
@@ -73,6 +74,7 @@ public sealed class NodeCancellationIntentTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(false);
         RemoteExecutionRequest request = Request(fixture, DateTimeOffset.UtcNow.AddMinutes(1));
         Assert.True(await fixture.Executor.RequestCancellationAsync(request.Id, request.ExpiresAt));
@@ -103,6 +105,7 @@ public sealed class NodeCancellationIntentTests
                 return NodeResult.Failure("test.cancelled", "実停止確認", EOutcome.Cancelled);
             }
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(false);
         TestClock clock = new();
         NodeExecutor executor = new(fixture.Registry, fixture.Peers, fixture.Sources, fixture.Safety, timeProvider: clock);

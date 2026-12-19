@@ -85,9 +85,11 @@ public sealed class CSharpSourcePerformanceTests(ITestOutputHelper output)
                     return process.Id == pid && !process.HasExited;
                 }
             });
+
             measurements.Add(new { count, bytesPerItem = 16384, milliseconds = watch.Elapsed.TotalMilliseconds, allocatedBytes,
                 cpuMilliseconds = after.CpuMilliseconds - before.CpuMilliseconds, processWriteBytes = after.WriteBytes - before.WriteBytes,
                 gen0 = GC.CollectionCount(0) - collections[0], gen1 = GC.CollectionCount(1) - collections[1], gen2 = GC.CollectionCount(2) - collections[2], before, after, worker });
+
             await File.WriteAllTextAsync(Path.Combine(root, "source-growth.json"), JsonSerializer.Serialize(measurements), deadline.Token).ConfigureAwait(true);
             output.WriteLine(FormattableString.Invariant($"count={count}, elapsed={watch.Elapsed.TotalMilliseconds:F1}ms, allocated={allocatedBytes}"));
         }

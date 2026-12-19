@@ -19,6 +19,7 @@ public sealed class ExecutionPortContractTests
             objectMode = "manual",
             objectType = new { type = "object", properties = Enumerable.Range(0, 96).ToDictionary(index => "field" + index, _ => new { type = "string" }) },
         });
+
         NodeDefinition node = new("expand", descriptor.Type, settings);
         NodeDescriptor editor = ConfiguredNodePorts.Resolve(descriptor, node)!;
         NodeDescriptor execution = ConfiguredNodePorts.ResolveExecution(descriptor, node)!;

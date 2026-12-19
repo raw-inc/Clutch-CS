@@ -68,6 +68,7 @@ public sealed class IfElseTests
             calls.Enqueue((context.NodeId, context.Inputs["value"].Json.GetInt32(), context.Inputs["number"].Json.GetBoolean()));
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         string type = parallel ? "control.parallelForEach"
                                : "control.forEach";

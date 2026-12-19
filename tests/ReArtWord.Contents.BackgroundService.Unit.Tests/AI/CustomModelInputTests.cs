@@ -108,6 +108,7 @@ public sealed class CustomModelInputTests
             ["model"] = saved,
             ["outputPath"] = Path.Combine(files.Root, "generated" + extension),
         };
+
         foreach ((string name, object value) in new (string, object)[] { ("voice", "fixture_voice"), ("workspaceId", "fixture-workspace"), ("duration", 2), ("size", "1280*720") })
         {
             if (properties.TryGetProperty(name, out _))

@@ -30,6 +30,7 @@ public sealed class WorkflowSummaryReadTests
             WorkflowListSummary item = new("flow/?", "selected", "revision-" + count, "active", DateTimeOffset.UtcNow, 1000, true, "id");
             return Reply(new([item], null));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         Assert.Equal("revision-1", (await WorkflowReader.ReadSummaryAsync(api, "flow/?").ConfigureAwait(true)).SavedRevision);

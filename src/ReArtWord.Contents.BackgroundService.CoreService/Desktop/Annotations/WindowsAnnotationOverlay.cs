@@ -119,6 +119,7 @@ internal sealed class WindowsAnnotationOverlay : IDisposable
             Size = (uint)Marshal.SizeOf<WindowsTrayNative.WindowClass>(), Name = ClassName,
             Instance = WindowsTrayNative.GetModuleHandleW(null), Procedure = Marshal.GetFunctionPointerForDelegate(procedure),
         };
+
         ushort atom = WindowsTrayNative.RegisterClassUnsafe(ref definition);
         if (atom == 0)
         {

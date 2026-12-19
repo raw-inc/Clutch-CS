@@ -167,8 +167,7 @@ internal sealed class SyncExportStore : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "作成した接続をExportで所有します。"),
      System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "作成した接続の所有権をExportへ渡します。")]
     private async Task<SyncManifest> CreateCoreAsync(PeerInfo target, bool inventory, SyncInventoryRequest? known, SyncPreparedExport? prepared, bool retirementRanges,
-        RepositorySnapshot? supplied = null, string? phase = null, SyncTiming? inherited = null, SyncLifetime? limit = null, CancellationToken cancellationToken = default)
-    {
+        RepositorySnapshot? supplied = null, string? phase = null, SyncTiming? inherited = null, SyncLifetime? limit = null, CancellationToken cancellationToken = default){
         await CleanupAsync(cancellationToken).ConfigureAwait(false);
         if (known is not null)
         {

@@ -38,6 +38,7 @@ public sealed class WorkflowDebugService
             TimeSpan remaining = request.Admission?.ForDeadline(arm.ExpiresAt).Remaining ?? WorkflowDebugArm.Lifetime;
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(recorder.Prepare(arm, remaining))));
         });
+
         cluster.RegisterRuntimeHandler(ClaimKind, (request, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded,
             NodeValue.FromObject(Claim(request.Payload.Json.Deserialize<ClaimRequest>()!)))));
         cluster.RegisterRuntimeHandler(CancelKind, (request, _) =>
@@ -45,6 +46,7 @@ public sealed class WorkflowDebugService
             recorder.Cancel(request.Payload.Json.GetGuid());
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
         });
+
         cluster.RegisterInspection(ReadKind, (request, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded,
             NodeValue.FromObject(recorder.Read(request.Payload.Json.Deserialize<WorkflowDebugQuery>()!)))));
     }

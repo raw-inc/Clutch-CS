@@ -127,8 +127,7 @@ internal sealed class RequestExecutor
     /// <summary>管理専用受付と通常ノードの参加条件を混同せず永続受付へ渡します。</summary>
     /// <returns>元操作記録または今回の実行結果です。</returns>
     public Task<ClusterResponse> ExecutePeerAsync(ClusterRequest request, ReArtWord.Contents.BackgroundService.Contracts.Cluster.EPeerStatus status, Guid instanceId, bool localCaller,
-        Func<ClusterRequest, bool>? detachedAllowed, bool managementEnabled, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, bool>? detachedAllowed, bool managementEnabled, CancellationToken cancellationToken = default){
         if (!string.Equals(request.TargetPeerId, localPeerId, StringComparison.Ordinal))
         {
             return Task.FromResult(new ClusterResponse(EOutcome.NotExecuted, Reason: "Cluster.TargetNotReady"));

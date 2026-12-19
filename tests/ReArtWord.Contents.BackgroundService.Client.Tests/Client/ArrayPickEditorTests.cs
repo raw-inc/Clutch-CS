@@ -22,6 +22,7 @@ public sealed class ArrayPickEditorTests
         {
             ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>("{\"A\":1,\"B\":2}")), ["index"] = NodeValue.FromObject(1),
         });
+
         GraphTypeInference inference = new(new("flow", "Selection", [pick], []), [Describe(type)]);
         GraphPortPresentation output = inference.Port("pick", "value", true);
         Assert.Equal("object", output.InferredType);
@@ -38,6 +39,7 @@ public sealed class ArrayPickEditorTests
         {
             ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>("[42,\"text\"]")), ["index"] = NodeValue.FromObject(1),
         });
+
         NodeDefinition random = new("random", "math.random", settings);
         NodeDefinition randomPick = new("randomPick", "data.randomPick", settings, new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>("[1,2]")) });
         NodeDescriptor[] catalog = [Describe("data.pick"), Describe("data.randomPick"), Describe("math.random")];

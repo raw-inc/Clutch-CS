@@ -21,6 +21,7 @@ public sealed class CollectionNodeTests
             ["left"] = Value("""[{"id":1},{"id":2},{"id":null}]"""),
             ["right"] = Value("""[{"id":1,"v":"a"},{"id":1,"v":"b"},{"id":3}]"""),
         };
+
         NodeResult result = await new CollectionNode("join").ExecuteAsync(NodeTestContext.Create("""{"leftPath":"/id","rightPath":"/id","kind":"full"}""", extra: inputs)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         JsonElement rows = result.Outputs["value"].Json;

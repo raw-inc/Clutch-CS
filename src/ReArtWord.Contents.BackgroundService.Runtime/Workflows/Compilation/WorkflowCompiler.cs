@@ -197,8 +197,7 @@ public sealed class WorkflowCompiler
         WorkflowIssues.AddIf(issues,
             implementation.Descriptor.Inputs.Any(port => SettingsBinding.IsPort(port.Name)),
             "settings.port.reserved", "設定接続の予約prefixを通常入力に宣言できません。", node.Id);
-        WorkflowIssues.AddIf(issues,
-            !Enum.IsDefined(node.Overlap),
+        WorkflowIssues.AddIf(issues, !Enum.IsDefined(node.Overlap),
             "node.overlap", "重複実行方針が定義されていません。", node.Id);
         WorkflowIssues.AddIf(issues,
             node.Safety is not null && (!Enum.IsDefined(node.Safety.Inputs) || (node.Safety.Confirmation is not null && !Enum.IsDefined(node.Safety.Confirmation.Value))),
@@ -253,8 +252,7 @@ public sealed class WorkflowCompiler
                 && !(output.Kind == ENodeKind.Source && string.Equals(wire.FromPort, SourcePort, StringComparison.Ordinal))
                 && !output.Outputs.Any(port => string.Equals(port.Name, wire.FromPort, StringComparison.Ordinal)),
             "wire.output", "出力ポートが存在しません。", from.Id, wire.FromPort);
-        WorkflowIssues.AddIf(issues,
-            !HasInput(input, wire.ToPort),
+        WorkflowIssues.AddIf(issues, !HasInput(input, wire.ToPort),
             "wire.input", "入力ポートが存在しません。", to.Id, wire.ToPort);
         WorkflowIssues.AddIf(issues,
             wire.When is null || (!CommonRoutes.Contains(wire.When) && !output.Routes.Contains(wire.When, StringComparer.Ordinal)

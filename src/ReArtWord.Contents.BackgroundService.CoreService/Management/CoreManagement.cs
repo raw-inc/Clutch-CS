@@ -39,11 +39,13 @@ internal static class CoreManagement
             await service.Sources.ReconcileAsync(cancellation).ConfigureAwait(false);
             return new { status = service.Status };
         });
+
         registry.Write("cluster.rejoin", async (_, cancellation) =>
         {
             await service.Cluster.RejoinAsync(cancellation).ConfigureAwait(false);
             return new { status = service.Status };
         });
+
         registry.Read("operations.read", async (value, cancellation) => await service.Cluster.GetOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));
         registry.Read("secrets.list", async (_, cancellation) => await service.Secrets.ListNamesAsync(cancellation).ConfigureAwait(false));
         registry.Write("secrets.set", (value, cancellation) => SetSecretAsync(ManagementRegistry.Body<SecretChangeRequest>(value), service, log, cancellation));

@@ -98,6 +98,7 @@ public sealed class ConflictFormTests
             string body = JsonSerializer.Serialize(new { saved = new { outcome = "succeeded" }, shared = new { outcome = "succeeded" }, activation = new { outcome = "succeeded" }, issues = Array.Empty<object>() });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://127.0.0.1") };
         OperationJournal journal = new(new(client), new(browser));
         Guid id = Guid.NewGuid();

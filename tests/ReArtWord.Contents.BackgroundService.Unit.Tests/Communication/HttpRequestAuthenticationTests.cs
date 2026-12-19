@@ -37,6 +37,7 @@ public sealed class HttpRequestAuthenticationTests
             ["url"] = "http://127.0.0.1:" + ((IPEndPoint)server.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/test",
             ["method"] = "GET", ["secretHeader"] = header, ["secretScheme"] = prefix,
         };
+
         if (mode is not null)
         {
             values.Add("authentication", mode);

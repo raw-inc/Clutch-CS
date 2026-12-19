@@ -59,6 +59,7 @@ public sealed class ReplicationPreparationCapabilityTests
                 }
                 await remote.SendAsync(WireMessage.Reply(message, "remote", instance, JsonSerializer.SerializeToElement(result)), token).ConfigureAwait(false);
             };
+
             remote.Initialize(network);
             remote.Start();
             PeerInfo target = new("remote", instance, "remote-host", "127.0.0.1", port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);

@@ -41,6 +41,7 @@ public sealed class ConcurrencyScopeTests
             }, .. inside.Nodes.Select(node => node with { Inputs = null }), WorkflowFixture.Definition("each-end", IterationNodeTypes.End)],
             Wires = [.. inside.Wires, new("each", "item", "limit", "value"), new("each", "loop", "each-end", "loop"), new("end", "value", "each-end", "value")],
         };
+
         using CancellationTokenSource cancellation = new();
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: cancellation.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(running, cancellation).ConfigureAwait(true);
@@ -81,6 +82,7 @@ public sealed class ConcurrencyScopeTests
             Nodes = [.. source.Nodes, WorkflowFixture.Definition("merge", ValueMergePorts.NodeType)],
             Wires = [new("limit", "value", "merge", "input1"), new("merge", "value", "body", "value")],
         };
+
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: timeout.Token);
         try
         {
@@ -151,6 +153,7 @@ public sealed class ConcurrencyScopeTests
             Assert.Equal(Guid.Empty, snapshot.Session!.ScopeId);
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.ConcurrencyLimiter = limiter;
         fixture.Engine.CompleteProgress = (session, _, _) =>
@@ -158,6 +161,7 @@ public sealed class ConcurrencyScopeTests
             store.CompleteProgress(session);
             return Task.CompletedTask;
         };
+
         WorkflowDefinition source = ConcurrencyWorkflowTests.Definition(false);
         WorkflowDefinition definition = source with
         {
@@ -167,6 +171,7 @@ public sealed class ConcurrencyScopeTests
             }],
             Wires = [new("limit", "value", "progress", "current"), new("limit", "value", "body", "value")],
         };
+
         using CancellationTokenSource cancellation = new(TimeSpan.FromSeconds(10));
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: cancellation.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(running, cancellation).ConfigureAwait(true);

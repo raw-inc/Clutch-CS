@@ -146,6 +146,7 @@ public sealed class ResourceSelectionClockTests : IDisposable
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded,
                 NodeValue.FromObject(new ResourceSelectionSnapshot(sample, sourceNow))));
         });
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
         await receiver.StartAsync(timeout.Token);
         await source.StartAsync(timeout.Token);

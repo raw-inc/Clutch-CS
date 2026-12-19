@@ -213,6 +213,7 @@ internal sealed class DesktopTrayPresence : IAsyncDisposable
             Size = (uint)Marshal.SizeOf<WindowsTrayNative.WindowClass>(), Name = name,
             Instance = WindowsTrayNative.GetModuleHandleW(null), Procedure = Marshal.GetFunctionPointerForDelegate(procedure),
         };
+
         ushort atom = WindowsTrayNative.RegisterClassUnsafe(ref definition);
         if (atom == 0)
         {

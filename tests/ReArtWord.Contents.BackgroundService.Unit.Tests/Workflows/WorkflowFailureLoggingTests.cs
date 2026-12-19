@@ -33,6 +33,7 @@ public sealed class WorkflowFailureLoggingTests
             }
             return ValueTask.FromResult(NodeResult.Failure("value.configuration", "Configuration only", EOutcome.NotExecuted));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, log: log);
         NodeDefinition[] nodes = [.. Enumerable.Range(0, 32).Select(index => WorkflowFixture.Definition("configuration-" + index)), WorkflowFixture.Definition("send")];
@@ -68,6 +69,7 @@ public sealed class WorkflowFailureLoggingTests
             }
             return Task.FromResult(NodeResult.Failure(ExecutionResultReasons.BranchNotSelected, "Not selected", EOutcome.NotExecuted));
         };
+
         string[] peers = [.. fixture.Peers.Others.Select(peer => peer.PeerId), fixture.Peers.LocalPeerId];
         NodeDefinition[] nodes = Enumerable.Range(0, 20).Select(index => WorkflowFixture.Definition("node-" + index) with { Target = new(EExecutionScope.All, peers) }).ToArray();
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, log: log);
@@ -182,6 +184,7 @@ public sealed class WorkflowFailureLoggingTests
             await cancellation.CancelAsync().ConfigureAwait(false);
             return NodeResult.Failure("fixture.cancelled", "cancelled", EOutcome.Cancelled);
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, log: log);
         CompiledWorkflow plan = fixture.Compiler.Compile(new WorkflowDefinition("workflow", "logging", [WorkflowFixture.Definition("node")], [])).Workflow!;

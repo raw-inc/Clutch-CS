@@ -45,6 +45,7 @@ internal static partial class ProcessOs
             WindowStyle = definition.Launch?.Window switch { EProcessWindowMode.NoWindow => ProcessWindowStyle.Hidden, _ => ProcessWindowStyle.Normal },
             WorkingDirectory = definition.WorkingDirectory,
         };
+
         foreach (string argument in definition.Arguments)
         {
             start.ArgumentList.Add(argument);

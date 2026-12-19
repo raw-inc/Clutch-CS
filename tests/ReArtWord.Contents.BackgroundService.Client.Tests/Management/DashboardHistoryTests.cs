@@ -50,6 +50,7 @@ public sealed class DashboardHistoryTests
             Assert.Equal("workflow", entry.Summary!.WorkflowId);
             Assert.Empty(entry.Summary.Targets);
         });
+
         Assert.Equal("more", result.Cursor);
         Assert.Null(DashboardHistory.Activity(previous, null, now));
     }

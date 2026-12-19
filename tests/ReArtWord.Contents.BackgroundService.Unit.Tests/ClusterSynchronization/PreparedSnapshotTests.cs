@@ -68,6 +68,7 @@ public sealed class PreparedSnapshotTests(ITestOutputHelper output)
         Assert.True(allocated * 4 < legacyBytes, JsonSerializer.Serialize(new { allocated, legacyBytes }));
         output.WriteLine(JsonSerializer.Serialize(new { historyBytes = 32L * 1024 * 1024, legacyMilliseconds, legacyBytes, legacyWritten,
             milliseconds, allocatedBytes = allocated, writtenBytes = current.Length }));
+
         await exports.ReleaseAsync(current.Id).ConfigureAwait(true);
     }
 
@@ -288,6 +289,7 @@ public sealed class PreparedSnapshotTests(ITestOutputHelper output)
         {
             MaximumSyncSnapshotBytes = capacity, MaximumSyncSessions = sessions, SyncSessionLifetime = lifetime ?? TimeSpan.FromSeconds(15),
         };
+
         string network = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id;
         return new(peer.Target, repository, options, clock ?? TimeProvider.System, () => new(network, local.Address));
     }

@@ -48,6 +48,7 @@ public sealed class LogSearchSessionTests
             }
             return Task.FromResult<LogQueryResult?>(new([Entry(1)], null, true));
         });
+
         List<ScopedLogEntry> entries = [];
         LogSearchPage page;
         do
@@ -116,6 +117,7 @@ public sealed class LogSearchSessionTests
                 _ => Task.FromResult<LogQueryResult?>(new([], null, false, ["unavailable"]))
             };
         });
+
         LogSearchPage page = await session.NextAsync().ConfigureAwait(true);
         Assert.Equal(good, Assert.Single(page.Entries).Source);
         Assert.Equal([bad.Label], page.UnconfirmedSources);
@@ -134,6 +136,7 @@ public sealed class LogSearchSessionTests
             reads++;
             return Task.FromResult<LogQueryResult?>(new([Entry(1)], "same", true));
         });
+
         LogSearchPage page = await session.NextAsync().ConfigureAwait(true);
         Assert.Single(page.Entries);
         Assert.False(page.Complete);
@@ -158,6 +161,7 @@ public sealed class LogSearchSessionTests
             await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(false);
             return null;
         });
+
         using Task<LogSearchPage> pending = session.NextAsync(cancellation.Token);
         try
         {
@@ -187,6 +191,7 @@ public sealed class LogSearchSessionTests
             Interlocked.Add(ref bytes, query.MaximumBytes);
             return Task.FromResult<LogQueryResult?>(new([], null, true));
         });
+
         LogSearchPage page = await session.NextAsync().ConfigureAwait(true);
         Assert.Equal(80, page.RetrievedSources);
         Assert.InRange(bytes, 1, 2097152);

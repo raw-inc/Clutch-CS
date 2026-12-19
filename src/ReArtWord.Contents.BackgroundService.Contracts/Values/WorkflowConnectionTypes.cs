@@ -24,6 +24,7 @@ public static class WorkflowConnectionTypes
             Wires = [.. document.Wires.Where(current => multiple || !string.Equals(current.ToNode, wire.ToNode, StringComparison.Ordinal)
                 || !string.Equals(current.ToPort, wire.ToPort, StringComparison.Ordinal)), wire],
         };
+
         WorkflowConnectionInspection next = new(proposed, catalog);
         WorkflowConnectionInspection currentInspection = new(document, catalog);
         if (!CanConnect(next, wire))

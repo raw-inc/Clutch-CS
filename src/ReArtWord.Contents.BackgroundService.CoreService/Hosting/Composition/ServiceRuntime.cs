@@ -118,6 +118,7 @@ internal sealed class ServiceRuntime : IAsyncDisposable
             DeactivateHandler = activation.RemoveAsync,
             GetEffective = Sources.GetEffective,
         };
+
         Conflicts = new ClusterConflictService(repository, cluster, Workflows, Operational, Registry);
         cluster.SetConflictReadinessCheck(Conflicts.PrepareAsync);
         Executor.DependencyCheck = Conflicts.GetExecutionProblem;

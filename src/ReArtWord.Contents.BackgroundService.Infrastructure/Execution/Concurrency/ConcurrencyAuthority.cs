@@ -213,8 +213,7 @@ internal sealed class ConcurrencyAuthority(PeerCluster cluster, IDurableReposito
     /// <summary>所有確認の通信を排他外でまとめ、低速なPeerで解放や表示を止めません。</summary>
     /// <returns>受付元の終了を確認できた場合はfalse、未確認ならnullです。</returns>
     private async Task<bool?> RecoverAsync(WorkflowConcurrencyTarget target, ConcurrencyGateQueue queue, WorkflowConcurrencyRequest request,
-        TimeSpan budget, CancellationToken cancellationToken = default)
-    {
+        TimeSpan budget, CancellationToken cancellationToken = default){
         WorkflowConcurrencyRequest[] checking;
         await queue.Changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

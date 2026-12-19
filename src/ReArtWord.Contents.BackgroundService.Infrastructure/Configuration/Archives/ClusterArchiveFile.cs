@@ -23,8 +23,7 @@ public static class ClusterArchiveFile
     // 抑制理由: ZIPと各entryはawait usingで所有し、呼出元のstreamだけを開いたまま返します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "ZIPとentryをawait usingで非同期解放します。")]
     public static async Task<long> WriteAsync(Stream output, ClusterArchiveConfiguration configuration,
-        Func<LogQuery, CancellationToken, Task<LogQueryResult>> readLogs, CancellationToken cancellationToken = default)
-    {
+        Func<LogQuery, CancellationToken, Task<LogQueryResult>> readLogs, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(readLogs);

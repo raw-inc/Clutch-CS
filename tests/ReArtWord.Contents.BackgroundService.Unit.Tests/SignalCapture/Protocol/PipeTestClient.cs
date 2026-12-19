@@ -42,6 +42,7 @@ internal sealed class PipeTestClient : IAsyncDisposable
             UseShellExecute = false,
             CreateNoWindow = true
         };
+
         if (executable is null)
         {
             start.ArgumentList.Add(typeof(WorkerSession).Assembly.Location);

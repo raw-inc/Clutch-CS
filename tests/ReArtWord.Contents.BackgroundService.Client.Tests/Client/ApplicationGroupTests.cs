@@ -77,6 +77,7 @@ public sealed class ApplicationGroupTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http);
         GroupActivator activator = new();

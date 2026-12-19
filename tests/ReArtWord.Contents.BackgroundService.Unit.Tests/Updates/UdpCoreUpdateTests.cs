@@ -110,6 +110,7 @@ public sealed class UdpCoreUpdateTests
             ClusterResponse response = new(EOutcome.Succeeded, NodeValue.FromObject(reply));
             await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
+
         target.Start();
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
         List<ProcessIdentity> owned = [];

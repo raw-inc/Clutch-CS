@@ -61,6 +61,7 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
                 completed.Cancel();
             }
         };
+
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.StopToken, completed.Token, cancellationToken);
         try
         {
@@ -102,8 +103,7 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
     /// <summary>同じNIC/IPの一回の待受を所有し、再開しても受信済み件数は維持します。</summary>
     /// <returns>待受の終了または同一bindingの復旧待ちです。</returns>
     private async Task<NodeResult> RunBindingAsync(NodeSourceContext context, Func<bool> admit, Action complete, CancellationToken completed,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         NodeSettings settings = new(context.Initial.Settings);
         LocalNetworkBinding binding = new(context.Initial.Settings, context.Initial.HostId);
         using NetworkBindingLease lease = new(binding, cancellationToken);
@@ -145,6 +145,7 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
                 connections.Release();
             }
         };
+
         try
         {
             HttpEndpointSet endpoint = new();

@@ -74,6 +74,7 @@ public sealed class UiErrorTests
             requests++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client);
         HttpRequestException error = await Assert.ThrowsAsync<HttpRequestException>(() => api.GetAsync<object>("api/test")).ConfigureAwait(true);

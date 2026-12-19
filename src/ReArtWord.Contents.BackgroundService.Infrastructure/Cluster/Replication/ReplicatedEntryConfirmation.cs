@@ -12,8 +12,7 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
     /// <summary>操作元では全員の確認結果を、受信先では取込済みの同じ確定結果を確認します。</summary>
     /// <returns>指定内容を使用できる保存証拠があるか。競合解消で版だけが変わった場合も内容を照合します。</returns>
     internal async ValueTask<bool> CheckAsync(DurableEntry expected, Guid operationId, IReadOnlyList<PeerInfo> members, bool local,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         DurableReceipt? receipt = null;
         if (!local)
         {

@@ -32,6 +32,7 @@ public sealed class PcValueMergeTests
             requests.Add(request);
             return Task.FromResult(NodeResult.Success());
         };
+
         WorkflowDefinition document = Definition();
         CompilationResult compiled = fixture.Compiler.Compile(document);
         Assert.Empty(compiled.Issues);

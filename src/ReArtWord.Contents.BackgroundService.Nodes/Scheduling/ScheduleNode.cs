@@ -173,6 +173,7 @@ public sealed class ScheduleNode : ISourceNode
                     Schedule = new ScheduledOccurrence(cursor.Key, current.NodeId, context.Initial.ExecutionId, due,
                         Enum.Parse<EScheduleMissedPolicy>(policy ?? "delay", true), TimeSpan.FromMilliseconds(tolerance)) { Allowance = new ScheduleAllowance(current.TimeProvider, allowance, allowance, beforeCalendar, afterCalendar) },
                 };
+
                 NodeResult result;
                 if (missed && (string.Equals(policy, SkipPolicy, StringComparison.Ordinal) || string.Equals(policy, WithinPolicy, StringComparison.Ordinal)))
                 {

@@ -96,8 +96,7 @@ public sealed class SubworkflowButtonProcessTests
     /// <summary>同じ受付IDを追跡し、実行要求を別IDで再送しません。</summary>
     /// <returns>元の実行の完了報告です。</returns>
     private static async Task<ExecutionReport> RunAsync(CorePeer peer, string workflow, string? entry,
-        IReadOnlyDictionary<string, NodeValue>? inputs = null, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? inputs = null, CancellationToken cancellationToken = default){
         WorkflowRunRequest request = new(Guid.NewGuid(), workflow, EntryNodeId: entry, Inputs: inputs);
         WorkflowRunStatus status = await peer.PostAsync<WorkflowRunStatus>("runs.start", request, cancellationToken).ConfigureAwait(false);
         Assert.True(status.Running || status.Outcome == EOutcome.Succeeded, status.Reason);

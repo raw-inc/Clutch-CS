@@ -119,6 +119,7 @@ public sealed class RemoteToolsTests
         {
             Id = Guid.NewGuid()
         };
+
         _ = await ReadAsync<FileTransferJob>(reader, "client/transfers", body: conflict).ConfigureAwait(true);
         await CorePeer.WaitAsync(async token =>
         {
@@ -179,6 +180,7 @@ first, second
             Owner = newOwner,
             Data = Convert.ToBase64String(Encoding.UTF8.GetBytes(command))
         };
+
         _ = await ReadAsync<TerminalView>(second, "api/terminal/input", cluster, "a", input).ConfigureAwait(true);
         _ = await ReadAsync<TerminalView>(second, "api/terminal/input", cluster, "a", input).ConfigureAwait(true);
         await CorePeer.WaitAsync(async token => !string.IsNullOrEmpty(await FileObservation.ReadFirstAppendAsync(output, token).ConfigureAwait(true))).ConfigureAwait(true);

@@ -16,8 +16,7 @@ internal static class RuntimePcSelection
     /// <summary>別の実行や過去の保持値を見ず、対応する親フレームだけを使用します。</summary>
     /// <returns>選択した実体または未実行理由です。</returns>
     internal static TargetResolution Resolve(NodeDefinition node, CompiledWorkflow workflow, NodeRegistry registry,
-        Dictionary<string, ExecutionFrame> frames, PcSelectionResolver resolver)
-    {
+        Dictionary<string, ExecutionFrame> frames, PcSelectionResolver resolver){
         try
         {
             WireDefinition[] candidates = workflow.Incoming[node.Id].Where(wire => string.Equals(wire.ToPort, PcSelectionPorts.Execution, StringComparison.Ordinal)).ToArray();

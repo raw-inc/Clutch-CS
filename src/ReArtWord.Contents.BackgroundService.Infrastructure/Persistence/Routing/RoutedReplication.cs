@@ -72,8 +72,7 @@ internal static class RoutedReplication
     /// <summary>保存先の所有確認を既存経路で行い、媒体をまたぐ構成には変更を加えません。</summary>
     /// <returns>耐久保存の結果、または従来経路を使うnullです。</returns>
     internal static async Task<ReplicationStartResult?> TryAsync(RepositoryRoutes routes, ReplicationStart start,
-        Func<Guid, string, IReadOnlyList<string>, CancellationToken, Task<RoutingOwner>> claim, CancellationToken cancellationToken = default)
-    {
+        Func<Guid, string, IReadOnlyList<string>, CancellationToken, Task<RoutingOwner>> claim, CancellationToken cancellationToken = default){
         if (routes.Select(start.Mutations.Concat(start.Initialization).Select(item => item.Scope)) != routes.Default
             || routes.Stores[routes.Default] is not SqliteRepository sqlite)
         {

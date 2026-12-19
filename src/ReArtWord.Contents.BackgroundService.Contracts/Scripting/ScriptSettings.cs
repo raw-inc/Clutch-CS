@@ -144,6 +144,7 @@ public static class ScriptSettings
         {
             Optional = pair.Value.Optional && expected.Arguments.GetValueOrDefault(pair.Key)?.Optional == true,
         }, StringComparer.Ordinal) };
+
         return string.Equals(ContractJson.Hash(expected), ContractJson.Hash(compatible), StringComparison.Ordinal);
     }
 }

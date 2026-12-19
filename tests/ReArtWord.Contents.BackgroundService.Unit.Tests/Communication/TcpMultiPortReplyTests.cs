@@ -36,6 +36,7 @@ public sealed class TcpMultiPortReplyTests
             }
             return ValueTask.CompletedTask;
         });
+
         Task<NodeResult> run = node.RunAsync(source, timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable runLifetime = new TestTaskLifetime(run, timeout).ConfigureAwait(true);
         await listening.Task.WaitAsync(timeout.Token);

@@ -71,6 +71,7 @@ public sealed class PreviewHistoryRenderingTests
             {
                 ["Node"] = node, ["ClusterId"] = "cluster", ["WorkflowId"] = "flow", ["Snapshots"] = snapshots,
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent root = await renderer.RenderComponentAsync<NodePreviewPanel>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             Assert.Equal(0, handler.HistoryReads);
             int expectedChunks = media ? 0
@@ -145,6 +146,7 @@ public sealed class PreviewHistoryRenderingTests
                 ["Node"] = node, ["ClusterId"] = "cluster", ["WorkflowId"] = "flow", ["RuntimeOnly"] = true,
                 ["Snapshots"] = new[] { first, second, first with { Id = Guid.NewGuid(), PeerId = "other", CapturedAt = now.AddSeconds(-1) } },
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent root = await renderer.RenderComponentAsync<NodePreviewPanel>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             string html = root.ToHtmlString();
             Assert.Contains("progress-stack", html, StringComparison.Ordinal);

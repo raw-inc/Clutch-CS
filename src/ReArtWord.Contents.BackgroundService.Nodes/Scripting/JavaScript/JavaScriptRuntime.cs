@@ -16,6 +16,7 @@ internal static class JavaScriptRuntime
             ["NODE_OPTIONS"] = null,
             ["NODE_PATH"] = null,
         };
+
         string prefix = "npm_config_";
         foreach (DictionaryEntry variable in System.Environment.GetEnvironmentVariables())
         {

@@ -65,8 +65,10 @@ public sealed class FileTransactionTests
                     return null;
                 },
             };
+
             return firstNode;
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(false);
         await first.Cluster.StartAsync();
         FileTestPeer second = await FileTestPeer.CreateAsync(id, "second", port, false, node =>
@@ -85,6 +87,7 @@ public sealed class FileTransactionTests
                 },
             };
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(false);
         await second.Cluster.StartAsync();
         await ReadyAsync(first, second);
@@ -153,6 +156,7 @@ public sealed class FileTransactionTests
             controlled = new ControlledFileNode((ICompensableFileNode)node) { FailCapture = captureFailure, BeforeExecution = token => Task.FromResult<NodeResult?>(NodeResult.Failure("test.failed", "failure", failureOutcome)) };
             return controlled;
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(false);
         await second.Cluster.StartAsync();
         await ReadyAsync(first, second);

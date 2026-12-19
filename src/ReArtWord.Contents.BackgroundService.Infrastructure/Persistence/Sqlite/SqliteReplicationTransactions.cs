@@ -27,8 +27,7 @@ internal static class SqliteReplicationTransactions
     /// <summary>既存の比較条件と保存形式を保ち、途中例外では全てをロールバックします。</summary>
     /// <returns>全書込みを確定してから返す、開始と準備の結果です。</returns>
     internal static ReplicationStartResult Write(string path, ReplicationStart start, RoutingOwner? initializationOwner = null,
-        RoutingOwner? preparationOwner = null, CancellationToken cancellationToken = default)
-    {
+        RoutingOwner? preparationOwner = null, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
         RepositoryDocument document = session.Load(start.OperationId, [.. start.Mutations, .. start.Initialization]);

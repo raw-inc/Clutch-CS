@@ -33,6 +33,7 @@ public sealed class ConcatSeparatorTests
             ["input10"] = NodeValue.FromObject(third), ["separator"] = NodeValue.FromObject(separator),
             ["input1"] = NodeValue.FromObject(first), ["input3"] = NodeValue.FromObject(second),
         };
+
         NodeResult result = await new ConcatNode().ExecuteAsync(NodeTestContext.Create(extra: inputs)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(expected, result.Outputs["value"].GetString());
@@ -70,6 +71,7 @@ public sealed class ConcatSeparatorTests
         {
             ["input1"] = PathValues.Create("group"), ["input2"] = PathValues.Create("zone"), ["separator"] = NodeValue.FromObject(separator),
         });
+
         WorkflowDefinition document = new("test", "test", [node], []);
         Assert.Equal(type, new WorkflowTypeInference(document, [new ConcatNode().Descriptor]).PortType(node.Id, "value", true)!.Type);
         NodeValue value = new WorkflowSettingValues(document).Output(node.Id)!;
@@ -95,6 +97,7 @@ public sealed class ConcatSeparatorTests
         {
             ["input1"] = NodeValue.FromObject("group"), ["input2"] = NodeValue.FromObject("zone"),
         });
+
         WorkflowDefinition document = new("test", "test", [source, node], [new("sep", "value", "concat", "separator")]);
         CompilationResult compiled = fixture.Compiler.Compile(document);
         Assert.Empty(compiled.Issues);

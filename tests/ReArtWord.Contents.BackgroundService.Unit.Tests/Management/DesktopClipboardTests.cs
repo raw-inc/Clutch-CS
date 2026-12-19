@@ -67,6 +67,7 @@ public sealed class DesktopClipboardTests
             version++;
             return true;
         });
+
         using MemoryStream stream = new();
         using SemaphoreSlim send = new(1, 1);
         byte[] value = Encoding.UTF8.GetBytes("日本語\r\n🌐");
@@ -107,6 +108,7 @@ public sealed class DesktopClipboardTests
             }
             return false;
         });
+
         clipboard.Configure(true);
         using MemoryStream stream = new();
         using SemaphoreSlim send = new(1, 1);

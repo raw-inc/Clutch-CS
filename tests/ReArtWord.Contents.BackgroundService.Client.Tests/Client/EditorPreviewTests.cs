@@ -73,6 +73,7 @@ public sealed class EditorPreviewTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { snapshot }, options: ContractJson.Options) };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster" };
         EditorPreviews previews = new(api);
@@ -106,6 +107,7 @@ public sealed class EditorPreviewTests
             string peer = Assert.Single(request.Headers.GetValues("X-Contents-Peer"));
             return new NodePreviewSnapshot[] { new(Guid.NewGuid(), "flow", "revision", "preview", peer, DateTimeOffset.UtcNow, "image/png", 100) };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost") };
         ManagementApi api = new(client, new(clock)) { SelectedClusterId = "cluster" };
         EditorPreviews previews = new(api);
@@ -139,6 +141,7 @@ public sealed class EditorPreviewTests
                               : snapshot.Id;
             return new NodePreviewChunk(id, query.Offset, Enumerable.Repeat((byte)42, query.Length).ToArray());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost") };
         EditorPreviews previews = new(new(client));
         if (changed)

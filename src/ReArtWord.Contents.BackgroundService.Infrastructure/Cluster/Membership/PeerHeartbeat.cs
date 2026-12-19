@@ -11,8 +11,7 @@ internal static class PeerHeartbeat
     /// <returns>停止までの生存通知です。</returns>
     // 状態の取得が重ならないよう、次の取得を始める前と監視を終えるときに前回の完了を待ちます。
     internal static async Task RunAsync(TimeSpan interval, TimeProvider clock, Func<CancellationToken, Task> refresh,
-        Func<CancellationToken, Task> publish, Action unavailable, CancellationToken cancellationToken = default)
-    {
+        Func<CancellationToken, Task> publish, Action unavailable, CancellationToken cancellationToken = default){
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         using PeriodicTimer timer = new(interval, clock);
         Task refreshing = Task.CompletedTask;

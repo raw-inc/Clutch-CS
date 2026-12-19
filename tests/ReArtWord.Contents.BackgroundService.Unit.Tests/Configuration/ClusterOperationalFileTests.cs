@@ -190,6 +190,7 @@ public sealed class ClusterOperationalFileTests
                 },
             };
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.Cluster.StartAsync().ConfigureAwait(true);
         IActionNode action = (IActionNode)peer.Registry.Find("file.upsert")!;

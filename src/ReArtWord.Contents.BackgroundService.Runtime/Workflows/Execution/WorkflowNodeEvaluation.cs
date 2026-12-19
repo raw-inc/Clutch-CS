@@ -24,21 +24,10 @@ internal sealed class WorkflowNodeEvaluation(NodeRegistry registry, IPeerDirecto
     /// <summary>同じ一件の必須入力だけで各固定対象を実行します。</summary>
     /// <returns>全対象を含むノード結果です。</returns>
     internal async Task<ExecutionFrame> ExecuteAsync(
-        CompiledWorkflow workflow,
-        NodeDefinition node,
-        TargetResolution target,
-        PcSelectionResolver selection,
-        Task<ExecutionFrame>[] parents,
-        bool entry,
-        IReadOnlyDictionary<string, NodeValue>? entryInputs,
-        bool valueRead,
-        Guid causationId,
-        ClusterOperationalSnapshot? operational,
-        TracePolicy trace,
-        Guid iterationScope,
-        Func<bool> cancelled,
-        CancellationToken cancellationToken = default)
-    {
+        CompiledWorkflow workflow, NodeDefinition node, TargetResolution target, PcSelectionResolver selection,
+        Task<ExecutionFrame>[] parents, bool entry, IReadOnlyDictionary<string, NodeValue>? entryInputs, bool valueRead,
+        Guid causationId, ClusterOperationalSnapshot? operational, TracePolicy trace, Guid iterationScope, Func<bool> cancelled,
+        CancellationToken cancellationToken = default){
         ExecutionFrame[] upstream = await Task.WhenAll(parents).ConfigureAwait(false);
 
         // リンク先tokenへの通知より先に上流の取消結果が届くことがあるため、入力不足を判定する前に呼出元の取消も確認します。
@@ -125,6 +114,7 @@ internal sealed class WorkflowNodeEvaluation(NodeRegistry registry, IPeerDirecto
                 SourceScopes = ownership.Find(causationId)?.SourceScopes,
                 Admission = admission,
             };
+
             string progress = "control.progress";
             if (string.Equals(node.Type, progress, StringComparison.Ordinal) && ownership.Find(causationId)?.Progress is { } lifetime)
             {

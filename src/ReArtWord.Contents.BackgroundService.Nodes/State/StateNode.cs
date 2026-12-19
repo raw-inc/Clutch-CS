@@ -55,6 +55,7 @@ public sealed class StateNode : IActionNode
             Inputs = [new("value", Required: updates) { IsLegacy = !updates && !deduplicates }, new("key", OverridesSetting: "key"), new("expectedVersion") { IsLegacy = !compares }],
             Outputs = Descriptor.Outputs.Select(port => port with { IsLegacy = !available && port.Name is "availability" or "persistenceOutcome" }).ToArray(),
         };
+
         System.Text.Json.Nodes.JsonObject schema = System.Text.Json.Nodes.JsonNode.Parse(Descriptor.SettingsSchema.GetRawText())!.AsObject();
         schema["properties"]!["expectedVersion"]!["x-legacy"] = !compares;
         schema["properties"]!["ttlMilliseconds"]!["x-legacy"] = !deduplicates;

@@ -27,6 +27,7 @@ public sealed class EditorPresenceClockTests
             clock.Advance(TimeSpan.FromSeconds(1));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new[] { view }, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         model.Import(new("workflow", "Unsaved workflow", [], []));

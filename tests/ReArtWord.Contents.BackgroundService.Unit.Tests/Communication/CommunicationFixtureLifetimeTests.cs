@@ -38,6 +38,7 @@ public sealed class CommunicationFixtureLifetimeTests
             }
             return ValueTask.CompletedTask;
         });
+
         Task<NodeResult> running = ((ISourceNode)SocketNodeTests.Find(type)).RunAsync(source, cancellation.Token);
         try
         {

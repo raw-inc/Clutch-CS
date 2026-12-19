@@ -37,6 +37,7 @@ public sealed class BrowserCommandClockTests
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             { Content = JsonContent.Create(sample, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost/") };
         ManagementApi api = new(http, new(browser));
         Guid id = Guid.NewGuid(), instance = Guid.NewGuid();

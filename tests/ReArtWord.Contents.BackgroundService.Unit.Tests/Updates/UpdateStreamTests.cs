@@ -190,6 +190,7 @@ public sealed class UpdateStreamTests
         Exception? error = await Record.ExceptionAsync(() => UpdateStreamPayload.ReceiveAsync(job, Guid.NewGuid(), stream, _ =>
         {
         }));
+
         Assert.True(error is EndOfStreamException or InvalidDataException);
         Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(job.PayloadRoot)!, "stream-*"));
         if (failure != 2)

@@ -44,6 +44,7 @@ public sealed class ClusterArchiveFileTests
                     Assert.Equal("next", query.Cursor);
                     return Task.FromResult(new LogQueryResult([second], null, true));
                 });
+
                 Assert.Equal(reads, count);
             }
             (ClusterArchiveConfiguration actual, long logs) = await ClusterArchiveFile.InspectAsync(path);
@@ -101,6 +102,7 @@ public sealed class ClusterArchiveFileTests
                     Assert.Equal("next", query.Cursor);
                     return Task.FromResult(new LogQueryResult([second], null, true));
                 });
+
                 Assert.Equal(reads, count);
             }
             (ClusterArchiveConfiguration actual, long logs) = await ClusterArchiveFile.InspectAsync(path);

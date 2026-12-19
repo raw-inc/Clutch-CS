@@ -54,6 +54,7 @@ internal static class IterationCompiler
             RecipeInputs = map.Inherited,
             ScopedValueMerges = map.ScopedValueMerges,
         };
+
         IterationPlan plan = new(regions);
         if (issues.Count == 0 && regions.Count != 0)
         {

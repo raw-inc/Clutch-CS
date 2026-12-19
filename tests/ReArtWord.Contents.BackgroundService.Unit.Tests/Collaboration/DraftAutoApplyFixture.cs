@@ -81,6 +81,7 @@ internal sealed class DraftAutoApplyFixture : IAsyncDisposable
                                                                                       : EOutcome.Succeeded));
             },
         };
+
         Collaboration = new(Store, peers.Peers["a"], Clock);
         Apply = CreateApply();
         WorkflowDefinition original = new("flow", "original", [new("pass", "control.pass", JsonSerializer.SerializeToElement(new { }),

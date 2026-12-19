@@ -35,6 +35,7 @@ public sealed class SignalScopeProxyTests
             using JsonDocument metadata = JsonDocument.Parse(frame.AsMemory(1));
             return Results.Json(new { origin = context.Request.Scheme + "://" + context.Request.Host, transport = metadata.RootElement.Clone() });
         });
+
         try
         {
             await app.StartAsync(timeout.Token).ConfigureAwait(true);

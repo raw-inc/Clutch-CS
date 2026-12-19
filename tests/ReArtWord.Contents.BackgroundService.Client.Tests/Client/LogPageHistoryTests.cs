@@ -32,6 +32,7 @@ public sealed class LogPageHistoryTests
                                              : null;
             return Task.FromResult<LogQueryResult?>(new(entries, cursor, true));
         });
+
         for (int index = 0; index < 20; index++)
         {
             LogSearchPage page = await history.ReadAsync(index).ConfigureAwait(true);
@@ -64,6 +65,7 @@ public sealed class LogPageHistoryTests
                                                          : null;
             return Task.FromResult<LogQueryResult?>(new(entries.Skip(offset).Take(2).ToArray(), cursor, true));
         });
+
         List<Guid> observed = [];
         for (int index = 0; index < entries.Length; index++)
         {
@@ -96,6 +98,7 @@ public sealed class LogPageHistoryTests
             }
             return new([Entry(offset)], (offset + 1).ToString(CultureInfo.InvariantCulture), true);
         });
+
         LogSearchPage first = await history.ReadAsync(0).ConfigureAwait(true);
         using CancellationTokenSource cancellation = new();
         Task<LogSearchPage> pending = history.ReadAsync(1, cancellation.Token);

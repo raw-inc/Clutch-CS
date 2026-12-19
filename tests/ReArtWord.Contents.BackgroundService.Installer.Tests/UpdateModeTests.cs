@@ -29,6 +29,7 @@ public sealed class UpdateModeTests
             {
                 LanguageIndex = language, OperationIndex = (int)EInstallerOperation.Update, Page = EWizardPage.Maintenance,
             };
+
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             Dispatcher.UIThread.RunJobs();

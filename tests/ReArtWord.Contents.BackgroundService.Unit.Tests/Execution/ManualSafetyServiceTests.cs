@@ -39,6 +39,7 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
             Assert.True(release.Wait(TimeSpan.FromSeconds(15)));
             return true;
         };
+
         fixture.Safety["b"].AutomaticStopCheck = (_, _) => true;
         ManualSafetyChange request = new(Guid.NewGuid(), "workflow", "node", false, Continued: true);
         Task<DurableReceipt> pending = fixture.Safety["b"].ChangeAsync(request, timeout.Token);

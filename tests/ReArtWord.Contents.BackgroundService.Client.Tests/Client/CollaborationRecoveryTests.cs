@@ -49,6 +49,7 @@ public sealed class CollaborationRecoveryTests
             }
             return Reply(Array.Empty<PresenceView>());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         await model.LoadAsync(new(initial, ContractJson.Hash(initial), DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
@@ -93,6 +94,7 @@ public sealed class CollaborationRecoveryTests
             return Task.FromResult(draft ? Reply(new DraftView(definition.Id, "saved", ContractJson.Hash(definition), definition, [], [], DateTimeOffset.UtcNow))
                                          : Reply(Array.Empty<PresenceView>()));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         await model.LoadAsync(new(definition, "saved", DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
@@ -162,6 +164,7 @@ public sealed class CollaborationRecoveryTests
             }
             return Reply(Array.Empty<PresenceView>());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         EditorCollaboration collaboration = new(model, new(client));
         for (int pass = 0; pass < 4; pass++)

@@ -20,6 +20,7 @@ internal static class ConflictManagement
             }
             return await ConflictListing.ReadAsync(runtime, query, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("conflicts.detail", async (value, cancellation) => await ConflictListing.DetailAsync(runtime,
             ManagementRegistry.Body<ConflictDetailRequest>(value), cancellation).ConfigureAwait(false));
         registry.Write("conflicts.resolve", async (value, cancellation) => await runtime.Conflicts.ResolveAsync(

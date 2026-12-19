@@ -39,6 +39,7 @@ public sealed class FileReservationRollingTests(ITestOutputHelper output)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         using ClusterFileGate gate = new(controller, repository);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable controllerLifetime = controller.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(4));
@@ -48,6 +49,7 @@ public sealed class FileReservationRollingTests(ITestOutputHelper output)
         await ReadyAsync(initial, current, controller, timeout.Token).ConfigureAwait(true);
         output.WriteLine(JsonSerializer.Serialize(new { previousExecutableSupplied = previous is not null,
             previous = initialHealth.GetProperty("buildVersion").GetString() }));
+
         PeerInfo target = controller.GetPeers().Single(peer => peer.PeerId is "b");
         FileFootprint footprint = new(target.PeerId, target.InstanceId, target.HostId, Path.Combine(current.DirectoryPath, "content", "held.bin"), true);
         FileLeaseResult held = await gate.AcquireAsync(Guid.CreateVersion7(), [footprint], EFileConflictPolicy.Fail, timeout.Token).ConfigureAwait(true);

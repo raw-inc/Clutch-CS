@@ -33,6 +33,7 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
             }
             return available;
         });
+
         registry.Write("terminal.settings.save", async (value, token) =>
         {
             if (!OperatingSystem.IsWindows())
@@ -41,6 +42,7 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
             }
             return await settings.SaveAsync(ManagementRegistry.Body<TerminalSettings>(value), token).ConfigureAwait(false);
         });
+
         registry.Transient("terminal.attach", async (value, token) => await AttachAsync(ManagementRegistry.Body<TerminalAttachRequest>(value), token).ConfigureAwait(false));
         registry.Write("terminal.create", async (value, token) => await CreateAsync(ManagementRegistry.Body<TerminalRequest>(value), token).ConfigureAwait(false));
         registry.Write("terminal.claim", (value, token) => OperateAsync("claim", ManagementRegistry.Body<TerminalRequest>(value), token));
@@ -114,6 +116,7 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
                 CommandLine = [],
             }
 ;
+
             TerminalSettings current = await settings.ReadAsync(cancellationToken).ConfigureAwait(false);
             (IPtyConnection process, bool system) = await TerminalStartup.SpawnAsync(options, request.Elevated, current.StrictUserToken, cancellationToken).ConfigureAwait(false);
             TerminalSession session = new(process, request.SessionId, shell, request.Owner, failures, request.Elevated, system);

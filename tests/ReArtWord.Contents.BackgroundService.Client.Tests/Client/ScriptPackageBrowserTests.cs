@@ -43,6 +43,7 @@ public sealed class ScriptPackageBrowserTests
                     throw new InvalidOperationException("Search must not invoke installation.");
             }
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         BrowserTestRuntime browser = new();
         Activator activator = new();
@@ -63,6 +64,7 @@ public sealed class ScriptPackageBrowserTests
                 [nameof(ScriptPackageBrowser.Kind)] = EScriptPackageKind.Npm,
                 [nameof(ScriptPackageBrowser.Install)] = EventCallback.Factory.Create<ScriptPackageReference>(this, _ => installs++),
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent rendered = await renderer.RenderComponentAsync<ScriptPackageBrowser>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             ScriptPackageBrowser component = activator.Browser!;
             MethodInfo search = typeof(ScriptPackageBrowser).GetMethod("SearchAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;

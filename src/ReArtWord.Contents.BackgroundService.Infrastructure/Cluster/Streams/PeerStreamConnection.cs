@@ -32,8 +32,7 @@ internal sealed class PeerStreamConnection(TcpClient client, NetworkStream strea
     // 抑制理由: 成功時は接続へ資源の所有権を移し、それ以外はfinallyのusingで全資源を解放します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "接続成功時に所有権を戻り値へ移し、失敗時はfinallyで破棄します。")]
     internal static async Task<PeerStreamConnection> OpenAsync(LocalNetworkBinding local, PeerInfo peer, PeerStreamTicket ticket, Guid sender,
-        TimeSpan timeout, CancellationToken shutdown, CancellationToken cancellationToken = default)
-    {
+        TimeSpan timeout, CancellationToken shutdown, CancellationToken cancellationToken = default){
         TcpClient? client = null;
         NetworkStream? stream = null;
         NetworkBindingLease? binding = null;

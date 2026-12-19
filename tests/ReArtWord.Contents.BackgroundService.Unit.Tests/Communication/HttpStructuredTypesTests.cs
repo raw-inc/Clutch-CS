@@ -91,6 +91,7 @@ public sealed class HttpStructuredTypesTests
             bodyType = new { type = "object", properties = new { age = new { type = "integer" } } },
             bodySchema = new { type = "object", properties = new { age = new { type = "integer", minimum = 0 } }, required = new List<string> { "age" }, additionalProperties = false },
         });
+
         NodeDefinition server = new("server", "http.listen", settings, Target: new(EExecutionScope.One, ["a"]), StartOnLoad: true);
         WorkflowDefinition definition = new("http-structured", "HTTP structured", [server, WorkflowFixture.Definition("sink")], [new("server", PropertyPorts.Name("body", "age"), "sink", "value")], true);
         CompilationResult compiled = fixture.Compiler.Compile(definition);

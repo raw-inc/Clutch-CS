@@ -10,8 +10,7 @@ internal static class SyncStreamDownload
     /// <summary>新方式の接続確認後は、一つの固定本文を有限の待機で受信します。</summary>
     /// <returns>接続できた場合true、未対応または接続前の不達だけfalseです。</returns>
     internal static async Task<bool> CopyAsync(SyncManifest manifest, LocalNetworkBinding binding, string address, Stream destination,
-        TimeSpan idleTimeout, CancellationToken cancellationToken = default)
-    {
+        TimeSpan idleTimeout, CancellationToken cancellationToken = default){
         if (manifest.Stream is not { } ticket)
         {
             return false;

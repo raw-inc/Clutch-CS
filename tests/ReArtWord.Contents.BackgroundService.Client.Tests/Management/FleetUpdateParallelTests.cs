@@ -37,6 +37,7 @@ public sealed class FleetUpdateParallelTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             Interlocked.Decrement(ref active);
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         Task<FleetUpdateStatus> run = new FleetUpdateRunner(remote).RunAsync(initial, async (status, _) =>
         {
@@ -88,6 +89,7 @@ public sealed class FleetUpdateParallelTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             active.TryRemove(key, out _);
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         Task<FleetUpdateStatus> run = new FleetUpdateRunner(remote).RunAsync(initial, (_, _) => Task.CompletedTask, timeout.Token);
         try
@@ -161,6 +163,7 @@ public sealed class FleetUpdateParallelTests
                 await release.Task.WaitAsync(token).ConfigureAwait(false);
             }
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         Task<FleetUpdateStatus> run = new FleetUpdateRunner(remote).RunAsync(initial, (status, _) =>
         {

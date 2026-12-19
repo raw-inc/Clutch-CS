@@ -36,6 +36,7 @@ public sealed class DashboardActivityTests
             requests.Add(command);
             return Task.FromResult(Reply(command, history));
         });
+
         for (int join = 0; join < 2; join++)
         {
             await cache.RefreshAsync("cluster", peer, true);
@@ -68,6 +69,7 @@ public sealed class DashboardActivityTests
             }
             return Task.FromResult(Reply(command, history));
         });
+
         await cache.RefreshAsync("cluster", peer, true);
         Assert.Equal(100, cache.Read("cluster", peer.PeerId)!.Executions!.Entries.Count);
         Assert.NotNull(cache.Read("cluster", peer.PeerId)!.Executions!.Cursor);
@@ -101,6 +103,7 @@ public sealed class DashboardActivityTests
             }
             return Task.FromResult(Reply(command, history));
         });
+
         await cache.RefreshAsync("cluster", peer, true);
         Assert.Equal("recent", Assert.Single(cache.Read("cluster", peer.PeerId)!.Executions!.Entries).Summary!.WorkflowId);
         Assert.Equal(1, activityReads);

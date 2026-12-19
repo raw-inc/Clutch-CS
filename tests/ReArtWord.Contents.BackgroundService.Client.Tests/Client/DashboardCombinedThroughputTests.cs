@@ -28,6 +28,7 @@ public sealed class DashboardCombinedThroughputTests
                 new("gpu.usage", "large", 85, "%")
             ]
         };
+
         Assert.Empty(DashboardMetrics.HighUsage(transfer));
         Assert.Equal(3, DashboardMetrics.AboveThreshold(sample));
         Assert.Equal([("MEM", 81d), ("GPU", 85d), ("VRAM", 90d)], DashboardMetrics.HighUsage(sample));

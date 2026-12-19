@@ -38,6 +38,7 @@ internal static class ObservabilityManagement
             Infrastructure.Persistence.Receipts.DurableReceipt receipt = await trace.ChangeAsync(request, cancellation).ConfigureAwait(false);
             return new { request.OperationId, receipt.Outcome, receipt.Reason, receipt.Entries };
         });
+
         registry.Read("trace.operations", async (value, cancellation) => await trace.GetOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));
         registry.Write("trace.cluster-stop", async (value, cancellation) => await stop.RequestAsync(ManagementRegistry.Body<TraceClusterStopRequest>(value), cancellation).ConfigureAwait(false));
         registry.Read("trace.cluster-stop-operation", async (value, cancellation) => await stop.GetOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));

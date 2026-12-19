@@ -164,6 +164,7 @@ public sealed class WfDashboardClientTests
             WorkflowRunStatus result = new(request.OperationId, "peer", request.WorkflowId, request.Revision!, EOutcome.Unknown, true);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(result, ContractJson.Options), Encoding.UTF8, "application/json") };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://127.0.0.1") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         OperationJournal journal = new(api, new OperationJournalStorage(new BrowserTestRuntime()));
@@ -199,6 +200,7 @@ public sealed class WfDashboardClientTests
             reads++;
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new NodePreviewChunk(snapshot.Id, 0, data), ContractJson.Options), Encoding.UTF8, "application/json") };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://127.0.0.1") };
         ManagementApi api = new(client, new(clock)) { SelectedClusterId = "source-cluster", SelectedPeerId = "source-peer" };
         BrowserTestRuntime browser = new();

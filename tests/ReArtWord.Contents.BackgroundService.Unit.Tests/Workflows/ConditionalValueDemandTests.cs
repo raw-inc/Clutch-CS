@@ -39,6 +39,7 @@ public sealed class ConditionalValueDemandTests
             }
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
         WorkflowDefinition definition = Definition();
@@ -98,6 +99,7 @@ public sealed class ConditionalValueDemandTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("unexpected")));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("unrelated-merge", "Unrelated merge",
             [Node("read", "control.button"), Node("other", sourceType), Node("merge", "control.valueMerge"), Node("consumer", "test.action")],
@@ -121,6 +123,7 @@ public sealed class ConditionalValueDemandTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("ambiguous-values", "Ambiguous values",
             [Node("read", "control.button"), Node("first", "value.constant", """{"text":"first"}"""),

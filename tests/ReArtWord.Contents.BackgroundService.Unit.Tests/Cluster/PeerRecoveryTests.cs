@@ -32,6 +32,7 @@ public sealed class PeerRecoveryTests
         {
             ReadinessCheck = token => ValueTask.FromResult(Volatile.Read(ref ready)),
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = peer.ConfigureAwait(false);
         await peer.StartAsync();
         Assert.NotEqual(EPeerStatus.Ready, Assert.Single(peer.GetPeers()).Status);

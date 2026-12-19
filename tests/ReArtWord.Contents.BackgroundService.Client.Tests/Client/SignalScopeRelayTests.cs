@@ -61,6 +61,7 @@ public sealed class SignalScopeRelayTests
             byte[] metadata = JsonSerializer.SerializeToUtf8Bytes(new { sourceId = "pcap:test", observationPoint = "rx", time = "2026-10-07T00:00:00Z", linkType = 1,
                 originalLength = 9000, source = "192.0.2.1", destination = "192.0.2.2", sourcePort = 1234, destinationPort = 5678, protocol = "OSC", transport = "UDP",
                 summary = "試験OSC", fingerprint = new string('a', 64), details = "The detailed payload is available only on selection." });
+
             byte[] packet = new byte[9 + metadata.Length + 9000];
             BinaryPrimitives.WriteInt32BigEndian(packet, packet.Length - 4);
             packet[4] = 2;

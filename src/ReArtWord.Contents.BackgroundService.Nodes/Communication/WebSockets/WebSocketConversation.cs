@@ -63,6 +63,7 @@ internal sealed class WebSocketConversation(NodeSourceContext context, Communica
             ["value"] = message.Value,
             ["messageType"] = NodeValue.FromObject(message.Type switch { WebSocketMessageType.Binary => "binary", _ => "text" }),
         };
+
         using CancellationTokenSource deadline = CommunicationSupport.Deadline(settings, cancellationToken);
         string workflow = "workflow";
         string fixedReply = "fixed";

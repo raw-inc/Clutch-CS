@@ -66,6 +66,7 @@ public sealed class ResourceServiceTests
             Assert.Null(gpu.Value);
             Assert.NotNull(gpu.Reason);
         });
+
         await Task.Delay(30).ConfigureAwait(true);
         ResourceSample latest = first;
         for (int index = 0; index < 5; index++)

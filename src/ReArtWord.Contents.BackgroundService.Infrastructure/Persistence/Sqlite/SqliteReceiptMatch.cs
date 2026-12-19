@@ -13,8 +13,7 @@ internal static class SqliteReceiptMatch
     /// <summary>現在行を優先し、圧縮された候補はブロック順に一度ずつ検証します。</summary>
     /// <returns>未保存・不一致・失効を一致と扱わない、確認済み操作IDです。</returns>
     internal static IReadOnlySet<Guid> Read(SqliteConnection connection, SqliteTransaction transaction, SqliteHistoryReader history,
-        IReadOnlyList<DurableReceipt> receipts, CancellationToken cancellationToken)
-    {
+        IReadOnlyList<DurableReceipt> receipts, CancellationToken cancellationToken){
         HashSet<Guid> matched = [];
         Dictionary<string, DurableReceipt> archived = new(StringComparer.Ordinal);
         foreach (DurableReceipt receipt in receipts)

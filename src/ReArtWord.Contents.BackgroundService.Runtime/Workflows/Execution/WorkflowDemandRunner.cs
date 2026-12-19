@@ -48,8 +48,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
     /// <summary>通常の親を待ち、開始可能な利用側にだけ遅延値を供給します。</summary>
     /// <returns>通常実行の結果です。</returns>
     internal async Task<ExecutionFrame> RunAsync(NodeDefinition node, Task<ExecutionFrame>[] parents, bool entry,
-        IReadOnlyDictionary<string, NodeValue>? inputs, Func<string, Task<ExecutionFrame>?> read, Guid iterationScope = default, Func<bool>? stopped = null, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? inputs, Func<string, Task<ExecutionFrame>?> read, Guid iterationScope = default, Func<bool>? stopped = null, CancellationToken cancellationToken = default){
         if (ConcurrencyNodeTypes.IsStart(node.Type) && context?.ReadEnteredScope(workflow, node.Id, cancellationToken) is { } previous)
         {
             // 区間外のSignalが後から入る場合も、取得済みの入力を借りて制限区間そのものを通します。
@@ -133,6 +132,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
         {
             string key = ContractJson.Hash(new { node.Id, Iteration = iterationScope, Signals = workflow.Incoming[node.Id].Where(wire => string.Equals(wire.ToPort, trigger, StringComparison.Ordinal))
                 .Select(wire => new { wire.FromNode, wire.FromPort, suppliedFrames[wire.FromNode].SignalId }) });
+
             Lazy<Task<ExecutionFrame>> proposed = new(() => ExecuteSignaledAsync(node, frames, entry, inputs, iterationScope, cancellationToken), LazyThreadSafetyMode.ExecutionAndPublication);
             Lazy<Task<ExecutionFrame>>? accepted = evaluations.GetOrAdd(iterationScope, key, true, proposed);
             if (accepted is null)
@@ -190,8 +190,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
     /// <summary>一つの開始信号を一度だけ実行し、更新世代と確定結果を保存します。</summary>
     /// <returns>同じ信号を再参照しても再実行しない結果です。</returns>
     private async Task<ExecutionFrame> ExecuteSignaledAsync(NodeDefinition node, ExecutionFrame[] frames, bool entry,
-        IReadOnlyDictionary<string, NodeValue>? inputs, Guid iterationScope, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? inputs, Guid iterationScope, CancellationToken cancellationToken = default){
         NodeOutputRetention.Generation? generation;
         try
         {
@@ -233,8 +232,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
     /// <summary>同じ一件の同一入力を共有し、反復だけで再実行せず入力の変化を識別します。</summary>
     /// <returns>同じ値要求が合流する一回の実行です。</returns>
     private Task<ExecutionFrame> ExecuteValueAsync(NodeDefinition node, ExecutionFrame[] frames, bool entry,
-        IReadOnlyDictionary<string, NodeValue>? initial, bool valueRead, Guid iterationScope = default, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? initial, bool valueRead, Guid iterationScope = default, CancellationToken cancellationToken = default){
         Dictionary<string, ExecutionFrame> supplied = frames.ToDictionary(frame => frame.NodeId, StringComparer.Ordinal);
         bool activated = entry || PureValueInputs.CheckActivation(registry, node, workflow, supplied) is null;
         if (!activated || registry.Find(node.Type) is not IActionNode || WorkflowRegionNodeTypes.IsStart(node.Type) || WorkflowRegionNodeTypes.IsEnd(node.Type))
@@ -264,8 +262,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
     /// <summary>同じ一件の出力保持量を有限にし、保持できない値を捨てて副作用を再実行しません。</summary>
     /// <returns>確認済みの実成否と、保持可能な場合の値です。</returns>
     private async Task<ExecutionFrame> EvaluateSharedAsync(NodeDefinition node, ExecutionFrame[] frames, bool entry,
-        IReadOnlyDictionary<string, NodeValue>? initial, bool valueRead, Guid iterationScope, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? initial, bool valueRead, Guid iterationScope, CancellationToken cancellationToken = default){
         ExecutionFrame result = await execute(node, frames, entry, initial, valueRead, ProgressScope(iterationScope)).ConfigureAwait(false);
         return evaluations.Retain(iterationScope, result);
     }
@@ -278,8 +275,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
     /// <summary>通常グラフと反復内の評価範囲を分け、開始済み依存だけを共有します。</summary>
     /// <returns>一件の要求時評価も含む有限な結果です。</returns>
     internal async Task<ExecutionFrame[]> ExecuteAsync(HashSet<string> entries, IReadOnlyDictionary<string, NodeValue>? inputs,
-        ExecutionFrame? seed, TimeProvider clock, CancellationToken cancellationToken = default)
-    {
+        ExecutionFrame? seed, TimeProvider clock, CancellationToken cancellationToken = default){
         signals.IterationLifetime = evaluations.Child;
         signals.ProgressScope = ProgressScope;
         evaluations.Released = id =>
@@ -289,6 +285,7 @@ internal sealed class WorkflowDemandRunner(NodeRegistry registry, CompiledWorkfl
                 progress?.CompleteScope(id);
             }
         };
+
         ExecutionFrame[] frames;
         if (0 < workflow.Iterations?.Regions.Count)
         {

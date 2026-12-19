@@ -97,6 +97,7 @@ public sealed class WorkflowStoreTests : IDisposable
                 [EWorkflowChangeKind.Policy] = EActivationPolicy.ConfirmImpact,
             },
         };
+
         WorkflowDefinition candidate = SettingsWorkflow(2);
         Assert.Equal(EActivationPolicy.ConfirmImpact, WorkflowActivationPolicy.Resolve(original, candidate, EActivationPolicy.Auto));
         Assert.Contains(EWorkflowChangeKind.Values, WorkflowChangeInspection.Kinds(original, candidate));
@@ -275,6 +276,7 @@ public sealed class WorkflowStoreTests : IDisposable
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         return store;
     }
 
@@ -326,6 +328,7 @@ public sealed class WorkflowStoreTests : IDisposable
             Nodes = [.. original.Nodes, original.Nodes[0] with { Id = "other" }],
             Wires = [new("pass", "missing-output", "other", "missing-input", "unknown-route")],
         };
+
         CompilationResult result = compiler.Compile(invalid);
         (string Code, string? Path)[] issues = result.Issues.Select(issue => (issue.Code, issue.Path)).ToArray();
         Assert.Contains(("wire.output", "missing-output"), issues);

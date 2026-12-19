@@ -34,6 +34,7 @@ public sealed class DemandEvaluationTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(NodeValue.FromObject(value));
         });
+
         WorkflowFixture fixture = new(probe, new IfNode(), new PassNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("demand", "Demand", [Node("value", probe.Descriptor.Type), Gate("read"), Node("first", "control.pass"), Node("second", "control.pass")],
@@ -125,6 +126,7 @@ public sealed class DemandEvaluationTests
             }
             return NodeResult.Success(NodeValue.FromObject(call));
         });
+
         WorkflowFixture fixture = new(probe, new IfNode(), new PassNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
@@ -171,6 +173,7 @@ public sealed class DemandEvaluationTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject("root/")));
         });
+
         ForEachNode iteration = new(parallel);
         WorkflowFixture fixture = new(probe, iteration, new ForEachEndNode(), new ConcatNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -199,6 +202,7 @@ public sealed class DemandEvaluationTests
             calls++;
             return ValueTask.FromResult(NodeResult.Failure("test.unconfirmed", "Unconfirmed", EOutcome.Unknown));
         });
+
         WorkflowFixture fixture = new(probe, new IfNode(), new PassNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("unknown-demand", "Unknown", [Node("value", probe.Descriptor.Type), Gate("read"), Node("a", "control.pass"), Node("b", "control.pass")],

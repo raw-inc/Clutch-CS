@@ -77,6 +77,7 @@ public sealed class EditorNoticeRenderingTests
             WorkflowView view = new(new(definition, "revision-" + id, DateTimeOffset.UnixEpoch, EActivationPolicy.Explicit), null, null);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(view, options: ContractJson.Options) });
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "peer" };
         await model.SwitchTargetAsync("cluster", "peer").ConfigureAwait(true);

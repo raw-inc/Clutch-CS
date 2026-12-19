@@ -36,6 +36,7 @@ public sealed class IterationInactiveEventInputTests
         {
             ["value"] = NodeValue.FromObject(new { request = "inactive", items = Enumerable.Range(0, 3).Select(index => new { index, selected = false }).ToArray() }),
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition), "button", inputs, cancellationToken: timeout.Token).ConfigureAwait(true);
         Assert.True(report.Outcome == EOutcome.Succeeded, System.Text.Json.JsonSerializer.Serialize(report));

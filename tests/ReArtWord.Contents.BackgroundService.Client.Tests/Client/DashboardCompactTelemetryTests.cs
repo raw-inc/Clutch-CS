@@ -68,6 +68,7 @@ public sealed class DashboardCompactTelemetryTests
             }
             return Json(snapshot);
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(http);
         DashboardTelemetry selected = new(api);

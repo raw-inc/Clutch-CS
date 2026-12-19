@@ -102,8 +102,7 @@ public sealed class ScriptPackageStore
     /// <summary>明示した同じ構成が残る場合は再導入せず、以前の依存解決結果を再使用します。</summary>
     /// <returns>実資産を確認した既存の環境です。</returns>
     internal ScriptPackageEnvironment? FindRequested(EScriptPackageKind kind, IReadOnlyList<ScriptPackageReference> requested, string? pythonPath, string? pythonVersion,
-        string? nodePath = null, string? nodeVersion = null)
-    {
+        string? nodePath = null, string? nodeVersion = null){
         using (gate.EnterScope())
         {
             // 保存時の ID を指定すれば旧構成も読み込めますが、新規の復元には流用しません。

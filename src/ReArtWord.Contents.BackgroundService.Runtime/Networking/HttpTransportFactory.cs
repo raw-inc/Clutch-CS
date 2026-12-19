@@ -27,6 +27,7 @@ public static class HttpTransportFactory
             UseProxy = false,
             AutomaticDecompression = DecompressionMethods.None,
         };
+
         handler.ConnectCallback = async (connection, token) =>
         {
             Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
@@ -46,6 +47,7 @@ public static class HttpTransportFactory
                 }
             }
         };
+
         return handler;
     }
 }

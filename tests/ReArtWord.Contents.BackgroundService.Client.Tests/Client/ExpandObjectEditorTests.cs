@@ -83,6 +83,7 @@ public sealed class ExpandObjectEditorTests
             objectType = new { type = "object", properties = new { subject = new { type = "string" }, text = new { type = "string" } } },
             objectSchema = new { type = "object", properties = new { subject = new { type = "string" }, text = new { type = "string" } } }
         }));
+
         WorkflowDefinition document = new("flow", "flow", [node], []);
         Assert.Contains(EditorNodeDescriptor.Resolve(Descriptor(node.Type), node, document)!.Outputs, port => string.Equals(port.Name, "value/text", StringComparison.Ordinal));
         Assert.Equal("string", new WorkflowTypeInference(document, [Descriptor(node.Type)]).PortType(node.Id, "value/text", true)!.Type);

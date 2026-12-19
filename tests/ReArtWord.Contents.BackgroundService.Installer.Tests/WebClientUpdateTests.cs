@@ -61,6 +61,7 @@ public sealed class WebClientUpdateTests
             }
             return Task.CompletedTask;
         };
+
         SetupResult result = await new WebClientUpdateExecutor(fixture.Platform).ExecuteAsync(job, Path.Combine(fixture.Root, "update"));
         Assert.Equal(EOutcome.Failed, result.Outcome);
         Assert.Equal("restored", result.Stage);

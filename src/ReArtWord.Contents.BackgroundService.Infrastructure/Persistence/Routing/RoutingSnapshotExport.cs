@@ -64,6 +64,7 @@ internal sealed class RoutingSnapshotExport(RepositoryRoutes routes, RoutingStat
                 RetiredOperations = source.Snapshot.RetiredOperations ?? [], ProtectedHistory = source.Snapshot.ProtectedHistory ?? [],
                 RetiredKeys = source.Snapshot.RetiredKeys ?? [], PendingOperations = source.Snapshot.PendingOperations ?? [],
             };
+
             return await read(new(header, receipts.Values.ToArray(), source.ReadHistoricalReceipt)).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
     }

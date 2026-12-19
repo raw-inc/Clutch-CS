@@ -15,8 +15,7 @@ internal sealed class IterationScopeRunner(CompiledWorkflow workflow, IterationN
     /// <returns>同じ階層で確定したノード結果です。</returns>
     internal async Task<Dictionary<string, ExecutionFrame>> RunAsync(HashSet<string> members, string? activeStart,
         Dictionary<string, ExecutionFrame> inherited, HashSet<string> entries, IReadOnlyDictionary<string, NodeValue>? inputs,
-        IterationControl? control = null, Func<string, Task<ExecutionFrame>?>? outerRead = null, ExecutionFrame? emission = null, CancellationToken cancellationToken = default)
-    {
+        IterationControl? control = null, Func<string, Task<ExecutionFrame>?>? outerRead = null, ExecutionFrame? emission = null, CancellationToken cancellationToken = default){
         Dictionary<string, string> owners = workflow.Iterations!.Owners(members, activeStart);
         Dictionary<string, IterationRegion> children = workflow.Iterations.Children(members, activeStart).ToDictionary(region => region.Start.Id, StringComparer.Ordinal);
         Dictionary<string, Lazy<Task<Dictionary<string, ExecutionFrame>>>> tasks = new(StringComparer.Ordinal);
@@ -87,8 +86,7 @@ internal sealed class IterationScopeRunner(CompiledWorkflow workflow, IterationN
     private async Task<Dictionary<string, ExecutionFrame>> ExecuteUnitAsync(string id, IterationRegion? region,
         Task<Dictionary<string, ExecutionFrame>>[] parents, Dictionary<string, ExecutionFrame> inherited, HashSet<string> entries,
         IReadOnlyDictionary<string, NodeValue>? inputs, Guid iterationScope, Task<ExecutionFrame>[]? firstInputs, Func<string, Task<ExecutionFrame>?> read,
-        IterationControl? control, CancellationToken cancellationToken = default)
-    {
+        IterationControl? control, CancellationToken cancellationToken = default){
         bool end = string.Equals(control?.End?.Id, id, StringComparison.Ordinal);
         if (control?.IsClosed == true && (!end || control.ParentClosed))
         {

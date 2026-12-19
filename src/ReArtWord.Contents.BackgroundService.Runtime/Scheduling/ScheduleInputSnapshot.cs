@@ -69,6 +69,7 @@ public sealed record ScheduleInputSnapshot(Guid Id, Guid ExecutionId, WorkflowDe
             Hooks = Hooks,
             Schedule = Schedule with { Allowance = allowance },
         };
+
         return new(context, Result);
     }
 }

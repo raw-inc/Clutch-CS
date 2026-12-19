@@ -26,6 +26,7 @@ public sealed class IterationStartIntervalTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(context.Inputs["value"]);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, clock);
         Task<ExecutionReport> running = engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(100, "[1,2,3]")), cancellationToken: cancellation.Token);
@@ -65,6 +66,7 @@ public sealed class IterationStartIntervalTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(context.Inputs["value"]);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, clock);
         ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation.CompiledWorkflow compiled = IterationTests.Compile(fixture, Definition(100, "[1,2]"));
@@ -116,6 +118,7 @@ public sealed class IterationStartIntervalTests
             Interlocked.Decrement(ref active);
             return NodeResult.Success(context.Inputs["value"]);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, clock);
         Task<ExecutionReport> running = engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(100)), cancellationToken: cancellation.Token);
@@ -184,6 +187,7 @@ public sealed class IterationStartIntervalTests
                 _ => NodeResult.Success(context.Inputs["value"]),
             };
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(3600000);
         string breakMode = "break", cancelMode = "cancel";
@@ -231,6 +235,7 @@ public sealed class IterationStartIntervalTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(context.Inputs["value"]);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(interval)), cancellationToken: cancellation.Token);
         try

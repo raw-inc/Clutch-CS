@@ -16,11 +16,9 @@ internal static class Program
 {
     /// <summary>GUIとAPI中継だけを起動します。</summary>
     /// <returns>正常終了は0、起動・稼働・停止時の異常は1です。</returns>
-    // 抑制理由: C#固定entrypointでHost所有資源を非同期解放し、最上位で障害を終了コードへ変換します。
+    // 抑制理由: Main でホストの非同期終了を待ち、起動時と稼働中の例外を終了コードに変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期contextのないentrypointでawait usingによるHost終了を確認します。"),
-     SuppressMessage("Design", "CA1031", Justification = "起動前後の障害を区別し、秘密を含み得る例外本文は表示しません。"),
-     SuppressMessage("SourceQuality", "RAW510", Justification = "C# Mainの固定署名にはCancellationTokenを追加できません。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C# Mainの固定名にAsync接尾辞を付けられません。")]
+     SuppressMessage("Design", "CA1031", Justification = "起動前後の障害を区別し、秘密を含み得る例外本文は表示しません。")]
     private static async Task<int> Main(string[] args)
     {
         bool started = false;
@@ -47,6 +45,7 @@ internal static class Program
                 json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
                 json.SerializerOptions.Converters.Add(new PeerObservationJsonConverter());
             });
+
             builder.Services.AddSingleton(_ => new ObserverConnection(options.StateDirectory));
             builder.Services.AddSingleton<DashboardCache>();
             builder.Services.AddSingleton<DashboardHostStore>();
@@ -63,6 +62,7 @@ internal static class Program
                 ObserverConnection connection = services.GetRequiredService<ObserverConnection>();
                 return new UdpFleetUpdateRemote(connection.FindObserver, connection.GetClusters);
             });
+
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdates>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Updates.Fleet.FleetUpdates>());
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdateEvents>();

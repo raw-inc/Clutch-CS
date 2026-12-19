@@ -20,13 +20,8 @@ internal static class WireInputs
     /// <summary>同じPeerの結果を優先し、別Peerの複数結果は明示的な集合にします。</summary>
     /// <returns>渡されたポートだけを含む入力です。</returns>
     internal static IReadOnlyDictionary<string, NodeValue> Create(
-        NodeDefinition node,
-        string peerId,
-        IReadOnlyList<WireDefinition> wires,
-        IReadOnlyDictionary<string, ExecutionFrame> completed,
-        IReadOnlyDictionary<string, NodeValue>? entryInputs,
-        bool requireExistingPaths = false, NodeDescriptor? descriptor = null)
-    {
+        NodeDefinition node, string peerId, IReadOnlyList<WireDefinition> wires, IReadOnlyDictionary<string, ExecutionFrame> completed,
+        IReadOnlyDictionary<string, NodeValue>? entryInputs, bool requireExistingPaths = false, NodeDescriptor? descriptor = null){
         Dictionary<string, NodeValue> inputs = new(StringComparer.Ordinal);
         if (node.Inputs is not null)
         {

@@ -144,6 +144,7 @@ public sealed class PeerRequestStreamTests
             await File.WriteAllBytesAsync(Path.Combine(second.Root, "received.bin"), request.Payload.Binary.ToArray(), token).ConfigureAwait(false);
             return new(EOutcome.Succeeded, NodeValue.FromObject(request.Payload.Binary.Length));
         });
+
         await first.Cluster.StartAsync();
         await second.Cluster.StartAsync();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));

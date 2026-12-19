@@ -30,6 +30,7 @@ public sealed class ConnectionContractTests
             Inputs = [new("message", EPortValueKind.Json, OverridesSetting: "message")],
             SettingsSchema = JsonSerializer.Deserialize<JsonElement>("""{"properties":{"message":{"type":"string"}}}"""),
         };
+
         NodeDescriptor[] catalog = [Descriptor("osc.udp.receive", EPortValueKind.Json) with { CanEvaluateStatically = false }, log];
         Assert.Equal(allowed, GraphConnectionPolicy.CanConnect(document, catalog, new("a", "argument1", "b", "message")));
         Assert.Equal(tag is "s", GraphConnectionPolicy.CanConnect(document, catalog, new("a", "argument1", "b", "$settings.message")));

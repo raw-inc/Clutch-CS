@@ -93,6 +93,7 @@ public sealed class AiFileReservationTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return AiWireResponse.Json("{}", 500);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable serverLifetime = server.ConfigureAwait(true);
         IterationTestClock clock = new();
         using CancellationTokenSource cancellation = new();

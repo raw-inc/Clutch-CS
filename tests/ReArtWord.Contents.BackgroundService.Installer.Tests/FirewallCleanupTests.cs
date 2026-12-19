@@ -97,6 +97,7 @@ public sealed class FirewallCleanupTests
             Advanced = true, PerUser = true, Root = fixture.Settings.Root, Package = fixture.Settings.PackageRoot,
             Accepted = true, LicenseRead = true, Japanese = japanese, NewCluster = true,
         };
+
         state.Components.Install = false;
         state.Networks.Add(fixture.Settings.Network);
         IOException error = await Assert.ThrowsAsync<IOException>(() => WizardExecution.PrepareAsync(state));

@@ -39,6 +39,7 @@ public sealed class IterationClusterTests
                 _ => node,
             }).ToArray(),
         };
+
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), definition, null), timeout.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
         WorkflowRunStatus completed = await RunAsync(first, new(Guid.NewGuid(), definition.Id, saved.Revision), timeout.Token).ConfigureAwait(true);
@@ -85,6 +86,7 @@ public sealed class IterationClusterTests
         {
             Wires = [.. source.Wires, new("start", "index", "end", "value2"), new("bodyLog", CompletionPorts.Signal, "end", control)],
         };
+
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), document, null), timeout.Token).ConfigureAwait(true);
         Assert.True(saved.Activation.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(saved));
         WorkflowRunStatus completed = await RunAsync(first, new(Guid.NewGuid(), document.Id, saved.Revision), timeout.Token).ConfigureAwait(true);

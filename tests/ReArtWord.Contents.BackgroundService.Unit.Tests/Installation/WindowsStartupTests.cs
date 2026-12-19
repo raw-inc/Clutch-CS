@@ -57,6 +57,7 @@ public sealed class WindowsStartupTests
             }
             return Task.FromResult(state);
         });
+
         await startup.RegisterAsync(registration).ConfigureAwait(true);
         Assert.Equal(registration.Command, commands[registration.Name]);
         Assert.Contains(client.Root, commands[registration.Name], StringComparison.Ordinal);
@@ -111,6 +112,7 @@ public sealed class WindowsStartupTests
             command = arguments[^1];
             return Task.FromResult(string.Empty);
         });
+
         await startup.ReplaceAsync(previous, replacement).ConfigureAwait(true);
         Assert.Equal(replacement.Command, command);
         await startup.ReplaceAsync(replacement, previous).ConfigureAwait(true);

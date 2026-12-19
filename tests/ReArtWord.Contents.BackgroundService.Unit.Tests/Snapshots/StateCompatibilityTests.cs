@@ -73,6 +73,7 @@ public sealed class StateCompatibilityTests
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         WorkflowDefinition original = new("demo", "old", [], []);
         WorkflowSaveResult first = await workflows.SaveAsync(new WorkflowSaveRequest(Guid.NewGuid(), original, null));
         Assert.Equal(EOutcome.Succeeded, first.Activation.Outcome);

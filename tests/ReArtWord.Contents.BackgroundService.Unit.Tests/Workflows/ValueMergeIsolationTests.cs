@@ -61,6 +61,7 @@ public sealed class ValueMergeIsolationTests
                     throw new InvalidOperationException(context.NodeId);
             }
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode(), new ForEachNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
@@ -150,6 +151,7 @@ public sealed class ValueMergeIsolationTests
             }
             return ValueMergeFixture.Result(NodeValue.FromObject(42));
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("cancel-values", "Cancel values", [Node("a"), Node("merge", ValueMergePorts.NodeType), Node("sink")],

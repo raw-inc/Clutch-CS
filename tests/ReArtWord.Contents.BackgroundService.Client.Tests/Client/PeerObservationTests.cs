@@ -40,6 +40,7 @@ public sealed class PeerObservationTests
             browser.Advance(TimeSpan.FromSeconds(2));
             return peer;
         });
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
         try
         {

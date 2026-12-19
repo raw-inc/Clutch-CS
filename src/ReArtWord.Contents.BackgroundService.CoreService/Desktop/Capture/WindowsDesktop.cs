@@ -34,6 +34,7 @@ internal static partial class WindowsDesktop
                 Marshal.FreeHGlobal(info);
             }
         };
+
         bool enumerated = EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero);
         if (32 < monitors.Count)
         {

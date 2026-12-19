@@ -43,6 +43,7 @@ public sealed class WorkflowProgressLifetimeTests
             return outcome == EOutcome.Succeeded ? NodeResult.Success()
                                                  : NodeResult.Failure("test.result", "Controlled result", outcome);
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode(), new ProgressBarNode(store));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         fixture.Engine.CompleteProgress = (session, _, _) =>
@@ -50,6 +51,7 @@ public sealed class WorkflowProgressLifetimeTests
             store.CompleteProgress(session);
             return Task.CompletedTask;
         };
+
         WorkflowDefinition definition = new("workflow", "Progress lifetime", [Node("source", "test.value"), Node("merge", ValueMergePorts.NodeType),
             Node("progress", "control.progress") with { Inputs = new Dictionary<string, NodeValue> { ["total"] = NodeValue.FromObject(10) } }, Node("sink", "test.value")],
             [new("source", "value", "merge", "input1"), new("merge", "start", "progress", "trigger"), new("merge", "value", "progress", "current"),
@@ -79,6 +81,7 @@ public sealed class WorkflowProgressLifetimeTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success();
         });
+
         WorkflowFixture fixture = new(probe, new ForEachNode(false), new ValueMergeNode(), new ProgressBarNode(store));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         List<ProgressSession> completions = [];
@@ -88,6 +91,7 @@ public sealed class WorkflowProgressLifetimeTests
             store.CompleteProgress(session);
             return Task.CompletedTask;
         };
+
         WorkflowDefinition definition = new("workflow", "Child progress", [Node("source", "test.value"), Node("loop", IterationNodeTypes.ForEach), Node("merge", ValueMergePorts.NodeType),
             Node("progress", "control.progress") with { Settings = JsonSerializer.SerializeToElement(new { progressScope = "iteration" }), Inputs = new Dictionary<string, NodeValue> { ["total"] = NodeValue.FromObject(1) } }, Node("sink", "test.value")],
             [new("source", "value", "loop", "value"), new("loop", "item", "merge", "input1"), new("merge", "start", "progress", "trigger"), new("merge", "value", "progress", "current"),

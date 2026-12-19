@@ -39,6 +39,7 @@ public sealed class SignalMergeWorkflowTests
                 return NodeResult.Failure("test.cancelled", "Stopped", EOutcome.Cancelled);
             }
         });
+
         string mode = scopedFirst ? "first"
                                   : "each";
         SignalMergeNode merge = new(mode, new TestStateStore());
@@ -82,6 +83,7 @@ public sealed class SignalMergeWorkflowTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(new IfNode(), merge, sink);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("unconfirmed-merge", "Signals", [Gate("a"), Node("merge", merge.Descriptor.Type), Node("sink", sink.Descriptor.Type)],
@@ -108,6 +110,7 @@ public sealed class SignalMergeWorkflowTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(new IfNode(), merge, sink);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("signals", "Signals", [Gate("a"), Gate("b"), Node("merge", merge.Descriptor.Type), Node("sink", sink.Descriptor.Type)],
@@ -139,12 +142,14 @@ public sealed class SignalMergeWorkflowTests
             await slow.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success();
         });
+
         Probe sink = new("test.sink", (_, _) =>
         {
             Interlocked.Increment(ref calls);
             started.TrySetResult();
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         SignalMergeNode merge = new(mode, new TestStateStore());
         WorkflowFixture fixture = new(fast, delayed, sink, merge);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -186,6 +191,7 @@ public sealed class SignalMergeWorkflowTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(loop, merge, sink);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition start = Node("loop", loop.Descriptor.Type) with { Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(elements) } };

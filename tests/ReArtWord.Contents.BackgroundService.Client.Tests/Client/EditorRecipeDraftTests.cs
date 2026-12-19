@@ -63,6 +63,7 @@ public sealed class EditorRecipeDraftTests
             saved.Add(body.Definition.Id);
             return Success(body);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         EditorRecipeDrafts recipes = new(model, storage, new(client));
         await recipes.SaveDependenciesAsync(model.Draft.Document).ConfigureAwait(true);
@@ -96,6 +97,7 @@ public sealed class EditorRecipeDraftTests
             }
             return Success(body);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         EditorRecipeDrafts recipes = new(model, storage, new(client));
         await Assert.ThrowsAsync<HttpRequestException>(() => recipes.SaveDependenciesAsync(model.Draft.Document)).ConfigureAwait(true);

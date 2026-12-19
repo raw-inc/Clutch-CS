@@ -200,8 +200,7 @@ internal static class WizardExecution
     /// <summary>Webクライアントは個別に更新し、依存するCoreの成功だけを引き継ぎます。</summary>
     /// <returns>このPCで更新できたクライアントです。</returns>
     internal static async Task<WebClientInstallation?> UpdateClientsAsync(InstallationViewModel state, Dictionary<ObservedTarget, UpdatePeerResult> cores,
-        StringBuilder report, StringBuilder details, IProgress<OperationProgress> progress, CancellationToken cancellationToken = default)
-    {
+        StringBuilder report, StringBuilder details, IProgress<OperationProgress> progress, CancellationToken cancellationToken = default){
         WebClientInstallation? local = null;
         foreach (ObservedWebClient selected in state.SelectedWebClients)
         {

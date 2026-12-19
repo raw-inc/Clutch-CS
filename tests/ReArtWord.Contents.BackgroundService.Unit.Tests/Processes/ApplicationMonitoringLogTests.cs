@@ -76,6 +76,7 @@ public sealed class ApplicationMonitoringLogTests
         using ProcessService service = new(scope.Repository, "peer", scope.Options, clock, log: log);
         ProcessDefinition definition = scope.Definition with { ExecutablePath = Path.Combine(scope.Root, "missing.exe"), LogicalName = "Unavailable application",
             Schedules = [new("once", "once", At: clock.GetUtcNow().AddSeconds(1).ToString("O", CultureInfo.InvariantCulture))] };
+
         await service.RegisterAsync(definition);
         ProcessAutomation automation = new(service, "peer", timeProvider: clock);
         await automation.TickAsync(true);

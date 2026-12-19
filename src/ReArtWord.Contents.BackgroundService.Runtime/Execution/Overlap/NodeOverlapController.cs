@@ -20,9 +20,7 @@ public sealed class NodeOverlapController
     /// <summary>受付時に固定した入力と設定の処理を、明示方針で開始します。</summary>
     /// <returns>実処理の結果、または開始しなかった理由です。</returns>
     public async ValueTask<NodeResult> ExecuteAsync(string workflowId, string nodeId, string peerId,
-        EOverlapPolicy policy, Func<CancellationToken, ValueTask<NodeResult>> execute,
-        CancellationToken cancellationToken = default)
-    {
+        EOverlapPolicy policy, Func<CancellationToken, ValueTask<NodeResult>> execute, CancellationToken cancellationToken = default){
         ArgumentException.ThrowIfNullOrWhiteSpace(workflowId);
         ArgumentException.ThrowIfNullOrWhiteSpace(nodeId);
         ArgumentException.ThrowIfNullOrWhiteSpace(peerId);

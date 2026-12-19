@@ -34,6 +34,7 @@ public sealed class ValueMergeWorkflowTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, Definition(Node("source")));
@@ -70,6 +71,7 @@ public sealed class ValueMergeWorkflowTests
             received.Enqueue(context.Inputs["value"].GetString()!);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Peers.Others = [new PeerInfo("b", Guid.NewGuid(), "host-b", "127.0.0.2", 0, EPeerStatus.Ready, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow)];
@@ -85,6 +87,7 @@ public sealed class ValueMergeWorkflowTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = Definition(Node(source) with { Target = new(EExecutionScope.All, peerIds) });
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition), source).ConfigureAwait(true);
         if (firstFails)
@@ -111,6 +114,7 @@ public sealed class ValueMergeWorkflowTests
             received.Add(context.Inputs["value"].GetString()!);
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Peers.Others = [new PeerInfo("b", Guid.NewGuid(), "host-b", "127.0.0.2", 0, EPeerStatus.Ready, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow)];
@@ -127,6 +131,7 @@ public sealed class ValueMergeWorkflowTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = Definition(Node(source) with { Target = new(EExecutionScope.All, peerIds) });
         definition = definition with { Wires = [definition.Wires[0] with { Path = "/name" }, .. definition.Wires.Skip(1)] };
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition), source).ConfigureAwait(true);
@@ -149,6 +154,7 @@ public sealed class ValueMergeWorkflowTests
             received.Enqueue(context.Inputs["value"].Json.GetInt32());
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(loop, sink, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition source = Node("source", loop.Descriptor.Type) with { Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(elements) } };
@@ -178,6 +184,7 @@ public sealed class ValueMergeWorkflowTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(probe, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(Node(source));

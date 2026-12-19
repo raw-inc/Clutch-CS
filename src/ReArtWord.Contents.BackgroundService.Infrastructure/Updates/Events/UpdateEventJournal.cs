@@ -19,8 +19,7 @@ internal static class UpdateEventJournal
     /// <summary>開始・対象変化・終端を、同じ内容に同じ事象IDで作成します。</summary>
     /// <returns>更新状態の確認後に保存する通知です。</returns>
     internal static async Task<IReadOnlyList<DurableMutation>> CreateAsync(IDurableRepository repository, string owner,
-        ClusterUpdateStatus? before, ClusterUpdateStatus current, CancellationToken cancellationToken = default)
-    {
+        ClusterUpdateStatus? before, ClusterUpdateStatus current, CancellationToken cancellationToken = default){
         using DerivedIdentityScope identities = new(current.IdentityFormat);
         List<(string Name, UpdateEventData Data)> changes = [];
         UpdateEventData summary = new(current.Request.OperationId, current.Outcome, current.Completed, ReleaseId: current.Request.Manifest.ReleaseId, Reason: current.Reason);

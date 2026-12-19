@@ -61,6 +61,7 @@ internal sealed class TcpItemReader(string format, CommunicationReplyRegistry re
                 {
                     ["request"] = pending.Handle,
                 };
+
                 emitted = result with { Outputs = outputs };
                 await context.EmitAsync(item, emitted, cancellationToken).ConfigureAwait(false);
                 NodeResult response = await pending.Completion.ConfigureAwait(false);

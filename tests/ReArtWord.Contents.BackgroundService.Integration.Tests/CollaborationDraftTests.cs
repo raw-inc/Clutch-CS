@@ -59,6 +59,7 @@ public sealed class CollaborationDraftTests
         {
             Resolutions = new Dictionary<string, EEditResolution> { ["/name"] = EEditResolution.UseEdited },
         };
+
         if (forceSave)
         {
             saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), resolution.Edited, saved.Revision)).ConfigureAwait(true);

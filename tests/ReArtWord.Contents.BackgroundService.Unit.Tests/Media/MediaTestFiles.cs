@@ -76,6 +76,7 @@ internal sealed class MediaTestFiles : IDisposable
                 testOutput?.WriteLine("[fixture-generation]\n" + value);
             },
         };
+
         try
         {
             _ = await BoundedProcessRunner.RunAsync(Options.FfmpegPath, arguments, limits, generation.Token).ConfigureAwait(false);

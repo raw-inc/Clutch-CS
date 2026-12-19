@@ -20,8 +20,7 @@ public sealed class RequestClockClient(TimeProvider clock)
     /// <summary>時計照会に未対応との応答がある場合だけ旧形式を使います。通信失敗を未対応とみなすと、時計差のある要求を旧形式で送ってしまうためです。</summary>
     /// <returns>元の要求に換算済みの期限を添えたデータです。送信先が未対応の場合はnullです。</returns>
     public async Task<ClockedClusterRequest?> PrepareAsync(ClusterRequest request,
-        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(inspect);
         Calibration calibration = await CalibrateAsync(request, inspect, cancellationToken).ConfigureAwait(false);
@@ -51,8 +50,7 @@ public sealed class RequestClockClient(TimeProvider clock)
     /// <summary>同じ実体への一斉送信で照会が集中しないよう、応答を待つ間だけ結果を共有します。</summary>
     /// <returns>送信先の時計と応答を受信した時点です。受付期限は各要求の残り時間から別々に計算します。</returns>
     private async Task<Calibration> CalibrateAsync(ClusterRequest request,
-        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default){
         Guid instance = request.TargetInstanceId;
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -116,8 +114,7 @@ public sealed class RequestClockClient(TimeProvider clock)
     /// <summary>照会の通信失敗と、旧版が未対応と明示した場合を区別します。</summary>
     /// <returns>同じ実体の応答を検証した結果です。</returns>
     private async Task<Calibration> InspectClockAsync(ClusterRequest request,
-        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> inspect, CancellationToken cancellationToken = default){
         ClusterRequest probe = new(Guid.NewGuid(), RequestClockSnapshot.Capability, request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.Null);
         ClusterResponse response = await inspect(probe, cancellationToken).ConfigureAwait(false);
         long receivedAt = clock.GetTimestamp();

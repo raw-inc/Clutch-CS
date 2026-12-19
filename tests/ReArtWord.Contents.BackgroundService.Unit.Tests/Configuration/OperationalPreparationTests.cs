@@ -37,6 +37,7 @@ public sealed class OperationalPreparationTests
                 }
             },
         };
+
         ClusterOperationalEffective effective = new(repository, "peer");
         Assert.Equal(ELocalPreparationState.Prepared, (await effective.PrepareAsync((_, _) => Task.FromResult(true))).State);
         Assert.Equal(ELocalPreparationState.Prepared, (await effective.PrepareAsync((_, _) => Task.FromResult(false))).State);

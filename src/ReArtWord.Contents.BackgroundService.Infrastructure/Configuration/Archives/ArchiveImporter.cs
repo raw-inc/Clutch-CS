@@ -56,6 +56,7 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
         }
         string confirmation = ContractJson.Hash(new { file.Sha256, Before = ClusterArchiveState.Fingerprint(before), request.Mode,
             Members = members.Select(member => new { member.PeerId, member.InstanceId }) });
+
         ArchiveImportPreview preview = new(request.OperationId, confirmation, request.Mode, incoming.ClusterId, incoming.PeerId,
             incoming.CapturedAt, imported.Where(id => !current.Contains(id)).ToArray(), imported.Where(current.Contains).ToArray(), deleted, logs);
         return new(preview, file, before, incoming, members) { IdentityFormat = EDerivedIdFormat.Uuid8 };
@@ -64,8 +65,7 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
     /// <summary>事前確認後の変更がないことを確かめ、設定を一つのトランザクションで復元します。</summary>
     /// <returns>設定の保存・反映・ログ取り込みの各結果。</returns>
     internal async Task<ArchiveOperationResult> ApplyAsync(ArchiveImportPlan plan, ArchiveWorkspace workspace,
-        Func<ArchiveOperationResult, CancellationToken, Task> save, CancellationToken cancellationToken = default)
-    {
+        Func<ArchiveOperationResult, CancellationToken, Task> save, CancellationToken cancellationToken = default){
         using DerivedIdentityScope identities = new(plan.IdentityFormat);
         Guid id = plan.Preview.OperationId;
         ArchiveTransfer file = await workspace.VerifyAsync(id, cancellationToken).ConfigureAwait(false);

@@ -74,6 +74,7 @@ public sealed class RetentionCyclePerformanceTests(ITestOutputHelper output)
                 string report = JsonSerializer.Serialize(new { simulatedDays = day, rawDays = 7, totalDays = 30,
                     sampledPerDay = new { relayReceipts = 24, audioFileOperations = 8, otherExecutions = 4, stateWrites = 1 },
                     fullWorkloadPerDay = new { relay = 300000, audio = 100, otherPerWorkflow = 50, stateReads = 20000, stateWrites = 3000 }, measurements });
+
                 await File.WriteAllTextAsync(Path.Combine(root, "retention-cycles.json"), report).ConfigureAwait(true);
                 output.WriteLine(FormattableString.Invariant($"day={day}, retained={retained}, usedBytes={used}"));
             }
@@ -132,8 +133,7 @@ public sealed class RetentionCyclePerformanceTests(ITestOutputHelper output)
     /// <summary>本文を展開せず、小さいDB統計と固定1000回の現在値読取りを測定します。</summary>
     /// <returns>累積資源と、同じ作業量の区間測定です。</returns>
     private static async Task<object> MeasureAsync(SqliteRepository repository, string path, int day, Stopwatch total, long allocated,
-        ProcessResourceSample initial, CancellationToken cancellationToken = default)
-    {
+        ProcessResourceSample initial, CancellationToken cancellationToken = default){
         ProcessResourceSample before = ProcessResourceSample.Capture(Environment.ProcessId);
         long readAllocated = GC.GetTotalAllocatedBytes(true);
         Stopwatch watch = Stopwatch.StartNew();

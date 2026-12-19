@@ -79,6 +79,7 @@ public sealed class CSharpBinaryTests
         {
             [ScriptInputPorts.Name("data")] = NodeValue.FromBytes(new byte[] { 0, 1, 255 }),
         });
+
         Assert.True(individual.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(individual));
         Assert.Equal(new byte[] { 255, 1, 0 }, individual.Outputs["value"].Binary.ToArray());
         settings["inputMode"] = "object";

@@ -80,6 +80,7 @@ public sealed class DatagramRecoveryProcessTests
                 Hash = Convert.ToHexString(SHA256.HashData(body)),
                 Payload = body.AsMemory(part * 864, 864).ToArray(),
             });
+
             await broadcast.SendAsync(packet, endpoint).ConfigureAwait(true);
         }
     }

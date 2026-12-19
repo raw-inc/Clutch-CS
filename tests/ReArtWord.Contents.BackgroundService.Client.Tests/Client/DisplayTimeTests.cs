@@ -96,10 +96,12 @@ public sealed class DisplayTimeTests
                 builder.OpenComponent<TimeProbe>(0);
                 builder.CloseComponent();
             };
+
             Dictionary<string, object?> parameters = new()
             {
                 ["Name"] = "DisplayTimeZone", ["Value"] = TimeZoneInfo.Utc, ["ChildContent"] = content,
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent root = await renderer.RenderComponentAsync<CascadingValue<TimeZoneInfo>>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             Assert.Contains("2026-10-03 15:00:00.123", root.ToHtmlString(), StringComparison.Ordinal);
             parameters["Value"] = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo");

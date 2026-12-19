@@ -63,6 +63,7 @@ public sealed class ApplicationFilePickerTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(result, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(http) { SelectedClusterId = "other-cluster", SelectedPeerId = "other-peer" };
         ServiceCollection services = new();
@@ -82,8 +83,10 @@ public sealed class ApplicationFilePickerTests
                 [nameof(HostFilePicker.InitialPath)] = "C:\\Apps\\Player.exe",
                 [nameof(HostFilePicker.Picked)] = EventCallback.Factory.Create<string>(this, _ => picked++),
             };
+
             return (await renderer.RenderComponentAsync<HostFilePicker>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true)).ToHtmlString();
         });
+
         Assert.Equal(expectedRequests, requests);
         Assert.Equal(0, picked);
         Assert.Contains("Application-host", html, StringComparison.Ordinal);

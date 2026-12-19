@@ -19,8 +19,7 @@ internal sealed class ClusterArchiveMutations(IDurableRepository repository, Pee
     /// <summary>編集保護を含む変更データを作成します。保存時に版の一致を検証し、ほかの編集による変更の上書きを防ぎます。</summary>
     /// <returns>一括保存する変更データ。</returns>
     internal async Task<IReadOnlyList<DurableMutation>> CreateAsync(Guid operation, ClusterArchiveConfiguration before,
-        ClusterArchiveConfiguration incoming, EArchiveImportMode mode, CancellationToken cancellationToken = default)
-    {
+        ClusterArchiveConfiguration incoming, EArchiveImportMode mode, CancellationToken cancellationToken = default){
         List<DurableMutation> mutations = [];
         SnapshotEditProtection protection = new(repository, cluster);
         foreach (ArchivedWorkflow workflow in incoming.Workflows)

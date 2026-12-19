@@ -53,6 +53,7 @@ internal static class Program
             eventArgs.Cancel = true;
             cancellation.Cancel();
         };
+
         try
         {
             return await new PipeHost(demo, demoRate).RunAsync(Console.OpenStandardInput(), StandardOutputDangerous.Open(), cancellation.Token).ConfigureAwait(false);

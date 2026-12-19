@@ -31,6 +31,7 @@ public sealed class SubworkflowButtonTests
         {
             Inputs = new Dictionary<string, NodeValue> { ["offValue"] = NodeValue.FromObject("OFF"), ["onValue"] = NodeValue.FromObject("ON") },
         };
+
         WorkflowDefinition child = new("child", "Child", [toggle, SubworkflowTests.Field("out", true, "selected")], [new("toggle", "value", "out", "value")]);
         CompiledWorkflow childPlan = SubworkflowTests.Compile(fixture, child);
         await fixture.Sources.ApplyAsync(childPlan);
@@ -93,6 +94,7 @@ public sealed class SubworkflowButtonTests
         Assert.Null(await store.ReadAsync(NodeStateScope.Shared("child"), ToggleButtonState.Key("toggle")));
         NodeExecutionContext press = context with { WorkflowId = "child", NodeId = "toggle", Settings = JsonSerializer.SerializeToElement(new { }), IsValueRead = false,
             Inputs = new Dictionary<string, NodeValue> { ["trigger"] = NodeValue.FromObject(true) } };
+
         Assert.True((await node.ExecuteAsync(press)).Outputs["isOn"].Json.GetBoolean());
         Assert.True((await node.ExecuteAsync(press)).Outputs["isOn"].Json.GetBoolean());
         Assert.False((await node.ExecuteAsync(press with { CausationId = Guid.NewGuid() })).Outputs["isOn"].Json.GetBoolean());

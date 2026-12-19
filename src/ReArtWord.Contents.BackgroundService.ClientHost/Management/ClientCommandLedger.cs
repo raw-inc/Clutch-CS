@@ -34,8 +34,7 @@ internal sealed class ClientCommandLedger : IDisposable
     /// <returns>初回と同じ管理ID・対象・本文・期限を持つ要求です。</returns>
     public Task<ManagementCommand> PrepareDerivedTimedAsync(Guid sourceId, EDerivedIdFormat format, string clusterId, string peerId,
         string operation, NodeValue? payload, PeerInfo? peer, Func<ManagementCommand, CancellationToken, Task<RequestClockStamp?>> prepare,
-        RequestAdmission? initialAdmission = null, CancellationToken cancellationToken = default)
-    {
+        RequestAdmission? initialAdmission = null, CancellationToken cancellationToken = default){
         Guid id = Identity(sourceId, operation, format);
         EDerivedIdFormat other = EDerivedIdFormat.Legacy;
         if (format == EDerivedIdFormat.Legacy)
@@ -67,8 +66,7 @@ internal sealed class ClientCommandLedger : IDisposable
     // 抑制理由: ファイル名は解析済みGuidのN形式と固定拡張子のみで構成し、入力文字列をパスへ連結しません。
     [SuppressMessage("Security", "CA3003", Justification = "信頼したstate directory配下でGuidの32桁16進表記だけをfile名に使用します。")]
     private async Task<ManagementCommand> PrepareCoreAsync(Guid id, string clusterId, string peerId, string operation, NodeValue? payload, PeerInfo? peer,
-        Func<ManagementCommand, CancellationToken, Task<RequestClockStamp?>>? prepare, RequestAdmission? initialAdmission, Guid? alternateId, CancellationToken cancellationToken = default)
-    {
+        Func<ManagementCommand, CancellationToken, Task<RequestClockStamp?>>? prepare, RequestAdmission? initialAdmission, Guid? alternateId, CancellationToken cancellationToken = default){
         await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

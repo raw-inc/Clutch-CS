@@ -52,6 +52,7 @@ public sealed class FleetVisibilityTests
             Assert.Equal("/client/updates", request.RequestUri!.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<FleetUpdateView>(), options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         FleetUpdateProgress progress = new(new(http));
         await progress.RefreshAsync().ConfigureAwait(true);
@@ -108,6 +109,7 @@ public sealed class FleetVisibilityTests
                 [nameof(FleetUpdateFooter.Updates)] = new[] { activity },
                 [nameof(FleetUpdateFooter.StaleOperations)] = staleOperations,
             };
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<T>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true);
             return WebUtility.HtmlDecode(output.ToHtmlString());
         }).ConfigureAwait(true);

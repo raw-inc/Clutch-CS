@@ -36,6 +36,7 @@ public sealed class FileReservationLogTests
                 Outputs = new Dictionary<string, NodeValue> { ["private"] = NodeValue.FromObject("A private path must not enter the log.") },
             }),
         };
+
         NodeDefinition definition = new("file", "file.read", JsonSerializer.SerializeToElement(new { path = Path.Combine(Path.GetTempPath(), "reservation-log-fixture.txt") }));
         RemoteExecutionRequest request = new(Guid.CreateVersion7(), Guid.NewGuid(), "files", "revision", definition, new Dictionary<string, NodeValue>(),
             fixture.Peers.LocalPeerId, fixture.Peers.LocalInstanceId, DateTimeOffset.UtcNow.AddMinutes(1), false);

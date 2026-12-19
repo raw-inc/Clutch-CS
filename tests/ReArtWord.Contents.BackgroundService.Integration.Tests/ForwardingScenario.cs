@@ -225,8 +225,7 @@ internal sealed class ForwardingScenario(ITestOutputHelper output)
     /// <summary>前回WFの終了を待たず定周期で入力し、並行出力を元入力へ照合します。</summary>
     /// <returns>全入力の最初・最後の実受信時間と重複のない送信内容です。</returns>
     private static async Task<IReadOnlyList<LatencySample>> MeasurePacedAsync(UdpClient sender, UdpClient receiver, int port, string branch, int iterations, int interval,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromSeconds(30 + iterations * interval / 1000));
         long[] starts = new long[iterations];

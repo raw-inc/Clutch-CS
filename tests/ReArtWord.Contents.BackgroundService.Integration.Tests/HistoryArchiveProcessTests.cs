@@ -37,6 +37,7 @@ public sealed class HistoryArchiveProcessTests
             ExpiresAt = DateTimeOffset.UtcNow.AddDays(-10),
             Response = new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(42)),
         });
+
         await repository.ApplyBatchAsync(Guid.NewGuid(), [new("receipts:a", key, null, receipt)]);
         DurableEntry before = (await repository.ReadAsync("receipts:a", key))!;
         await File.AppendAllTextAsync(Path.Combine(first.DirectoryPath, "contents.toml"), """
@@ -52,6 +53,7 @@ public sealed class HistoryArchiveProcessTests
         {
             using FileStream unexpected = HistoryRuntimeLease.AcquireOffline(storage);
         });
+
         await second.StartAsync();
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("peers").EnumerateArray()
             .Count(peer => peer.GetProperty("status").GetString() is "ready") == 2);

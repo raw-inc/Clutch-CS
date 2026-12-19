@@ -85,6 +85,7 @@ public sealed class RetainedValueBurstTests
             NodeExecutionReport end = Assert.Single(entry.Report!.Nodes, node => node.NodeId is "end");
             Assert.Equal(Enumerable.Range(1, 12).Select(value => value * 10), Assert.Single(end.Targets).Result.Outputs["value"].Json.EnumerateArray().Select(value => value.GetInt32()));
         });
+
         Assert.Equal(0, status.GetProperty("sourceQueue").GetProperty("running").GetInt32());
         Assert.Equal(0, status.GetProperty("sourceQueue").GetProperty("waiting").GetInt32());
         Assert.Empty(status.GetProperty("runningNodes").EnumerateArray());

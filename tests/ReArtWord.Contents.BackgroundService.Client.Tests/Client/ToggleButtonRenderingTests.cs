@@ -55,6 +55,7 @@ public sealed class ToggleButtonRenderingTests
                 ["Node"] = document.Nodes[0], ["ToggleState"] = state,
                 ["Pressed"] = EventCallback.Factory.Create<string>(this, _ => presses++),
             };
+
             return (await renderer.RenderComponentAsync<ButtonNodeControl>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true)).ToHtmlString();
         }).ConfigureAwait(true);
         Assert.Equal(state is null, html.Contains("disabled", StringComparison.Ordinal));

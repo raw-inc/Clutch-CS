@@ -51,7 +51,7 @@ public sealed class ProgressTests
             {
                 updates = progress;
                 return completion.Task.WaitAsync(token);
-            }) { LanguageIndex = language, Page = EWizardPage.Review, OperationIndex = (int)EInstallerOperation.Update };
+            }){ LanguageIndex = language, Page = EWizardPage.Review, OperationIndex = (int)EInstallerOperation.Update };
             settings.Confirmed = true;
             InstallerWindow window = new() { DataContext = model };
             window.Show();

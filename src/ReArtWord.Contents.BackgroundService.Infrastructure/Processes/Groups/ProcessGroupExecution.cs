@@ -9,8 +9,7 @@ internal sealed class ProcessGroupExecution(ProcessService processes, string gro
     /// <summary>一段階を保存してから副作用を実行し、未確定な操作を自動で再送しません。</summary>
     /// <returns>次の巡回へ保存する操作状態です。</returns>
     internal async ValueTask<ProcessGroupRun?> StepAsync(ProcessGroupRun run, Func<ProcessGroupRun, CancellationToken, ValueTask<bool>> save,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         if (run.Phase is EProcessGroupPhase.Idle or EProcessGroupPhase.Paused)
         {
             return run;

@@ -14,8 +14,7 @@ internal static class DerivedRootIdentity
     /// <summary>更新後に作られた原因版だけを新方式へ進めます。結果記録の有無からは方式を選びません。</summary>
     /// <returns>元候補に固定した自動操作IDです。</returns>
     internal static async Task<Guid> CreateAsync(IDurableRepository repository, IReadOnlyList<DurableEntry> candidates,
-        string hash, CancellationToken cancellationToken = default)
-    {
+        string hash, CancellationToken cancellationToken = default){
         EDerivedIdFormat format = EDerivedIdFormat.Legacy;
         foreach (IGrouping<(string Scope, string Key), DurableEntry> group in candidates.GroupBy(entry => (entry.Scope, entry.Key)))
         {

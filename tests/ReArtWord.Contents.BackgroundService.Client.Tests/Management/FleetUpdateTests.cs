@@ -72,11 +72,13 @@ public sealed class FleetUpdateTests
             Assert.Contains(saved!.Peers, peer => string.Equals(peer.State, "Updating", StringComparison.Ordinal));
             Assert.All(remote.Observations.Values, peer => Assert.True(peer.Ready));
         };
+
         FleetUpdateStatus result = await new FleetUpdateRunner(remote).RunAsync(input, (value, _) =>
         {
             saved = value;
             return Task.CompletedTask;
         });
+
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         string[] expected = ["dispatch:a/one", "dispatch:a/two", "dispatch:b/one", "dispatch:b/two"];
         Assert.Equal(expected, remote.Events.Where(value => value.StartsWith("dispatch:", StringComparison.Ordinal)));
@@ -169,6 +171,7 @@ public sealed class FleetUpdateTests
             DispatchPhase = attempt => attempt switch { 1 => restoredPhase, _ => EUpdatePhase.Completed },
             FailureReason = "update.failedOldReleaseRestored"
         };
+
         FleetUpdateStatus result = await RunAsync(input, remote);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(2, result.Peers[0].Attempts.Count);
@@ -205,6 +208,7 @@ public sealed class FleetUpdateTests
         {
             DispatchPhase = attempt => attempt switch { 1 => EUpdatePhase.RolledBack, _ => EUpdatePhase.Interrupted }
         };
+
         FleetUpdateStatus result = await RunAsync(input, remote);
         FleetUpdateAttempt attempt = result.Peers[0].Attempts[^1];
         remote.Results[attempt.OperationId] = new(attempt.OperationId, "only", EUpdatePhase.Failed, EOutcome.NotExecuted, Reason: "update.drainNotCompleted");
@@ -244,6 +248,7 @@ public sealed class FleetUpdateTests
         {
             State = "Unconfirmed", Attempts = [new(operation, PreviousInstanceId: target.Peer.InstanceId)]
         }] };
+
         FleetUpdateStatus result = await new FleetUpdateRecovery(remote).ReconcileAsync(input);
         Assert.Equal(confirmed ? EOutcome.Failed
                                : EOutcome.Unknown, result.Outcome);
@@ -350,6 +355,7 @@ public sealed class FleetUpdateTests
             {
                 Client = new(state, false, EOutcome.Unknown, null, DateTimeOffset.UtcNow)
             };
+
             FleetUpdateStore store = new(directory);
             await store.SaveAsync(input);
             await store.RecoverAsync();

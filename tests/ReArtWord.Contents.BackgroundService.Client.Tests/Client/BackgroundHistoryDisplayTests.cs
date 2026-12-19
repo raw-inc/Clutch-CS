@@ -85,6 +85,7 @@ public sealed class BackgroundHistoryDisplayTests
                 _ => "[]",
             }),
         }));
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         AllClustersTelemetry telemetry = new(new ManagementApi(client));
         await telemetry.RefreshAsync();

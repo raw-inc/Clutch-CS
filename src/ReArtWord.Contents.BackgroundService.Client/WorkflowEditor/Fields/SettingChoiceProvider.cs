@@ -36,6 +36,7 @@ internal sealed class SettingChoiceProvider(ManagementApi api, ConnectionState? 
             Peers = connection?.Current?.Peers.OrderBy(peer => peer.PeerId, StringComparer.Ordinal)
                 .Select(peer => new { peer.PeerId, peer.HostId, peer.InstanceId, peer.Status, peer.Priority, peer.ReadySince }),
         });
+
         if (!string.Equals(current, context, StringComparison.Ordinal))
         {
             context = current;

@@ -62,6 +62,7 @@ internal static class NodeInputEditing
             }).ToArray(),
             Wires = [..current.Wires.Where(item => multiple || !Occupies(item, wire)), wire],
         });
+
         string key = wire.ToNode + "/inputs/" + wire.ToPort;
         string? property = SettingPorts.Property(wire.ToPort);
         if (property is not null)

@@ -107,6 +107,7 @@ public sealed class PartitionContentTests
             return string.Equals(current.GetProperty("saved").GetProperty("definition").GetProperty("name").GetString(), "local", StringComparison.Ordinal)
                 && string.Equals(current.GetProperty("effectiveRevision").GetString(), local.Revision, StringComparison.Ordinal);
         });
+
         Assert.Equal(EOutcome.Succeeded, (await RunAsync(first, new(Guid.NewGuid(), definition.Id, local.Revision))).Outcome);
     }
 

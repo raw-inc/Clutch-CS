@@ -17,11 +17,13 @@ internal static class ProcessGroupManagement
             ProcessGroupRegistrationRequest request = ManagementRegistry.Body<ProcessGroupRegistrationRequest>(value);
             return new { outcome = await service.Processes.Groups.RegisterAsync(request.Definition, request.ExpectedVersion, token).ConfigureAwait(false) };
         });
+
         registry.Write("processes.groups.remove", async (value, token) =>
         {
             ProcessGroupRemovalRequest request = ManagementRegistry.Body<ProcessGroupRemovalRequest>(value);
             return new { outcome = await service.Processes.Groups.RemoveAsync(request.Id, request.ExpectedVersion, token).ConfigureAwait(false) };
         });
+
         registry.Write("processes.groups.command", async (value, token) =>
         {
             ProcessGroupCommandRequest request = ManagementRegistry.Body<ProcessGroupCommandRequest>(value);

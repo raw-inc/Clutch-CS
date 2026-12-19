@@ -60,6 +60,7 @@ public sealed class SqlitePreparationCacheTests(ITestOutputHelper output)
         ProcessResourceSample after = ProcessResourceSample.Capture(Environment.ProcessId);
         output.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { allocatedBytes = allocated, milliseconds = watch.Elapsed.TotalMilliseconds,
             readBytes = after.ReadBytes - before.ReadBytes, writeBytes = after.WriteBytes - before.WriteBytes }));
+
         Assert.InRange(allocated, 0, 4194304);
         if (before.ReadBytes is { } readBefore && after.ReadBytes is { } readAfter)
         {

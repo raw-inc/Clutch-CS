@@ -45,6 +45,7 @@ public sealed class ResourceSelectionExchange
                                                                      : SelectMetrics(sample), sample?.Age?.Elapsed);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(result)));
         });
+
         cluster.RegisterInspection(CurrentKind, (_, token) =>
         {
             token.ThrowIfCancellationRequested();

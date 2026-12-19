@@ -39,8 +39,7 @@ internal static class ManagementFacade
     /// <summary>元の対象・期限・要求IDを確認し、応答不明を成功へ読み替えません。</summary>
     /// <returns>一回の操作または照会の結果です。</returns>
     private static async Task ForwardAsync(HttpContext context, ObserverConnection connection, ClientCommandLedger ledger, string operation, bool readOnly, bool body, bool transient, string? id,
-        ClientRequestClock? nodeClock, EDerivedIdFormat identityFormat, CancellationToken cancellationToken = default)
-    {
+        ClientRequestClock? nodeClock, EDerivedIdFormat identityFormat, CancellationToken cancellationToken = default){
         string clusterId = context.Request.Headers["X-Contents-Cluster"].ToString();
         string peerId = context.Request.Headers["X-Contents-Peer"].ToString();
         ArgumentException.ThrowIfNullOrWhiteSpace(clusterId);

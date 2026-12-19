@@ -88,6 +88,7 @@ public sealed class RuntimeLocalPortTests
         {
             remoteAddress = "127.0.0.1", remotePort = ((IPEndPoint)receiver.Client.LocalEndPoint!).Port, localPort = 65536,
         });
+
         WorkflowDefinition definition = new("send", "send", [WorkflowFixture.Definition("source"), add, Comment(), target],
             [new("source", "value", "add", "left"), new("add", "value", "comment", "value"), new("comment", "value", "target", SettingPorts.Name("localPort"))]);
         CompilationResult compiled = fixture.Compiler.Compile(definition);

@@ -20,6 +20,7 @@ public sealed class DashboardThroughputTests
             new("network.sent", "unselected", 987654321, "bytes"), new("disk.total", "C:", 987654321, "bytes"),
             new("disk.read.rate", "individual", 2097152, "bytes/s"),
         ] };
+
         ResourceSample projected = DashboardSampleHistory.Project(sample);
         Assert.Equal(4, projected.Metrics.Count);
         Assert.All(projected.Metrics, metric => Assert.Equal("machine", metric.Target));

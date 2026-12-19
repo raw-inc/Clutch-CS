@@ -50,6 +50,7 @@ public sealed class OptionalQwenWorkflowTests
             ["model"] = "qwen-audio-3.0-tts-flash", ["voice"] = "longanhuan_v3.6", ["workspaceId"] = "fixture-workspace",
             ["outputPath"] = Path.Combine(files.Root, "unused.wav"), ["instructions"] = "old instruction", ["volume"] = 80, ["pitch"] = 1.1, ["enableSsml"] = true,
         }));
+
         string loopType = IterationNodeTypes.ForEach;
         if (parallel)
         {

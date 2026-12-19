@@ -155,8 +155,10 @@ public sealed class ApplicationRegistrationTests
                 ["Definition"] = definition, ["Owner"] = "Test-host / isolated-cluster / a",
                 ["Save"] = EventCallback.Factory.Create<ProcessDefinition>(this, _ => saves++),
             };
+
             return (await renderer.RenderComponentAsync<ApplicationRegistrationEditor>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true)).ToHtmlString();
         });
+
         Assert.Contains("Test-host / isolated-cluster / a", html, StringComparison.Ordinal);
         Assert.Contains("Projector player", html, StringComparison.Ordinal);
         Assert.Contains("Maximum restart attempts", html, StringComparison.Ordinal);

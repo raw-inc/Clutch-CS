@@ -26,6 +26,7 @@ public sealed class SourceScopeTests
             Assert.True(observed.Writer.TryWrite(context));
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         ScopeControl scopes = new();
@@ -73,6 +74,7 @@ public sealed class SourceScopeTests
             Interlocked.Increment(ref downstream);
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         fixture.Sources.Scopes = new ScopeControl();
@@ -106,6 +108,7 @@ public sealed class SourceScopeTests
             called++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("w", "Old target", [WorkflowFixture.Definition("source", "test.source"), WorkflowFixture.Definition("sink")],
             [new("source", "start", "sink", "trigger")]);
@@ -161,6 +164,7 @@ public sealed class SourceScopeTests
             observed = context;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         fixture.Engine.ScopedDispatchCheck = (_, _) => ValueTask.FromResult<NodeResult?>(null);
         WorkflowDefinition definition = new("w", "Child scope", [WorkflowFixture.Definition("source", "test.source"),

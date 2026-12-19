@@ -98,6 +98,7 @@ public sealed class SourcePcAssignments
         }
         string membershipContext = ContractJson.Hash(new { owner, detached, Peers = observedPeers.OrderBy(peer => peer.PeerId, StringComparer.Ordinal)
             .Select(peer => new { peer.PeerId, peer.HostId, peer.InstanceId, peer.Status, peer.Priority, peer.Address }).ToArray() });
+
         Dictionary<(string Workflow, string Node), SourcePcAssignment> next = [];
         IReadOnlyDictionary<string, ResourceSample> samples = observations();
         foreach (CompiledWorkflow plan in plans)
@@ -134,8 +135,7 @@ public sealed class SourcePcAssignments
     /// <summary>既存担当を照合し、必要な場合だけCoordinatorが新しい担当を保存します。</summary>
     /// <returns>保存確認済みの担当。確認不能の場合はnull。</returns>
     private async Task<SourcePcAssignment?> ResolveAsync(CompiledWorkflow plan, Contracts.Workflow.NodeDefinition node, string scope, PeerInfo[] members,
-        IReadOnlyDictionary<string, ResourceSample> samples, bool owner, bool detached, string? sharedVersion, string membershipContext, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, ResourceSample> samples, bool owner, bool detached, string? sharedVersion, string membershipContext, CancellationToken cancellationToken = default){
         string revision = ChoiceRevision(plan, node);
         string readContext = ContractJson.Hash(new { revision, scope, membershipContext, node.PcExecution });
         (string Workflow, string Node) attemptKey = (plan.Definition.Id, node.Id);
@@ -200,6 +200,7 @@ public sealed class SourcePcAssignments
         }
         string attemptIdentity = ContractJson.Hash(new { revision, Version = entry?.Version, resolveVersions,
             Targets = available.Select(peer => new { peer.PeerId, peer.InstanceId }).ToArray(), Members = members.OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(peer => new { peer.PeerId, peer.InstanceId }).ToArray() });
+
         if (previous is not null && string.Equals(previous.Identity, attemptIdentity, StringComparison.Ordinal) && clock.GetElapsedTime(previous.Started) < TimeSpan.FromSeconds(previous.DelaySeconds))
         {
             attempts[attemptKey] = previous with { ReadVersion = sharedVersion, ReadContext = readContext };

@@ -130,6 +130,7 @@ public sealed class DraftReplicationTests
         {
             Resolutions = new Dictionary<string, EEditResolution> { ["/name"] = EEditResolution.KeepCurrent },
         };
+
         first.Apply(resolution, DateTimeOffset.UtcNow, Capacity, MaximumBytes);
         Apply(second, second.View.Definition, second.View.Definition with { Enabled = true });
         Receive(first, second);

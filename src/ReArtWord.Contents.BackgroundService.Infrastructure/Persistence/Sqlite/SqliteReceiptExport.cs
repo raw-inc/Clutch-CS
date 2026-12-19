@@ -25,8 +25,7 @@ internal static class SqliteReceiptExport
     /// <summary>行の場所と内容識別だけを列挙し、旧writerの未分類行は本文でも確認します。</summary>
     /// <returns>同じ取引が生きている間だけ有効な履歴参照です。</returns>
     internal static IReadOnlyList<SnapshotReceipt> Read(SqliteConnection connection, SqliteTransaction transaction,
-        ConcurrentDictionary<string, string> hashes, CancellationToken cancellationToken)
-    {
+        ConcurrentDictionary<string, string> hashes, CancellationToken cancellationToken){
         if (32768 < hashes.Count)
         {
             hashes.Clear();

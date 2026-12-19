@@ -19,8 +19,7 @@ internal static class PipScriptPackages
     /// <summary>導入後の依存関係検査まで成功した環境だけを返します。</summary>
     /// <returns>実際に解決した版と、この構成専用のPythonです。</returns>
     internal static async Task<ScriptPackageEnvironment> InstallAsync(IReadOnlyList<ScriptPackageReference> packages, string pythonPath, string pythonVersion,
-        string directory, string? wheelDirectory, CancellationToken cancellationToken = default)
-    {
+        string directory, string? wheelDirectory, CancellationToken cancellationToken = default){
         string environment = Path.Combine(directory, "venv");
         await RunStageAsync(pythonPath, ["-I", "-m", "venv", environment], "script.packages.venvFailed", cancellationToken).ConfigureAwait(false);
         string executable = Path.Combine(environment, "bin/python");

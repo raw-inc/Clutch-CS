@@ -29,6 +29,7 @@ internal sealed class FileTransferQueue(FileCopyWorker worker, CommonConfigurati
             }
             return Read();
         });
+
         registry.Write("transfer.queue.enqueue", async (value, token) => await EnqueueAsync(ManagementRegistry.Body<FileTransferRequest>(value), token).ConfigureAwait(false));
     }
 
@@ -174,6 +175,7 @@ internal sealed class FileTransferQueue(FileCopyWorker worker, CommonConfigurati
                             State = "Copying",
                             UpdatedAt = DateTimeOffset.UtcNow
                         };
+
                         jobs[id] = job;
                     }
                     await journal.SaveAsync(Read(), stoppingToken).ConfigureAwait(false);

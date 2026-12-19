@@ -30,6 +30,7 @@ public sealed class SettingChoiceRecoveryTests
             requests++;
             return Task.FromResult(Reply(Network(requests.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost/") };
         ManagementApi api = new(http, new(clock)) { SelectedClusterId = "cluster" };
         SettingChoiceProvider provider = new(api);
@@ -58,6 +59,7 @@ public sealed class SettingChoiceRecoveryTests
             transportToken = token;
             return reply.Task;
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost/") };
         SettingChoiceProvider provider = new(new(http) { SelectedClusterId = "cluster" });
         using CancellationTokenSource cancelled = new();
@@ -101,6 +103,7 @@ public sealed class SettingChoiceRecoveryTests
             PeerInfo peer = new("peer", instance, "host", "127.0.0.1", 12345, EPeerStatus.Ready, 0, DateTimeOffset.UnixEpoch, DateTimeOffset.UtcNow);
             return Task.FromResult(Reply(new ServiceStatus("peer", instance, "peer", EPeerStatus.Ready, [peer], [], [], null, JsonSerializer.SerializeToElement(new { }))));
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost/") };
         ManagementApi api = new(http, new(clock));
         ConnectionState connection = new(api);

@@ -36,6 +36,7 @@ public sealed class FleetCommandLineTests
             Interlocked.Increment(ref requests);
             return Results.BadRequest();
         });
+
         await app.StartAsync().ConfigureAwait(true);
         List<string> arguments = [family, action];
         string archive = "archive";
@@ -89,6 +90,7 @@ public sealed class FleetCommandLineTests
             Interlocked.Increment(ref starts);
             return new { request = plan, completed = false, outcome = "unknown" };
         });
+
         app.MapGet("/client/updates/{id:guid}", (Guid id) => new { request = new { operationId = id }, completed = true, outcome = "succeeded" });
         app.MapPost("/client/updates/{id:guid}/reconcile", (Guid id) => new { request = new { operationId = id }, completed = true, outcome = "unknown" });
         app.MapGet("/client/updates", () => new[] { new { operationId = operation } });

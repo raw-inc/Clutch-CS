@@ -23,8 +23,7 @@ internal sealed class FrozenSnapshotExport(ISnapshotExportSource source, Snapsho
     /// <summary>本文を読む場合だけ、固定した元操作・内容指紋との一致を確認します。</summary>
     /// <returns>同じ版を保証できた本文です。整理や置換は不完全な書出しにしません。</returns>
     private static DurableReceipt ReadVerified(SnapshotReceipt expected, Dictionary<Guid, SnapshotReceipt> available,
-        Func<Guid, DurableReceipt?>? readHistoricalReceipt, CancellationToken cancellationToken)
-    {
+        Func<Guid, DurableReceipt?>? readHistoricalReceipt, CancellationToken cancellationToken){
         cancellationToken.ThrowIfCancellationRequested();
         DurableReceipt? value;
         string? actualHash;

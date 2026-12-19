@@ -53,6 +53,7 @@ public sealed class ManagementCommandTests
             Assert.Equal(id.ToString("D"), context.Request.Headers["X-Contents-Request"].ToString());
             return Results.Ok(new { operationId = id, outcome = "unknown" });
         });
+
         string trace = "trace";
         string statusPath = command.StartsWith(trace, StringComparison.Ordinal) ? "/api/trace/operations/"
                                                                                 : "/api/configuration/operations/";
@@ -83,6 +84,7 @@ public sealed class ManagementCommandTests
             Assert.Equal(id.ToString("D"), context.Request.Headers["X-Contents-Request"].ToString());
             return Results.Ok(new { operationId = id, runId = run, outcome = "unknown", requested = true });
         });
+
         app.MapGet("/api/runs/cancellations/" + id, () => Results.Ok(new { operationId = id, runId = run, outcome = "succeeded", requested = true }));
         await app.StartAsync().ConfigureAwait(true);
         Assert.Equal(5, await RunAsync(app, ["workflow", "cancel", "--body", "-"], JsonSerializer.Serialize(new { operationId = id, runId = run, ownerInstanceId = owner })).ConfigureAwait(true));
@@ -126,6 +128,7 @@ public sealed class ManagementCommandTests
             Assert.Equal("cluster", context.Request.Headers["X-Contents-Cluster"].ToString());
             return Results.Ok(WorkflowYamlReader.Read(body.GetProperty("text").GetString()!));
         });
+
         app.MapPost("/api/workflows/validate", async (HttpContext context) =>
         {
             validated++;
@@ -135,6 +138,7 @@ public sealed class ManagementCommandTests
             string[] issues = ["unknown node type"];
             return Results.Ok(new { valid = false, issues });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         string yaml = "id: flow\nname: Example\nnodes: []\nwires: []\n";
         Assert.Equal(4, await RunAsync(app, ["workflow", "validate", "--yaml", "-"], yaml).ConfigureAwait(true));
@@ -158,6 +162,7 @@ public sealed class ManagementCommandTests
             validated++;
             return Results.Ok(new { valid = true });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         Assert.Equal(3, await RunAsync(app, ["workflow", "validate", "--yaml", "-"], "invalid:").ConfigureAwait(true));
         Assert.Equal(0, validated);
@@ -177,6 +182,7 @@ public sealed class ManagementCommandTests
             activation = new { outcome = "succeeded" },
             snapshot = new { outcome = "failed" },
         });
+
         Assert.Equal(4, CliResponse.Classify("conflict resolve", response, 200));
     }
 

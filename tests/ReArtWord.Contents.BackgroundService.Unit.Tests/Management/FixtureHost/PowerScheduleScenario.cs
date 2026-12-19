@@ -39,6 +39,7 @@ internal static class PowerScheduleScenario
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable peerLifetime = peer.ConfigureAwait(false);
         ControlledClock clock = new();
         HostPowerScheduleStore store = new(peer, repository, clock);
@@ -63,6 +64,7 @@ internal static class PowerScheduleScenario
             await scheduler.TickAsync(token).ConfigureAwait(false);
             return true;
         });
+
         _ = new PeerManagementEndpoint(peer, registry.ExecuteAsync, registry.IsReadOnly, registry.IsTransient);
         await peer.StartAsync(lifetime.Token).ConfigureAwait(false);
         string stop = Path.Combine(root, "stop");

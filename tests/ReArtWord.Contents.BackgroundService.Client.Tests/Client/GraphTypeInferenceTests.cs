@@ -19,6 +19,7 @@ public sealed class GraphTypeInferenceTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["type"] = Value("{\"type\":\"integer\"}") },
         };
+
         GraphTypeInference inference = Create([constant, Node("pass", "control.pass")], [new("constant", "value", "pass", "value")]);
         GraphPortPresentation port = inference.Port("pass", "value", true);
         Assert.Equal("port.type.integer", port.Label);
@@ -43,6 +44,7 @@ public sealed class GraphTypeInferenceTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["items"] = Value("[1]"), ["item"] = Value("\"text\"") },
         };
+
         GraphTypeInference inference = Create([array, Node("pass", "control.pass")], []);
         Assert.Equal("array", inference.Port("array", "value", true).InferredType);
         Assert.Null(inference.Wire(new("array", "value", "pass", "value", Path: "/0")).InferredType);
@@ -57,6 +59,7 @@ public sealed class GraphTypeInferenceTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["type"] = Value("{\"type\":\"integer\",\"optional\":true}") },
         };
+
         GraphTypeInference inference = Create([constant, Node("a", "control.pass"), Node("b", "control.pass"), Node("unknown", "extension")], [new("a", "value", "b", "value"), new("b", "value", "a", "value")]);
         Assert.Null(inference.Port("a", "value", true).InferredType);
         Assert.Null(inference.Port("unknown", "value", true).InferredType);
@@ -72,6 +75,7 @@ public sealed class GraphTypeInferenceTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["queryType"] = Value("{\"type\":\"object\",\"properties\":{\"age\":{\"type\":\"integer\"},\"nickname\":{\"type\":\"string\",\"optional\":true}}}") },
         };
+
         GraphTypeInference inference = Create([http], []);
         WireDefinition wire = new("http", "query", "sink", "value", Path: "/age");
         Assert.Equal("integer", inference.Wire(wire).InferredType);
@@ -143,6 +147,7 @@ public sealed class GraphTypeInferenceTests
         {
             Inputs = parsed.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => NodeValue.FromJson(property.Value), StringComparer.Ordinal),
         };
+
         GraphTypeInference inference = Create([logic, Node("pass", "control.pass")], [new("logic", "value", "pass", "value")]);
         Assert.Equal(expected, inference.Port("logic", "value", true).InferredType);
         Assert.Equal(expected, inference.Port("pass", "value", false).InferredType);

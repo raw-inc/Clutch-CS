@@ -26,6 +26,7 @@ public sealed class ObserverCommandLineTests
             Assert.True(Guid.TryParse(context.Request.Headers["X-Contents-Request"], out _));
             return Results.Ok(new { listening = true });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         Assert.Equal(0, await RunAsync(["--url", app.Urls.Single(), "network", "set", "--body", "-"]).ConfigureAwait(true));
     }
@@ -43,6 +44,7 @@ public sealed class ObserverCommandLineTests
             sent++;
             return Results.Ok(new { outcome = "succeeded" });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         string[] command = ["--url", app.Urls.Single(), "workflow", "run", "--body", "-"];
         Assert.Equal(2, await RunAsync(command).ConfigureAwait(true));

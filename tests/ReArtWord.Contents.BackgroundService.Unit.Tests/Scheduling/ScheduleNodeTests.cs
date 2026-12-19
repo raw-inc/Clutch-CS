@@ -93,6 +93,7 @@ public sealed class ScheduleNodeTests
             statuses.Add(status);
             return ValueTask.CompletedTask;
         });
+
         Assert.Equal(EOutcome.Succeeded, (await new ScheduleNode().RunAsync(source)).Outcome);
         Assert.Single(emissions);
         Assert.Contains(statuses, status => string.Equals(status.ReasonCode, "schedule.clock.unknown", StringComparison.Ordinal));

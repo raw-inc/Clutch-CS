@@ -152,7 +152,9 @@ internal sealed class TerminalSession : IAsyncDisposable
                     Owner = owner,
                     Sequence = 0
                 }
-; Pulse(); return view;
+;
+
+                Pulse(); return view;
             }
         }
 
@@ -249,6 +251,7 @@ internal sealed class TerminalSession : IAsyncDisposable
                     Exited = true
                 }
 ;
+
                 Pulse();
             }
         }

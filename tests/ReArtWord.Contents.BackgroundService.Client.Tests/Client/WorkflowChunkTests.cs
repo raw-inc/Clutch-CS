@@ -54,6 +54,7 @@ public sealed class WorkflowChunkTests
             }
             return Reply(new WorkflowDefinitionChunk(revision, chunk.Offset, content.Length, expectedHash, Convert.ToBase64String(content.AsSpan(chunk.Offset, length)), next));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = "original" };
         if (corrupt)

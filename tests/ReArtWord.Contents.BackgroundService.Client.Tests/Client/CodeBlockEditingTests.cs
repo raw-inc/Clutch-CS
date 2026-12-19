@@ -43,6 +43,7 @@ public sealed class CodeBlockEditingTests
             ScriptContract contract = input.ManualContract.Deserialize<ScriptContract>(ContractJson.Options)!;
             return new(System.Net.HttpStatusCode.OK) { Content = System.Net.Http.Json.JsonContent.Create(new ScriptAnalysis(ContractJson.Hash(input), contract, []), options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedPeerId = "peer" };
         FieldActivator activator = new();
@@ -100,6 +101,7 @@ public sealed class CodeBlockEditingTests
             requests++;
             throw new InvalidOperationException("Highlighting must not request script analysis.");
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http) { SelectedPeerId = "peer" };
         ServiceCollection services = new();

@@ -123,6 +123,7 @@ public sealed class ConditionNode : IActionNode
             ["result"] = NodeValue.FromObject(result),
             ["matched"] = NodeValue.FromObject(result),
         };
+
         if (original is not null)
         {
             outputs["value"] = original.Copy();

@@ -62,8 +62,7 @@ internal sealed class IterationControl
     /// <summary>制御信号が先着した場合は、まだ届かない結果値を待たず現在の入力だけを確定します。</summary>
     /// <returns>同じ要素で到着した親と、未到着の明示的な未実行結果です。</returns>
     internal async Task<Dictionary<string, ExecutionFrame>> EndInputsAsync(Task<Dictionary<string, ExecutionFrame>>[] parents,
-        Dictionary<string, ExecutionFrame> inherited, CancellationToken cancellationToken = default)
-    {
+        Dictionary<string, ExecutionFrame> inherited, CancellationToken cancellationToken = default){
         Dictionary<string, ExecutionFrame> available = new(inherited, StringComparer.Ordinal);
         List<Task<Dictionary<string, ExecutionFrame>>> pending = [.. parents];
         foreach (ExecutionFrame frame in inherited.Values)

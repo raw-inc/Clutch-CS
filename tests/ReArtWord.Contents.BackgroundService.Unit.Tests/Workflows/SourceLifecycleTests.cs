@@ -59,6 +59,7 @@ public sealed class SourceLifecycleTests
         WorkflowDefinition definition = Definition();
         definition = definition with { Nodes = [definition.Nodes[0] with { ListenDurationMs = 100 }, definition.Nodes[1]],
             Wires = [.. definition.Wires, new("source", "result", "sink", "trigger", When: "completed")] };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Empty(compiled.Issues);
         await fixture.Sources.ApplyAsync(compiled.Workflow!, timeout.Token).ConfigureAwait(true);

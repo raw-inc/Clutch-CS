@@ -33,11 +33,13 @@ public sealed class HttpTypedInputTests
             ["nickname"] = new("string", Optional: true),
             ["amount"] = new("decimal", Optional: true),
         });
+
         ValueTypeDefinition bodyType = new("object", Properties: new Dictionary<string, ValueTypeDefinition>(StringComparer.Ordinal)
         {
             ["price"] = new("decimal"),
             ["label"] = new("char", Optional: true),
         });
+
         NodeExecutionContext initial = SocketNodeTests.Context(SocketNodeTests.Settings(new { })) with
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal)
@@ -47,6 +49,7 @@ public sealed class HttpTypedInputTests
                 ["bodyType"] = NodeValue.FromObject(bodyType),
             },
         };
+
         NodeSourceContext context = new(initial, () => initial, (emission, token) => emissions.Writer.WriteAsync(emission, token),
             () => stop.IsCancellationRequested, (status, _) =>
             {

@@ -116,8 +116,7 @@ internal sealed class TcpListenNode : ISourceNode
     /// <summary>全ポートを確保してから受理を開始し、障害時は一式を解放します。</summary>
     /// <returns>この待受世代の全接続処理の終了です。</returns>
     private async Task RunBindingAsync(NodeSourceContext context, LocalNetworkBinding binding, IReadOnlyList<int> ports, Func<long> received,
-        CancellationToken lifetimeToken, CancellationToken cancellationToken = default)
-    {
+        CancellationToken lifetimeToken, CancellationToken cancellationToken = default){
         using NetworkBindingLease lease = new(binding, lifetimeToken);
         using CancellationTokenSource accepting = CancellationTokenSource.CreateLinkedTokenSource(lease.Token);
         Func<NodeExecutionContext, bool> admit = item =>
@@ -132,6 +131,7 @@ internal sealed class TcpListenNode : ISourceNode
             }
             return true;
         };
+
         List<TcpListener> listeners = [];
         try
         {
@@ -160,8 +160,7 @@ internal sealed class TcpListenNode : ISourceNode
     /// <summary>ポートごとに接続を待ち、準備できたフレームを一つの受付件数へ集約します。</summary>
     /// <returns>このポートの受理処理の終了です。</returns>
     private async Task ReadListenerAsync(NodeSourceContext context, TcpListener listener, Func<NodeExecutionContext, bool> admit,
-        CancellationTokenSource accepting, CancellationToken cancellationToken = default)
-    {
+        CancellationTokenSource accepting, CancellationToken cancellationToken = default){
         try
         {
             while (!context.IsStopRequested && !accepting.IsCancellationRequested)

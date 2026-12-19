@@ -198,6 +198,7 @@ public sealed class SnapshotServiceTests
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         SnapshotService service = new(repository, cluster, store);
         WorkflowDefinition definition = new("demo", "live", [], []);
         WorkflowSaveResult live = await store.SaveAsync(new WorkflowSaveRequest(Guid.NewGuid(), definition, null));
@@ -234,6 +235,7 @@ public sealed class SnapshotServiceTests
             RequestTimeout = TimeSpan.FromMilliseconds(700),
             HeartbeatInterval = TimeSpan.FromMilliseconds(100),
         };
+
         PeerCluster first = new(firstOptions, firstRepository) { ReadinessCheck = token => ValueTask.FromResult(true) };
         PeerCluster second = new(firstOptions with { PeerId = "second", NewCluster = false }, secondRepository) { ReadinessCheck = token => ValueTask.FromResult(true) };
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(false);

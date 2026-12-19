@@ -49,6 +49,7 @@ public sealed class HistoryArchiveScaleTests(ITestOutputHelper output)
                     ExpiresAt = DateTimeOffset.UtcNow.AddDays(-10),
                     Response = new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(new { index, text = new string('x', 256), marker = Guid.NewGuid() })),
                 });
+
                 mutations.Add(new("receipts:fixture", key, null, value));
             }
             Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(), mutations)).Outcome);

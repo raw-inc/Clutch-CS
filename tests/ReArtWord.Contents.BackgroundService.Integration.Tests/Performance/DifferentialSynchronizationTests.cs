@@ -65,6 +65,7 @@ public sealed class DifferentialSynchronizationTests(ITestOutputHelper output)
         Assert.Equal(await left.GetSharedVersionAsync().ConfigureAwait(true), await right.GetSharedVersionAsync().ConfigureAwait(true));
         string json = JsonSerializer.Serialize(new { historyBytes = 64L * 65536, maximumSnapshotBytes = 524288, milliseconds = elapsed.Elapsed.TotalMilliseconds,
             before, after, processWriteBytes = after.Sum(sample => sample.WriteBytes) - before.Sum(sample => sample.WriteBytes) });
+
         string measurement = Path.Combine(first.DirectoryPath, "differential-sync-measurement.json");
         await File.WriteAllTextAsync(measurement, json).ConfigureAwait(true);
         output.WriteLine(measurement);

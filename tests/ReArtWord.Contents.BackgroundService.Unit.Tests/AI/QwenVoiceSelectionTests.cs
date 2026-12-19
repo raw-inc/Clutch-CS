@@ -65,6 +65,7 @@ public sealed class QwenVoiceSelectionTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         fixture.Executor.FileExecutionHandler = static (node, context, token) => node.ExecuteAsync(context, token);
         JsonElement empty = NodeSettings.Schema("{}");
         JsonElement settings = NodeSettings.Schema(AiGeneratorTests.Settings(server, new Dictionary<string, object>
@@ -72,6 +73,7 @@ public sealed class QwenVoiceSelectionTests
             ["model"] = "qwen-audio-3.0-tts-flash", ["voice"] = "must-be-overridden", ["workspaceId"] = "fixture-workspace",
             ["outputPath"] = Path.Combine(files.Root, "unused.wav"),
         }));
+
         string loopType = IterationNodeTypes.ForEach;
         if (parallel)
         {

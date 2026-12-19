@@ -40,6 +40,7 @@ public sealed class SubworkflowLifetimeTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         using CancellationTokenSource cancellation = new();
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(parent, cancellationToken: cancellation.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable executionLifetime = new TestTaskLifetime(running, cancellation).ConfigureAwait(true);
@@ -111,6 +112,7 @@ public sealed class SubworkflowLifetimeTests
             }
             return await execution.ConfigureAwait(false);
         };
+
         Guid id = Guid.NewGuid();
         using CancellationTokenSource cancelled = new();
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(SubworkflowTests.Compile(fixture, new("parent", "Parent", [node], [])), executionId: id, cancellationToken: cancelled.Token);

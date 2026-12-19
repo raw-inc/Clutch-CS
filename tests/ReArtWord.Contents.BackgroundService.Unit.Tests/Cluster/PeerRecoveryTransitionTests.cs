@@ -28,6 +28,7 @@ public sealed class PeerRecoveryTransitionTests
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
             return true;
         };
+
         Task starting = recovery.InitializeAsync(cancellation.Token);
         try
         {
@@ -129,6 +130,7 @@ public sealed class PeerRecoveryTransitionTests
             await finish.Task.WaitAsync(token).ConfigureAwait(false);
             return true;
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         Task starting = recovery.InitializeAsync(timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable startingLifetime = new TestTaskLifetime(starting, timeout).ConfigureAwait(true);
@@ -171,6 +173,7 @@ public sealed class PeerRecoveryTransitionTests
             await finish.Task.WaitAsync(token).ConfigureAwait(false);
             return true;
         };
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         Task[] pending = Enumerable.Range(0, 8).Select(_ => recovery.BecomeReadyAsync(timeout.Token)).ToArray();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable pendingLifetime = new TestTaskLifetime(Task.WhenAll(pending), timeout).ConfigureAwait(true);
