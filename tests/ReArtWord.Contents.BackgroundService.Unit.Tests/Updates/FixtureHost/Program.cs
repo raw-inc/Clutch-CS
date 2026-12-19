@@ -22,8 +22,8 @@ internal static class Program
 {
     /// <summary>既存管理transportへ稼働確認と固定操作記録後の終了を登録します。</summary>
     /// <returns>正常終了コードです。</returns>
-    // 抑制理由: C#固定entrypoint引数とBCL実起動時刻を使用します。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "C# entrypointです。"), SuppressMessage("SourceQuality", "RAW601", Justification = "C# entrypointです。"), SuppressMessage("SourceQuality", "RAW171", Justification = "PID再利用防止に実起動時刻を使います。")]
+    // 抑制理由: PID が再利用された場合に別のプロセスを終了しないよう、実際の起動時刻を記録します。
+    [SuppressMessage("SourceQuality", "RAW171", Justification = "PID再利用防止に実起動時刻を使います。")]
     private static async Task<int> Main(string[] args)
     {
         int port = int.Parse(args[0], CultureInfo.InvariantCulture);

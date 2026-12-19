@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace ReArtWord.Contents.BackgroundService.CommandLineFixture;
@@ -9,9 +8,6 @@ internal static class Program
 {
     /// <summary>明示設定から終了コードまたは待機を選択します。</summary>
     /// <returns>設定された実終了コードです。</returns>
-    // 抑制理由: C#固定entrypointです。
-    [SuppressMessage("SourceQuality", "RAW510", Justification = "C#固定entrypointです。"),
-     SuppressMessage("SourceQuality", "RAW601", Justification = "C#固定entrypointです。")]
     private static async Task<int> Main(string[] args)
     {
         string applicationSettings = Path.Combine(AppContext.BaseDirectory, "application-fixture.json");

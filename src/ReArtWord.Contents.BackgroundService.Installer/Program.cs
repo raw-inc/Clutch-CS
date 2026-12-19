@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 
 namespace ReArtWord.Contents.BackgroundService.Installer;
@@ -7,7 +6,6 @@ namespace ReArtWord.Contents.BackgroundService.Installer;
 internal static class Program
 {
     /// <summary>必要な配置操作のときだけ別helperを昇格します。</summary>
-    // 抑制理由: C#の同期entrypointの固定名・引数です。
-    [STAThread, SuppressMessage("SourceQuality", "RAW601", Justification = "C# entry pointです。")]
+    [STAThread]
     private static void Main(string[] args) => AppBuilder.Configure<InstallerApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
 }
