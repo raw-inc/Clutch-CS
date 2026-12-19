@@ -99,7 +99,7 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 
 最初に `contents-cli --url http://127.0.0.1:5081 network get` で自身のNICを取得し、次の形式のJSONを `network set --body binding.json` へ渡します。その後 `cluster list` の実際に取得できた一覧から管理対象を選択してください。例のUDPポート47740はCoreServiceの `[cluster].port` と合わせます。
 
-`network set` は全監視を一件へ置き換えるため、複数NICの追加・削除は画面の **Select connection** で行ってください。最大32件で、同じNICとUDPポートは重複登録できません。
+`network set` を実行すると、監視中のネットワークは指定した 1 件だけになります。監視先を個別に追加・削除するには、管理画面の「接続先を選択」→「ネットワーク設定」を開いてください。登録できるのは最大 32 件です。同じ NIC と UDP ポート番号の組み合わせは重複して登録できません。
 
 ```json
 {"interfaceId":"実際のNIC ID","bindAddress":"192.168.1.10","broadcastAddress":"192.168.1.255","port":47740}
