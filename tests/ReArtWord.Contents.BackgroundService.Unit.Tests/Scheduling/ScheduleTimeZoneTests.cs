@@ -45,6 +45,7 @@ public sealed class ScheduleTimeZoneTests
             ["start"] = "2026-10-06T00:00:00", ["end"] = "2026-10-06T01:00:00", ["count"] = 1,
             ["includeDates"] = new[] { "2026-10-06" }, ["excludeDates"] = new[] { "2026-10-05" },
         };
+
         List<NodeEmission> emissions = await RunAsync(settings, TimeZoneInfo.Utc).ConfigureAwait(true);
         Assert.Equal(DateTimeOffset.Parse("2026-10-05T15:30:00Z", CultureInfo.InvariantCulture), Assert.Single(emissions).Result.Outputs["scheduledAt"].Json.GetDateTimeOffset());
     }

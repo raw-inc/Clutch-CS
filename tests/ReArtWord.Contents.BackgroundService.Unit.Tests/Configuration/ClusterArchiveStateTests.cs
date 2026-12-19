@@ -46,6 +46,7 @@ public sealed class ClusterArchiveStateTests
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = cluster.ConfigureAwait(true);
         await cluster.StartAsync();
         Dictionary<string, CompiledWorkflow> effective = new(StringComparer.Ordinal);
@@ -63,6 +64,7 @@ public sealed class ClusterArchiveStateTests
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         using ClusterConfigurationStore common = new(repository, cluster);
         ClusterOperationalSettings settings = new("UTC", default, default, new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
         Assert.Equal(EOutcome.Succeeded, (await common.InitializeAsync(settings, true)).Outcome);

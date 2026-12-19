@@ -146,6 +146,7 @@ internal static class OscNodeValues
             ["address"] = NodeValue.FromJson(address),
             ["arguments"] = NodeValue.FromJson(arguments),
         };
+
         if (types is not null)
         {
             for (int index = 0; index < types.Count; index++)

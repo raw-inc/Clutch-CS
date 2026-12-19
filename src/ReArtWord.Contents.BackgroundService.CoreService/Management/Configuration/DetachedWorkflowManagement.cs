@@ -23,6 +23,7 @@ internal static class DetachedWorkflowManagement
             }
             return await ListAsync(runtime, query, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("workflows.detached-detail", async (value, cancellation) => await DetailAsync(runtime, ManagementRegistry.Id(value), cancellation).ConfigureAwait(false));
         registry.Write("workflows.detached-resolve", async (value, cancellation) => await runtime.Workflows.ResolveDetachedAsync(ManagementRegistry.Body<DetachedWorkflowResolution>(value), cancellation).ConfigureAwait(false));
         registry.Read("workflows.detached-operations", async (value, cancellation) => await runtime.Workflows.GetSaveOperationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));

@@ -71,6 +71,7 @@ internal sealed class PktMonCaptureDangerous : ICaptureSource
                 BufferMultiplier = 10,
                 SnapLength = 9000,
             };
+
             PktMonNativeDangerous.Check(PktMonNativeDangerous.CreateStream(handle, ref configuration, out stream));
             PktMonNativeDangerous.Check(PktMonNativeDangerous.Attach(session, stream));
             Volatile.Write(ref active, 1);

@@ -34,6 +34,7 @@ public sealed class WorkflowExecutionJournalTests
                                  : "42";
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(value)));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         using WorkflowExecutionJournal journal = new(repository, "a", fixture.Engine);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(fixture.Compiler.Compile(new("history", "history", [WorkflowFixture.Definition("action")], [])).Workflow!);
@@ -64,6 +65,7 @@ public sealed class WorkflowExecutionJournalTests
             effects++;
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(new string('x', 6000))));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         using WorkflowExecutionJournal journal = new(repository, "a", fixture.Engine);
         Runtime.Workflows.Compilation.CompiledWorkflow plan = fixture.Compiler.Compile(new("history", "history", [WorkflowFixture.Definition("action")], [])).Workflow!;
@@ -171,6 +173,7 @@ public sealed class WorkflowExecutionJournalTests
             }
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         using WorkflowExecutionJournal journal = new(repository, "a", fixture.Engine);

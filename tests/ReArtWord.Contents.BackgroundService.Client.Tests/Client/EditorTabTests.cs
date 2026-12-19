@@ -168,6 +168,7 @@ public sealed class EditorTabTests
             Assert.Equal("\"peer\"", browser.Session["contents.client.peer"]);
             return Task.FromResult(Response(new { peerId = "peer", instanceId = peer.InstanceId, status = "ready", peers = Array.Empty<object>(), sources = Array.Empty<object>(), runningNodes = Array.Empty<Guid>(), maintenance = new { } }));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://127.0.0.1") };
         ManagementApi api = new(client);
         ConnectionState connection = new(api);
@@ -203,6 +204,7 @@ public sealed class EditorTabTests
             observed.SetResult();
             return reply.Task;
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://127.0.0.1") };
         ManagementApi api = new(client);
         using EditorTargetSelection selection = new(model, storage, new(api), api);

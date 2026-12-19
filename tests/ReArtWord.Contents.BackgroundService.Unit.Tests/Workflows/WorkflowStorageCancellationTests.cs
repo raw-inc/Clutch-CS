@@ -28,6 +28,7 @@ public sealed class WorkflowStorageCancellationTests
             Interlocked.Increment(ref effects);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(42)));
         });
+
         WorkflowFixture fixture = new(new IfNode(), action);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WaitingStore store = new(heldWrite);
@@ -127,6 +128,7 @@ public sealed class WorkflowStorageCancellationTests
             Interlocked.Increment(ref effects);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(42)));
         });
+
         WorkflowFixture fixture = new(new IfNode(), action);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         DelayedStore store = new();

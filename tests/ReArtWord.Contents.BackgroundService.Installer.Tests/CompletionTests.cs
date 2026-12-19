@@ -41,7 +41,7 @@ public sealed class CompletionTests
             {
                 state.Installed = true;
                 return Task.FromResult(new WizardResult(state.Text("Completed.", "完了しました。"), string.Empty, client));
-            }) { LanguageIndex = language, Page = EWizardPage.Review };
+            }){ LanguageIndex = language, Page = EWizardPage.Review };
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             Dispatcher.UIThread.RunJobs();
@@ -97,7 +97,7 @@ public sealed class CompletionTests
             {
                 state.Installed = succeeded;
                 return Task.FromResult(new WizardResult("Fixture result", string.Empty, client));
-            }) { Page = EWizardPage.Review };
+            }){ Page = EWizardPage.Review };
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             await model.NextCommand.ExecuteAsync(null).ConfigureAwait(true);

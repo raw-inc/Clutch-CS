@@ -28,6 +28,7 @@ public sealed class ExecutionActivityTests
             Assert.Null(entry.Report);
             Assert.Empty(entry.Summary!.Targets);
         });
+
         Assert.Null(page.Cursor);
         ExecutionHistoryPage normal = ExecutionHistory.Page(reports, new(1));
         Assert.Equal(recent.Report.Id, Assert.Single(normal.Entries).Report!.Id);

@@ -66,8 +66,7 @@ internal sealed class ProcessLifecyclePublisher(string peerId, IWorkflowEvents? 
     /// <summary>一回の起動の失敗を、未実行・結果不明の区別を残して記録します。</summary>
     /// <returns>起動処理の成否へ波及させない記録です。</returns>
     internal ValueTask StartFailedAsync(ProcessDefinition definition, ProcessStateRecord state, bool restarting, bool automatic, EOutcome outcome, string? reason,
-        string? exceptionType = null, Guid? attemptId = null, CancellationToken cancellationToken = default)
-    {
+        string? exceptionType = null, Guid? attemptId = null, CancellationToken cancellationToken = default){
         if (attemptId.HasValue)
         {
             state = state with { InstanceId = attemptId.Value, Identity = null };
@@ -83,8 +82,7 @@ internal sealed class ProcessLifecyclePublisher(string peerId, IWorkflowEvents? 
     /// <summary>実行引数やパスを複製せず、登録名・実体・終了コードと失敗理由で追跡できます。</summary>
     /// <returns>ログ障害をアプリケーション操作から分離した受付です。</returns>
     private ValueTask WriteAsync(ProcessDefinition definition, ProcessStateRecord state, string level, string message, string operation,
-        bool automatic, EOutcome outcome, string? reason, string? exceptionType, CancellationToken cancellationToken = default)
-    {
+        bool automatic, EOutcome outcome, string? reason, string? exceptionType, CancellationToken cancellationToken = default){
         if (log is null)
         {
             return ValueTask.CompletedTask;

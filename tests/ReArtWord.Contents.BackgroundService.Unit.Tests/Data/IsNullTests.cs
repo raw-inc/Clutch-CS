@@ -32,6 +32,7 @@ public sealed class IsNullTests
         {
             ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>(json)),
         });
+
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(expected, result.Outputs["value"].Json.GetBoolean());
     }
@@ -63,6 +64,7 @@ public sealed class IsNullTests
             observed.Add(context.Inputs["value"].Json.GetBoolean());
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("null-check", "Null check", [WorkflowFixture.Definition("button", "control.button"), Definition(), WorkflowFixture.Definition("sink")],
             [new("button", "value", "check", "value"), new("check", "value", "sink", "value")]);

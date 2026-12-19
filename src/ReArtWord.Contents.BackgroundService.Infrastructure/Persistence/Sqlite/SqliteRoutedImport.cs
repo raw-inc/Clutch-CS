@@ -13,8 +13,7 @@ internal static class SqliteRoutedImport
     /// <summary>所有先と確定結果を一括してcommitし、例外・取消では双方をロールバックします。</summary>
     /// <returns>全変更を耐久確定した後の競合状態です。</returns>
     internal static bool Apply(string path, RepositorySnapshot snapshot, IReadOnlyDictionary<Guid, RoutingOwner> existingOwners,
-        EStorageBackend backend, CancellationToken cancellationToken)
-    {
+        EStorageBackend backend, CancellationToken cancellationToken){
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
         RepositoryDocument document = SqliteSnapshot.Import(session, snapshot, cancellationToken);

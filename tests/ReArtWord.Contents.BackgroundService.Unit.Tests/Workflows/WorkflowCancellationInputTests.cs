@@ -39,6 +39,7 @@ public sealed class WorkflowCancellationInputTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = new(probe);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Dispatcher.Handler = async (request, token) =>
@@ -51,6 +52,7 @@ public sealed class WorkflowCancellationInputTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition definition = new("cancelled-input", "Cancelled input",
             [WorkflowFixture.Definition("source", "test.value"), WorkflowFixture.Definition("body", "test.value")],
             [new("source", "value", "body", "value")]);
@@ -77,6 +79,7 @@ public sealed class WorkflowCancellationInputTests
                 callbackEntered.TrySetResult();
                 resumeCallbacks.Wait();
             });
+
             cancelling = cancellation.CancelAsync();
             await callbackEntered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
             NodeResult bodyResult = bodyOutcome == EOutcome.Succeeded ? ValueMergeFixture.Result(NodeValue.FromObject(1))
@@ -136,6 +139,7 @@ public sealed class WorkflowCancellationInputTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(end: false)), cancellationToken: cancellation.Token);
         CancellationTokenRegistration delayed = default;
         Task cancelling = Task.CompletedTask;
@@ -147,6 +151,7 @@ public sealed class WorkflowCancellationInputTests
                 callbackEntered.TrySetResult();
                 resumeCallbacks.Wait();
             });
+
             cancelling = cancellation.CancelAsync();
             await callbackEntered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
             NodeResult bodyResult = bodyOutcome == EOutcome.Succeeded ? NodeResult.Success(NodeValue.FromObject(1))

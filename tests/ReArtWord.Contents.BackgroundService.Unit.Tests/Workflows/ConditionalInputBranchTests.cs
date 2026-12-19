@@ -106,6 +106,7 @@ public sealed class ConditionalInputBranchTests
             Wires = [.. definition.Wires.Select(wire => wire.FromNode switch { "concat" => wire with { ToNode = "fallback", ToPort = "defaultValue" }, _ => wire }),
                 new("source", "value", "fallback", "value"), new("fallback", "value", "sink", "$settings.remoteAddress")],
         };
+
         ExecutionReport result = await RunAsync(fixture, definition).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(1, sink.Calls);
@@ -153,6 +154,7 @@ public sealed class ConditionalInputBranchTests
             Nodes = definition.Nodes.Select(node => node.Id switch { "gate" => WorkflowFixture.Definition("gate"), _ => node }).ToArray(),
             Wires = definition.Wires.Select(wire => wire.FromNode switch { "gate" => wire with { FromPort = "value", When = "true" }, _ => wire }).ToArray(),
         };
+
         ExecutionReport result = await RunAsync(fixture, definition).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(selected ? 1

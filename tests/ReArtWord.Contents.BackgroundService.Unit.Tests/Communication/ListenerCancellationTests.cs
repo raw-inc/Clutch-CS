@@ -47,6 +47,7 @@ public sealed class ListenerCancellationTests
                 await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(false);
             }
         });
+
         Task<NodeResult> running = ((ISourceNode)SocketNodeTests.Find(type)).RunAsync(context, cancellation.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable runningLifetime = new TestTaskLifetime(running, cancellation).ConfigureAwait(true);
         try

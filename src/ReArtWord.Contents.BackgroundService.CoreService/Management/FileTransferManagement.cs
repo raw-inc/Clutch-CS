@@ -17,6 +17,7 @@ internal static class FileTransferManagement
             FileTransferListRequest request = ManagementRegistry.Body<FileTransferListRequest>(value);
             return await files.ListAsync(request.Path, request.Continuation, token).ConfigureAwait(false);
         });
+
         registry.Read("transfer.read", async (value, token) => await files.ReadChunkAsync(ManagementRegistry.Body<FileChunkRequest>(value), token).ConfigureAwait(false));
         registry.Transient("transfer.open", async (value, token) => await files.OpenStageAsync(ManagementRegistry.Body<FileStageRequest>(value), token).ConfigureAwait(false));
         registry.Transient("transfer.directory", async (value, token) =>
@@ -24,11 +25,13 @@ internal static class FileTransferManagement
             await files.StageDirectoryAsync(ManagementRegistry.Body<FileStageDirectoryRequest>(value), token).ConfigureAwait(false);
             return true;
         });
+
         registry.Transient("transfer.write", async (value, token) =>
         {
             await files.WriteChunkAsync(ManagementRegistry.Body<FileChunkWriteRequest>(value), token).ConfigureAwait(false);
             return true;
         });
+
         registry.Write("transfer.commit", async (value, token) => await files.CommitStageAsync(ManagementRegistry.Body<FileStageToken>(value), token).ConfigureAwait(false));
         registry.Transient("transfer.discard", async (value, token) =>
         {

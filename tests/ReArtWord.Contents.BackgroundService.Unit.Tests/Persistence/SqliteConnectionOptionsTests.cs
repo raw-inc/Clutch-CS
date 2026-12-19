@@ -48,6 +48,7 @@ public sealed class SqliteConnectionOptionsTests
         {
             using SqliteConnection absent = SqliteConnectionScope.Open(path, SqliteOpenMode.ReadWrite);
         });
+
         Assert.False(File.Exists(path));
         using SqliteConnection created = SqliteConnectionScope.Open(path, SqliteOpenMode.ReadWriteCreate);
         Assert.True(File.Exists(path));

@@ -32,6 +32,7 @@ public sealed class ScheduledPendingInputsTests
             observed.Writer.TryWrite(request);
             return Task.FromResult(NodeResult.Success(request.Inputs["value"]));
         };
+
         WorkflowDefinition definition = new("missed-burst", "Latest scheduled input", [
             new("timer", "test.scheduledBurst", JsonSerializer.SerializeToElement(new { }), StartOnLoad: true),
             WorkflowFixture.Definition("action") with { Target = new(EExecutionScope.One, ["b"]) },
@@ -80,6 +81,7 @@ public sealed class ScheduledPendingInputsTests
             {
                 NodeExecutionContext item = context.BeginItem() with { Schedule = new("timeline", "timer", context.Initial.ExecutionId,
                     DateTimeOffset.UnixEpoch.AddSeconds(index), EScheduleMissedPolicy.Delay, TimeSpan.Zero) };
+
                 await context.EmitAsync(item, NodeResult.Success(NodeValue.FromObject(index)), cancellationToken).ConfigureAwait(false);
             }
             Emitted.TrySetResult();

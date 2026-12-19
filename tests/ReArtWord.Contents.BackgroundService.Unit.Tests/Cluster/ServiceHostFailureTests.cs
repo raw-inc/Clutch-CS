@@ -30,6 +30,7 @@ public sealed class ServiceHostFailureTests
                 codesAtStop.Add(lifetime.ExitCode);
             }
         };
+
         application.StopApplication();
         ServiceHostFailure.Stop(lifetime, application);
         Assert.Equal([0, 1], codesAtStop);

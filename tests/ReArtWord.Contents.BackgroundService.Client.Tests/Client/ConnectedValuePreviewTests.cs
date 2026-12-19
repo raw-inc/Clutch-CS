@@ -73,6 +73,7 @@ public sealed class ConnectedValuePreviewTests
             Nodes = [document.Nodes[0], document.Nodes[1], comment],
             Wires = [new("source", "value", "comment", "value"), new("comment", "value", "target", "message", Path: "/age")],
         };
+
         Assert.Equal(42, new ConnectedValuePreview(Draft(document)).Input(document.Nodes[1], "message")!.Json.GetInt32());
     }
 

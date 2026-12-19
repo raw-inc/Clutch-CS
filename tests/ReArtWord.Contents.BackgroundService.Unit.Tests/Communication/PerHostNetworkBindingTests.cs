@@ -65,6 +65,7 @@ public sealed class PerHostNetworkBindingTests
             statuses.Add(status);
             return ValueTask.CompletedTask;
         });
+
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(3));
         NodeResult result = await ((ISourceNode)SocketNodeTests.Find(type)).RunAsync(source, timeout.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.NotExecuted, result.Outcome);

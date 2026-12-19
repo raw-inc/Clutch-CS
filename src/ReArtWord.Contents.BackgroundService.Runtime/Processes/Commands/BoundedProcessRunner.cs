@@ -72,6 +72,7 @@ public static class BoundedProcessRunner
             RedirectStandardInput = limits.StandardInput is not null,
             WorkingDirectory = limits.WorkingDirectory ?? string.Empty,
         };
+
         if (limits.StandardInput is not null)
         {
             start.StandardInputEncoding = new UTF8Encoding(false);

@@ -26,9 +26,8 @@ internal static class RuntimeSettingsBinding
 
     /// <summary>未供給の接続を保存値へ戻さず、一回の処理用設定へ重ねます。</summary>
     /// <returns>解決済みノードと、副作用開始前の問題です。</returns>
-    internal static (NodeDefinition Node, NodeResult? Error) Resolve(NodeDefinition node, INode implementation,
-        IReadOnlyList<WireDefinition> wires, IReadOnlyDictionary<string, NodeValue> inputs)
-    {
+    internal static (NodeDefinition Node, NodeResult? Error) Resolve(
+        NodeDefinition node, INode implementation, IReadOnlyList<WireDefinition> wires, IReadOnlyDictionary<string, NodeValue> inputs){
         WireDefinition[] settings = wires.Where(wire => SettingsBinding.IsPort(wire.ToPort)).ToArray();
         if (settings.Length == 0)
         {

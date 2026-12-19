@@ -12,8 +12,7 @@ internal static class NpmScriptPackages
     /// <summary>shellやnpm.cmdを介さず、指定Node.jsでnpm CLIを実行します。</summary>
     /// <returns>固定した依存グラフと実行時の探索先です。</returns>
     internal static async Task<ScriptPackageEnvironment> InstallAsync(IReadOnlyList<ScriptPackageReference> packages, string nodePath, string nodeVersion,
-        string? npmPath, string directory, string cache, string registry, CancellationToken cancellationToken = default)
-    {
+        string? npmPath, string directory, string cache, string registry, CancellationToken cancellationToken = default){
         string cli = FindCli(nodePath, npmPath);
         string project = Path.Combine(directory, "npm");
         Directory.CreateDirectory(project);

@@ -32,6 +32,7 @@ public sealed class DashboardCacheTests
                 resource = Reply(command with { Operation = "resources.latest" }, peer),
             }, ContractJson.Options));
         });
+
         await cache.RefreshAsync("cluster", peer, false);
         DashboardPeerSnapshot result = cache.Read("cluster", peer.PeerId)!;
         Assert.Equal(1, reads);
@@ -54,6 +55,7 @@ public sealed class DashboardCacheTests
             operations.Add(command.Operation);
             return Task.FromResult(Reply(command, peer));
         });
+
         await cache.RefreshAsync("cluster", peer, false);
         await cache.RefreshAsync("cluster", peer, false);
         Assert.Single(operations, operation => operation is "dashboard.current");
@@ -73,6 +75,7 @@ public sealed class DashboardCacheTests
             Interlocked.Increment(ref reads);
             return Task.FromResult(Reply(command, peer));
         });
+
         await cache.RefreshAsync("cluster", peer, false);
         int before = reads;
         DashboardSnapshotQuery query = new("cluster", peer.PeerId, peer.InstanceId, HealthOnly: true);
@@ -112,6 +115,7 @@ public sealed class DashboardCacheTests
             }
             return Reply(command, peer);
         });
+
         Task diagnostics = cache.RefreshAsync("cluster", peer, true);
         try
         {
@@ -246,6 +250,7 @@ public sealed class DashboardCacheTests
                 [new("cpu.usage", "machine", 10, "%"), new("process.cpu", "process", 20, "%")], InstanceId: peer.InstanceId);
             return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(full, ContractJson.Options));
         });
+
         await cache.RefreshAsync("cluster", peer, false);
         Assert.True(query!.Summary);
         ResourceSample sample = Assert.Single(cache.Read("cluster", peer.PeerId)!.Samples);
@@ -308,6 +313,7 @@ public sealed class DashboardCacheTests
                 }
             }
         });
+
         await cache.StartAsync(CancellationToken.None);
         try
         {

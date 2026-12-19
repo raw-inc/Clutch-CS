@@ -42,6 +42,7 @@ public sealed class PeerStreamPriorityTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return new(EOutcome.Succeeded);
         });
+
         await first.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
         await second.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
         await third.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
@@ -96,6 +97,7 @@ public sealed class PeerStreamPriorityTests
             await Task.Delay(delayMilliseconds, token).ConfigureAwait(false);
             return new(EOutcome.Succeeded, request.Payload);
         });
+
         peer.Cluster.RegisterInspection("fixture.echo", (request, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, request.Payload)));
         await peer.Cluster.StartAsync().ConfigureAwait(true);
         Guid instance = peer.Cluster.LocalInstanceId;
@@ -140,6 +142,7 @@ public sealed class PeerStreamPriorityTests
             Interlocked.Increment(ref effects);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
         });
+
         await peer.Cluster.StartAsync().ConfigureAwait(true);
         PeerInfo member = Assert.Single(peer.Cluster.GetPeers());
         ClusterResponse capability = await peer.Cluster.InspectAsync(new(Guid.NewGuid(), PeerStreamTicket.Capability, "peer", member.InstanceId,

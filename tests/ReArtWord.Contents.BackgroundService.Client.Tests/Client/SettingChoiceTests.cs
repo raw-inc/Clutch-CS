@@ -50,6 +50,7 @@ public sealed class SettingChoiceTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(response, ContractJson.Options), Encoding.UTF8, "application/json") });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(http, new(clock));
         ConnectionState connection = new(api);

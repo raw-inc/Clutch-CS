@@ -46,6 +46,7 @@ internal static class WorkflowManagement
                 .Concat(sources).DistinctBy(item => (item.NodeId, item.Revision)).Take(1024).ToArray();
             return new WorkflowNodeActivity(id, service.Cluster.LocalPeerId, service.Cluster.LocalInstanceId, active);
         });
+
         registry.ReadValue("previews.list", value => service.Previews.Read(ManagementRegistry.Body<NodePreviewQuery>(value)));
         registry.ReadValue("previews.history", value => service.Previews.ReadHistory(ManagementRegistry.Body<NodePreviewHistoryQuery>(value)));
         registry.ReadValue("previews.chunk", value => service.Previews.ReadChunk(ManagementRegistry.Body<NodePreviewChunkRequest>(value)));
@@ -56,6 +57,7 @@ internal static class WorkflowManagement
             Contracts.Scripting.ScriptAnalysisRequest request = ManagementRegistry.Body<Contracts.Scripting.ScriptAnalysisRequest>(value);
             return await service.Scripts.AnalyzeAsync(request, cancellation).ConfigureAwait(false);
         });
+
         registry.ReadValue("scripts.packages.list", _ => service.Scripts.Management.Catalog());
         registry.Read("scripts.runtimes.list", async (value, cancellation) => await service.Scripts.Runtimes.CatalogAsync(ManagementRegistry.Body<Contracts.Scripting.Runtimes.ScriptRuntimeQuery>(value), cancellation).ConfigureAwait(false));
         registry.Write("scripts.runtimes.change", async (value, cancellation) => await service.Scripts.Runtimes.ChangeAsync(ManagementRegistry.Body<Contracts.Scripting.Runtimes.ScriptRuntimeChange>(value), cancellation).ConfigureAwait(false));
@@ -75,6 +77,7 @@ internal static class WorkflowManagement
             }
             return await WorkflowListing.ReadAsync(service, query, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("workflows.read", async (value, cancellation) => WorkflowListing.View(await service.Workflows.GetAsync(ManagementRegistry.Id(value), cancellation).ConfigureAwait(false) ?? throw new KeyNotFoundException(), service));
         registry.Read("workflows.definition-chunk", async (value, cancellation) => await WorkflowListing.ChunkAsync(service, ManagementRegistry.Body<WorkflowDefinitionChunkRequest>(value), cancellation).ConfigureAwait(false));
         registry.ReadValue("workflows.validate", value =>
@@ -82,6 +85,7 @@ internal static class WorkflowManagement
             Runtime.Workflows.Compilation.CompilationResult result = service.Compiler.Compile(ManagementRegistry.Body<WorkflowDefinition>(value));
             return new { valid = result.Workflow is not null, result.Issues, revision = result.Workflow?.Revision };
         });
+
         registry.ReadValue("workflows.parse", value => WorkflowYamlReader.Read(ManagementRegistry.Body<WorkflowYamlImport>(value).Text));
         registry.ReadValue("workflows.export-yaml", value => WorkflowYamlWriter.Write(ManagementRegistry.Body<WorkflowDefinition>(value)));
         registry.Write("workflows.save", async (value, cancellation) => await service.Workflows.SaveAsync(ManagementRegistry.Body<WorkflowSaveRequest>(value), cancellation).ConfigureAwait(false));
@@ -102,6 +106,7 @@ internal static class WorkflowManagement
             }
             return await runs.ActiveAsync(query, cancellation).ConfigureAwait(false);
         });
+
         registry.Write("runs.cancel", async (value, cancellation) => await runs.Cancellations.CancelAsync(ManagementRegistry.Body<WorkflowCancelRequest>(value), cancellation).ConfigureAwait(false));
         registry.Read("runs.cancellation", async (value, cancellation) => await runs.Cancellations.ReadAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false) ?? throw new KeyNotFoundException());
         registry.ReadValue("executions.list", value =>
@@ -113,6 +118,7 @@ internal static class WorkflowManagement
             }
             return ExecutionHistory.Page(service.Engine.RecentViews().Concat(service.ExecutionJournal.Recent()).DistinctBy(WorkflowExecutionJournal.Identity), query);
         });
+
         registry.ReadValue("executions.observations", value => ObservedExecutionHistory.Page(
             service.Engine.RecentViews().Concat(service.ExecutionJournal.Recent()).DistinctBy(WorkflowExecutionJournal.Identity),
             value is null ? new ExecutionHistoryQuery()
@@ -126,6 +132,7 @@ internal static class WorkflowManagement
             requested = await service.Executor.RequestCancellationAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false),
             message = "取消要求の受付です。実停止は元の実行結果で確認してください。",
         });
+
         registry.Write("sources.stop", async (value, cancellation) =>
         {
             SourceStopRequest request = ManagementRegistry.Body<SourceStopRequest>(value);
@@ -135,6 +142,7 @@ internal static class WorkflowManagement
             }
             return await service.Sources.StopAsync(request.WorkflowId, request.NodeId, request.Cancel, source, cancellationToken: cancellation).ConfigureAwait(false);
         });
+
         registry.Read("configuration.read", async (_, cancellation) => await service.Operational.GetAsync(cancellation).ConfigureAwait(false));
         registry.Read("configuration.impact", async (_, cancellation) => await service.Operational.InspectImpactAsync(cancellation).ConfigureAwait(false));
         registry.Write("configuration.save", async (value, cancellation) => await service.Operational.SaveAsync(ManagementRegistry.Body<ClusterOperationalSaveRequest>(value), cancellation).ConfigureAwait(false));

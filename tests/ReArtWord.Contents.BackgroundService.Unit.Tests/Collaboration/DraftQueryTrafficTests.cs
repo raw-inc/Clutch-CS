@@ -34,11 +34,13 @@ public sealed class DraftQueryTrafficTests
             Interlocked.Increment(ref queries);
             return Task.CompletedTask;
         });
+
         peers.Peers["b"].RegisterTransientHandler("collaboration.draft", (_, _, _, _) =>
         {
             Interlocked.Increment(ref changes);
             return Task.CompletedTask;
         });
+
         CollaborationClock clock = new();
         WorkflowStore store = new(peers.Repositories["a"], peers.Peers["a"], new WorkflowCompiler(new NodeRegistry([])));
         CollaborationService service = new(store, peers.Peers["a"], clock);

@@ -31,6 +31,7 @@ public sealed class DetachedAdmissionTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         DetachedPeers peers = new(fixture.Peers);
         NodeExecutor executor = new(fixture.Registry, peers, fixture.Sources, fixture.Safety);
@@ -58,6 +59,7 @@ public sealed class DetachedAdmissionTests
             await release.Task.WaitAsync(cancellation).ConfigureAwait(false);
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         NodeDefinition node = WorkflowFixture.Definition("n") with { Overlap = EOverlapPolicy.Queue };

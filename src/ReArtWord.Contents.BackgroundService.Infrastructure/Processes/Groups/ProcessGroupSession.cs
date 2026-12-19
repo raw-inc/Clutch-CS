@@ -205,8 +205,7 @@ internal sealed class ProcessGroupSession : IDisposable
     /// <summary>副作用前にグループを占有し、現在版を保存します。</summary>
     /// <returns>受付済みの操作識別子です。</returns>
     private async ValueTask<ProcessGroupOperationResult> BeginAsync(EProcessGroupCommand command, IReadOnlyList<RegisteredProcess> applications,
-        bool automatic, IReadOnlyCollection<string>? failed, CancellationToken cancellationToken = default)
-    {
+        bool automatic, IReadOnlyCollection<string>? failed, CancellationToken cancellationToken = default){
         ProcessGroupDefinition definition = registration.Definition;
         string? invalid = ProcessGroupRules.Validate(definition, applications);
         if (invalid is not null)

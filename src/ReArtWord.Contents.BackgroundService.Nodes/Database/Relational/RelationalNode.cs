@@ -183,6 +183,7 @@ internal sealed class RelationalNode : IActionNode
         {
             Pooling = false, Enlist = false, PersistSecurityInfo = false, IncludeErrorDetail = false, LogParameters = false,
         };
+
         return new NpgsqlConnection(builder.ToString());
     }
 }

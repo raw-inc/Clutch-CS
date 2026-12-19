@@ -62,6 +62,7 @@ internal sealed class SubworkflowExtraction(WorkflowDefinition original, IReadOn
                                                                                                                                                                           : node), instance],
             Wires = outside.ToArray(),
         };
+
         return new(original, parent, ContractJson.Copy(recipe), instanceId);
     }
 

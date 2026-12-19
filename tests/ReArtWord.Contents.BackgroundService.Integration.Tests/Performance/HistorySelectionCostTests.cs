@@ -39,6 +39,7 @@ public sealed class HistorySelectionCostTests(ITestOutputHelper output)
                     Fingerprint = key, InstanceId = Guid.NewGuid(), ExpiresAt = now.AddDays(-1),
                     Response = new { Outcome = EOutcome.Succeeded, Value = NodeValue.FromObject(content) },
                 });
+
                 records.Add(new("receipts:fixture", key, null, value));
             }
             Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.CreateVersion7(now), records).ConfigureAwait(true)).Outcome);

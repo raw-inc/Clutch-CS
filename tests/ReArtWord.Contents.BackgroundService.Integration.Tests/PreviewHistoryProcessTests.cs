@@ -40,6 +40,7 @@ public sealed class PreviewHistoryProcessTests
             {
                 ["value"] = NodeValue.FromObject(new[] { index }),
             });
+
             WorkflowRunStatus run = await first.PostAsync<WorkflowRunStatus>("runs.start", request, timeout.Token).ConfigureAwait(true);
             await CorePeer.WaitAsync(async token =>
             {
@@ -58,6 +59,7 @@ public sealed class PreviewHistoryProcessTests
                 Assert.NotNull(entry.Summary);
                 Assert.Empty(entry.Summary.Targets);
             });
+
             if (ReferenceEquals(peer, first))
             {
                 Assert.NotEmpty(activity.Entries);

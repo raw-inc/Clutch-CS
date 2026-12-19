@@ -10,8 +10,7 @@ internal static class SqliteObservations
     /// <summary>一度の読取り取引を所有し、変更監視で書込みを行いません。</summary>
     /// <returns>本文を検証した観測です。</returns>
     internal static IReadOnlyList<DurableObservation> Read(string path, string scope, IReadOnlyDictionary<string, string> known,
-        IReadOnlySet<string>? keys, HistoryObservationCache cache, CancellationToken cancellationToken)
-    {
+        IReadOnlySet<string>? keys, HistoryObservationCache cache, CancellationToken cancellationToken){
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         ArgumentNullException.ThrowIfNull(known);
         cancellationToken.ThrowIfCancellationRequested();
@@ -26,8 +25,7 @@ internal static class SqliteObservations
     /// <summary>通常行と圧縮行を一つの読取り取引で照合します。</summary>
     /// <returns>同じ指紋なら本文を省略した、現在の対象集合です。</returns>
     internal static IReadOnlyList<DurableObservation> Read(SqliteConnection connection, SqliteTransaction transaction, SqliteHistoryReader history,
-        string scope, IReadOnlyDictionary<string, string> known, IReadOnlySet<string>? keys, HistoryObservationCache cache, CancellationToken cancellationToken)
-    {
+        string scope, IReadOnlyDictionary<string, string> known, IReadOnlySet<string>? keys, HistoryObservationCache cache, CancellationToken cancellationToken){
         List<DurableObservation> result = [];
         using SqliteCommand encoding = new("PRAGMA encoding", connection, transaction);
         bool utf8 = string.Equals(encoding.ExecuteScalar() as string, "UTF-8", StringComparison.Ordinal);

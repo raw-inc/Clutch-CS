@@ -164,6 +164,7 @@ public sealed class FileOutputPolicyTests
         bool relocate = operation is "file.copy" or "file.move" or "file.rename";
         Dictionary<string, object> settings = new() { ["path"] = relocate ? source
                                                                           : output };
+
         SetFilePolicies(settings, exists, locked);
         if (relocate)
         {

@@ -42,6 +42,7 @@ public sealed class WorkflowCompatibilityTests
             GetEffective = _ => oldPlan,
             ActivateHandler = (_, _) => Task.FromResult(new ConfigurationPhaseResult(Contracts.Execution.EOutcome.Succeeded)),
         };
+
         WorkflowSaveResult saved = await workflows.SaveAsync(new(Guid.NewGuid(), definition, null)).ConfigureAwait(true);
         Assert.Equal(Contracts.Execution.EOutcome.Succeeded, saved.Saved.Outcome);
         ReviewNode current = new(2);
@@ -58,6 +59,7 @@ public sealed class WorkflowCompatibilityTests
             Assert.Equal(2, issue.ImplementationVersion);
             Assert.Contains("threshold", issue.SettingNames);
         });
+
         Assert.DoesNotContain("private-reference-123", JsonSerializer.Serialize(result, ContractJson.Options), StringComparison.Ordinal);
         Assert.Equal(saved.Revision, (await workflows.GetAsync("workflow").ConfigureAwait(true))!.Revision);
         Assert.Equal(0, original.Executions);

@@ -118,6 +118,7 @@ public sealed class AudioWorkloadProcessTests(ITestOutputHelper output)
         {
             string json = JsonSerializer.Serialize(new { parallelismPerWorkflow = 7, shots = 2, rounds, generationRequests = server.Requests, samples,
                 executable = Environment.GetEnvironmentVariable("CONTENTS_TEST_CORE"), processors = Environment.GetEnvironmentVariable("DOTNET_PROCESSOR_COUNT") });
+
             await File.WriteAllTextAsync(report, json, CancellationToken.None).ConfigureAwait(true);
             output.WriteLine(report);
         }

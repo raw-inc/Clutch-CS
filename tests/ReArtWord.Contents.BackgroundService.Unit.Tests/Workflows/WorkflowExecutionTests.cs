@@ -24,6 +24,7 @@ public sealed class WorkflowExecutionTests
             visited.Add(context.NodeId);
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(7), "false"));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         CompiledWorkflow plan = fixture.Compiler.Compile(new WorkflowDefinition("w", "branch",
             [WorkflowFixture.Definition("entry"), WorkflowFixture.Definition("yes"), WorkflowFixture.Definition("no"), WorkflowFixture.Definition("other")],
@@ -53,6 +54,7 @@ public sealed class WorkflowExecutionTests
             }
             return Task.FromResult(NodeResult.Success(NodeValue.FromObject(1)));
         };
+
         NodeDefinition entry = WorkflowFixture.Definition("entry") with { Target = new TargetDefinition(EExecutionScope.All, ["a", "b"]) };
         CompiledWorkflow plan = fixture.Compiler.Compile(new WorkflowDefinition("w", "partial", [entry, WorkflowFixture.Definition("child")], [new WireDefinition("entry", "value", "child", "value")])).Workflow!;
 

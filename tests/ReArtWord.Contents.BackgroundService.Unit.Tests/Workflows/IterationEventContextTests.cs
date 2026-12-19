@@ -40,6 +40,7 @@ public sealed class IterationEventContextTests
             observed.Enqueue((number, context.Inputs["value"].Json.GetInt32()));
             return NodeResult.Success();
         });
+
         ForEachNode loop = new(parallel);
         WorkflowFixture fixture = new(probe, loop, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
@@ -86,6 +87,7 @@ public sealed class IterationEventContextTests
             }
             return ValueTask.FromResult(ValueMergeFixture.Result(context.Inputs["value"]));
         });
+
         WorkflowFixture fixture = new(probe, new SignalMergeNode("all", new TestStateStore()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();

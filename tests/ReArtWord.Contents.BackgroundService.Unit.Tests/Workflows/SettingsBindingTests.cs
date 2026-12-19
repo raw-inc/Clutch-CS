@@ -101,6 +101,7 @@ public sealed class SettingsBindingTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success(NodeValue.FromObject(value)));
         });
+
         WorkflowFixture fixture = new(dynamic, new SettingsProbeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition("21", "integer", "{}") with { Nodes = [WorkflowFixture.Definition("value"), new("target", "test.settings", JsonSerializer.SerializeToElement(new { port = 0 }))] };
@@ -170,6 +171,7 @@ public sealed class SettingsBindingTests
             Nodes = [new("value", "test.value", JsonSerializer.SerializeToElement(new { })), new("target", "test.settings", JsonSerializer.SerializeToElement(new { }))],
             Wires = [new("value", "value", "target", SettingPorts.Name("port"), "*")],
         };
+
         CompilationResult result = compiler.Compile(definition);
         Assert.Null(result.Workflow);
         Assert.Contains(result.Issues, issue => string.Equals(issue.Code, code, StringComparison.Ordinal));

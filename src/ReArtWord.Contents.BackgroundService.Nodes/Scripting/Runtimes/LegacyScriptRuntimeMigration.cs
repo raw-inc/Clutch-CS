@@ -9,8 +9,7 @@ internal static class LegacyScriptRuntimeMigration
     /// <summary>現在ログイン中の利用者だけを対象に、検証後に新配置を原子的に公開します。</summary>
     /// <returns>公開を確認した実行先対応と、再試行が必要な理由です。</returns>
     internal static async Task<(IReadOnlyDictionary<string, string> Paths, string? Problem)> MigrateAsync(ScriptRuntimeUser user, string language,
-        ScriptRuntimeConfiguration configuration, CancellationToken cancellationToken = default)
-    {
+        ScriptRuntimeConfiguration configuration, CancellationToken cancellationToken = default){
         Dictionary<string, string> migrated = new(ScriptRuntimePaths.Comparer);
         string leaf = ScriptRuntimePaths.Language(language) switch { "python" => "py", _ => "js" };
         string legacy = Path.Combine(Path.GetFullPath(user.HomeDirectory), ".clitch-cs", "runtime", leaf);

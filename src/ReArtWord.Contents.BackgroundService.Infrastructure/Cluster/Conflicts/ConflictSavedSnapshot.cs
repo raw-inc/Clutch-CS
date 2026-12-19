@@ -23,8 +23,7 @@ internal static class ConflictSavedSnapshot
     /// <summary>共有保存と別のスナップショット結果を確認し、失敗時は有効化を保留します。</summary>
     /// <returns>スナップショットとローカル適用の個別結果です。</returns>
     internal static async Task<(ConfigurationPhaseResult Snapshot, ConfigurationPhaseResult Activation)> CompleteAsync(Guid operationId, StateConflict conflict,
-        NodeValue? value, PeerCluster cluster, WorkflowStore workflows, ClusterConfigurationStore operational, IReadOnlyList<PeerInfo> members, CancellationToken cancellationToken = default)
-    {
+        NodeValue? value, PeerCluster cluster, WorkflowStore workflows, ClusterConfigurationStore operational, IReadOnlyList<PeerInfo> members, CancellationToken cancellationToken = default){
         ConfigurationPhaseResult unstarted = new(EOutcome.NotExecuted);
         NodeValue? state = null;
         StoredWorkflow? definition = null;

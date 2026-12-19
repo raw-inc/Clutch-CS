@@ -192,6 +192,7 @@ public sealed class DashboardOverviewTests
             }
             return Response(path, instance, clusterId: cluster);
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "a", SelectedPeerId = "peer" };
         DashboardTelemetry telemetry = new(api);
@@ -233,6 +234,7 @@ public sealed class DashboardOverviewTests
             }
             return Task.FromResult(Response(request.RequestUri.AbsolutePath, instance));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "a", SelectedPeerId = "peer" };
         DashboardTelemetry telemetry = new(api);
@@ -261,6 +263,7 @@ public sealed class DashboardOverviewTests
             }
             return Task.FromResult(Response(request.RequestUri.AbsolutePath, peer.InstanceId, peerId));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "cluster", SelectedPeerId = peers[0].PeerId };
         DashboardTelemetry telemetry = new(api);
@@ -291,6 +294,7 @@ public sealed class DashboardOverviewTests
             }
             return Task.FromResult(Response(path, instance));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client) { SelectedClusterId = "a", SelectedPeerId = "peer" };
         DashboardTelemetry telemetry = new(api);

@@ -33,6 +33,7 @@ public sealed class SynchronizationWindowTests
                 }
             },
         };
+
         await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(observationLimit);
         try

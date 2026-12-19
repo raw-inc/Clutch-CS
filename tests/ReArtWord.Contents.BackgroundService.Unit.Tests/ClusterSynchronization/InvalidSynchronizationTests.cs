@@ -93,6 +93,7 @@ public sealed class InvalidSynchronizationTests
                 }
                 await source.SendAsync(new(Guid.NewGuid(), clusterId, "source", sourceInstance, "reply", "target", message.Id, JsonSerializer.SerializeToElement(response), target.LocalInstanceId), token).ConfigureAwait(false);
             };
+
             source.Start();
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
             long announcementSequence = 0;

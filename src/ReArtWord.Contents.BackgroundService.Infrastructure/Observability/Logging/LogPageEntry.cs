@@ -44,6 +44,7 @@ internal readonly record struct LogPageEntry(WorkflowLogEntry Entry, LogEntryOmi
             Level = Short(entry.Level, "level", fields)!, PeerId = Short(entry.PeerId, "peerId", fields)!,
             WorkflowId = Short(entry.WorkflowId, "workflowId", fields), NodeId = Short(entry.NodeId, "nodeId", fields),
         };
+
         return new(bounded, new(entry.Id, fields, reason));
     }
 

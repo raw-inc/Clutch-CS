@@ -63,8 +63,7 @@ internal static class WorkflowYamlNumbers
         /// <summary>JSONとして解釈できる数値を読み取ります。その他の値は標準のYAML解析に任せます。</summary>
         /// <returns>数値を読み取った場合はtrue。</returns>
         public bool Deserialize(IParser parser, Type expectedType, Func<IParser, Type, object?> nestedObjectDeserializer,
-            out object? value, ObjectDeserializer rootDeserializer)
-        {
+            out object? value, ObjectDeserializer rootDeserializer){
             value = null;
             if (expectedType != typeof(object) || parser.Current is not Scalar scalar || scalar.Style != ScalarStyle.Plain
                 || !scalar.Tag.IsEmpty || scalar.Value.Length == 0)

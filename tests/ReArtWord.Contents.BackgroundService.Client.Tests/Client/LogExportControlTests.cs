@@ -60,6 +60,7 @@ public sealed class LogExportControlTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ExportActivator activator = new();
         ServiceCollection services = new();
@@ -82,6 +83,7 @@ public sealed class LogExportControlTests
                 [nameof(LogExportControl.ClusterId)] = "cluster",
                 [nameof(LogExportControl.PeerId)] = "peer",
             });
+
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<LogExportControl>(parameters).ConfigureAwait(true);
             Assert.Contains(zipLabel, output.ToHtmlString(), StringComparison.Ordinal);
             Assert.Contains("Save .log", output.ToHtmlString(), StringComparison.Ordinal);

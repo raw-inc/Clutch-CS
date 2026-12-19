@@ -53,6 +53,7 @@ public sealed class SqlitePreparationScaleTests(ITestOutputHelper output)
                 session.LoadPrepared(document);
                 Assert.Equal(pending.Keys.Order(), document.Prepared.Keys.Order());
             });
+
             Measurement current = Measure(() =>
             {
                 foreach ((Guid id, string fingerprint) in pending)
@@ -61,8 +62,10 @@ public sealed class SqlitePreparationScaleTests(ITestOutputHelper output)
                 }
                 Assert.Equal(expected, version.Read(CancellationToken.None));
             });
+
             output.WriteLine(JsonSerializer.Serialize(new { retained, databaseBytes = new FileInfo(path).Length, pending = pending.Count,
                 payloadBytes = 4 * 524288, repetitions = 30, legacy, current, lastNaturalGcHeapBytes = GC.GetGCMemoryInfo().HeapSizeBytes }));
+
             Assert.InRange(current.Allocated, 0, legacy.Allocated / 8);
             Assert.InRange(current.Milliseconds, 0, legacy.Milliseconds * 2 + 100);
             Assert.InRange(current.Allocated, 0, 4194304);

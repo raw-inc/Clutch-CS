@@ -165,6 +165,7 @@ internal static class Program
                 return new Infrastructure.Configuration.Archives.ClusterArchiveService(configuration.DataDirectory, repository, cluster,
                     runtime.Workflows, runtime.Operational, log);
             });
+
             builder.Services.AddSingleton<ArchiveManagement>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<ArchiveManagement>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<SetupManagement>());

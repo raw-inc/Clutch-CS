@@ -97,11 +97,13 @@ public sealed class ButtonNodeTests
             received = context.Inputs["value"];
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(NodeValue.Null);
         NodeDefinition constant = WorkflowFixture.Definition("constant", "value.constant", """{"type":"string","text":"connected"}""");
         definition = definition with { Nodes = [constant, definition.Nodes[0] with { Inputs = null }, definition.Nodes[1]],
             Wires = [new("constant", "value", "button", "value"), new("constant", "value", "button", "label"), .. definition.Wires] };
+
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Empty(compiled.Issues);
         _ = await fixture.Engine.ExecuteAsync(compiled.Workflow!, "button").ConfigureAwait(true);
@@ -125,6 +127,7 @@ public sealed class ButtonNodeTests
             }
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         CompiledWorkflow plan = fixture.Compiler.Compile(Definition(NodeValue.FromObject(1))).Workflow!;
         Task<ExecutionReport> first = fixture.Engine.ExecuteAsync(plan, "button");

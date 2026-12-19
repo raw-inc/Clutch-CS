@@ -146,7 +146,7 @@ public sealed class ScheduleConflictTests
         {
             statuses.Add(status);
             return ValueTask.CompletedTask;
-        }) { Schedule = cursor };
+        }){ Schedule = cursor };
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         return await new ScheduleNode().RunAsync(source, timeout.Token).ConfigureAwait(false);
     }

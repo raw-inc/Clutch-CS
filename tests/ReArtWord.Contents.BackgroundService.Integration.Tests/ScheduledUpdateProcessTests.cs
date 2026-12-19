@@ -92,6 +92,7 @@ public sealed class ScheduledUpdateProcessTests
         {
             finished.Schedule.State, finished.Schedule.Outcome, finished.Schedule.Reason, Peers = finished.Schedule.Update?.Peers, Local = local,
         }));
+
         Assert.NotEqual(previous, (await target.HealthAsync(timeout.Token).ConfigureAwait(true)).GetProperty("instanceId").GetGuid());
         NodeResult? observed = null;
         await CorePeer.WaitAsync(async token =>

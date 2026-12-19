@@ -91,6 +91,7 @@ public sealed class ExactRetirementCycleTests(ITestOutputHelper output)
                 measurements.Add(new { day, retained, ranges, markers, usedBytes = used, currentRead1000Milliseconds = reads.Elapsed.TotalMilliseconds, elapsedMilliseconds = watch.Elapsed.TotalMilliseconds,
                     allocatedBytes = GC.GetTotalAllocatedBytes(true) - allocated, cpuMilliseconds = current.CpuMilliseconds - initial.CpuMilliseconds,
                     processWriteBytes = current.WriteBytes - initial.WriteBytes, initial, current });
+
                 await File.WriteAllTextAsync(Path.Combine(root, "retention-cycles.json"), JsonSerializer.Serialize(new { simulatedDays = 1095, measurements })).ConfigureAwait(true);
                 output.WriteLine(FormattableString.Invariant($"day={day}, retained={retained}, ranges={ranges}, markers={markers}, usedBytes={used}"));
             }

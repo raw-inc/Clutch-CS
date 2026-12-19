@@ -58,6 +58,7 @@ public sealed class LogViewerAccessTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http);
         ViewerActivator activator = new();
@@ -72,6 +73,7 @@ public sealed class LogViewerAccessTests
                 builder.OpenComponent<LogViewer>(0);
                 builder.CloseComponent();
             };
+
             ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(MainLayout.Body)] = body });
             Microsoft.AspNetCore.Components.Web.HtmlRendering.HtmlRootComponent output = await renderer.RenderComponentAsync<MainLayout>(parameters).ConfigureAwait(true);
             string initial = output.ToHtmlString();
@@ -135,6 +137,7 @@ public sealed class LogViewerAccessTests
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(value, options: ContractJson.Options) };
         });
+
         using HttpClient http = new(handler) { BaseAddress = new("http://localhost") };
         ManagementApi api = new(http, new(clock));
         if (selected)
@@ -153,6 +156,7 @@ public sealed class LogViewerAccessTests
                 builder.OpenComponent<LogViewer>(0);
                 builder.CloseComponent();
             };
+
             ParameterView parameters = ParameterView.FromDictionary(new Dictionary<string, object?> { [nameof(MainLayout.Body)] = body });
             await renderer.RenderComponentAsync<MainLayout>(parameters).ConfigureAwait(true);
             await SearchAsync(activator.Viewer!).ConfigureAwait(true);

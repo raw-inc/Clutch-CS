@@ -9,9 +9,8 @@ public static class HistoryOfflineMaintenance
 {
     /// <summary>通常の用途割当を検証してから、固定した保存先を一度だけ保守します。</summary>
     /// <returns>処理完了後の件数と実容量です。</returns>
-    public static async Task<HistoryArchiveStatus> RunAsync(string directory, string peerId, PersistenceOptions options, bool expand,
-        CancellationToken cancellationToken = default)
-    {
+    public static async Task<HistoryArchiveStatus> RunAsync(
+        string directory, string peerId, PersistenceOptions options, bool expand, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(options);
         using FileStream offline = HistoryRuntimeLease.AcquireOffline(directory);
         string path = Path.Combine(directory, "state.db");

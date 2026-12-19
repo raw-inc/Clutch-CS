@@ -21,6 +21,7 @@ internal static class PeerStartupDiscovery
             }
             return Task.CompletedTask;
         };
+
         transport.Start();
         await Task.Delay(options.HeartbeatInterval, cancellationToken).ConfigureAwait(false);
     }

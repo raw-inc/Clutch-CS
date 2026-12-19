@@ -38,6 +38,7 @@ public sealed class ArrayPickWorkflowTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         JsonElement settings = NodeSettings.Schema("{}");
         Dictionary<string, NodeValue>? inputs = null;
         if (string.Equals(type, randomPickType, StringComparison.Ordinal))
@@ -78,6 +79,7 @@ public sealed class ArrayPickWorkflowTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         string loopType = "control.forEach";
         if (parallel)
         {

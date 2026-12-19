@@ -33,12 +33,14 @@ public sealed class ButtonValueTests
             ["value6"] = NodeValue.Null,
             ["value7"] = NodeValue.FromObject("C:/data") with { DataType = new("path") },
         };
+
         List<NodeExecutionContext> received = [];
         WorkflowFixture fixture = new(new ButtonNode(), new Probe((context, _) =>
         {
             received.Add(context);
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(values, values.Keys);
         CompiledWorkflow plan = Compile(fixture, definition);
@@ -68,6 +70,7 @@ public sealed class ButtonValueTests
             received = context;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(new Dictionary<string, NodeValue> { ["label"] = NodeValue.FromObject("Go") }, ["value", "value3", "value64"]);
         NodeDefinition constant = WorkflowFixture.Definition("constant", "value.constant", """{"type":"auto","text":"{\"number\":9}"}""");
@@ -104,6 +107,7 @@ public sealed class ButtonValueTests
             received.Enqueue((context.Inputs["value"].GetString()!, context.Inputs["value2"].Json.GetInt32()));
             return NodeResult.Success();
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         fixture.Engine.RetainedValues = new TestStateStore();
         CompiledWorkflow plan = Compile(fixture, Definition(null, ["value", "value2"]));

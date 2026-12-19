@@ -36,7 +36,7 @@ public sealed class ReviewConsentTests
             {
                 executions++;
                 return Task.FromResult(new WizardResult("Completed", string.Empty));
-            }) { OperationIndex = operation, LanguageIndex = language, Page = EWizardPage.Review };
+            }){ OperationIndex = operation, LanguageIndex = language, Page = EWizardPage.Review };
             InstallerWindow window = new() { DataContext = model };
             window.Show();
             Dispatcher.UIThread.RunJobs();

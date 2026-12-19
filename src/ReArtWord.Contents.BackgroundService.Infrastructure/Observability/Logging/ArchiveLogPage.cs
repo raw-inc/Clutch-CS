@@ -12,8 +12,7 @@ internal static class ArchiveLogPage
     /// <summary>各ページのカーソルに、このCoreでの登録順の上限と対象ファイル数を保持します。</summary>
     /// <returns>取得範囲の一ページです。保持期限で対象ファイルが失われた場合は欠落を返します。</returns>
     internal static async Task<LogQueryResult> ReadAsync(LogStore store, IReadOnlyList<LogSegment> segments, LogQuery query,
-        IReadOnlyList<string> patterns, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyList<string> patterns, CancellationToken cancellationToken = default){
         long lastSequence = 0;
         if (string.Equals(query.Cursor, Prefix, StringComparison.Ordinal))
         {

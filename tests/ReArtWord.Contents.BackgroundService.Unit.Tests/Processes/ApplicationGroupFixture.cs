@@ -80,6 +80,7 @@ internal sealed class ApplicationGroupFixture : IDisposable, IProcessPlatform
         {
             ProcessDefinition application = Storage.Definition with { Id = member.ApplicationId, Arguments = [member.ApplicationId],
                 AutomaticMonitoring = true, Recovery = new(DelayMilliseconds: 1000) };
+
             Assert.Equal(EOutcome.Succeeded, await Service.RegisterAsync(application, cancellationToken: cancellationToken).ConfigureAwait(false));
             if (start)
             {

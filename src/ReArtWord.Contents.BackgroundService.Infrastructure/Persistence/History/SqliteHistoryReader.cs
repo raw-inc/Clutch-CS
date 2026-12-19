@@ -57,8 +57,7 @@ internal sealed class SqliteHistoryReader(SqliteConnection connection, SqliteTra
     /// <summary>圧縮バイト列と索引を毎回検査し、既知の行は本文を再展開せず観測します。</summary>
     /// <returns>変更された項目だけに本文を持つ観測です。</returns>
     internal IEnumerable<DurableObservation> Observe(string scope, IReadOnlyDictionary<string, string> known, IReadOnlyCollection<string>? keys,
-        HistoryObservationCache cache, CancellationToken cancellationToken)
-    {
+        HistoryObservationCache cache, CancellationToken cancellationToken){
         if (!enabled)
         {
             yield break;

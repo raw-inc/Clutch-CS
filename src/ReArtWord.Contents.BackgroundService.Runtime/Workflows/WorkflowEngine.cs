@@ -182,12 +182,8 @@ public sealed class WorkflowEngine
     /// <summary>明示した入口、または入力接続のない有限ノードから一件を開始します。</summary>
     /// <returns>各ノードと実行先の実行結果です。</returns>
     public Task<ExecutionReport> ExecuteAsync(
-        CompiledWorkflow workflow,
-        string? entryNodeId = null,
-        IReadOnlyDictionary<string, NodeValue>? inputs = null,
-        Guid? executionId = null,
-        CancellationToken cancellationToken = default)
-    {
+        CompiledWorkflow workflow, string? entryNodeId = null, IReadOnlyDictionary<string, NodeValue>? inputs = null,
+        Guid? executionId = null, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(workflow);
         if (workflow.Definition.IsDashboard)
         {
@@ -250,18 +246,10 @@ public sealed class WorkflowEngine
     // 抑制理由: 診断の未完了理由を残し、元の実行例外は既存の所有境界へそのまま渡します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW330", Justification = "診断のために実行例外を置換または成功化しません。")]
     private async Task<ExecutionReport> RunAsync(
-        CompiledWorkflow workflow,
-        HashSet<string> entries,
-        IReadOnlyDictionary<string, NodeValue>? entryInputs,
-        ExecutionFrame? seed,
-        Guid id,
-        Contracts.Cluster.PeerInfo? sourcePeer,
-        ClusterOperationalSnapshot? operational,
-        TracePolicy trace,
-        IReadOnlyDictionary<string, TargetResolution>? capturedTargets,
-        WorkflowEventContext? context,
-        CancellationToken cancellationToken = default)
-    {
+        CompiledWorkflow workflow, HashSet<string> entries, IReadOnlyDictionary<string, NodeValue>? entryInputs, ExecutionFrame? seed,
+        Guid id, Contracts.Cluster.PeerInfo? sourcePeer, ClusterOperationalSnapshot? operational, TracePolicy trace,
+        IReadOnlyDictionary<string, TargetResolution>? capturedTargets, WorkflowEventContext? context,
+        CancellationToken cancellationToken = default){
         // 明示取消は保存待ちへ伝えますが、開始済み遠隔処理の結果照会は元の寿命で完了を確認します。
         using CancellationTokenSource execution = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, ownership.Find(id)?.Token ?? CancellationToken.None, context?.Cancellation ?? CancellationToken.None);
 

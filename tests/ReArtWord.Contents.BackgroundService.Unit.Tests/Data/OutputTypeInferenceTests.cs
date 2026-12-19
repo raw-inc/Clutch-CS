@@ -87,6 +87,7 @@ public sealed class OutputTypeInferenceTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = input },
         };
+
         WorkflowTypeInference inference = new(new("workflow", "workflow", [definition], []), [node.Descriptor]);
         ValueTypeDefinition type = Assert.IsType<ValueTypeDefinition>(inference.PortType("node", "value", true));
         Assert.Equal(expected, type.Type);

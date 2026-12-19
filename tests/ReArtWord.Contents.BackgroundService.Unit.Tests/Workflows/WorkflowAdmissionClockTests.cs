@@ -28,6 +28,7 @@ public sealed class WorkflowAdmissionClockTests
             CapturedTargets = new Dictionary<string, Runtime.Workflows.Targets.TargetResolution>(StringComparer.Ordinal)
             { ["node"] = new(Contracts.Workflow.EExecutionScope.One, [absent]) },
         };
+
         Runtime.Scheduling.ScheduledTargetReadiness readiness = new(fixture.Peers, clock, TimeSpan.FromMinutes(5));
         Assert.True(readiness.Track(new(context, NodeResult.Success())));
         RequestAdmission original = RequestAdmission.Start(clock, TimeSpan.FromMinutes(5));
@@ -67,6 +68,7 @@ public sealed class WorkflowAdmissionClockTests
             executions++;
             return Task.FromResult(NodeResult.Success());
         };
+
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, new("available", "Available", [WorkflowFixture.Definition("node") with
         { Target = new(Contracts.Workflow.EExecutionScope.One, [peers.LocalPeerId]) }], []));
         Assert.Null(peers.CoordinatorId);
@@ -106,6 +108,7 @@ public sealed class WorkflowAdmissionClockTests
             Assert.True(RuntimeRequestIdentity.TryDeadline(received, target.GetUtcNow(), out _));
             return NodeResult.Success();
         };
+
         WorkflowEngine engine = new(fixture.Registry, fixture.Peers, fixture.Dispatcher, source);
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, new("clock", "Clock", [WorkflowFixture.Definition("node")], []));
         Assert.Equal(EOutcome.Succeeded, (await engine.ExecuteAsync(workflow, "node").ConfigureAwait(true)).Outcome);

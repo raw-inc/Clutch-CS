@@ -72,6 +72,7 @@ public sealed class JsonAllocationTests
             ["json"] = new(EValueKind.Json, source.RootElement, default),
             ["bytes"] = new(EValueKind.Binary, NodeValue.Null.Json, bytes),
         };
+
         Dictionary<string, NodeValue> first = ContractJson.Copy(input);
         bytes[0] = 99;
         input.Clear();

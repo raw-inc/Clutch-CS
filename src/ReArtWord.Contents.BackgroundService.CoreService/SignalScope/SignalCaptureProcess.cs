@@ -27,6 +27,7 @@ internal static class SignalCaptureProcess
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
+
         start.ArgumentList.Add("--pipe");
         using Process process = Process.Start(start) ?? throw new IOException("Capture worker could not start.");
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

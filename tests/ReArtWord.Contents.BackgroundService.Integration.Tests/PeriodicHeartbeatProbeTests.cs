@@ -188,6 +188,7 @@ public sealed class PeriodicHeartbeatProbeTests(ITestOutputHelper output)
             samples,
             intervals,
         };
+
         string path = Path.Combine(first.DirectoryPath, "heartbeat-timing.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(result), cancellationToken).ConfigureAwait(true);
         output.WriteLine(JsonSerializer.Serialize(result));

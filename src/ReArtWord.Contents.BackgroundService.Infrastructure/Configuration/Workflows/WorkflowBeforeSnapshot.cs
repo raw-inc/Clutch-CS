@@ -42,8 +42,7 @@ internal sealed class WorkflowBeforeSnapshot(IDurableRepository repository, Peer
     /// <summary>旧保存版と旧有効版を取得し、確認できた保護結果だけを返します。</summary>
     /// <returns>変更不要ならnull、それ以外は取得結果です。</returns>
     internal async Task<SnapshotCaptureResult?> CaptureAsync(Guid operationId, StoredWorkflow? before, WorkflowDefinition after,
-        WorkflowDefinition? effective, bool localOnly, CancellationToken cancellationToken = default)
-    {
+        WorkflowDefinition? effective, bool localOnly, CancellationToken cancellationToken = default){
         if (before is null || WorkflowChangeInspection.ChangedNodes(before.Definition, after).Count == 0)
         {
             return null;

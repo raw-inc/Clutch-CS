@@ -93,6 +93,7 @@ internal sealed class HostPowerScheduleRemote(ObserverConnection connection, Cli
             }
             request = request with { WakeProfile = (await ProfilesAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(profile =>
                 string.Equals(profile.HostId, request.HostId, StringComparison.Ordinal) && profile.Clusters.Contains(request.ClusterId, StringComparer.Ordinal)) };
+
             NodeValue payload = ContractJson.ToValue(request);
             (UdpObserver selected, PeerInfo peer) = Resolve(request.ClusterId);
             ManagementCommand command = await ledger.PrepareDerivedTimedAsync(request.OperationId, request.IdentityFormat, request.ClusterId, peer.PeerId, SaveOperation, payload, peer, selected.PrepareClockAsync, cancellationToken: cancellationToken).ConfigureAwait(false);

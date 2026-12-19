@@ -46,6 +46,7 @@ public sealed class PerHostNetworkChoiceTests
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(response, options: ContractJson.Options) });
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(http);
         ConnectionState connection = new(api);

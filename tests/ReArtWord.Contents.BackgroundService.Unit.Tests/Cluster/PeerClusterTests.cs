@@ -55,6 +55,7 @@ public sealed class PeerClusterTests : IDisposable
             Interlocked.Increment(ref executions);
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, request.Payload));
         });
+
         await second.StartAsync();
         await WaitAsync(() => first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2 && second.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
         Assert.Equal(42, (await secondStore.ReadAsync("configuration", "test"))!.Value!.Json.GetInt32());
@@ -66,6 +67,7 @@ public sealed class PeerClusterTests : IDisposable
             transient.TrySetResult(value.Json.GetInt32());
             return Task.CompletedTask;
         });
+
         await first.PublishTransientAsync("draft", NodeValue.FromObject(7));
         Assert.Equal(7, await transient.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Empty(await secondStore.ListAsync("receipts:second"));
@@ -87,6 +89,7 @@ public sealed class PeerClusterTests : IDisposable
         {
             ActivateHandler = (workflow, token) => Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded)),
         };
+
         CompiledWorkflow? secondEffective = null;
         WorkflowStore secondWorkflows = new(secondStore, second, compiler)
         {
@@ -97,6 +100,7 @@ public sealed class PeerClusterTests : IDisposable
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         WorkflowSaveResult workflowSave = await firstWorkflows.SaveAsync(new WorkflowSaveRequest(Guid.NewGuid(), new WorkflowDefinition("demo", "saved", [], []), null));
         Assert.Equal(EOutcome.Succeeded, workflowSave.Activation.Outcome);
         Assert.NotNull(await secondWorkflows.GetAsync("demo"));
@@ -125,6 +129,7 @@ public sealed class PeerClusterTests : IDisposable
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return new ClusterResponse(EOutcome.Succeeded, request.Payload);
         });
+
         await peer.StartAsync();
         clock.Freeze();
         ClusterRequest request = new(Guid.NewGuid(), "long", "one", peer.LocalInstanceId, clock.GetUtcNow().AddMilliseconds(50), NodeValue.FromObject(5));
@@ -156,6 +161,7 @@ public sealed class PeerClusterTests : IDisposable
             executions++;
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
         });
+
         await peer.StartAsync();
         Assert.Equal("Execution.StartedWithoutResult", (await peer.RequestAsync(request)).Reason);
         Assert.Equal(0, executions);
@@ -296,6 +302,7 @@ public sealed class PeerClusterTests : IDisposable
             Assert.Equal("Persistence.VersionConflict", result.Reason);
             Assert.NotNull(result.Current);
         });
+
         Assert.Single(await repository.ListAsync("cluster:operations", deadline.Token));
         Assert.Single(await repository.ListAsync("cluster:replication-members", deadline.Token));
     }
@@ -313,6 +320,7 @@ public sealed class PeerClusterTests : IDisposable
             PeerTimeout = TimeSpan.FromSeconds(2),
             RequestTimeout = TimeSpan.FromSeconds(4),
         };
+
         return new PeerCluster(options, repository, clock) { ReadinessCheck = token => ValueTask.FromResult(true) };
     }
 

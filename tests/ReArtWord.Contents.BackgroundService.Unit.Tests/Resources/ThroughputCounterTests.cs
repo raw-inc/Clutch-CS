@@ -22,12 +22,14 @@ public sealed class ThroughputCounterTests
             Assert.Equal("bytes/s", metric.Unit);
             Assert.Null(metric.Reason);
         });
+
         Assert.All(probe.Capture([new("a", 4000, 6000), new("b", 7000, 17000)], TimeSpan.FromSeconds(6)), metric => Assert.Equal(0, metric.Value));
         Assert.All(probe.Capture(null, TimeSpan.FromSeconds(9)), metric =>
         {
             Assert.Null(metric.Value);
             Assert.NotNull(metric.Reason);
         });
+
         Assert.All(probe.Capture([new("a", 5000, 7000)], TimeSpan.FromSeconds(12)), metric => Assert.Null(metric.Value));
         Assert.Equal(100, probe.Capture([new("a", 5300, 7300)], TimeSpan.FromSeconds(15))[0].Value);
     }

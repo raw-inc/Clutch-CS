@@ -117,8 +117,8 @@ internal sealed class WorkflowNodeDispatch(IRemoteNodeDispatcher dispatcher, Wor
         IReadOnlyList<RemoteExecutionRequest> fixedRequests = requests;
         if (input?.Schedule is not null)
         {
-            ScheduledTargetPreparation[] prepared = await Task.WhenAll(requests.Select(request => schedules.PrepareAsync(request,
-                () => input.IsCancellationRequested, cancellationToken))).ConfigureAwait(false);
+            ScheduledTargetPreparation[] prepared = await Task.WhenAll(requests.Select(request => schedules.PrepareAsync(
+                request, () => input.IsCancellationRequested, cancellationToken))).ConfigureAwait(false);
             if (prepared.Any(item => item.Rejection is not null))
             {
                 TargetNodeResult[] results = prepared.Select(item => new TargetNodeResult(item.Request.TargetPeerId, item.Rejection

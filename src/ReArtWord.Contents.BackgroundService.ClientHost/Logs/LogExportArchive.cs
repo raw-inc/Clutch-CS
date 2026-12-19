@@ -19,8 +19,7 @@ internal static class LogExportArchive
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "直後のawait usingが非同期解放を所有します。")]
     internal static async Task<(long Entries, bool Complete)> WriteAsync(Stream output, LogExportRequest request, IReadOnlyList<LogSearchSource> sources,
         Func<LogSearchSource, LogQuery, CancellationToken, Task<LogQueryResult?>> read,
-        Func<LogSearchSource, LogNamesQuery, CancellationToken, Task<LogNames>> readNames, Action<long> progress, CancellationToken cancellationToken = default)
-    {
+        Func<LogSearchSource, LogNamesQuery, CancellationToken, Task<LogNames>> readNames, Action<long> progress, CancellationToken cancellationToken = default){
         TimeZoneInfo zone = TimeZoneInfo.FindSystemTimeZoneById(request.TimeZoneId);
         LogSearchSession search = new(request.Query with { Limit = 1000, Cursor = null, MaximumBytes = 1048576 }, sources, read, 16777216, 1048576, 1048576);
         LogExportNames names = new(readNames);

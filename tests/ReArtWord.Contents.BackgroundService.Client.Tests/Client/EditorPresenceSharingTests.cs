@@ -30,6 +30,7 @@ public sealed class EditorPresenceSharingTests
             }
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<PresenceView>(), options: ContractJson.Options) };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         model.Import(new("flow", "name", [], []));
@@ -85,6 +86,7 @@ public sealed class EditorPresenceSharingTests
         {
             Content = JsonContent.Create(new[] { old, current }, options: ContractJson.Options),
         }));
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost/") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         model.Import(new("flow", "name", [], []));

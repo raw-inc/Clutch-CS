@@ -34,6 +34,7 @@ public sealed class ApplicationLifecycleProcessTests
             Launch = new(Window: EProcessWindowMode.NoWindow), Recovery = new(MaximumAttempts: 1, DelayMilliseconds: 500),
             Schedules = [new("initial", "once", At: DateTimeOffset.UtcNow.AddSeconds(2).ToString("O", CultureInfo.InvariantCulture))],
         };
+
         await RegisterAsync(peer, definition, timeout.Token).ConfigureAwait(true);
         await CorePeer.WaitAsync(_ => Task.FromResult(2 <= app.Starts().Length && app.Starts().Take(2).All(start => File.Exists(Path.Combine(app.Root, start[0] + ".window.json")))), timeout.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, (await ActionAsync(peer, "process.stop", definition.Id, timeout.Token).ConfigureAwait(true)).Outcome);

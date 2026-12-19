@@ -58,6 +58,7 @@ public sealed class ButtonNodeRenderingTests
                 ["Node"] = document.Nodes.Single(node => node.Id is "button"),
                 ["Pressed"] = EventCallback.Factory.Create<string>(this, _ => pressed++),
             };
+
             return (await renderer.RenderComponentAsync<ButtonNodeControl>(ParameterView.FromDictionary(parameters)).ConfigureAwait(true)).ToHtmlString();
         }).ConfigureAwait(true);
         Assert.Contains("Start &lt;cue&gt;", html, StringComparison.Ordinal);

@@ -77,8 +77,7 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
     /// <summary>到着済みIDを共有し、未知IDでも実体・期限・有限枠が成立する場合だけ開始します。</summary>
     /// <returns>元処理の結果、または開始しなかった理由です。</returns>
     internal async Task<ClusterResponse> ExecuteAsync(ClusterRequest request, Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> handler,
-        bool mayStart, bool waitForCompletion, CancellationToken cancellationToken = default)
-    {
+        bool mayStart, bool waitForCompletion, CancellationToken cancellationToken = default){
         string fingerprint = ContractJson.Hash(request);
         Operation? operation;
         using (gate.EnterScope())
@@ -199,8 +198,7 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
     /// <summary>呼出元の応答待ち取消とは独立して一度だけ処理し、保存失敗でも副作用を繰り返しません。</summary>
     /// <returns>今回確認した実処理結果です。</returns>
     private async Task<ClusterResponse> RunAsync(ClusterRequest request, string fingerprint,
-        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> handler, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> handler, CancellationToken cancellationToken = default){
         ClusterResponse result;
         try
         {

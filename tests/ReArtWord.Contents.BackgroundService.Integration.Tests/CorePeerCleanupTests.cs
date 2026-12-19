@@ -35,6 +35,7 @@ public sealed class CorePeerCleanupTests
                     peer = new CorePeer(cluster, peerId, port, true);
                 }
             });
+
             Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
             using Socket socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { ExclusiveAddressUse = true };
             socket.Bind(new IPEndPoint(IPAddress.Any, port));

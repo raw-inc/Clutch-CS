@@ -109,6 +109,7 @@ public sealed class WorkflowHistoryBlockStorageTests
             EOutcome outcome = ++index switch { 6 => EOutcome.Failed, 7 => EOutcome.Unknown, _ => EOutcome.Succeeded };
             return ValueTask.FromResult(new NodeResult(outcome, "observed", new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(new string('x', 6000)) }));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         Runtime.Workflows.Compilation.CompiledWorkflow plan = fixture.Compiler.Compile(new("history", "history", [WorkflowFixture.Definition("action")], [])).Workflow!;
         for (int run = 0; run < 12; run++)

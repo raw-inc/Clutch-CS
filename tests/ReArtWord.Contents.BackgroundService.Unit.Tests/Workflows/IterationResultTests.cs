@@ -24,6 +24,7 @@ public sealed class IterationResultTests
             await Task.Delay(20 - value % 3 * 5, token).ConfigureAwait(false);
             return IterationControlTestNode.Result(value, value % 2 == 0);
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition document = Definition(parallel);
         CompiledWorkflow compiled = IterationTests.Compile(fixture, document);
@@ -55,6 +56,7 @@ public sealed class IterationResultTests
             calls++;
             return ValueTask.FromResult(IterationControlTestNode.Result(context.Inputs["value"].Json.GetInt32()));
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         string json = "[]";
         int expected = 0;
@@ -73,6 +75,7 @@ public sealed class IterationResultTests
             }
             return node;
         }).ToArray() };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(expected, calls);

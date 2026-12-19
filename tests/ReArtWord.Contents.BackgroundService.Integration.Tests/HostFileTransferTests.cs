@@ -54,6 +54,7 @@ public sealed class HostFileTransferTests
         {
             ["sourceHost"] = "source-host", ["sourcePath"] = sourcePath, ["path"] = destinationPath, ["requestId"] = "host-transfer", ["failurePolicy"] = "rollbackAll",
         };
+
         TargetDefinition? target = null;
         if (legacy)
         {

@@ -62,6 +62,7 @@ public sealed class KnownPeerTests
             Assert.Equal(EPeerStatus.Unavailable, peer.Status);
             Assert.Null(peer.ReadySince);
         });
+
         await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Any(peer => peer.Status == EPeerStatus.Ready));
         Assert.Equal(3, fixture.Peers["a"].GetPeers().Count);
     }

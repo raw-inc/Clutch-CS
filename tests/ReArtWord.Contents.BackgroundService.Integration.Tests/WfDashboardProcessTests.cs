@@ -38,6 +38,7 @@ public sealed class WfDashboardProcessTests
         board = board with { Nodes = [.. board.Nodes,
             new("comment", WfDashboardLayout.CommentType, WfDashboardLayout.CommentSettings("Cue notes\n次の段へ"), Position: new(5, 0)),
             new("break", WfDashboardLayout.BreakType, WfDashboardLayout.BreakSettings(), Position: new(6, 0))] };
+
         WorkflowSaveResult boardSaved = await SaveAsync(first, board, null, timeout.Token).ConfigureAwait(true);
         JsonElement restored = await second.GetAsync<JsonElement>("workflows.read", board.Id, timeout.Token).ConfigureAwait(true);
         Assert.True(restored.GetProperty("saved").GetProperty("definition").GetProperty("isDashboard").GetBoolean());
@@ -126,6 +127,7 @@ public sealed class WfDashboardProcessTests
         board = board with { Nodes = [.. board.Nodes,
             new("comment", WfDashboardLayout.CommentType, WfDashboardLayout.CommentSettings("Cue notes\n次の段へ"), Position: new(5, 0)),
             new("break", WfDashboardLayout.BreakType, WfDashboardLayout.BreakSettings(), Position: new(6, 0))] };
+
         WorkflowSaveResult boardSaved = await SaveAsync(first, board, null, timeout.Token).ConfigureAwait(true);
         JsonElement restored = await second.GetAsync<JsonElement>("workflows.read", board.Id, timeout.Token).ConfigureAwait(true);
         Assert.True(restored.GetProperty("saved").GetProperty("definition").GetProperty("isDashboard").GetBoolean());

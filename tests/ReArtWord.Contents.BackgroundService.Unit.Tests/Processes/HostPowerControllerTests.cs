@@ -28,6 +28,7 @@ public sealed class HostPowerControllerTests
             Assert.Equal(EHostPowerAction.Restart, action);
             return Task.FromResult(NodeResult.Success());
         });
+
         HostPowerRequest request = new(Guid.NewGuid(), "host", instance, EHostPowerAction.Restart);
         Assert.Equal(EOutcome.NotExecuted, (await controller.ExecuteAsync(request with { HostId = "other" })).Outcome);
         Assert.Equal(EOutcome.NotExecuted, (await controller.ExecuteAsync(request with { InstanceId = Guid.NewGuid() })).Outcome);

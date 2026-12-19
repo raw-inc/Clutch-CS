@@ -73,6 +73,7 @@ public sealed class ConcurrencyWorkflowTests
             Wires = [.. source.Wires, new(end ? "end"
                                               : "body", "value", "after", "value")],
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(1, after);

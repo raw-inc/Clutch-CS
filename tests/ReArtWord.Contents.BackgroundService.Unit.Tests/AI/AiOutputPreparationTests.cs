@@ -32,6 +32,7 @@ public sealed class AiOutputPreparationTests
         {
             ["model"] = model, ["voice"] = "registered-voice", ["outputPath"] = Path.Combine(files.Root, "missing", "group", "audio.wav"),
         };
+
         NodeResult result = await AiGeneratorTests.Node(server, files, type).ExecuteAsync(NodeTestContext.Create(AiGeneratorTests.Settings(server, settings), NodeValue.FromObject("hello"))).ConfigureAwait(true);
         Assert.Equal(EOutcome.Failed, result.Outcome);
         Assert.Single(server.Requests);

@@ -37,6 +37,7 @@ public sealed class ButtonPcSelectionTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         string payload = port switch { "value" => "value2", _ => "value" };
         WorkflowDefinition definition = new("button-pcs", "Button PCs", [
             WorkflowFixture.Definition("pc", PcSelectionPorts.SelectNode, settings),
@@ -89,6 +90,7 @@ public sealed class ButtonPcSelectionTests
             }
             return await fixture.Executor.ExecuteAsync(request, token).ConfigureAwait(false);
         };
+
         WorkflowDefinition definition = new("button-merge-pcs", "Button merge PCs", [
             WorkflowFixture.Definition("pcA", PcSelectionPorts.SelectNode, """{"mode":"selected","hostIds":["host-a"]}"""),
             WorkflowFixture.Definition("pcB", PcSelectionPorts.SelectNode, """{"mode":"selected","hostIds":["host-b"]}"""),

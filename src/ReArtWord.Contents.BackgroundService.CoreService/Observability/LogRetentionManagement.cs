@@ -22,8 +22,7 @@ internal static class LogRetentionManagement
     /// <summary>保存版を比較し、Peer固有値を変更せず保持方針だけを保存します。</summary>
     /// <returns>保存・共有・取得・反映を分けた結果です。</returns>
     internal static async Task<ClusterOperationalSaveResult> ChangeAsync(LogOptionsChangeRequest request, ServiceRuntime runtime,
-        WorkflowLogService log, LogRetentionCoordinator coordinator, CancellationToken cancellationToken = default)
-    {
+        WorkflowLogService log, LogRetentionCoordinator coordinator, CancellationToken cancellationToken = default){
         if (request.OperationId == Guid.Empty)
         {
             throw new ArgumentException("保持方針の変更には固定したoperationIdが必要です。", nameof(request));
@@ -52,6 +51,7 @@ internal static class LogRetentionManagement
             ApplyToExisting = request.ApplyToExisting,
             ExpandCompressed = request.ExpandCompressed,
         };
+
         DataRetentionSettings? data = request.DataRetention ?? state.Saved.Settings.DataRetention;
         data?.Validate();
         if (request.DataRetention is not null)

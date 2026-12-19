@@ -118,6 +118,7 @@ public sealed class SubworkflowProcessTests
             ["startIndex"] = NodeValue.FromObject(1),
             ["length"] = NodeValue.FromObject(3),
         });
+
         NodeDefinition output = new("output", SubworkflowInterface.OutputType, JsonSerializer.SerializeToElement(new { name = "answer", valueType = new { type = "string" } }));
         WorkflowDefinition child = new("z-child", "Slice text", [input, substring, output], [new("input", "value", "substring", "value"), new("substring", "value", "output", "value")]);
         WorkflowSaveResult savedChild = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), child, null)).ConfigureAwait(true);

@@ -20,6 +20,7 @@ public sealed class SessionTests
             captures.Add(capture);
             return capture;
         });
+
         var command = new PipeCommand("start", new[] { new SourceRequest("demo", "demo0") }, new[] { new EndpointRequest("127.0.0.2", 80) });
         Assert.True(session.Start(command).Running);
         TestCapture first = Assert.Single(captures);
@@ -61,6 +62,7 @@ public sealed class SessionTests
             opening.Set();
             resume.Wait(CancellationToken.None);
         });
+
         var queue = new PacketQueue();
         int created = 0;
         using var session = new WorkerSession(new CaptureFactory(true), queue, _ =>
@@ -71,6 +73,7 @@ public sealed class SessionTests
             }
             return second;
         });
+
         Task<PipeEvent> starting = Task.Run(() => session.Start(new PipeCommand("start", new[] { new SourceRequest("demo", "demo0"), new SourceRequest("demo", "demo1") })));
         List<Task> operations = [starting];
         try
@@ -115,6 +118,7 @@ public sealed class SessionTests
             stopping.Set();
             resume.Wait(CancellationToken.None);
         });
+
         var queue = new PacketQueue();
         using var session = new WorkerSession(new CaptureFactory(true), queue, _ => capture);
         session.Start(new PipeCommand("start", new[] { new SourceRequest("demo", "demo0") }));
@@ -174,6 +178,7 @@ public sealed class SessionTests
             captures.Add(capture);
             return capture;
         });
+
         SourceRequest[] requests = Enumerable.Range(0, 16).Select(index => new SourceRequest("demo", "demo" + index.ToString(CultureInfo.InvariantCulture))).ToArray();
         PipeEvent state = session.Start(new PipeCommand("start", requests, new[] { new EndpointRequest("127.0.0.2", 80) }));
         Assert.True(state.Running);

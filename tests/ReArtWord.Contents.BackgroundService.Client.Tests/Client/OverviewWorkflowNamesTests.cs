@@ -29,6 +29,7 @@ public sealed class OverviewWorkflowNamesTests
             string peer = Assert.Single(request.Headers.GetValues("X-Contents-Peer"));
             return Response("flow", name + " / " + cluster + " / " + peer);
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         OverviewWorkflowNames names = new(new(http, new(clock)));
         await names.RefreshAsync("a", "peer", ["flow", "flow"]).ConfigureAwait(true);
@@ -60,6 +61,7 @@ public sealed class OverviewWorkflowNamesTests
             Assert.Equal(32, query.Ids!.Count);
             return new(HttpStatusCode.BadRequest);
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         OverviewWorkflowNames names = new(new(http, new(clock)));
         string[] ids = Enumerable.Range(0, 100).Select(index => index.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -87,6 +89,7 @@ public sealed class OverviewWorkflowNamesTests
             }
             return Response("flow", cluster);
         });
+
         using HttpClient http = new(handler) { BaseAddress = new Uri("http://localhost") };
         OverviewWorkflowNames names = new(new(http));
         Task pending = names.RefreshAsync("a", "peer", ["flow"]);

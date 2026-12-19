@@ -31,6 +31,7 @@ public sealed class EditorPresenceTests
             }
             return Reply(Array.Empty<PresenceView>());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         WorkflowDefinition definition = new("presence", "Presence", [], []);
@@ -66,6 +67,7 @@ public sealed class EditorPresenceTests
             }
             return Task.FromResult(Reply(Array.Empty<PresenceView>()));
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://localhost") };
         EditorDocument model = new(new(new BrowserTestRuntime()));
         EditorCollaboration collaboration = new(model, new ManagementApi(client));

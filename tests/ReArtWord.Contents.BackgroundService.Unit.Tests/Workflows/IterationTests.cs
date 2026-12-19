@@ -38,6 +38,7 @@ public sealed class IterationTests
             Interlocked.Decrement(ref active);
             return NodeResult.Success(NodeValue.FromObject(value * 2));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(Compile(fixture, Definition(end: end))).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
@@ -78,6 +79,7 @@ public sealed class IterationTests
             Interlocked.Decrement(ref active);
             return NodeResult.Success(NodeValue.FromObject(value));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(Compile(fixture, Definition(parallel: true)), cancellationToken: cancellation.Token);
         try
@@ -111,6 +113,7 @@ public sealed class IterationTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(Compile(fixture, Definition("[]", end: end))).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
@@ -135,6 +138,7 @@ public sealed class IterationTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition(input);
         CompilationResult compiled = fixture.Compiler.Compile(definition);
@@ -162,6 +166,7 @@ public sealed class IterationTests
             }
             return ValueTask.FromResult(NodeResult.Success(context.Inputs["value"]));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = Definition("[null,{\"age\":2},[3]]");
         definition = definition with { Nodes = [.. definition.Nodes, WorkflowFixture.Definition("after")], Wires = [.. definition.Wires, new("end", "value", "after", "value")] };
@@ -181,6 +186,7 @@ public sealed class IterationTests
             observed.Add(context.Inputs["value"].Json.GetInt32());
             return ValueTask.FromResult(NodeResult.Success(context.Inputs["value"]));
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition outer = Definition("[[1,2],[3,4]]").Nodes[0];
         WorkflowDefinition definition = new("nested", "Nested", [outer, WorkflowFixture.Definition("inner", IterationNodeTypes.ParallelForEach, "{\"maxConcurrency\":2}"), WorkflowFixture.Definition("body"), WorkflowFixture.Definition("inner-end", IterationNodeTypes.End), WorkflowFixture.Definition("end", IterationNodeTypes.End)],

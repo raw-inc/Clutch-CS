@@ -53,6 +53,7 @@ internal static class ScriptArguments
             {
                 [variadic] = new("array", element, Optional: true),
             };
+
             metadata = metadata with { Properties = properties };
         }
         return NodeValue.FromObject(arguments) with { DataType = metadata };

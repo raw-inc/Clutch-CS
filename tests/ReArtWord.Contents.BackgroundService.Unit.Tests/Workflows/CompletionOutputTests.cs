@@ -30,12 +30,14 @@ public sealed class CompletionOutputTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success();
         });
+
         WorkflowFixture fixture = new(body, new ForEachNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition loop = WorkflowFixture.Definition("loop", "control.forEach") with
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject(oneElement) },
         };
+
         WorkflowDefinition definition = new("iteration-status", "Iteration", [loop, WorkflowFixture.Definition("body")], [new("loop", "start", "body", "trigger")]);
         CompilationResult compiled = fixture.Compiler.Compile(definition);
         Assert.Empty(compiled.Issues);
@@ -88,6 +90,7 @@ public sealed class CompletionOutputTests
             calls++;
             return ValueTask.FromResult(NodeResult.Failure("test.unconfirmed", "Unconfirmed", outcome));
         });
+
         WorkflowFixture fixture = new(operation, new PassNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition consumer = WorkflowFixture.Definition("consumer", "control.pass") with { Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject("done") } };

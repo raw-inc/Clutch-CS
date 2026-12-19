@@ -35,6 +35,7 @@ public sealed class ConditionalInputScopeTests
             Nodes = definition.Nodes.Select(node => node.Id switch { "gate" => node with { Type = SubworkflowInterface.CallPrefix + recipe.Id }, _ => node }).ToArray(),
             Wires = definition.Wires.Select(wire => wire.FromNode switch { "gate" => wire with { FromPort = "selected" }, _ => wire }).ToArray(),
         };
+
         ExecutionReport result = await ConditionalInputBranchTests.RunAsync(fixture, definition).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(selected ? 1
@@ -67,12 +68,14 @@ public sealed class ConditionalInputScopeTests
         {
             Inputs = new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject(selections) },
         };
+
         WorkflowDefinition definition = original with
         {
             Nodes = [.. original.Nodes.Select(node => node.Id switch { "gate" => node with { Inputs = null }, _ => node }), loop],
             Wires = [.. original.Wires.Where(wire => wire.FromNode is not "source"), new("source", "start", "loop", "trigger"),
                 new("loop", "item", "gate", "condition"), new("loop", "item", "sink", "value")],
         };
+
         if (merge)
         {
             definition = definition with
@@ -116,6 +119,7 @@ public sealed class ConditionalInputScopeTests
             Wires = [.. original.Wires.Select(wire => wire.FromNode switch { "concat" => wire with { ToNode = "merge", ToPort = "input1" }, _ => wire }),
                 new("merge", "value", "sink", "$settings.remoteAddress")],
         };
+
         ExecutionReport result = await ConditionalInputBranchTests.RunAsync(fixture, definition).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(0, sink.Calls);

@@ -171,6 +171,7 @@ internal sealed class HttpListenNode : ISourceNode
                         ["bodyContentType"] = NodeValue.FromObject(effectiveMediaType),
                     },
                 };
+
                 if (string.Equals(replyMode, workflow, StringComparison.Ordinal))
                 {
                     HttpReplyWriter writer = new(http, settings.ReadInt32("maxBytes", 1048576), item);
@@ -179,6 +180,7 @@ internal sealed class HttpListenNode : ISourceNode
                     {
                         ["request"] = reply.Handle,
                     };
+
                     emitted = true;
                     await context.EmitAsync(item, result with { Outputs = outputs }, cancellationToken).ConfigureAwait(false);
                     NodeResult response = await reply.Completion.ConfigureAwait(false);
@@ -230,6 +232,7 @@ internal sealed class HttpListenNode : ISourceNode
                 await completed.CancelAsync().ConfigureAwait(false);
             }
         };
+
         try
         {
             HttpEndpointSet endpoint = new();

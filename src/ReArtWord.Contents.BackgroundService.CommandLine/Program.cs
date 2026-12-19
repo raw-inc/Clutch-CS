@@ -25,6 +25,7 @@ internal static class Program
             eventArgs.Cancel = true;
             cancellation.Cancel();
         };
+
         Console.CancelKeyPress += stop;
         try
         {

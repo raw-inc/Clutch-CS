@@ -26,6 +26,7 @@ public sealed class DefaultIfNullTests
             received.Add(context.Inputs["value"]);
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("default-runtime", "Default runtime", [
             WorkflowFixture.Definition("start", "control.button"), WorkflowFixture.Definition("other", "control.button"),
@@ -110,6 +111,7 @@ public sealed class DefaultIfNullTests
         {
             ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>(input)), ["defaultValue"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>(fallback)),
         } };
+
         WorkflowDefinition definition = new("default-types", "Default types", [node], []);
         Assert.Equal(expected, new WorkflowTypeInference(definition, [new DefaultIfNullNode().Descriptor]).PortType(node.Id, "value", true)!.Type);
     }

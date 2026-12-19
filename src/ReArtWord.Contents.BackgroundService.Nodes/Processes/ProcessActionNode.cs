@@ -71,6 +71,7 @@ internal sealed class ProcessActionNode : IActionNode
             ["value"] = status,
             ["pid"] = NodeValue.FromObject(result.Status?.Identity?.ProcessId),
         };
+
         if (result.Outcome == EOutcome.Succeeded)
         {
             return NodeResult.Success(status) with { Outputs = outputs };

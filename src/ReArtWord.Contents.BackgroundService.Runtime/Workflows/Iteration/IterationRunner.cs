@@ -61,8 +61,7 @@ internal sealed class IterationRunner
     /// <summary>反復範囲の開始から全処理の終了までを観測し、集約結果を一回だけ公開します。</summary>
     /// <returns>開始済みのボディを回収した反復結果です。</returns>
     private async Task<Dictionary<string, ExecutionFrame>> RunRegionAsync(IterationRegion region, ExecutionFrame first,
-        Dictionary<string, ExecutionFrame> available, Func<string, Task<ExecutionFrame>?> read, IterationControl? parentControl, CancellationToken cancellationToken = default)
-    {
+        Dictionary<string, ExecutionFrame> available, Func<string, Task<ExecutionFrame>?> read, IterationControl? parentControl, CancellationToken cancellationToken = default){
         NodeValueObservation[] running = new[] { region.Start.Id, region.End?.Id }.OfType<string>()
             .Select(nodeId => new NodeValueObservation(Guid.NewGuid(), causationId, workflow.Definition.Id, workflow.Revision, nodeId, ownerPeer, clock.GetUtcNow())).ToArray();
         foreach (NodeValueObservation value in running)
@@ -106,8 +105,7 @@ internal sealed class IterationRunner
     /// <summary>固定数のworkerで要素を取り出し、失敗後は未開始要素を開始しません。</summary>
     /// <returns>入力順の集約とボディの実際の成否です。</returns>
     private async Task<Dictionary<string, ExecutionFrame>> RunIterationAsync(IterationRegion region, ExecutionFrame first, Dictionary<string, ExecutionFrame> inherited,
-        Func<string, Task<ExecutionFrame>?> read, IterationControl? parentControl, CancellationToken cancellationToken = default)
-    {
+        Func<string, Task<ExecutionFrame>?> read, IterationControl? parentControl, CancellationToken cancellationToken = default){
         if (first.Outcome != EOutcome.Succeeded || first.Targets.Count != 1 || !first.Targets[0].Result.Outputs.TryGetValue(IterationNodeTypes.LoopPort, out NodeValue? array) || array.Kind != EValueKind.Json || array.Json.ValueKind != JsonValueKind.Array)
         {
             if (first.Outcome == EOutcome.Succeeded)
@@ -339,6 +337,7 @@ internal sealed class IterationRunner
         {
             ["item"] = value, ["index"] = NodeValue.FromObject(index), ["count"] = NodeValue.FromObject(count), ["start"] = NodeValue.FromObject(true), [IterationNodeTypes.LoopPort] = NodeValue.FromObject(true),
         });
+
         return first with { Targets = [new(first.Targets[0].PeerId, result)], SignalId = Guid.NewGuid(), ElementStart = true };
     }
 

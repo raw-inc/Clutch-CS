@@ -119,8 +119,7 @@ internal sealed class SourceScopeAdmission(TimeProvider clock) : IAsyncDisposabl
     /// <summary>元の待受IDを使い、同名で再開済みの別の回へ停止を波及させません。</summary>
     /// <returns>この範囲の元待受がすべて終了したかです。</returns>
     internal static async ValueTask<bool> EndAsync(SourceScope scope, IEnumerable<SourceSession> sessions,
-        Func<SourceSession, CancellationToken, Task<NodeResult>> stop, CancellationToken cancellationToken = default)
-    {
+        Func<SourceSession, CancellationToken, Task<NodeResult>> stop, CancellationToken cancellationToken = default){
         // 登録直後で実Taskが設定される前のSourceも含めます。停止側は開始と同じ変更境界を通り、元のIDを再確認します。
         SourceSession[] owned = sessions.Where(session => session.Request.SourceScopes?.Contains(scope) == true).ToArray();
         bool[] stopped = await Task.WhenAll(owned.Select(async session =>

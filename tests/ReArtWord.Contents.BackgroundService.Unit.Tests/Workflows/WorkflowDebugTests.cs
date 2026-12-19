@@ -45,6 +45,7 @@ public sealed class WorkflowDebugTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         NodeDefinition loop = Node("loop", IterationNodeTypes.ForEach) with { Inputs = Input(NodeValue.FromObject(Enumerable.Range(0, 4096).ToArray())) };
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, new("bounded-debug", "Bounded debug", [loop, Node("sink")], [new("loop", "item", "sink", "value")]));
@@ -101,6 +102,7 @@ public sealed class WorkflowDebugTests
             Interlocked.Increment(ref calls);
             return ValueTask.FromResult<bool?>(true);
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(Plan(fixture), "source", Input(NodeValue.FromObject(3))).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, report.Outcome);
         Assert.Equal(0, calls);
@@ -183,6 +185,7 @@ public sealed class WorkflowDebugTests
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return ValueMergeFixture.Result(context.Inputs["value"]);
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         CompiledWorkflow workflow = ValueMergeFixture.Compile(fixture, new("stop-debug", "Stop debug", [Node("source")], []));
         WorkflowDebugArm arm = Arm(fixture, workflow.Definition.Id);

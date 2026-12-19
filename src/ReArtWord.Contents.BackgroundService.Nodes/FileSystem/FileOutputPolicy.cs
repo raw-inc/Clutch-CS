@@ -44,8 +44,7 @@ internal static class FileOutputPolicy
     /// <summary>保存先を変更する前に、種類・上書き・占有を確認します。</summary>
     /// <returns>正常スキップまたは拒否結果、操作を続けられる場合はnullです。</returns>
     internal static NodeResult? Inspect(NodeExecutionContext context, FileAccessPolicy policy, string path, bool? directory = false,
-        EOutcome failure = EOutcome.NotExecuted, string prefix = "file")
-    {
+        EOutcome failure = EOutcome.NotExecuted, string prefix = "file"){
         policy.ValidatePath(path);
         bool isDirectory = Directory.Exists(path);
         if (!isDirectory && !File.Exists(path))

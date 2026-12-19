@@ -233,8 +233,7 @@ internal static class DesktopWorker
     /// <summary>一画面の失敗で接続を閉じ、残りのencoderも停止します。</summary>
     /// <returns>全画面タスクの回収です。</returns>
     private static async Task CaptureAsync(IReadOnlyList<DesktopMonitor> monitors, DesktopEncoding?[] encoders, string executable, Stream pipe,
-        SemaphoreSlim send, CancellationTokenSource capture, CancellationTokenSource lifetime, DesktopFault fault, DesktopVideoSettings settings, CancellationToken cancellationToken = default)
-    {
+        SemaphoreSlim send, CancellationTokenSource capture, CancellationTokenSource lifetime, DesktopFault fault, DesktopVideoSettings settings, CancellationToken cancellationToken = default){
         Task[] tasks = monitors.Select(monitor => DesktopVideo.RunAsync(executable, monitor, encoders[monitor.Id]!, pipe, send, settings, lifetime.Token, cancellationToken)).ToArray();
         try
         {

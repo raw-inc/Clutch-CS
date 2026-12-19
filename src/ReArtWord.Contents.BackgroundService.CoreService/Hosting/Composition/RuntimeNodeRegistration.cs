@@ -39,8 +39,7 @@ internal static class RuntimeNodeRegistration
     /// <summary>通信・保存・監視の既存サービスを、標準ノードの依存先として接続します。</summary>
     /// <returns>実ノードのカタログと、待受の正常終了要求を登録する処理。</returns>
     internal static (NodeRegistry Registry, SourceEndBinding SourceEnd, FileTransferService Files) Create(CommonConfiguration configuration, PeerCluster cluster, SecretStore secrets,
-        IWorkflowLog log, IWorkflowEvents events, IAvailableNodeStateStore state, IProcessService processes, IResourceService resources, NodePreviewStore previews, ScriptPackageStore packages, ScriptRuntimeRegistry runtimes)
-    {
+        IWorkflowLog log, IWorkflowEvents events, IAvailableNodeStateStore state, IProcessService processes, IResourceService resources, NodePreviewStore previews, ScriptPackageStore packages, ScriptRuntimeRegistry runtimes){
         FileTransferService files = new(configuration.Files);
         PeerFileTransfer filePeers = new(cluster, files);
         MediaOptions media = new(configuration.FfmpegPath, configuration.FfprobePath, configuration.Files);

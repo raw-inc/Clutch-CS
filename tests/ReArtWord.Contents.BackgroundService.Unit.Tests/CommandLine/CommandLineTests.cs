@@ -24,6 +24,7 @@ public sealed class CommandLineTests
         string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[] { 1 }));
         app.MapPost("/api/archive/export", () => Results.Ok(new { operationId = operation, stage = "completed", completed = true, outcome = "succeeded",
             file = new { operationId = operation, length = 1, sha256 = hash } }));
+
         app.MapPost("/api/archive/read", () => Results.Ok(new { operationId = operation, offset = 0, dataBase64 = "Ag==" }));
         await app.StartAsync().ConfigureAwait(true);
         string path = Path.Combine(Path.GetTempPath(), "ClutchArchive-" + operation.ToString("N") + ".zip");
@@ -62,6 +63,7 @@ public sealed class CommandLineTests
             Assert.Equal("workflow-1", body.GetProperty("workflowId").GetString());
             return Results.Accepted("/api/runs/" + operation, new { operationId = operation, outcome = "unknown", running = true });
         });
+
         app.MapGet("/api/runs/{id}", (string id) => Results.Ok(new { operationId = id, outcome = "succeeded", running = false }));
         await app.StartAsync().ConfigureAwait(true);
         string url = app.Urls.Single();
@@ -91,6 +93,7 @@ public sealed class CommandLineTests
             Assert.Equal(secret, body.GetProperty("value").GetString());
             return Results.Ok(new { saved = true, echo = secret });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         string variable = "CONTENTS_CLI_TEST_" + Guid.NewGuid().ToString("N");
         Environment.SetEnvironmentVariable(variable, secret);
@@ -216,6 +219,7 @@ public sealed class CommandLineTests
             }
             return Results.Ok(new { operationId = id, outcome = "succeeded" });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         string[] options = bodyRequired ? ["--body", "-"]
                                         : ["--id", id.ToString("D")];
@@ -286,6 +290,7 @@ public sealed class CommandLineTests
             }
             return Results.Ok(new { operationId = returned, saved = new { outcome = "succeeded" }, shared = new { outcome = shared }, activation = new { outcome = "succeeded" }, snapshot = new { outcome = "succeeded" }, issues = Array.Empty<object>() });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         string[] versions = ["v1", "v2"];
         string body = JsonSerializer.Serialize(new { operationId = id, conflictId = "conflict", expectedVersions = versions, selectedVersion = "v2" });
@@ -307,6 +312,7 @@ public sealed class CommandLineTests
             Assert.Equal("current", request.GetProperty("expectedCurrentRevision").GetString());
             return Results.Ok(new { candidate = (object?)null, conflicts = Array.Empty<object>(), validation = Array.Empty<object>(), save = new { operationId = request.GetProperty("operationId").GetGuid(), saved = new { outcome = "succeeded" }, shared = new { outcome = "notExecuted", reason = "Detached.Discarded" }, snapshot = new { outcome = "notExecuted" }, activation = new { outcome = "notExecuted" }, localOnly = true } });
         });
+
         await app.StartAsync().ConfigureAwait(true);
         Assert.Equal(0, (await RunAsync(["--url", app.Urls.Single(), "workflow", "detached-detail", "--id", "local-flow"]).ConfigureAwait(true)).Code);
         string request = JsonSerializer.Serialize(new { operationId = Guid.NewGuid(), workflowId = "local-flow", expectedLocalRevision = "local", expectedCurrentRevision = "current", currentRevisionConfirmed = true, resolutions = new { }, discard = true });

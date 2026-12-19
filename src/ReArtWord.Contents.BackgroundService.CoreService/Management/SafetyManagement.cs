@@ -46,6 +46,7 @@ internal static class SafetyManagement
             return ((request.Stopped || request.Continued) && policy == ESafetyConfirmation.Always)
                 || (request.Continued && policy == ESafetyConfirmation.Continue);
         });
+
         ManualSafetyTarget[] targets = nodes.Select(node => Describe(request.WorkflowId, node, runtime)).ToArray();
         return new(request.WorkflowId, request.Scope, plan.Revision, confirmation, targets,
             "新規入力と未開始の待機入力へ適用します。開始済み処理や外部機器の実停止・復旧は、この操作だけでは確認できません。別のNode・Groupの人為停止は一時続行で解除されません。");

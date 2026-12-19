@@ -75,6 +75,7 @@ public sealed class LogExportProcessTests
             Assert.True(entry.GetProperty("namesResolved").GetBoolean());
             Assert.Equal(42, entry.GetProperty("log").GetProperty("data").GetProperty("json").GetProperty("value").GetInt32());
         });
+
         using HttpResponseMessage status = await client.SendAsync(HttpMethod.Get, "client/log-exports/" + job.Id, cancellationToken: timeout.Token);
         LogExportStatus completed = (await status.Content.ReadFromJsonAsync<LogExportStatus>(ContractJson.Options, timeout.Token))!;
         Assert.Equal("completed", completed.State);

@@ -72,6 +72,7 @@ public sealed class LocalPreparationTests
                 return Task.FromResult(new ConfigurationPhaseResult(EOutcome.Succeeded));
             },
         };
+
         Assert.Equal(ELocalPreparationState.Empty, (await store.PrepareLocalAsync()).State);
         WorkflowDefinition good = new("good", "good", [], []);
         WorkflowDefinition bad = good with { Id = "bad" };

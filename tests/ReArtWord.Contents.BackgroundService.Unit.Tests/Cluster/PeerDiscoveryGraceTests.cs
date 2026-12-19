@@ -42,6 +42,7 @@ public sealed class PeerDiscoveryGraceTests
                 return ValueTask.FromResult(true);
             },
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(false);
 
         // 構築からStartまでの待ち時間は、発見通知を受けられる期間に含めません。

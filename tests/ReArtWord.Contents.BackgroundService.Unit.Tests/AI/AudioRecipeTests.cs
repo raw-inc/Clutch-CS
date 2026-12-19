@@ -102,6 +102,7 @@ public sealed class AudioRecipeTests
         {
             ["model"] = "qwen3-tts-flash", ["voice"] = "Cherry", ["endpoint"] = endpoint.AbsoluteUri, ["region"] = "unused", ["languageType"] = "Japanese", ["outputPath"] = Path.Combine(files.Root, "qwen.wav"),
         });
+
         NodeResult result = await AiGeneratorTests.Node(server, files, "ai.audio.qwen.tts.generate").ExecuteAsync(NodeTestContext.Create(settings, NodeValue.FromObject("こんにちは"))).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         AiWireRequest creation = Assert.Single(server.Requests, request => string.Equals(request.Method, "POST", StringComparison.Ordinal));

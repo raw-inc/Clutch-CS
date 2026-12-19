@@ -54,7 +54,7 @@ internal sealed partial class WindowsUpdateAccess : IWindowsUpdateAccess
             {
                 completion.SetException(exception);
             }
-        }) { IsBackground = true, Name = "Contents.WindowsUpdatePolicy" };
+        }){ IsBackground = true, Name = "Contents.WindowsUpdatePolicy" };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         return completion.Task;

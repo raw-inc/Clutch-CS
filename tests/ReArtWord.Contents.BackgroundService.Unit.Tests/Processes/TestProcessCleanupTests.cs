@@ -56,6 +56,7 @@ public sealed class TestProcessCleanupTests
                 {
                     UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = fixture.Root,
                 };
+
                 Process process = Process.Start(start) ?? throw new IOException("The cleanup fixture did not start.");
                 owned.Add(process);
                 Process observer = Process.GetProcessById(process.Id);

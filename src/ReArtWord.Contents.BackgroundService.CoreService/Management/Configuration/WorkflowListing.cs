@@ -62,6 +62,7 @@ internal static class WorkflowListing
             saved = workflow, effective = runtime.Sources.GetEffective(workflow.Definition.Id)?.Definition,
             effectiveRevision = runtime.Sources.GetEffective(workflow.Definition.Id)?.Revision,
         };
+
         string reason = "workflow.details.size";
         try
         {

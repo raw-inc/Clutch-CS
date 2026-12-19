@@ -136,6 +136,7 @@ public sealed class InstallationPlatform : IInstallationPlatform
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.Combine(record.Settings.Root, "core"),
         };
+
         start.ArgumentList.Add("--config");
         start.ArgumentList.Add(Path.Combine(record.Settings.Root, "config", "contents.toml"));
         using Process process = Process.Start(start) ?? throw new IOException("The installed service could not start.");
@@ -225,6 +226,7 @@ public sealed class InstallationPlatform : IInstallationPlatform
             ["manifestPath"] = Path.Combine(record.Settings.Root, "core", "release-manifest.json"),
             ["checkReady"] = ready, ["timeoutMilliseconds"] = (int)InstallationDefaults.ReadyTimeout.TotalMilliseconds,
         };
+
         if (ready)
         {
             body["configurationHash"] = preflight.GetProperty("configurationHash").GetString();

@@ -38,6 +38,7 @@ public sealed class CurrentVersionProbeTests
             Assert.Equal(EOutcome.Succeeded, (await peer.Repository.ApplyBatchAsync(Guid.NewGuid(), [new("workflow:progress", key, null, NodeValue.FromObject(42))], token).ConfigureAwait(false)).Outcome);
             return matched;
         };
+
         for (int index = 0; index < 3; index++)
         {
             string before = await peer.Repository.GetSharedVersionAsync(deadline.Token).ConfigureAwait(true);
@@ -76,6 +77,7 @@ public sealed class CurrentVersionProbeTests
             }
             return version;
         };
+
         await peer.AnnounceUntilVersionProbeAsync("changing", deadline.Token).ConfigureAwait(true);
         int probes = 2;
         if (localChanges)
@@ -123,6 +125,7 @@ public sealed class CurrentVersionProbeTests
             }
             return peer.Repository.GetSharedVersionAsync(token).AsTask();
         };
+
         await peer.AnnounceUntilVersionProbeAsync("between-commits", deadline.Token).ConfigureAwait(true);
         while (peer.VersionProbes < 2)
         {

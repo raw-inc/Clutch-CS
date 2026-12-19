@@ -32,6 +32,7 @@ public sealed class WorkflowFixtureLifetimeTests
                 await entered.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
                 throw new InvalidOperationException("fixture assertion failed");
             });
+
             Assert.Equal("fixture assertion failed", error.Message);
             Assert.True(running.IsCompleted);
             Assert.Equal(0, limiter.Active);

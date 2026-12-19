@@ -64,6 +64,7 @@ public sealed class IfStartTests
         {
             ["value"] = NodeValue.FromObject(new[] { new { enabled = false, id = 1 }, new { enabled = true, id = 2 }, new { enabled = false, id = 3 }, new { enabled = true, id = 4 } })
         });
+
         NodeDefinition condition = new("gate", gate.Descriptor.Type, JsonSerializer.SerializeToElement(new { }));
         NodeDefinition target = new("target", action.Descriptor.Type, JsonSerializer.SerializeToElement(new { }));
         WorkflowDefinition flow = new("flow", "flow", [source, condition, target], [new("each", "item/enabled", "gate", "condition"), new("each", "item/id", "target", "value"), new("gate", "start", "target", "trigger")]);

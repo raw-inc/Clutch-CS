@@ -23,6 +23,7 @@ public sealed class OperationJournalTests
             RejectRead = _ => throw new JSDisconnectedException("disconnected"),
             RejectWrite = (_, _) => throw new JSDisconnectedException("disconnected"),
         };
+
         BrowserStorage storage = new(browser);
         await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.ReadTextAsync("test").AsTask()).ConfigureAwait(true);
         await Assert.ThrowsAsync<JSDisconnectedException>(() => storage.WriteTextAsync("test", "value").AsTask()).ConfigureAwait(true);
@@ -46,6 +47,7 @@ public sealed class OperationJournalTests
             sent++;
             return Task.FromResult(Reply(new { }));
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http), new(browser));
         Guid id = Guid.NewGuid();
@@ -80,6 +82,7 @@ public sealed class OperationJournalTests
             }
             return Task.FromResult(Reply(new { operationId = id, outcome = "succeeded", output = "confirmed" }));
         });
+
         using HttpClient http = Client(handler);
         ManagementApi api = new(http) { SelectedPeerId = "peer-a", SelectedClusterId = "cluster-a" };
         OperationJournal journal = new(api, new(browser));
@@ -113,6 +116,7 @@ public sealed class OperationJournalTests
             using JsonDocument body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false));
             return Reply(new { operationId = body.RootElement.GetProperty("operationId").GetGuid(), outcome = "succeeded" });
         });
+
         using HttpClient http = Client(handler);
         OperationJournal first = new(new(http), new(browser)), second = new(new(http), new(browser));
         await Task.WhenAll(first.LoadAsync(), second.LoadAsync()).ConfigureAwait(true);
@@ -140,6 +144,7 @@ public sealed class OperationJournalTests
             Assert.Equal("original", request.Headers.GetValues("X-Contents-Peer").Single());
             return Task.FromResult(Reply(new { operationId = id, outcome = "unknown" }));
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http) { SelectedPeerId = "other" }, new(browser));
         await journal.LoadAsync().ConfigureAwait(true);
@@ -183,6 +188,7 @@ public sealed class OperationJournalTests
             using JsonDocument body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false));
             return Reply(new { operationId = body.RootElement.GetProperty("operationId").GetGuid(), outcome = "succeeded" });
         });
+
         using HttpClient http = Client(handler);
         OperationJournal journal = new(new(http), new(browser));
         Task first = StartAsync(journal, Guid.NewGuid());

@@ -39,6 +39,7 @@ public sealed class FileRoutingTests
             Target = new TargetDefinition(EExecutionScope.All, ["a", "b"]),
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["value"] = NodeValue.FromObject("new") },
         };
+
         CompilationResult compilation = fixture.Compiler.Compile(new WorkflowDefinition("w", "file routing", [file, WorkflowFixture.Definition("result")],
             [new WireDefinition("write", "fileTransaction", "result", "value", route)]));
         Assert.Empty(compilation.Issues);

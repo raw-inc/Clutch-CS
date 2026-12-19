@@ -38,11 +38,13 @@ public sealed class FileTransferConnectionTests
             Interlocked.Increment(ref calls);
             return true;
         });
+
         registry.Write("transfer.commit", (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult<object?>(true);
         });
+
         FileTransferSession session = new(new LocalNetworkBinding(nic, address), peer, registry);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = session.ConfigureAwait(true);
         using TcpClient client = new();

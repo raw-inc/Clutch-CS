@@ -47,6 +47,7 @@ internal static class Program
                 json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
                 json.SerializerOptions.Converters.Add(new PeerObservationJsonConverter());
             });
+
             builder.Services.AddSingleton(_ => new ObserverConnection(options.StateDirectory));
             builder.Services.AddSingleton<DashboardCache>();
             builder.Services.AddSingleton<DashboardHostStore>();
@@ -63,6 +64,7 @@ internal static class Program
                 ObserverConnection connection = services.GetRequiredService<ObserverConnection>();
                 return new UdpFleetUpdateRemote(connection.FindObserver, connection.GetClusters);
             });
+
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdates>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Updates.Fleet.FleetUpdates>());
             builder.Services.AddSingleton<Updates.Fleet.FleetUpdateEvents>();

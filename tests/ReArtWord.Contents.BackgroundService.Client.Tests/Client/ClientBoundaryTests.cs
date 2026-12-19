@@ -69,6 +69,7 @@ public sealed class ClientBoundaryTests
             }
             return Reply(Array.Empty<PresenceView>());
         });
+
         using HttpClient client = Client(handler);
         EditorDocument model = new(new(new BrowserTestRuntime()));
         await model.LoadAsync(new(definition, ContractJson.Hash(definition), DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
@@ -96,6 +97,7 @@ public sealed class ClientBoundaryTests
             Assert.Single(script.Operations);
             throw new HttpRequestException("offline");
         });
+
         using HttpClient client = Client(handler);
         OperationJournalStorage storage = new(script);
         OperationJournal journal = new(new(client), storage);
@@ -119,6 +121,7 @@ public sealed class ClientBoundaryTests
             sent++;
             return Task.FromResult(Reply(new { request = new { operationId = Guid.NewGuid() }, outcome = "succeeded", completed = true }));
         });
+
         using HttpClient client = Client(handler);
         BrowserTestRuntime script = new();
         OperationJournal journal = new(new(client), new(script));
@@ -144,6 +147,7 @@ public sealed class ClientBoundaryTests
             clusters.Add(request.Headers.GetValues("X-Contents-Cluster").Single());
             return Task.FromResult(Reply(new { operationId = id, outcome = "succeeded" }));
         });
+
         using HttpClient client = Client(handler);
         ManagementApi api = new(client) { SelectedPeerId = "peer-a", SelectedClusterId = "cluster-a" };
         OperationJournal journal = new(api, new(new BrowserTestRuntime()));
@@ -181,6 +185,7 @@ public sealed class ClientBoundaryTests
             }
             return Reply(new { operationId = id, runId = run, outcome = "unknown" });
         });
+
         using HttpClient client = Client(handler);
         ManagementApi api = new(client) { SelectedPeerId = "selected-peer", SelectedClusterId = "selected-cluster" };
         BrowserTestRuntime storage = new();
@@ -206,6 +211,7 @@ public sealed class ClientBoundaryTests
             Assert.Equal("missing", request.Headers.GetValues("X-Contents-Peer").Single());
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
         });
+
         using HttpClient client = Client(handler);
         ManagementApi api = new(client);
         ConnectionState connection = new(api);
@@ -245,6 +251,7 @@ public sealed class ClientBoundaryTests
             }
             return Task.FromResult(Reply(new { loaded = true }));
         });
+
         using HttpClient client = Client(handler);
         ManagementApi api = new(client);
         EditorCollaboration collaboration = new(new(new(new BrowserTestRuntime())), api);
@@ -266,6 +273,7 @@ public sealed class ClientBoundaryTests
             return Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith(suffix, StringComparison.Ordinal) ? Reply(view)
                                                                                                                : Reply(Array.Empty<PresenceView>()));
         });
+
         using HttpClient client = Client(handler);
         EditorDocument model = new(new(new BrowserTestRuntime()));
         await model.LoadAsync(new(definition, "base", DateTimeOffset.UtcNow, EActivationPolicy.Auto)).ConfigureAwait(true);
@@ -296,6 +304,7 @@ public sealed class ClientBoundaryTests
             requests++;
             return Task.FromResult(Reply(Array.Empty<PresenceView>()));
         });
+
         using HttpClient client = Client(handler);
         EditorDocument model = new(new(new BrowserTestRuntime()));
         EditorCollaboration collaboration = new(model, new(client, new(clock)));

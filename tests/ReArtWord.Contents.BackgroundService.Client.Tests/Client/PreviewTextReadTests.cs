@@ -149,12 +149,14 @@ public sealed class PreviewTextReadTests
                 Interlocked.Decrement(ref active);
             }
         });
+
         NodePreviewSnapshot latest = Snapshot();
         Task second = state.UpdateAsync(latest, _ =>
         {
             Assert.Equal(0, Volatile.Read(ref active));
             return Task.FromResult(Encoding.UTF8.GetBytes("latest"));
         });
+
         try
         {
             await second.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
@@ -184,6 +186,7 @@ public sealed class PreviewTextReadTests
             await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
             return [];
         });
+
         try
         {
             state.Clear();

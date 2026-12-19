@@ -26,6 +26,7 @@ public sealed class ValueMergeSourceTests
             Assert.Equal("packet", context.Inputs["value"].GetString());
             return ValueTask.FromResult(NodeResult.Success());
         });
+
         WorkflowFixture fixture = new(new Source(), sink, new ValueMergeNode());
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         string receive = "receive";
@@ -38,6 +39,7 @@ public sealed class ValueMergeSourceTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition definition = new("source-values", "Source values",
             [WorkflowFixture.Definition(receive, "test.source"), WorkflowFixture.Definition("merge", ValueMergePorts.NodeType), WorkflowFixture.Definition("sink", "test.value")],
             [new(receive, "value", "merge", "input1", "*"), new("merge", "start", "sink", "trigger"), new("merge", "value", "sink", "value")]);

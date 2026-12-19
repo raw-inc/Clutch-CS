@@ -64,6 +64,7 @@ public sealed class AiOutputLockTests
             await respond.Task.WaitAsync(token).ConfigureAwait(false);
             return new AiWireResponse(200, "audio/wav", wave);
         });
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = server.ConfigureAwait(true);
         Dictionary<string, object> settings = AiOutputPolicyTests.Settings("ai.audio.generate", "gpt-4o-mini-tts", output);
         settings["lockedFileMode"] = mode;

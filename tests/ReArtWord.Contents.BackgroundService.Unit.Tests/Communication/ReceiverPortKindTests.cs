@@ -42,6 +42,7 @@ public sealed class ReceiverPortKindTests
             }
             return ValueTask.CompletedTask;
         });
+
         ISourceNode node = (ISourceNode)SocketNodeTests.Find(type);
         Assert.Empty(node.Validate(new(initial.NodeId, type, initial.Settings)));
         Task<NodeResult> running = node.RunAsync(context, timeout.Token);

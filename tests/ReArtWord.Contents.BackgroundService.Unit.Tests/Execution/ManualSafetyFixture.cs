@@ -65,6 +65,7 @@ internal sealed class ManualSafetyFixture : IAsyncDisposable
             PeerTimeout = TimeSpan.FromMilliseconds(450),
             RequestTimeout = TimeSpan.FromSeconds(3),
         };
+
         PeerCluster peer = new(options, repository) { ReadinessCheck = token => ValueTask.FromResult(true), LocalDetachedExecutionAllowed = command => string.Equals(command.Kind, "safety.change", StringComparison.Ordinal) };
         ManualSafetyService service = new(peer, repository);
         if (policyKnown)

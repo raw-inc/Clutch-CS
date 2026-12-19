@@ -48,6 +48,7 @@ public sealed class WorkflowYamlExportTests
             ["empty"] = NodeValue.FromBytes(ReadOnlyMemory<byte>.Empty),
             ["nil"] = NodeValue.Null,
         };
+
         WorkflowDefinition expected = new("export-example", "設定と値", [
             new("source", "script.csharp", settings, inputs, Position: new(12.5, -4.25), StartOnLoad: true, ContractVersion: 2, LogicalName: "入力"),
             new("empty", "control.pass", JsonSerializer.SerializeToElement(new { }), new Dictionary<string, NodeValue>(StringComparer.Ordinal)),

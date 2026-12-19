@@ -13,8 +13,7 @@ internal static class WindowsProcessLaunch
     /// <summary>一時停止で作成し、監視ハンドルを確保してから実行を開始します。</summary>
     /// <returns>呼出元が終了・破棄を所有するプロセスです。</returns>
     internal static Process Start(SafeAccessTokenHandle? token, string executable, IReadOnlyList<string> arguments, string directory,
-        string desktopName = "default", bool noWindow = true, bool hideWindow = false, Action? createdCallback = null)
-    {
+        string desktopName = "default", bool noWindow = true, bool hideWindow = false, Action? createdCallback = null){
         string commandLine = string.Join(' ', new[] { executable }.Concat(arguments).Select(Quote));
         if (32766 < commandLine.Length || commandLine.Contains('\0', StringComparison.Ordinal))
         {

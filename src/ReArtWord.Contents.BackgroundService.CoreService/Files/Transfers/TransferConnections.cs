@@ -70,6 +70,7 @@ internal sealed class TransferConnections(CommonConfiguration configuration) : I
                 {
                     Port = port
                 }));
+
                 temporary.Add(observer);
                 observers.Add(observer);
                 await observer.StartAsync(cancellationToken).ConfigureAwait(false);

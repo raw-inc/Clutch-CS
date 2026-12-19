@@ -94,9 +94,8 @@ public sealed class GraphPresentationTests
     [InlineData(100, 500, 200, 600, 450, 550, 632)]
     [InlineData(100, 500, 200, 600, 168, 268, 68)]
     [InlineData(10, 410, 20, 420, 78, 88, 452)]
-    public void BackwardWiresChooseTheGapOrNearestOuterEdge(double sourceTop, double sourceBottom, double targetTop, double targetBottom,
-        double fromY, double toY, double expected)
-    {
+    public void BackwardWiresChooseTheGapOrNearestOuterEdge(
+        double sourceTop, double sourceBottom, double targetTop, double targetBottom, double fromY, double toY, double expected){
         double detour = GraphPresentation.DetourY(sourceTop, sourceBottom, targetTop, targetBottom, fromY, toY);
         Assert.Equal(expected, detour);
         Assert.Equal(FormattableString.Invariant($"M 500 {fromY} H 532 V {expected} H 68 V {toY} H 100"),

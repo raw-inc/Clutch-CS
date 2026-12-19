@@ -32,6 +32,7 @@ public sealed class WizardTests
                 scans++;
                 return Task.FromResult<IReadOnlyList<ObservedTarget>>([]);
             });
+
             WizardViewModel model = new(settings, discovery, new TestInteraction());
             InstallerWindow window = new() { DataContext = model };
             window.Show();

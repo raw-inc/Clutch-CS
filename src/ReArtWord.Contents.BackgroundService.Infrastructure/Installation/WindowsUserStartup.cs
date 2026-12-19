@@ -24,6 +24,7 @@ internal static class WindowsUserStartup
             StopTimeoutMilliseconds = (int)InstallationDefaults.StopTimeout.TotalMilliseconds,
             PollIntervalMilliseconds = (int)InstallationDefaults.PollInterval.TotalMilliseconds,
         });
+
         using Stream resource = typeof(WindowsUserStartup).Assembly.GetManifestResourceStream("Clutch-CS.RegisterClientStartup")!;
         using StreamReader reader = new(resource);
         string script = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);

@@ -70,8 +70,7 @@ public static class NodeExecutionLog
     /// <summary>入力・出力追跡の選択と、常時記録する失敗を同じ境界へ渡します。</summary>
     /// <returns>元の結果を変更しない記録試行です。</returns>
     internal static async ValueTask WriteResultAsync(IWorkflowLog? log, string peerId, TimeProvider clock, RemoteExecutionRequest request,
-        NodeResult result, bool file, Exception? error = null, CancellationToken cancellationToken = default)
-    {
+        NodeResult result, bool file, Exception? error = null, CancellationToken cancellationToken = default){
         if (log is null)
         {
             return;

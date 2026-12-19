@@ -41,8 +41,7 @@ internal sealed class FileSnapshotStore
     /// <summary>全変更対象を変更前に退避し、以後の実行へリースを引き継ぎます。</summary>
     /// <returns>退避と競合範囲です。</returns>
     internal async Task<FileSnapshot> CaptureAsync(Guid executionId, FileOperationPlan plan, EFileConflictPolicy conflictPolicy,
-        Func<NodeResult?>? inspect = null, CancellationToken cancellationToken = default)
-    {
+        Func<NodeResult?>? inspect = null, CancellationToken cancellationToken = default){
         FileSnapshot? existing = Find(executionId);
         if (existing is not null)
         {

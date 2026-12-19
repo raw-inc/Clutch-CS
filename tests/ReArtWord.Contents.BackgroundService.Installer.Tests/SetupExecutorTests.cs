@@ -34,6 +34,7 @@ public sealed class SetupExecutorTests
                 throw new IOException("Fixture readiness failed.");
             }
         };
+
         SetupResult result = await fixture.RunAsync(new(Guid.NewGuid(), ESetupAction.Install, fixture.Settings), "progress");
         OperationProgress final = (await SetupProgressJournal.ReadAsync(journal))!;
         Assert.Equal(["register", "start", "ready"], observed.Select(value => value.Stage));

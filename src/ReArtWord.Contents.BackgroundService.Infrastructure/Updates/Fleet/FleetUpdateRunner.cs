@@ -74,6 +74,7 @@ public sealed class FleetUpdateRunner(IFleetUpdateRemote remote)
         }
         status = status with { Completed = true, Outcome = outcome,
             Reason = status.Peers.FirstOrDefault(peer => peer.State is "Unconfirmed")?.Reason, UpdatedAt = DateTimeOffset.UtcNow };
+
         await save(status, cancellationToken).ConfigureAwait(false);
         return status;
 

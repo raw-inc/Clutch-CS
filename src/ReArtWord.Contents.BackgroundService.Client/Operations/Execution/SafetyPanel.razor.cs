@@ -155,6 +155,7 @@ public sealed partial class SafetyPanel
             {
                 ExpectedWorkflowRevision = preview.WorkflowRevision
             };
+
             if (preview.ConfirmationRequired)
             {
                 confirmOpen = true;

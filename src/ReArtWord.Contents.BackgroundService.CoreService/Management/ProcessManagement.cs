@@ -25,24 +25,29 @@ internal static class ProcessManagement
             ProcessRegistrationRequest request = ManagementRegistry.Body<ProcessRegistrationRequest>(value);
             return new { outcome = await service.Processes.RegisterAsync(request.Definition, request.ExpectedVersion, cancellation).ConfigureAwait(false) };
         });
+
         registry.Write("processes.remove", async (value, cancellation) =>
         {
             ProcessRemovalRequest request = ManagementRegistry.Body<ProcessRemovalRequest>(value);
             return new { outcome = await service.Processes.RemoveAsync(request.Id, request.ExpectedVersion, cancellation).ConfigureAwait(false) };
         });
+
         registry.Write("processes.resolve-launch", async (value, cancellation) =>
         {
             ResolveProcessLaunchRequest request = ManagementRegistry.Body<ResolveProcessLaunchRequest>(value);
             return await service.Processes.ResolveLaunchAsync(request.Id, request.ConfirmedIdentity, cancellation).ConfigureAwait(false);
         });
+
         registry.WriteCommand("nodes.execute", async (command, cancellation) =>
         {
             RemoteExecutionRequest request = ManagementRegistry.Body<RemoteExecutionRequest>(command.Payload);
             TracePolicy trace = service.Trace.GetPolicy(request.WorkflowId, new(request.Trace, request.TraceSelection));
             request = request with { Operational = service.Operational.Capture(), Trace = trace.Enabled, TraceSelection = trace.Selection,
                 Admission = command.Admission?.ForDeadline(request.ExpiresAt) };
+
             return await service.Cluster.ExecuteAsync(request, cancellation).ConfigureAwait(false);
         });
+
         registry.Read("resources.capture", async (_, cancellation) => await service.Resources.CaptureAsync(cancellation).ConfigureAwait(false));
         registry.ReadValue("resources.latest", value =>
         {
@@ -53,6 +58,7 @@ internal static class ProcessManagement
             }
             return sample;
         });
+
         registry.Read("resources.history", async (_, cancellation) => await service.Resources.HistoryAsync(cancellation).ConfigureAwait(false));
     }
 

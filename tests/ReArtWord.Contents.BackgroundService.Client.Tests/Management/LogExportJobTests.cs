@@ -29,6 +29,7 @@ public sealed class LogExportJobTests
                 release.Wait();
             }
         });
+
         using LogExportJobs jobs = new(Clusters, (_, _, _) => Task.FromResult<LogQueryResult?>(new([], null, true)), NamesAsync);
         Task startup;
         defer.Value = true;

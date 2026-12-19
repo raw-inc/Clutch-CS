@@ -72,6 +72,7 @@ public sealed class ConcurrencyPresentationTests
             WorkflowConcurrencySnapshot[] values = targets.Select(target => new WorkflowConcurrencySnapshot(target.WorkflowId, target.NodeId, 1, 0, [], DateTimeOffset.UtcNow)).ToArray();
             return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(values, ContractJson.Options), Encoding.UTF8, "application/json") };
         });
+
         using HttpClient client = new(handler) { BaseAddress = new("http://127.0.0.1") };
         ManagementApi api = new(client);
         EditorConcurrencyQueues queues = new(api);

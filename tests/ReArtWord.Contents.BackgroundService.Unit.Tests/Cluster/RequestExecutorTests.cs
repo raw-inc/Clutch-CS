@@ -158,6 +158,7 @@ public sealed class RequestExecutorTests
             secondRepository.FailNextReads(3);
             return NodeResult.Success(NodeValue.FromObject(42));
         };
+
         await first.StartAsync();
         await second.StartAsync();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));

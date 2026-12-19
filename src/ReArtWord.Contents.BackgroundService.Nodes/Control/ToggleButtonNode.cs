@@ -95,6 +95,7 @@ public sealed class ToggleButtonNode(INodeStateStore store) : IActionNode
         {
             ["isOn"] = NodeValue.FromObject(isOn),
         };
+
         if (NodeSupport.Input(context, port) is { } value)
         {
             outputs["value"] = value.Copy();

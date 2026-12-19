@@ -72,6 +72,7 @@ public sealed class IterationValueMergeProcessTests
         Assert.True(saved.Activation.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(saved));
         NodeValue items = NodeValue.FromObject(new[] { new { key = "one", voice = "voice-one", selected = !pendingUnused }, new { key = "two", voice = "voice-two", selected = false },
             new { key = "three", voice = "voice-three", selected = !pendingUnused }, new { key = "four", voice = "voice-four", selected = false } });
+
         WorkflowRunRequest request = new(Guid.NewGuid(), definition.Id, saved.Revision, "button", new Dictionary<string, NodeValue> { ["value"] = items });
         WorkflowRunStatus run = await first.PostAsync<WorkflowRunStatus>("runs.start", request, timeout.Token).ConfigureAwait(true);
         await CorePeer.WaitAsync(async token =>

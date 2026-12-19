@@ -33,8 +33,7 @@ internal static class FileReservationRecovery
     /// <summary>失われた元Coreに属する保存済み記録だけを、運用者の確認後に解放します。</summary>
     /// <returns>元の不明結果を成功へ書き換えない、予約だけの確認結果です。</returns>
     internal static async Task<FilePhaseResult> ReleaseConfirmedAsync(PeerCluster cluster, IDurableRepository repository, ClusterFileGate gate,
-        FileReservationReleaseRequest request, CancellationToken cancellationToken = default)
-    {
+        FileReservationReleaseRequest request, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(request);
         if (!request.FileAccessEndedConfirmed || request.Id == Guid.Empty || request.ExpectedOwnerInstanceId == Guid.Empty || request.ExpectedOwnerInstanceId == cluster.LocalInstanceId)
         {
@@ -79,8 +78,7 @@ internal static class FileReservationRecovery
     /// <summary>現役予約から指定範囲または所有予約を確認し、不明な実処理や別Peerの予約には触れません。</summary>
     /// <returns>終了済み予約の解放を確認できた場合はtrueです。</returns>
     internal static async Task<bool> ReleaseCompletedAsync(string peer, IDurableRepository repository, ClusterFileGate gate,
-        IReadOnlyList<FileFootprint>? footprints, bool localOnly, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyList<FileFootprint>? footprints, bool localOnly, CancellationToken cancellationToken = default){
         string scope = "peer:" + peer + ":file-recovery";
         string leaseName = "lease", executionName = "execution", releaseName = "release", keyFormat = "N";
         bool recovered = false;

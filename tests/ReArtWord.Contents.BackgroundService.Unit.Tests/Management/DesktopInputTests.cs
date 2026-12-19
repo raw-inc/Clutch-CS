@@ -145,6 +145,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         input.Apply(Message(10, 0, 0, 0, code, 0));
         input.Release();
         Assert.Equal(expected.Length * 2, sent.Count);
@@ -209,6 +210,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         int offset = Environment.Is64BitProcess ? 8
                                                 : 4;
         input.Apply(Message(4, 0, 0, 0, 0x100 | scan, 1));
@@ -221,6 +223,7 @@ public sealed class DesktopInputTests
             Assert.Equal(0, BitConverter.ToInt16(bytes, offset));
             Assert.Equal(scan, BitConverter.ToInt16(bytes, offset + 2));
         });
+
         Assert.Equal(8, BitConverter.ToInt32(sent[0], offset + 4));
         Assert.Equal(10, BitConverter.ToInt32(sent[1], offset + 4));
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(4, 0, 0, 0, 256, 1)));
@@ -260,6 +263,7 @@ public sealed class DesktopInputTests
             Marshal.Copy(pointer, bytes, 0, size);
             sent.Add(bytes);
         });
+
         input.Apply(Message(2, monitor, x, y, 0, 1));
         Assert.Single(sent);
         int offset = 4;
@@ -292,6 +296,7 @@ public sealed class DesktopInputTests
             calls++;
             throw new Win32Exception(5);
         });
+
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(2, 0, 1, 1, 9, 1)));
         Assert.Throws<InvalidDataException>(() => input.Apply(Message(1, 0, 3840, 1, 0, 0)));
         Assert.Equal(0, calls);
@@ -311,6 +316,7 @@ public sealed class DesktopInputTests
         using DesktopInput input = new(Monitors(), static (_, _) =>
         {
         });
+
         byte[] message = Message(1, 0, 469, 258, 0, 0);
         for (int index = 0; index < 1000; index++)
         {

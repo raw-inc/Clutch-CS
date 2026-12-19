@@ -35,6 +35,7 @@ public sealed class SnapshotRequestDeliveryTests
             }
             return source.PrepareAsync(request, (_, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(receiver.Capture()))), token);
         });
+
         string scope = "cluster:snapshot-requests";
         ClusterRequest request = ClusterRequest.Start(Guid.NewGuid(), "snapshot.prepare", "target", target, TimeSpan.FromSeconds(30), NodeValue.Null, clock);
         await Assert.ThrowsAsync<IOException>(() => delivery.PrepareAsync(scope, request)).ConfigureAwait(true);
@@ -116,6 +117,7 @@ public sealed class SnapshotRequestDeliveryTests
             probes++;
             return Task.FromResult<ClockedClusterRequest?>(null);
         });
+
         ClusterRequest saved = (await initial.PrepareAsync(scope, original).ConfigureAwait(true))!;
         Assert.Equal(existing, probes == 0);
         Assert.True(saved.DeliveryPrepared);

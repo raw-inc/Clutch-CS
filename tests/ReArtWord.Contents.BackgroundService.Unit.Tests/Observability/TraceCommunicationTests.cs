@@ -32,6 +32,7 @@ public sealed class TraceCommunicationTests
         {
             TracePolicy = new TracePolicy(true), Trace = trace,
         };
+
         NodeResult result = await ((IActionNode)SocketNodeTests.Find(type)).ExecuteAsync(context, timeout.Token);
         UdpReceiveResult packet = await receiver.ReceiveAsync(timeout.Token);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
@@ -52,6 +53,7 @@ public sealed class TraceCommunicationTests
         {
             TracePolicy = new TracePolicy(true), Trace = new RecordingTrace { Fail = true },
         };
+
         Assert.Equal(EOutcome.Succeeded, (await ((IActionNode)SocketNodeTests.Find("udp.send")).ExecuteAsync(context, timeout.Token)).Outcome);
         Assert.Equal("once"u8.ToArray(), (await receiver.ReceiveAsync(timeout.Token)).Buffer);
         Assert.Equal(0, receiver.Available);

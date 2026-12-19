@@ -205,6 +205,7 @@ internal sealed class WorkflowExecutionJournal(IDurableRepository repository, st
                 {
                     CompletionAge = new(clock), CompletionAgeIsLowerBound = true, CompletionOrder = null, CompletionAgeTicks = null, ObservationSequence = null
                 } };
+
                 persisted.Add(Identity(result.View));
                 sequence = Math.Max(sequence, result.Sequence);
             }

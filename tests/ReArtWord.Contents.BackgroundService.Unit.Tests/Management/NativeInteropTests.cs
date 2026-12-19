@@ -94,6 +94,7 @@ public sealed partial class NativeInteropTests
             Size = (uint)Marshal.SizeOf<WindowsTrayNative.WindowClass>(), Name = "ClutchCS.日本語." + Guid.NewGuid().ToString("N"),
             Procedure = Marshal.GetFunctionPointerForDelegate(procedure), Instance = WindowsTrayNative.GetModuleHandleW(null),
         };
+
         Assert.NotEqual((ushort)0, WindowsTrayNative.RegisterClassUnsafe(ref definition));
         try
         {

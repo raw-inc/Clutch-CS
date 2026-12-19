@@ -146,6 +146,7 @@ public sealed class SyncInventoryTests
         {
             MaximumSyncSessions = 1,
         };
+
         string network = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(System.Net.IPAddress.Loopback))).Id;
         SyncExportStore exports = new(peer.Target, repository, options, TimeProvider.System, () => new(network, local.Address));
         await using ConfiguredAsyncDisposable exportLifetime = exports.ConfigureAwait(true);

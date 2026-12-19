@@ -163,8 +163,7 @@ internal static class SqliteHistoryArchive
     /// <summary>圧縮計算中の変更を再照合し、同じ取引で索引と元行を切り替えます。</summary>
     /// <returns>実際に確定した件数です。</returns>
     private static int CommitCore(string path, IReadOnlyList<HistoryRow> rows, byte[] data, int length, string hash,
-        DateTimeOffset now, bool retained, CancellationToken cancellationToken = default)
-    {
+        DateTimeOffset now, bool retained, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         HistoryRow[] verified = HistoryBlockCodec.Decode(data, length, hash);
         if (!verified.SequenceEqual(rows))

@@ -13,9 +13,5 @@ public interface INodeStateStore
     /// <summary>期待した版と一致する場合だけ更新または削除します。</summary>
     /// <returns>比較と保存の実行結果です。</returns>
     public ValueTask<StateWriteResult> CompareExchangeAsync(
-        string scope,
-        string key,
-        string? expectedVersion,
-        NodeValue? value,
-        CancellationToken cancellationToken = default);
+        string scope, string key, string? expectedVersion, NodeValue? value, CancellationToken cancellationToken = default);
 }

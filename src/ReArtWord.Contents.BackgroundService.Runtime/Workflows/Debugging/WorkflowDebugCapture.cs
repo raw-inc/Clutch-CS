@@ -67,8 +67,7 @@ public sealed class WorkflowDebugCapture
     // 抑制理由: 診断は例外の種類だけを記録し、既存の実行境界へ同じ例外を伝えます。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW330", Justification = "本体の例外を診断のために置換または成功化しません。")]
     internal async Task<ExecutionFrame> ExecuteAsync(NodeDefinition node, ExecutionFrame[] frames, Guid execution,
-        IReadOnlyDictionary<string, NodeValue>? initial, bool entry, bool valueRead, Func<Task<ExecutionFrame>> execute, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, NodeValue>? initial, bool entry, bool valueRead, Func<Task<ExecutionFrame>> execute, CancellationToken cancellationToken = default){
         if (!Accepting())
         {
             return await execute().ConfigureAwait(false);
@@ -198,8 +197,7 @@ public sealed class WorkflowDebugCapture
     /// <summary>複数PCの成否を隠さず、各出力を短い値へ変換します。</summary>
     /// <returns>実結果を保持した診断行です。</returns>
     private WorkflowDebugNode Finished(ExecutionFrame frame, Guid execution, string stage, Guid invocation, DateTimeOffset started,
-        IReadOnlyDictionary<string, string> inputs, IReadOnlyList<WorkflowDebugConnection> connections)
-    {
+        IReadOnlyDictionary<string, string> inputs, IReadOnlyList<WorkflowDebugConnection> connections){
         Dictionary<string, string> outputs = new(StringComparer.Ordinal);
         foreach (TargetNodeResult target in frame.Targets.Take(16))
         {

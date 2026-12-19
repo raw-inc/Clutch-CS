@@ -57,6 +57,7 @@ public sealed class PeerListTests
                     Health(query.ClusterId, peer.PeerId, instance, "1.0.0+" + query.ClusterId), []);
             }).ToArray());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         ManagementApi api = new(client, new(clock)) { SelectedClusterId = "selected", SelectedPeerId = "untouched" };
         PeerListTelemetry list = new(api);
@@ -108,6 +109,7 @@ public sealed class PeerListTests
                     Health(cluster.ClusterId, "same", cluster.Peers[0].InstanceId, "version"), []);
             }).ToArray());
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
         PeerListTelemetry list = new(new(client));
         await list.RefreshAsync();
@@ -157,6 +159,7 @@ public sealed class PeerListTests
             response.Headers.Add("X-Contents-Host-Instance", host.ToString("D"));
             return response;
         });
+
         using HttpClient client = new(handler) { BaseAddress = new Uri("https://dashboard.example/") };
         PeerListTelemetry list = new(new(client));
         await list.RefreshAsync();

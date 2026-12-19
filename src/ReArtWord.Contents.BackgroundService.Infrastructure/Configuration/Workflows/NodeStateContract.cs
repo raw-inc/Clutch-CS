@@ -15,6 +15,7 @@ internal static class NodeStateContract
         string initial = ContractJson.Hash(new { schema = "node-state-v1", definition.Id,
             markers = definition.Nodes.Where(node => string.Equals(node.Type, dedupe, StringComparison.Ordinal))
                 .OrderBy(node => node.Id, StringComparer.Ordinal).Select(node => new { node.Id, node.Settings, node.Inputs }) });
+
         string statePrefix = "state.";
         NodeDefinition[] changed = definition.Nodes.Where(node => node.Type.StartsWith(statePrefix, StringComparison.Ordinal) && NodeBehaviorContracts.Expected(node) != 1)
             .OrderBy(node => node.Id, StringComparer.Ordinal).ToArray();

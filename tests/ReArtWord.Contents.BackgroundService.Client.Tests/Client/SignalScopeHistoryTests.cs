@@ -108,6 +108,7 @@ public sealed class SignalScopeHistoryTests
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(new { sourceId = "pcap:test", observationPoint = "rx", time = "2026-10-07T00:00:00Z", linkType = 1,
             originalLength = raw.Length, source = "192.0.2.1", destination = "192.0.2.255", sourcePort = 7000, destinationPort = 7252, protocol = "OSC", transport = "UDP",
             summary = "/address/to", fingerprint = new string('a', 64), details });
+
         byte[] frame = new byte[5 + json.Length + raw.Length];
         frame[0] = 2;
         BinaryPrimitives.WriteInt32BigEndian(frame.AsSpan(1), json.Length);

@@ -58,6 +58,7 @@ public sealed class DesktopOriginTests
             sameHost = DesktopRoutes.IsLocalViewer(context, IPAddress.Parse("192.0.2.10"), [IPAddress.Parse("192.0.2.10")]);
             return Task.CompletedTask;
         });
+
         DefaultHttpContext request = new();
         request.Connection.RemoteIpAddress = IPAddress.Parse(transport);
         request.Request.Scheme = "http";

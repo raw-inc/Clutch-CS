@@ -29,6 +29,7 @@ public sealed class IterationValueMergeBoundaryTests
             {
                 ["value"] = NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>("[{}]")),
             } });
+
             wires.Add(new("other", "item", "merge", "input2"));
         }
         else
@@ -117,6 +118,7 @@ public sealed class IterationValueMergeBoundaryTests
         {
             ["value"] = NodeValue.FromObject(new { request = "types", items = Enumerable.Range(0, values.Length).Select(index => new { index, selected = index % 2 == 0 }).ToArray() }),
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, IterationValueMergeTests.Definition(parallel, true)), "button", input).ConfigureAwait(true);
         Assert.True(report.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(report));
         Assert.Equal(Enumerable.Range(0, values.Length), received.Order());
@@ -277,6 +279,7 @@ public sealed class IterationValueMergeBoundaryTests
         {
             ["value"] = NodeValue.FromObject(new { request = "nested", groups = Enumerable.Range(0, 2).Select(group => Enumerable.Range(0, 2).Select(index => new { index = group * 2 + index, selected = index == 0 }).ToArray()).ToArray() }),
         };
+
         ExecutionReport report = await fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, original with { Nodes = nodes, Wires = wires }), "button", input).ConfigureAwait(true);
         Assert.True(report.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(report));
         Assert.Equal(4, observed.Count);

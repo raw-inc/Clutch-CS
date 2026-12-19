@@ -77,6 +77,7 @@ public sealed class SharedTransferPollingTests
                 }
                 await peer.SendAsync(WireMessage.Reply(message, "p", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
             };
+
             peer.Start();
             await connection.SelectAsync(new(nic, "127.0.0.1", "127.255.255.255", port));
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));

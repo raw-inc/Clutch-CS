@@ -94,6 +94,7 @@ internal sealed class SignalScopeTransport
             endpoints = new[] { new { address = Normalize(core.Address).ToString(), port = core.Port }, new { address = Normalize(local.Address).ToString(), port = local.Port } },
             excludedEndpoints = exclusions,
         });
+
         string current = value.GetRawText();
         if (string.Equals(previous, current, StringComparison.Ordinal))
         {

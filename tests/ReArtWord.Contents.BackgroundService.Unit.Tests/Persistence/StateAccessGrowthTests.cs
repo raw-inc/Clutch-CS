@@ -42,6 +42,7 @@ public sealed class StateAccessGrowthTests(ITestOutputHelper output)
             DurableReceipt receipt = await repository.ApplyBatchAsync(Guid.CreateVersion7(), mutations, token).ConfigureAwait(false);
             return new(receipt.Outcome == EOutcome.Succeeded, await durable.ReadAsync(scope, key, token).ConfigureAwait(false), receipt.Outcome, receipt.Reason);
         };
+
         using AvailabilityService availability = new("fixture", new(), repository, root);
         AvailableNodeStateStore store = new(durable, availability);
         await store.SetAvailableAsync(NodeStateScope.Cluster, "cue", NodeValue.FromObject(0), null, Guid.CreateVersion7()).ConfigureAwait(true);

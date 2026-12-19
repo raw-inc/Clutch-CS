@@ -38,6 +38,7 @@ public sealed class PeerRecoveryHistoryTests
         {
             ReadinessCheck = token => ValueTask.FromResult(Volatile.Read(ref ready)),
         };
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = recovered.ConfigureAwait(false);
         await recovered.StartAsync();
         await Task.Delay(300);

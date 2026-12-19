@@ -130,6 +130,7 @@ public sealed class LogExportTests
             WorkflowLogEntry[] entries = Enumerable.Range(0, 1000).Select(index => new WorkflowLogEntry(Guid.NewGuid(), DateTimeOffset.UnixEpoch.AddSeconds(-index), "INFO", "p", "line")).ToArray();
             return Task.FromResult<LogQueryResult?>(new(entries, "next", true));
         };
+
         Task<(long Entries, bool Complete)> write = format switch
         {
             ELogExportFormat.Log => LogExportText.WriteAsync(stream, new(new()), [new("c", "p")], read,

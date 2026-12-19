@@ -32,8 +32,7 @@ internal sealed class SyncPreparedExport(SyncExportStore owner, PeerInfo target,
     // 抑制理由: 成功時の予約所有者を呼出元へ返し、同期処理のusing範囲へ所有権を移します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "作成した準備の所有権を呼出元へ返します。作成失敗時はfinallyで予約を解放します。")]
     internal static async Task<SyncPreparedExport?> CreateAsync(SyncExportStore owner, PeerInfo target, IDurableRepository repository, SemaphoreSlim reservation,
-        SemaphoreSlim materialization, ClusterOptions options, TimeProvider clock, CancellationToken cancellationToken = default)
-    {
+        SemaphoreSlim materialization, ClusterOptions options, TimeProvider clock, CancellationToken cancellationToken = default){
         if (repository is not ISnapshotExportSource { SupportsDeferredReceiptReads: true })
         {
             return null;

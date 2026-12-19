@@ -63,6 +63,7 @@ public sealed class RuntimeToggleValueTests
             }
             return executor.ExecuteAsync(request, token);
         };
+
         string loopType = parallel ? "control.parallelForEach"
                                    : "control.forEach";
         WorkflowDefinition definition = Graph(Runtime(type), selectedOn);
@@ -76,6 +77,7 @@ public sealed class RuntimeToggleValueTests
                 new("runtime", "value", "toggle", SelectedPort(selectedOn)), new("toggle", "value", "consumer", "value"),
                 new("loop", "loop", "end", "loop"), new("consumer", "value", "end", "value")],
         };
+
         await store.CompareExchangeAsync(NodeStateScope.Shared(definition.Id), ToggleButtonState.Key("toggle"), null,
             ContractJson.ToValue(new ToggleButtonState(selectedOn, []))).ConfigureAwait(true);
         CompiledWorkflow compiled = IterationTests.Compile(fixture, definition);
@@ -109,6 +111,7 @@ public sealed class RuntimeToggleValueTests
             Wires = [new("button", "start", "consumer", "trigger"), new("runtime", "value", "convert", "value"),
                 new("convert", "value", "toggle", "offValue"), new("toggle", "value", "consumer", "value")],
         };
+
         ExecutionReport result = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, graph), "button").ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal("7", Output(result, "consumer").GetString());
@@ -132,6 +135,7 @@ public sealed class RuntimeToggleValueTests
             }
             return fixture.Executor.ExecuteAsync(request, token);
         };
+
         WorkflowDefinition graph = Graph(Runtime("math.random"), false);
         graph = graph with { Nodes = [.. graph.Nodes, WorkflowFixture.Definition("update", "control.button")], Wires = [.. graph.Wires, new("update", "start", "runtime", "trigger")] };
         CompiledWorkflow compiled = IterationTests.Compile(fixture, graph);
@@ -161,6 +165,7 @@ public sealed class RuntimeToggleValueTests
         {
             Inputs = new Dictionary<string, NodeValue> { ["onValue"] = NodeValue.FromObject("dummy") },
         }] };
+
         await store.CompareExchangeAsync(NodeStateScope.Shared(graph.Id), ToggleButtonState.Key("toggle"), null,
             ContractJson.ToValue(new ToggleButtonState(!chooseAction, []))).ConfigureAwait(true);
         ExecutionReport report = await fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, graph), "button").ConfigureAwait(true);

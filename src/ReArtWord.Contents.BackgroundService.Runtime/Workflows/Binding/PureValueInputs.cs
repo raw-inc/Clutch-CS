@@ -13,8 +13,7 @@ internal static class PureValueInputs
     /// <summary>開始口が未到着の枝を除き、起動済みの処理に不足する入力を明示します。</summary>
     /// <returns>受信データを開始口へつなぐ既存配線も、非選択と入力不足に分けた結果です。</returns>
     internal static NodeResult MissingResult(NodeDefinition node, CompiledWorkflow workflow, IReadOnlyDictionary<string, NodeValue> inputs,
-        IReadOnlyDictionary<string, ExecutionFrame> frames, bool entry, bool received, string peer = "")
-    {
+        IReadOnlyDictionary<string, ExecutionFrame> frames, bool entry, bool received, string peer = ""){
         string trigger = "trigger", value = "value";
         bool waiting = workflow.Incoming[node.Id].Any(wire => string.Equals(wire.ToPort, trigger, StringComparison.Ordinal)) && !inputs.ContainsKey(trigger);
 
@@ -80,8 +79,7 @@ internal static class PureValueInputs
     /// <returns>合成入力、実経路からの起動信号、明示pure接続の未入力です。</returns>
     internal static (IReadOnlyDictionary<string, NodeValue> Inputs, bool Received, bool Missing) Create(NodeRegistry registry, NodeDefinition node, string peer,
         CompiledWorkflow workflow, Dictionary<string, ExecutionFrame> frames, IReadOnlyDictionary<string, NodeValue>? initial, bool requireConnected = true, bool ignoreTrigger = false,
-        IReadOnlyList<WireDefinition>? incoming = null)
-    {
+        IReadOnlyList<WireDefinition>? incoming = null){
         string trigger = "trigger";
         IReadOnlyList<WireDefinition> wires = incoming ?? workflow.Incoming[node.Id];
         if (ignoreTrigger)

@@ -31,6 +31,7 @@ public sealed class SharedReceiverTests
             }
             return ValueTask.CompletedTask;
         });
+
         Task<NodeResult> receiving = ((ISourceNode)SocketNodeTests.Find("udp.receive")).RunAsync(source, timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable receivingLifetime = new TestTaskLifetime(receiving, timeout).ConfigureAwait(true);
         int localPort = await listening.Task.WaitAsync(timeout.Token).ConfigureAwait(true);

@@ -29,6 +29,7 @@ public sealed class PureValueInputTests
         {
             Inputs = new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["method"] = NodeValue.FromObject("POST") },
         };
+
         NodeSourceContext serverContext = new(serverInitial, () => serverInitial, (_, _) => ValueTask.CompletedTask, () => false, (status, _) =>
         {
             if (status.State == ESourceState.Listening)
@@ -37,6 +38,7 @@ public sealed class PureValueInputTests
             }
             return ValueTask.CompletedTask;
         });
+
         Task<NodeResult> server = ((ISourceNode)SocketNodeTests.Find("http.listen")).RunAsync(serverContext, timeout.Token);
         try
         {
@@ -47,6 +49,7 @@ public sealed class PureValueInputTests
                 unrelatedCalls++;
                 return ValueTask.FromResult(NodeResult.Success());
             });
+
             WorkflowFixture fixture = new(new HttpMethodNode(), new KeyValueNode(), new SettingsSourceProbe(), SocketNodeTests.Find("http.request"), unrelated);
             await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
             WorkflowDefinition definition = new("pure-http", "pure HTTP",
@@ -126,6 +129,7 @@ public sealed class PureValueInputTests
             calls++;
             return ValueTask.FromResult(NodeResult.Success());
         }));
+
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
         WorkflowDefinition definition = new("missing", "missing", [new("value", "test.value", JsonSerializer.SerializeToElement(new { })), WorkflowFixture.Definition("sink")], [new("value", "value", "sink", "value", "*")]);
         CompiledWorkflow plan = fixture.Compiler.Compile(definition).Workflow!;

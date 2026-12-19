@@ -95,8 +95,7 @@ internal static class InstallerArchive
     /// <summary>選択したInstanceIdのCoreServiceへ管理要求を送信します。</summary>
     /// <returns>操作結果のJSON。</returns>
     private static async Task<JsonElement> SendCoreAsync(UpdateObserver observer, ObservedTarget target, string action, object body, bool readOnly,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default){
         ManagementReply reply = await observer.SendAsync(target.PeerId, target.Peer!.InstanceId, action, UpdateObserver.Payload(body), readOnly, cancellationToken).ConfigureAwait(false);
         if (reply.Outcome != EOutcome.Succeeded || reply.Value is null)
         {

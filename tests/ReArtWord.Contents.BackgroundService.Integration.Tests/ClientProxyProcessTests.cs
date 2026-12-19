@@ -64,6 +64,7 @@ public sealed class ClientProxyProcessTests
                 }
             }
         };
+
         using HttpClient client = new(handler, disposeHandler: false) { BaseAddress = host.Address };
         using HttpRequestMessage request = new(HttpMethod.Get, "client/desktop?host=absent-test-host");
         request.Headers.Host = "internal.example";

@@ -44,6 +44,7 @@ public sealed class StructuredPortTests
             elementType = new { type = "object", properties = new Dictionary<string, object>(StringComparer.Ordinal) { ["item-id"] = new { type = "integer" } } },
             elementSchema = new { type = "object", properties = new Dictionary<string, object>(StringComparer.Ordinal) { ["item-id"] = new { type = "integer" } } },
         });
+
         NodeDefinition node = new("each", "control.forEach", settings);
         WorkflowDefinition document = new("flow", "flow", [node], []);
         Assert.Contains(EditorNodeDescriptor.Resolve(Descriptor(node.Type, "item"), node, document)!.Outputs,

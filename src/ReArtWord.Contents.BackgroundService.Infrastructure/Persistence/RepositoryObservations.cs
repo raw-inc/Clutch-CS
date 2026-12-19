@@ -23,8 +23,7 @@ internal static class RepositoryObservations
     /// <summary>媒体の読取り規則を維持し、本文に変化がある項目だけを返します。</summary>
     /// <returns>削除マーカーを含む現在の対象集合です。物理削除した項目は含めません。</returns>
     internal static async ValueTask<IReadOnlyList<DurableObservation>> ReadAsync(IDurableRepository repository, string scope,
-        IReadOnlyDictionary<string, string> known, IReadOnlySet<string>? keys, CancellationToken cancellationToken = default)
-    {
+        IReadOnlyDictionary<string, string> known, IReadOnlySet<string>? keys, CancellationToken cancellationToken = default){
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         ArgumentNullException.ThrowIfNull(known);
         cancellationToken.ThrowIfCancellationRequested();

@@ -72,6 +72,7 @@ public sealed class IterationTypeTests
             Nodes = [.. source.Nodes, text, Node("next", IterationNodeTypes.ForEach)],
             Wires = [.. source.Wires, new("each", "loop", "end", "loop"), new("text", "value", "end", "value"), new("end", "value", "next", "value")],
         };
+
         WorkflowTypeInference inference = new(document, Catalog());
         ValueTypeDefinition? result = inference.PortType("end", "value", true);
         Assert.Equal("array", result?.Type);

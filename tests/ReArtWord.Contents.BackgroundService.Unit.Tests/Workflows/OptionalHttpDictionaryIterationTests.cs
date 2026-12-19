@@ -55,6 +55,7 @@ public sealed class OptionalHttpDictionaryIterationTests
             new { id = "missing", statusCode = status, body = "not a success document" },
             new { id = "last", statusCode = otherStatus, body = "{\"first\":null,\"second\":\"voice-c\"}" },
         });
+
         string loopType = parallel ? IterationNodeTypes.ParallelForEach
                                    : IterationNodeTypes.ForEach;
         WorkflowDefinition definition = new("optional-lookups", "Optional lookups", [
@@ -124,6 +125,7 @@ public sealed class OptionalHttpDictionaryIterationTests
                 Assert.NotNull(value.DataType?.KeyType);
                 Assert.Empty(value.Json.EnumerateObject());
             });
+
             return;
         }
         Assert.Equal(2, output["value"].Json.EnumerateObject().Count());

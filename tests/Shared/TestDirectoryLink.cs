@@ -18,6 +18,7 @@ internal static class TestDirectoryLink
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
+
             start.ArgumentList.Add("/d");
             start.ArgumentList.Add("/c");
             start.ArgumentList.Add("mklink");

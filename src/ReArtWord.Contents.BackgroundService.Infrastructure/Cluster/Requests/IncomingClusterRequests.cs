@@ -14,8 +14,7 @@ internal static class IncomingClusterRequests
     /// <summary>通常受付、読み取り専用参照、元結果の照会へ振り分けます。</summary>
     /// <returns>要求種類に対応する応答です。</returns>
     internal static async Task<JsonElement> ReceiveAsync(string kind, JsonElement body, RequestExecutor executor, Guid instance, RequestAdmissionClock clock,
-        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> execute, ClusterReplication replication, CancellationToken cancellationToken = default)
-    {
+        Func<ClusterRequest, CancellationToken, Task<ClusterResponse>> execute, ClusterReplication replication, CancellationToken cancellationToken = default){
         if (!Handles(kind))
         {
             return await replication.ReceiveAsync(kind, body, cancellationToken).ConfigureAwait(false);

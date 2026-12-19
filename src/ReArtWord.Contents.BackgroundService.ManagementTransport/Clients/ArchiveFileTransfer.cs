@@ -11,8 +11,7 @@ public static class ArchiveFileTransfer
     /// <summary>ファイルのサイズとSHA-256を登録し、受信済みの位置からアップロードします。</summary>
     /// <returns>アップロードしたファイルの転送情報。</returns>
     public static async Task<ArchiveTransfer> UploadAsync(Stream input, Guid operation,
-        Func<string, object, CancellationToken, Task<JsonElement>> send, CancellationToken cancellationToken = default)
-    {
+        Func<string, object, CancellationToken, Task<JsonElement>> send, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(send);
         if (!input.CanRead || !input.CanSeek || input.Length < 1 || ArchiveTransferLimits.MaximumBytes < input.Length)
@@ -48,8 +47,7 @@ public static class ArchiveFileTransfer
     /// <summary>操作IDと転送位置を確認しながらダウンロードし、最後に全体のSHA-256を照合します。</summary>
     /// <returns>ファイルのダウンロードと検証。</returns>
     public static async Task DownloadAsync(Stream output, ArchiveTransfer file,
-        Func<string, object, CancellationToken, Task<JsonElement>> send, CancellationToken cancellationToken = default)
-    {
+        Func<string, object, CancellationToken, Task<JsonElement>> send, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(send);
