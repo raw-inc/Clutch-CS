@@ -302,10 +302,8 @@ h3 {
 }
 
 .host-card.summary :is(.cpu-name, .gpu-name) {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    overflow-wrap: normal;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
     margin-top: 0;
 }
 
