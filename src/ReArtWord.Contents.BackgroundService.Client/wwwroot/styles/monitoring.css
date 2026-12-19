@@ -675,6 +675,7 @@
         --host-w: clamp(153px, 12.7vw, 226px);
         --op-w: 56px;
         --inset: 14px;
+        --metric-inset: 10px;
 
         .comparison-head {
             display: grid;
@@ -691,8 +692,8 @@
             margin: 0;
         }
 
-        .comparison-head > span:not(:first-child) {
-            padding-inline: 10px;
+        .comparison-head > span:not(:first-child, :last-child) {
+            padding-inline: var(--metric-inset);
         }
 
         .comparison-head > span:first-child small {
@@ -885,7 +886,7 @@
 
         .summary.host-card .metric-cell {
             min-height: 62px;
-            padding: 4px 10px;
+            padding: 4px var(--metric-inset);
             border: 0;
             background: none;
             border-radius: 5px;
@@ -974,14 +975,11 @@
 @media (min-width: 1080px) and (max-width: 1280px) {
     .dashboard-page {
         --host-w: 146px;
-        --op-w: 42px;
+        --op-w: 48px;
         --inset: 10px;
+        --metric-inset: 6px;
 
         padding-inline: 18px;
-    }
-
-    .dashboard-page .summary.host-card .metric-cell {
-        padding-inline: 6px;
     }
 
     .dashboard-page .all-overview .cluster-health-card {
