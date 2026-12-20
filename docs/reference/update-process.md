@@ -29,6 +29,7 @@ CLIは `update schedules`、`update schedule-save --body reservation.json`、`up
 
 結果が `Unconfirmed` の場合は、起点ピアで `update schedule-status --id <更新ID>` と `update status --id <更新ID>` を照合してください。予約変更の ID ではなく、更新本体の ID を指定します。
 
+- `schedule.startUnconfirmedNoReplay`：更新の開始を要求しましたが、受理されたかどうかを確認できません。起点ピアは更新を起動し直さず、元の更新 ID で結果を照会します。
 - `schedule.awaitOriginalStatusNoReplay`：元の更新結果を確認中です。同じ更新を再実行せず、元の ID で再照会してください。
 - `schedule.originalResultExpired`：元の結果が履歴に残っていません。各対象ピアの稼働バージョンと更新ログを確認し、起点ピアの予約と更新 ID を保全してください。結果がないことを未実行とはみなさず、後続の予約は自動開始しません。
 - `schedule.originalRequestMismatch`：同じ更新 ID の要求が予約内容と一致しません。対象ピアと配布物を確認してください。
