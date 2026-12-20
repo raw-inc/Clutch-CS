@@ -174,7 +174,7 @@ public sealed class SourcePcAssignments
         {
             ReplicatedEntryConfirmation.EConfirmation status = await confirmation.InspectAsync(entry!, saved!.OperationId, saved.ConfirmedPeers, detached, cancellationToken).ConfigureAwait(false);
             expired = status == ReplicatedEntryConfirmation.EConfirmation.Expired;
-            if (status == ReplicatedEntryConfirmation.EConfirmation.Unconfirmed
+            if (status is ReplicatedEntryConfirmation.EConfirmation.Unconfirmed or ReplicatedEntryConfirmation.EConfirmation.HistoryPending
                 || expired && (!owner || string.IsNullOrEmpty(entry!.Version) || await repository.HasPendingWriteAsync(scope, node.Id, cancellationToken).ConfigureAwait(false)))
             {
                 return Defer(attemptKey, "confirm:" + saved.OperationId.ToString("N"), sharedVersion, readContext,

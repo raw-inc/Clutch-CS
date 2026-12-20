@@ -261,20 +261,25 @@ public sealed class ScheduleNode : ISourceNode
         return new ScheduleCursor(key, null, now);
     }
 
-    /// <summary>全参加者で受付中止が確定した版競合と、再確定を始める前の参加待ちだけを読み直します。</summary>
+    /// <summary>受付中止が確定した版競合と、書き込み前の参加待ち・履歴取得待ちだけを読み直します。</summary>
     /// <returns>結果不明の回を再発生させず、進行位置を再照合できるかです。</returns>
     private static bool CanRecheck(ScheduleCursor cursor)
         => cursor is { Outcome: EOutcome.Failed, Reason: "Persistence.VersionConflict" }
-            or { Outcome: EOutcome.NotExecuted, Reason: "schedule.confirmationPeersUnavailable" };
+            or { Outcome: EOutcome.NotExecuted, Reason: "schedule.confirmationPeersUnavailable" or "schedule.historyPending" };
 
     /// <summary>受付を保留した理由を通知し、停止要求に応答しながら再読取りを間引きます。</summary>
     /// <returns>有限の待機と未受付状態の通知です。</returns>
     private static async ValueTask WaitForCursorAsync(NodeSourceContext context, NodeExecutionContext snapshot, ScheduleCursor cursor, CancellationToken cancellationToken = default)
     {
         NodeSourceStatus status = new(ESourceState.Unavailable, "schedule.cursorRetry", "時間指定の受付が競合したため、確定済みの進行位置を再確認します。");
-        if (cursor.Outcome == EOutcome.NotExecuted)
+        switch (cursor.Reason)
         {
-            status = new(ESourceState.Unavailable, cursor.Reason, "時間指定の記録を再確認するため、前回の保存に参加した Peer の復帰を待っています。");
+            case "schedule.historyPending":
+                status = new(ESourceState.Unavailable, cursor.Reason, "時間指定の受付に必要な記録を同期しています。");
+                break;
+            case "schedule.confirmationPeersUnavailable":
+                status = new(ESourceState.Unavailable, cursor.Reason, "時間指定の記録を再確認するため、前回の保存に参加した Peer の復帰を待っています。");
+                break;
         }
         await context.ReportStatusAsync(status, cancellationToken).ConfigureAwait(false);
         await Task.Delay(TimeSpan.FromMilliseconds(250), snapshot.TimeProvider, cancellationToken).ConfigureAwait(false);

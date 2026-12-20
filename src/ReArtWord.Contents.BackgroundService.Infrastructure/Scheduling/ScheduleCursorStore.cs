@@ -105,6 +105,10 @@ public sealed class ScheduleCursorStore : ISourceScheduleStore
             }
             bool detached = local.Status == EPeerStatus.Detached;
             ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, saved.OperationId, saved.ConfirmedPeers, detached, cancellationToken).ConfigureAwait(false);
+            if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+            {
+                return initial with { Outcome = EOutcome.NotExecuted, Reason = "schedule.historyPending" };
+            }
             if (state == ReplicatedEntryConfirmation.EConfirmation.Expired)
             {
                 try

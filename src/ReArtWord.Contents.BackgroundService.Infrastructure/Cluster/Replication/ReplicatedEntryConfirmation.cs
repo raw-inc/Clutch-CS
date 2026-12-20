@@ -34,6 +34,11 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
         {
             return EConfirmation.Expired;
         }
+        if (receipt is { Outcome: EOutcome.Unknown, Entries.Count: 0 } && receipt.OperationId == operationId
+            && string.Equals(receipt.Reason, Persistence.Recovery.RecoveryRecordLedger.PendingReason, StringComparison.Ordinal))
+        {
+            return EConfirmation.HistoryPending;
+        }
         if (receipt?.Outcome == EOutcome.Succeeded && receipt.OperationId == operationId && receipt.Entries.Any(entry => string.Equals(entry.Scope, expected.Scope, StringComparison.Ordinal)
             && string.Equals(entry.Key, expected.Key, StringComparison.Ordinal)
             && string.Equals(ContractJson.Hash(entry.Value), ContractJson.Hash(expected.Value), StringComparison.Ordinal)))
@@ -53,6 +58,7 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
     internal enum EConfirmation
     {
         Unconfirmed,
+        HistoryPending,
         Confirmed,
         Expired,
     }
