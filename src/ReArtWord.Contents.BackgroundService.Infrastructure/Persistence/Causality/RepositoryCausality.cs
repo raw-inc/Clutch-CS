@@ -77,6 +77,21 @@ internal static class RepositoryCausality
         return next;
     }
 
+    /// <summary>親版を上書きする前に、進行位置と三者比較に使う親の内容を同時に確定します。</summary>
+    /// <returns>共有する現在版に対応した因果情報です。</returns>
+    internal static RepositoryCausalEntry ForWrite(RepositoryDocument document, DurableEntry entry, string clock)
+    {
+        RepositoryCausalEntry evidence = new(entry.Scope, entry.Key, entry.Version, clock);
+        if (entry.MergedVersions is null && entry.ParentVersion is not null && ConfigurationMergeBase.Supports(entry.Scope)
+            && document.Entries.GetValueOrDefault(DurableRepository.GetAddress(entry.Scope, entry.Key)) is { } parent
+            && string.Equals(parent.Version, entry.ParentVersion, StringComparison.Ordinal))
+        {
+            RepositoryCausalEntry? previous = Read(document, entry.Scope, entry.Key).FirstOrDefault(item => string.Equals(item.Version, parent.Version, StringComparison.Ordinal));
+            evidence = evidence with { MergeBases = ConfigurationMergeBase.Capture(parent, previous, clock) };
+        }
+        return evidence;
+    }
+
     /// <summary>同じ本文版を複数経路から確認した場合は両方の因果情報を保持します。</summary>
     internal static void Remember(RepositoryDocument document, RepositoryCausalEntry evidence)
     {
@@ -86,7 +101,11 @@ internal static class RepositoryCausality
         if (previous is not null)
         {
             known.Remove(previous);
-            evidence = evidence with { Clock = JsonSerializer.Serialize(CausalClock.Merge([previous.Clock, evidence.Clock])) };
+            evidence = evidence with
+            {
+                Clock = JsonSerializer.Serialize(CausalClock.Merge([previous.Clock, evidence.Clock])),
+                MergeBases = previous.MergeBases ?? evidence.MergeBases,
+            };
         }
         known.Add(evidence);
         Save(document, EntryKey(evidence.Scope, evidence.Key), NodeValue.FromObject(known.OrderBy(item => item.Version, StringComparer.Ordinal).ToArray()));
@@ -149,8 +168,9 @@ internal static class RepositoryCausality
     /// <summary>現在候補に対応する情報だけを同期へ渡します。</summary>
     /// <returns>保存されている因果情報です。</returns>
     internal static RepositoryCausalEntry[] Export(RepositoryDocument document, IEnumerable<DurableEntry> entries)
-        => entries.Where(entry => DurableRepository.IsShared(entry.Scope)).Select(entry => new { Entry = entry, Clock = Find(document, entry) })
-            .Where(item => item.Clock is not null).Select(item => new RepositoryCausalEntry(item.Entry.Scope, item.Entry.Key, item.Entry.Version, item.Clock!)).Distinct().ToArray();
+        => entries.Where(entry => DurableRepository.IsShared(entry.Scope)).DistinctBy(entry => (entry.Scope, entry.Key, entry.Version))
+            .Select(entry => Read(document, entry.Scope, entry.Key).FirstOrDefault(item => string.Equals(item.Version, entry.Version, StringComparison.Ordinal)))
+            .OfType<RepositoryCausalEntry>().ToArray();
 
     /// <summary>一項目の候補集合から、指定版の位置を読みます。</summary>
     /// <returns>対応する因果情報、旧形式ならnullです。</returns>
