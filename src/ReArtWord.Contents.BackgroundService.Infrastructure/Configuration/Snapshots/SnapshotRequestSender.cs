@@ -40,6 +40,7 @@ internal sealed class SnapshotRequestSender(IDurableRepository repository, PeerC
         string scope = "cluster:snapshot-requests";
         string kind = "snapshot." + phase;
         ClusterRequest? proposed = await delivery.ReadOriginalAsync(scope, id, cancellationToken).ConfigureAwait(false);
+        bool existing = proposed is not null;
         if (proposed is null)
         {
             EDerivedIdFormat format = await FormatAsync(peer, cancellationToken).ConfigureAwait(false);
@@ -51,12 +52,17 @@ internal sealed class SnapshotRequestSender(IDurableRepository repository, PeerC
             || !string.Equals(proposed.Kind, kind, StringComparison.Ordinal) || proposed.TargetInstanceId != peer.InstanceId
             || !string.Equals(proposed.TargetPeerId, target.PeerId, StringComparison.Ordinal))
         {
-            return new ClusterResponse(EOutcome.Failed, Reason: "Snapshot.OperationMismatch");
+            return new ClusterResponse(EOutcome.Unknown, Reason: "Snapshot.OperationMismatch");
         }
         ClusterRequest? request = await delivery.PrepareAsync(scope, proposed, cancellationToken).ConfigureAwait(false);
         if (request is null || !string.Equals(ContractJson.Hash(request.Payload), ContractJson.Hash(proposed.Payload), StringComparison.Ordinal) || request.TargetInstanceId != peer.InstanceId)
         {
-            return new ClusterResponse(EOutcome.Failed, Reason: "Snapshot.OperationMismatch");
+            return new ClusterResponse(EOutcome.Unknown, Reason: "Snapshot.OperationMismatch");
+        }
+        string capture = "capture", compare = "compare";
+        if (existing && !string.Equals(phase, capture, StringComparison.Ordinal) && !string.Equals(phase, compare, StringComparison.Ordinal))
+        {
+            return await SnapshotPhaseResults.ConfirmAsync(cluster, request, step, cancellationToken).ConfigureAwait(false);
         }
         return await cluster.RequestAsync(request, cancellationToken).ConfigureAwait(false);
     }

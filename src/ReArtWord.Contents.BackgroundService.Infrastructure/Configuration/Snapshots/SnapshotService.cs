@@ -26,6 +26,7 @@ public sealed class SnapshotService
     private readonly SnapshotScopeExpander scopes;
     private readonly SnapshotEditProtection protection;
     private readonly SnapshotEditorArbitration editors;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> restoring = new();
 
     /// <summary>取得・復元操作の開始と確認結果を通知する共通Hook。</summary>
     public IWorkflowEvents? Events
@@ -132,6 +133,24 @@ public sealed class SnapshotService
     /// <summary>同一操作を通常再送で実施し直しません。</summary>
     /// <returns>保存した結果または明示回復結果。</returns>
     private async Task<SnapshotRestoreResult> RestoreJournaledAsync(SnapshotRestoreRequest request, bool recover, CancellationToken cancellationToken = default)
+    {
+        if (!restoring.TryAdd(request.OperationId, 0))
+        {
+            return new(request.OperationId, EOutcome.Unknown, [], "Snapshot.RestoreInProgress");
+        }
+        try
+        {
+            return await RunRestoreAsync(request, recover, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            restoring.TryRemove(request.OperationId, out _);
+        }
+    }
+
+    /// <summary>同じ操作の再照会によって、先に完了した復元の結果を上書きしないようにします。</summary>
+    /// <returns>最初に保存した条件で確認した結果です。</returns>
+    private async Task<SnapshotRestoreResult> RunRestoreAsync(SnapshotRestoreRequest request, bool recover, CancellationToken cancellationToken = default)
     {
         ConfigurationOperation? operation = await journal.ReadAsync("restore", request.OperationId, cancellationToken).ConfigureAwait(false);
         using DerivedIdentityScope identities = new(operation?.IdentityFormat ?? EDerivedIdFormat.Uuid8);
