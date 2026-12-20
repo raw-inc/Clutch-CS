@@ -89,9 +89,24 @@ internal sealed class PeerCoordinatorClaims
         return coordinator;
     }
 
+    /// <summary>同時復帰中に最初にReadyになった一台が、他の参加者を除いて担当を決め直すのを防ぎます。</summary>
+    /// <returns>離脱・通信途絶した実体は待たず、現在の複製対象が同じCoordinatorを認識しているかどうかです。</returns>
+    internal bool CanReconfirm(IReadOnlyCollection<PeerInfo> peers, Guid localInstance, string coordinator, IReadOnlyList<PeerInfo> members, IReadOnlyList<PeerInfo> previous)
+    {
+        if (peers.Any(peer => peer.Status is EPeerStatus.Joining or EPeerStatus.Syncing
+            && previous.Any(old => string.Equals(old.PeerId, peer.PeerId, StringComparison.Ordinal))))
+        {
+            return false;
+        }
+        PeerInfo[] current = peers.Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+        return current.Any(peer => peer.InstanceId == localInstance) && IsAgreed(current, localInstance, coordinator)
+            && current.Select(peer => (peer.PeerId, peer.HostId, peer.InstanceId)).ToHashSet()
+                .SetEquals(members.Select(peer => (peer.PeerId, peer.HostId, peer.InstanceId)));
+    }
+
     /// <summary>全現実体から同じ担当宣言を受信したら、次の分断用に履歴を閉じます。</summary>
     /// <returns>欠損や同期中Peerを除外せず一致したかです。</returns>
-    internal bool IsAgreed(IReadOnlyDictionary<string, PeerInfo> peers, Guid localInstance, string? coordinator) => peers.Values.Where(peer => peer.Status != EPeerStatus.Detached)
+    internal bool IsAgreed(IEnumerable<PeerInfo> peers, Guid localInstance, string? coordinator) => peers.Where(peer => peer.Status != EPeerStatus.Detached)
         .All(peer => PeerStatusRules.CanParticipate(peer.Status) && (peer.InstanceId == localInstance || (announcements.TryGetValue(peer.PeerId, out PeerAnnouncement? claim)
             && claim.Peer.InstanceId == peer.InstanceId && string.Equals(claim.Coordinator, coordinator, StringComparison.Ordinal))));
 

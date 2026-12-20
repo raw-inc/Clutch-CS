@@ -24,6 +24,15 @@ internal sealed class PeerMembership
     /// <summary>観測した担当交代を保持し、以前の担当のメモリ値を復活させません。</summary>
     internal long CoordinatorRevision => Volatile.Read(ref coordinatorRevision);
 
+    /// <summary>複製対象と、各実体が通知したCoordinatorを同じ参加状態で照合します。</summary>
+    /// <returns>同じ世代のCoordinatorが現在の参加者で再確定できるかどうかです。</returns>
+    internal bool CanReconfirm(long revision, IReadOnlyList<PeerInfo> members, IReadOnlyList<PeerInfo> previous)
+    {
+        using Lock.Scope held = gate.EnterScope();
+        return revision == coordinatorRevision && string.Equals(coordinator, options.PeerId, StringComparison.Ordinal)
+            && claims.CanReconfirm(peers.Values, instance, options.PeerId, members, previous);
+    }
+
     /// <summary>Core構成完了時に新しい実行値共有への対応を通知します。</summary>
     internal void EnableBufferedRuntime()
     {
@@ -327,7 +336,7 @@ internal sealed class PeerMembership
             coordinator = ready[0].PeerId;
         }
         coordinator = claims.Resolve(peers, peers[options.PeerId], coordinator, previousCoordinator);
-        if (claims.IsAgreed(peers, instance, coordinator))
+        if (claims.IsAgreed(peers.Values, instance, coordinator))
         {
             previousCoordinator = null;
         }

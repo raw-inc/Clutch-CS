@@ -137,6 +137,11 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>観測したCoordinator交代のローカル世代です。</summary>
     internal long CoordinatorRevision => membership.CoordinatorRevision;
 
+    /// <summary>前回の参加者の復帰と、現在の担当決定権を照合します。</summary>
+    /// <returns>固定した参加実体が自分をCoordinatorとして確認しているかです。</returns>
+    internal bool CanReconfirm(long revision, IReadOnlyList<PeerInfo> members, IReadOnlyList<PeerInfo> previous)
+        => membership.CanReconfirm(revision, members, previous);
+
     /// <summary>実行値共有の処理登録後にだけ対応を通知します。</summary>
     internal void EnableBufferedRuntime() => runtimeCapabilities.Enable(membership);
 
