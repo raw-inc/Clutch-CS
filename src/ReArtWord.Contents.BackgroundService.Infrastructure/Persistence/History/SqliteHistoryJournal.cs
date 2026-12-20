@@ -33,7 +33,7 @@ internal static class SqliteHistoryJournal
                 metadata.Entries[address] = JsonSerializer.Deserialize<DurableEntry>(payload)!;
             }
         }
-        RepositoryCausalEntry[] causal = RepositoryCausality.Export(metadata, receipt.Entries);
+        RepositoryCausalEntry[] causal = RepositoryCausality.Export(metadata, receipt.Entries).Select(item => item with { MergeBases = null }).ToArray();
         if (causal.Length != receipt.Entries.Count)
         {
             return;

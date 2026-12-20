@@ -113,7 +113,7 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
 
     /// <summary>指定スコープの実保存先から読みます。</summary>
     /// <returns>元の版と値です。</returns>
-    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.ReadStore(scope, key).ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>取込み途中の確認と排他を一回だけ行い、同じ媒体の値と競合を取得します。</summary>
     /// <returns>用途に対応する保存先の項目と競合です。</returns>

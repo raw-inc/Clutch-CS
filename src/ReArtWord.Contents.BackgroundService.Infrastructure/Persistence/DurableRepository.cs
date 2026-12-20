@@ -334,11 +334,11 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
         {
             // 同じ操作は全Peerで同じ版になるため、再同期でも別の変更に見せません。
             DurableEntry entry = RepositoryMerge.CreateResolved(operationId, mutation);
-            document.Entries[GetAddress(mutation.Scope, mutation.Key)] = entry;
             if (mutation.CausalVersion is not null && IsShared(mutation.Scope))
             {
-                RepositoryCausality.Remember(document, new(entry.Scope, entry.Key, entry.Version, mutation.CausalVersion));
+                RepositoryCausality.Remember(document, RepositoryCausality.ForWrite(document, entry, mutation.CausalVersion));
             }
+            document.Entries[GetAddress(mutation.Scope, mutation.Key)] = entry;
             if (mutation.ResolveVersions is not null)
             {
                 document.Conflicts.RemoveAll(candidate => string.Equals(candidate.Scope, mutation.Scope, StringComparison.Ordinal) && string.Equals(candidate.Key, mutation.Key, StringComparison.Ordinal));
