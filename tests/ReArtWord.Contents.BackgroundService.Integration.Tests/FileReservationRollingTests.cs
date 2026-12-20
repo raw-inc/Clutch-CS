@@ -119,7 +119,7 @@ public sealed class FileReservationRollingTests(ITestOutputHelper output)
         Assert.Equal(EOutcome.Succeeded, acquired.Outcome);
         FileLease lease = acquired.Lease!;
         await first.StopAsync(timeout.Token).ConfigureAwait(true);
-        IDurableRepository retired = await ScheduleHistoryProcessTests.MaintainAsync(first, "a").ConfigureAwait(true);
+        IDurableRepository retired = await HistoryRetentionFixture.MaintainAsync(first, "a").ConfigureAwait(true);
         Assert.Null(await retired.ReadAsync("cluster:operations", lease.ReservationId.ToString("N"), timeout.Token).ConfigureAwait(true));
         await first.StartAsync(timeout.Token).ConfigureAwait(true);
         await ReadyAsync(first, second, controller, timeout.Token).ConfigureAwait(true);

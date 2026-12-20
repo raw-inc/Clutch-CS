@@ -91,7 +91,7 @@ public sealed class PartitionContentTests
         WorkflowDefinition original = new("merge-show", "Show", [Pass("one"), Pass("two")], []);
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), original, null)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
-        IDurableRepository store = await ScheduleHistoryProcessTests.MaintainAsync(first, "a").ConfigureAwait(true);
+        IDurableRepository store = await HistoryRetentionFixture.MaintainAsync(first, "a").ConfigureAwait(true);
         Assert.Equal("Persistence.HistoryExpired", (await store.ReadReceiptAsync(saved.OperationId).ConfigureAwait(true))?.Reason);
         await second.StartAsync().ConfigureAwait(true);
         await BothAsync(first, second, "ready").ConfigureAwait(true);

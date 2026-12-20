@@ -3,15 +3,12 @@ using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
-using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
-using ReArtWord.Contents.BackgroundService.Contracts.Retention;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Scheduling;
 using Xunit;
 using Xunit.Abstractions;
+using static ReArtWord.Contents.BackgroundService.Integration.Tests.HistoryRetentionFixture;
 using static ReArtWord.Contents.BackgroundService.Integration.Tests.ScheduleHandoffTests;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -51,12 +48,15 @@ public sealed class ScheduleHistoryProcessTests(ITestOutputHelper output)
         await SaveAsync(peer, "future", future, DateTimeOffset.UtcNow.AddYears(1)).ConfigureAwait(true);
         await SaveAsync(peer, "once", once, DateTimeOffset.UtcNow.AddSeconds(1)).ConfigureAwait(true);
         await WaitForCompletionAsync(peer, "once", once).ConfigureAwait(true);
+        IDurableRepository store = await OpenAsync(peer, "a").ConfigureAwait(true);
         if (rejoin)
         {
+            IDurableRepository receiver = await OpenAsync(second, "b").ConfigureAwait(true);
+            await WaitForCursorSettlementAsync(store, receiver, "once").ConfigureAwait(true);
             await second.StopAsync().ConfigureAwait(true);
-            await MaintainAsync(second, "b").ConfigureAwait(true);
+            await MaintainAsync(receiver).ConfigureAwait(true);
         }
-        IDurableRepository store = await MaintainAsync(peer, "a").ConfigureAwait(true);
+        await MaintainAsync(store).ConfigureAwait(true);
         DurableEntry cursor = Assert.Single(await store.ListAsync(ScheduleCursorStore.ScopePrefix + "once").ConfigureAwait(true));
         Assert.Equal("Persistence.HistoryExpired", (await store.ReadReceiptAsync(Guid.Parse(cursor.Version)).ConfigureAwait(true))?.Reason);
         await peer.StopAsync().ConfigureAwait(true);
@@ -131,24 +131,6 @@ public sealed class ScheduleHistoryProcessTests(ITestOutputHelper output)
         await ReadyAsync(second).ConfigureAwait(true);
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("peers").EnumerateArray()
             .Count(peer => peer.GetProperty("status").GetString() is "ready") == 2).ConfigureAwait(true);
-    }
-
-    /// <summary>時計を変更せず、履歴保守の基準日だけを圧縮・削除の期限後へ進めます。</summary>
-    /// <returns>試験用の保守後の保存先です。</returns>
-    internal static async Task<IDurableRepository> MaintainAsync(CorePeer peer, string peerId)
-    {
-        IDurableRepository store = await RepositoryFactory.CreateAsync(Path.Combine(peer.DirectoryPath, "state"), peerId, new(EStorageBackend.Sqlite)).ConfigureAwait(true);
-        using HistoryArchiveService archive = new(store);
-        DataRetentionSettings policy = new(7, 30);
-        DateTimeOffset start = DateTimeOffset.UtcNow;
-        foreach (int days in new[] { 0, 9, 32 })
-        {
-            for (int pass = 0; pass < 10; pass++)
-            {
-                await archive.MaintainAsync(new(), policy, start.AddDays(days)).ConfigureAwait(true);
-            }
-        }
-        return store;
     }
 
     /// <summary>PC 選択を介さず、タイマーが発火した回数をファイルの行数で確認できるようにします。</summary>
