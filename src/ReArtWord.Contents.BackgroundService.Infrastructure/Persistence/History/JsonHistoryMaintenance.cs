@@ -65,6 +65,7 @@ internal static class JsonHistoryMaintenance
             {
                 DurableReceipt receipt = document.Receipts[Guid.Parse(row.Key)];
                 bool shared = HistoryReceiptScope.Shared(document, receipt);
+                ScheduleCursorEvidence.Preserve(receipt, document.Entries.GetValueOrDefault, document);
                 if (shared || receipt.Entries.Count == 0)
                 {
                     history.RetiredOperations.TryAdd(receipt.OperationId, new(receipt.OperationId, receipt.Fingerprint, shared, receipt.Outcome, receipt.Reason));

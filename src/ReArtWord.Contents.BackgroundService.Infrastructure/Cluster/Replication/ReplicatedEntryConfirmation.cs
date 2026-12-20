@@ -20,6 +20,14 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
     /// <returns>指定した値の確定状態です。期限切れは成功を意味しません。</returns>
     internal async ValueTask<EConfirmation> InspectAsync(DurableEntry expected, Guid operationId, IReadOnlyList<PeerInfo> members, bool local,
         CancellationToken cancellationToken = default){
+        DurableReceipt? receipt = await ReadResultAsync(operationId, members, local, cancellationToken).ConfigureAwait(false);
+        return Inspect(expected, operationId, receipt);
+    }
+
+    /// <summary>操作元の複製結果を優先し、保存先では同じ操作の受領記録を読み取ります。</summary>
+    /// <returns>再確認後の結果、または記録がなければ null です。</returns>
+    internal async ValueTask<DurableReceipt?> ReadResultAsync(Guid operationId, IReadOnlyList<PeerInfo> members, bool local, CancellationToken cancellationToken = default)
+    {
         DurableReceipt? receipt = null;
         if (!local)
         {
@@ -29,7 +37,13 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
                 receipt = await cluster.ConfirmReplicationAsync(operationId, members, cancellationToken).ConfigureAwait(false);
             }
         }
-        receipt ??= await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+        return receipt ?? await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>操作の成功だけでなく、確認対象のキーと内容が保存時と一致するかを判定します。</summary>
+    /// <returns>一致した確定結果と、履歴が使えない場合を区別します。</returns>
+    internal static EConfirmation Inspect(DurableEntry expected, Guid operationId, DurableReceipt? receipt)
+    {
         if (Expired(receipt, operationId))
         {
             return EConfirmation.Expired;

@@ -66,6 +66,10 @@ internal static class SyncInventory
         {
             buckets[Bucket("entry:" + entry.Scope + "\0" + entry.Key)].Add("legacy:" + ContractJson.Hash(entry));
         }
+        foreach (Persistence.History.ScheduleCursorProof proof in snapshot.ScheduleProofs ?? [])
+        {
+            buckets[KeyBucket(proof.Scope, proof.Key)].Add("schedule:" + ContractJson.Hash(proof));
+        }
         foreach (Persistence.History.RetiredOperation operation in snapshot.RetiredOperations ?? [])
         {
             buckets[ReceiptBucket(operation.Id)].Add("retired:" + ContractJson.Hash(operation));
@@ -96,6 +100,7 @@ internal static class SyncInventory
     internal static RepositorySnapshot Metadata(RepositorySnapshot snapshot) => snapshot with
     {
         Entries = [], Receipts = [], OperationOwners = Empty(snapshot.OperationOwners), CausalEntries = Empty(snapshot.CausalEntries),
+        ScheduleProofs = Empty(snapshot.ScheduleProofs),
         LegacyEntries = Empty(snapshot.LegacyEntries), RetiredOperations = Empty(snapshot.RetiredOperations), RetiredKeys = Empty(snapshot.RetiredKeys), RetiredRanges = Empty(snapshot.RetiredRanges),
         HistoryBoundary = snapshot.HistoryBoundary is null ? null
                                                            : ContractJson.Copy(snapshot.HistoryBoundary),
@@ -130,6 +135,7 @@ internal static class SyncInventory
             LegacyEntries = snapshot.LegacyEntries?.Where(entry => changed[Bucket("entry:" + entry.Scope + "\0" + entry.Key)]).ToArray(),
             RetiredOperations = snapshot.RetiredOperations?.Where(operation => changed[ReceiptBucket(operation.Id)]).ToArray(),
             RetiredKeys = snapshot.RetiredKeys?.Where(key => changed[Bucket("entry:" + key.Scope + "\0" + key.Key)]).ToArray(),
+            ScheduleProofs = snapshot.ScheduleProofs?.Where(proof => changed[KeyBucket(proof.Scope, proof.Key)]).ToArray(),
             RetiredRanges = snapshot.RetiredRanges?.Where(range => changed[RetiredRangeBucket(range)]).ToArray(),
         };
     }

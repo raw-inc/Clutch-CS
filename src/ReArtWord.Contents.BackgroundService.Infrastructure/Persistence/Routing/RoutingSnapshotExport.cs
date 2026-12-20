@@ -87,6 +87,7 @@ internal sealed class RoutingSnapshotExport(RepositoryRoutes routes, RoutingStat
         List<RepositoryCausalEntry> causal = [];
         List<RepositoryLegacyEntry> legacy = [];
         List<RetiredOperation> retired = [];
+        List<ScheduleCursorProof> proofs = [];
         List<string> protectedHistory = [];
         List<RetiredHistoryKey> retiredKeys = [];
         RetiredRangeIndex retiredRanges = new();
@@ -109,6 +110,7 @@ internal sealed class RoutingSnapshotExport(RepositoryRoutes routes, RoutingStat
             causal.AddRange(snapshot.CausalEntries ?? []);
             legacy.AddRange(snapshot.LegacyEntries ?? []);
             retired.AddRange(snapshot.RetiredOperations ?? []);
+            proofs.AddRange(snapshot.ScheduleProofs ?? []);
             protectedHistory.AddRange(snapshot.ProtectedHistory ?? []);
             retiredKeys.AddRange(snapshot.RetiredKeys ?? []);
             foreach (RetiredIdRange range in snapshot.RetiredRanges ?? [])
@@ -157,7 +159,8 @@ internal sealed class RoutingSnapshotExport(RepositoryRoutes routes, RoutingStat
         }
         return new(entries.Distinct().ToArray(), receipts.Values.ToArray(), owners, causal.Distinct().ToArray(), legacy.Distinct().ToArray(),
             RepositoryHistoryGuard.Read(boundary), retired.DistinctBy(operation => operation.Id).ToArray(), protectedHistory.Distinct(StringComparer.Ordinal).ToArray(), retiredKeys.Distinct().ToArray(), pending.Distinct().ToArray(),
-            RetiredRanges: retiredRanges.Export());
+            RetiredRanges: retiredRanges.Export(), ScheduleProofs: proofs.Count == 0 ? null
+                                                                                     : proofs.Distinct().ToArray());
     }
 
     /// <summary>同一操作の異なる結果を時刻等で勝手に選びません。</summary>

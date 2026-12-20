@@ -30,7 +30,7 @@ internal sealed class ScheduleConfirmation(PeerCluster cluster, IDurableReposito
         }
     }
 
-    /// <summary>予定位置と入力を一緒に保存した場合、入力の保持期限後は位置の照合記録を使います。</summary>
+    /// <summary>完了した入力の本文が未取得または期限切れでも、確定した位置だけを照合できれば次の予定を判断できます。</summary>
     /// <returns>元の操作を確認できたか、確定履歴が期限切れか、どちらでもない未確認状態かです。</returns>
     internal async ValueTask<ReplicatedEntryConfirmation.EConfirmation> InspectAsync(DurableEntry entry, Guid operation, IReadOnlyList<PeerInfo> members, bool local, CancellationToken cancellationToken = default)
     {
@@ -38,8 +38,10 @@ internal sealed class ScheduleConfirmation(PeerCluster cluster, IDurableReposito
         {
             return ReplicatedEntryConfirmation.EConfirmation.Unconfirmed;
         }
-        ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, operation, members, local, cancellationToken).ConfigureAwait(false);
-        if (state == ReplicatedEntryConfirmation.EConfirmation.Expired && CurrentOperationHistory.IsCursor(entry.Scope)
+        DurableReceipt? receipt = await confirmation.ReadResultAsync(operation, members, local, cancellationToken).ConfigureAwait(false);
+        ReplicatedEntryConfirmation.EConfirmation state = ReplicatedEntryConfirmation.Inspect(entry, operation, receipt);
+        if ((state == ReplicatedEntryConfirmation.EConfirmation.Expired || Persistence.Recovery.RecoveryRecordLedger.IsPending(receipt, operation))
+            && CurrentOperationHistory.IsCursor(entry.Scope)
             && await ScheduleCursorEvidence.MatchesAsync(repository, entry, operation, cancellationToken).ConfigureAwait(false) is bool matches)
         {
             return matches ? ReplicatedEntryConfirmation.EConfirmation.Confirmed

@@ -51,6 +51,7 @@ internal static class SqliteHistoryRetirement
             {
                 DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
                 bool shared = HistoryReceiptScope.Shared(session, receipt);
+                ScheduleCursorEvidence.Preserve(receipt, address => session.Read<DurableEntry>("entry", address), document);
                 if (shared || receipt.Entries.Count == 0)
                 {
                     (document.History ??= new()).RetiredOperations[receipt.OperationId] = new(receipt.OperationId, receipt.Fingerprint, shared, receipt.Outcome, receipt.Reason);

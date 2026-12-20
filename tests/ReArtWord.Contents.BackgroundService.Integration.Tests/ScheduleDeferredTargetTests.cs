@@ -37,10 +37,10 @@ public sealed class ScheduleDeferredTargetTests
         await second.StartAsync().ConfigureAwait(true);
         await ReadyAsync(first).ConfigureAwait(true);
         await ReadyAsync(second).ConfigureAwait(true);
-        await second.StopAsync().ConfigureAwait(true);
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("peers").EnumerateArray()
-            .Any(peer => string.Equals(peer.GetProperty("peerId").GetString(), "b", StringComparison.Ordinal)
-                && string.Equals(peer.GetProperty("status").GetString(), "unavailable", StringComparison.Ordinal))).ConfigureAwait(true);
+            .Count(peer => peer.GetProperty("status").GetString() is "ready") == 2).ConfigureAwait(true);
+        await second.StopAsync().ConfigureAwait(true);
+        await ScheduleHandoffTests.WaitForTargetLossAsync(first).ConfigureAwait(true);
         WorkflowDefinition definition = new("deferred", "Deferred scheduled target", [
             new("timer", "scheduling.timer", JsonSerializer.SerializeToElement(new { mode = "once", at = DateTimeOffset.UtcNow.AddSeconds(1), missed = policy, toleranceMilliseconds = tolerance }), StartOnLoad: true),
             Append("local", localFile, "a"), Append("remote", remoteFile, "b"),
@@ -64,6 +64,7 @@ public sealed class ScheduleDeferredTargetTests
             };
         }
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), definition, null)).ConfigureAwait(true);
+        Assert.True(saved.Saved.Outcome == EOutcome.Succeeded, $"workflows.save: {saved.Saved.Outcome} / {saved.Saved.Reason}");
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("sources").EnumerateArray()
             .Any(source => string.Equals(source.GetProperty("nodeId").GetString(), "timer", StringComparison.Ordinal)
