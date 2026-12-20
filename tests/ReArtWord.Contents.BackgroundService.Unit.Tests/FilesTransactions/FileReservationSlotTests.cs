@@ -3,6 +3,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transactions;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -135,6 +137,128 @@ public sealed class FileReservationSlotTests
         Assert.False((await FileReservationLedger.ReadAsync(repository, scope).ConfigureAwait(true)).Slotted);
     }
 
+    /// <summary>取得応答を受け取れなかった所有者は、履歴がなくても未使用の予約だけを回収できます。</summary>
+    /// <returns>定期巡回と次の競合の両方で、使用中の予約と元の結果が保たれることを確認します。</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task LostAcknowledgementAfterRetentionAsync(bool json, bool overlap)
+    {
+        using MediaTestFiles files = new();
+        string id = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        IDurableRepository firstStore = Open(files.Root, "first", json), secondStore = Open(files.Root, "second", json);
+        SlotPeer first = new(firstStore, id, "first", port, 10, true, true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
+        await first.Cluster.StartAsync().ConfigureAwait(true);
+        SlotPeer second = new(secondStore, id, "second", port, 1, false, true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
+        await second.Cluster.StartAsync().ConfigureAwait(true);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(45));
+        await ReadyAsync(first, second, timeout.Token).ConfigureAwait(true);
+        PeerInfo[] members = second.Cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+        FileLease unused = (await second.Gate!.AcquireFixedAsync(Guid.NewGuid(), [Access(second, "/unused"), Access(first, "/paired")],
+            EFileConflictPolicy.Fail, members, timeout.Token).ConfigureAwait(true)).Lease!;
+        FileLease running = (await second.Gate.AcquireAsync(Guid.NewGuid(), [Access(second, "/running")], EFileConflictPolicy.Fail, timeout.Token).ConfigureAwait(true)).Lease!;
+        Assert.Equal("first", unused.Coordinator.PeerId);
+        Assert.Equal(EOutcome.Succeeded, (await second.Gate.ConfirmAsync(unused).ConfigureAwait(true)).Outcome);
+        Assert.Equal(EOutcome.Unknown, (await second.Gate.ConfirmAsync(unused with { Footprints = running.Footprints }).ConfigureAwait(true)).Outcome);
+        await SaveRecoveryAsync(secondStore, unused, false).ConfigureAwait(true);
+        await SaveRecoveryAsync(secondStore, running, true).ConfigureAwait(true);
+        await Task.WhenAll(FileReservationMaintenanceTests.RetireAsync(firstStore), FileReservationMaintenanceTests.RetireAsync(secondStore)).ConfigureAwait(true);
+        Assert.Null(await firstStore.ReadAsync("cluster:operations", unused.ReservationId.ToString("N")).ConfigureAwait(true));
+        Assert.Equal(EOutcome.Unknown, (await second.Gate.ConfirmAsync(unused with { OwnerInstanceId = Guid.NewGuid() }).ConfigureAwait(true)).Outcome);
+        Assert.Equal(EOutcome.Unknown, (await second.Gate.ConfirmAsync(unused with { Members = [unused.Coordinator] }).ConfigureAwait(true)).Outcome);
+        Assert.Equal(EOutcome.Unknown, (await second.Gate.ConfirmAsync(unused with { Footprints = running.Footprints }).ConfigureAwait(true)).Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await second.Gate.ConfirmAsync(unused).ConfigureAwait(true)).Outcome);
+        if (!overlap)
+        {
+            Assert.True(await second.Gate.RecoverEndedAsync(false).ConfigureAwait(true));
+        }
+        FileLeaseResult next = await second.Gate.AcquireAsync(Guid.NewGuid(), unused.Footprints, EFileConflictPolicy.Fail).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, next.Outcome);
+        Assert.Equal("File.Overlap", (await second.Gate.AcquireAsync(Guid.NewGuid(), running.Footprints, EFileConflictPolicy.Fail).ConfigureAwait(true)).Reason);
+        Assert.Equal(EOutcome.Unknown, (await second.Gate.ConfirmAsync(unused).ConfigureAwait(true)).Outcome);
+        JsonElement saved = (await secondStore.ReadAsync("peer:second:file-recovery", unused.Id.ToString("N")).ConfigureAwait(true))!.Value!.Json;
+        Assert.False(saved.GetProperty("fileExecutionStarted").GetBoolean());
+        Assert.Equal((int)EOutcome.Unknown, saved.GetProperty("execution").GetProperty("Outcome").GetInt32());
+        Assert.Equal((int)EOutcome.Succeeded, saved.GetProperty("release").GetProperty("Outcome").GetInt32());
+        Assert.Equal(EOutcome.Succeeded, (await second.Gate.ReleaseAsync(next.Lease!).ConfigureAwait(true)).Outcome);
+        Assert.Equal(running.Id, Assert.Single((await FileReservationLedger.ReadAsync(firstStore, "file:reservations").ConfigureAwait(true)).Active).Key);
+    }
+
+    /// <summary>手元の台帳に同じ予約があっても、他の参加者で取得が確定したとは限りません。</summary>
+    /// <returns>相手を確認できない間は同じ範囲だけを保留し、別のパスは使えることを確認します。</returns>
+    [Fact]
+    public async Task PartialLegacyLedgerDoesNotEstablishAcquisitionAsync()
+    {
+        using MediaTestFiles files = new();
+        IDurableRepository store = Open(files.Root, "first", false);
+        SlotPeer first = new(store, Guid.NewGuid().ToString("N"), "first", LargeSynchronizationTests.Port(), 1, true, true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = first.ConfigureAwait(true);
+        await first.Cluster.StartAsync().ConfigureAwait(true);
+        PeerInfo local = Assert.Single(first.Cluster.GetPeers());
+        PeerInfo missing = local with { PeerId = "second", InstanceId = Guid.NewGuid() };
+        FileLease held = new(Guid.NewGuid(), local.PeerId, local.InstanceId, local, [local, missing], [Access(first, "/held")],
+            ReservationId: Guid.NewGuid(), AdmissionExpiresAt: DateTimeOffset.UtcNow.AddSeconds(30));
+        NodeValue ledger = NodeValue.FromObject(new Dictionary<Guid, FileLease> { [held.Id] = held });
+        Assert.Equal(EOutcome.Succeeded, (await store.ApplyBatchAsync(Guid.NewGuid(), [new("file:reservations", "active", null, ledger)]).ConfigureAwait(true)).Outcome);
+        await SaveRecoveryAsync(store, held, false).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Unknown, (await first.Gate!.ConfirmAsync(held).ConfigureAwait(true)).Outcome);
+        Assert.False(await first.Gate.RecoverEndedAsync(false).ConfigureAwait(true));
+        Assert.Equal("File.Overlap", (await first.Gate.AcquireAsync(Guid.NewGuid(), held.Footprints, EFileConflictPolicy.Fail).ConfigureAwait(true)).Reason);
+        Assert.Equal(EOutcome.Succeeded, (await first.Gate.AcquireAsync(Guid.NewGuid(), [Access(first, "/other")], EFileConflictPolicy.Fail).ConfigureAwait(true)).Outcome);
+    }
+
+    /// <summary>明示離脱時は他の Peer に問い合わせず、ローカルの予約を照合します。</summary>
+    /// <returns>単独で保持期限を迎えた予約の確認と解放です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DetachedReservationSurvivesReceiptRetirementAsync(bool json)
+    {
+        using MediaTestFiles files = new();
+        IDurableRepository store = Open(files.Root, "local", json);
+        SlotPeer peer = new(store, Guid.NewGuid().ToString("N"), "local", LargeSynchronizationTests.Port(), 1, true, true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        peer.Cluster.LocalDetachedExecutionAllowed = _ => true;
+        await peer.Cluster.StartAsync().ConfigureAwait(true);
+        await peer.Cluster.DetachAsync().ConfigureAwait(true);
+        FileLease lease = (await peer.Gate!.AcquireAsync(Guid.NewGuid(), [Access(peer, "/unused")], EFileConflictPolicy.Fail).ConfigureAwait(true)).Lease!;
+        Assert.True(lease.LocalOnly);
+        await SaveRecoveryAsync(store, lease, false).ConfigureAwait(true);
+        await FileReservationMaintenanceTests.RetireAsync(store).ConfigureAwait(true);
+        Assert.NotEqual(EOutcome.Succeeded, (await store.ReadReceiptAsync(lease.ReservationId).ConfigureAwait(true))?.Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await peer.Gate.ConfirmAsync(lease).ConfigureAwait(true)).Outcome);
+        Assert.True(await peer.Gate.RecoverEndedAsync(true).ConfigureAwait(true));
+        Assert.Empty((await FileReservationLedger.ReadAsync(store, FileReservationLedger.Scope("local", true)).ConfigureAwait(true)).Active);
+        Assert.Null(await store.ReadAsync("file:reservations", "active").ConfigureAwait(true));
+    }
+
+    /// <summary>取得応答を失った場合と、実行開始後に結果を失った場合を作り分けます。</summary>
+    /// <returns>所有者に残った復旧記録です。</returns>
+    private static async Task SaveRecoveryAsync(IDurableRepository store, FileLease lease, bool started)
+    {
+        NodeResult execution = NodeResult.Failure("Cluster.ResponseUnconfirmed", "未確認", EOutcome.Unknown);
+        FilePhaseResult release = new(EOutcome.NotExecuted, "File.ReservationRetained");
+        NodeValue record = NodeValue.FromObject(new { lease, execution, release, reservationConfirmed = started, fileExecutionStarted = started });
+        Assert.Equal(EOutcome.Succeeded, (await store.ApplyBatchAsync(Guid.NewGuid(),
+            [new("peer:" + lease.OwnerPeerId + ":file-recovery", lease.Id.ToString("N"), null, record)]).ConfigureAwait(true)).Outcome);
+    }
+
+    /// <summary>保存先を分けて実際の圧縮・削除を検証します。</summary>
+    /// <returns>指定した媒体の保存先です。</returns>
+    private static IDurableRepository Open(string root, string name, bool json)
+    {
+        if (json)
+        {
+            return new JsonFileRepository(Path.Combine(root, name + ".json"));
+        }
+        return new SqliteRepository(Path.Combine(root, name + ".db"));
+    }
+
     /// <summary>通常参加と同じ起動実体の相互観測まで待ちます。</summary>
     /// <returns>形式判定の前提が揃った状態です。</returns>
     private static async Task ReadyAsync(SlotPeer first, SlotPeer second, CancellationToken cancellationToken = default)
@@ -156,7 +280,7 @@ public sealed class FileReservationSlotTests
     private sealed class SlotPeer : IAsyncDisposable
     {
         /// <summary>通常の保存複製と、新台帳への対応だけを独立に構成します。</summary>
-        internal SlotPeer(SqliteRepository repository, string id, string peer, int port, int priority, bool fresh, bool supported)
+        internal SlotPeer(IDurableRepository repository, string id, string peer, int port, int priority, bool fresh, bool supported)
         {
             Cluster = new(new(id, peer, "host", "127.0.0.1", "127.255.255.255", port, priority, fresh, Path.GetTempPath())
             {
