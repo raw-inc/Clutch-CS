@@ -18,18 +18,24 @@ public sealed class ClusterConfigurationSnapshotParticipant : IConfigurationSnap
     private readonly ClusterConfigurationStore store;
     private readonly SnapshotCatalog snapshots;
 
-    /// <summary>正常な内容検査値を持つ保存時または手動スナップショットを確認します。</summary>
-    /// <returns>指定保存版のスナップショットが確認できたかです。</returns>
-    internal async Task<bool> HasSavedRevisionAsync(string revision, CancellationToken cancellationToken = default)
+    /// <summary>新規の有効化には、要求された版を保存した時の記録が必要です。</summary>
+    /// <returns>保存した版の内容が確認できたかどうかです。</returns>
+    internal Task<bool> HasSavedRevisionAsync(string revision, CancellationToken cancellationToken = default)
+        => ConfirmAsync(revision, false, cancellationToken);
+
+    /// <summary>参加時は既に共有されている有効版だけを照合します。別の保存候補を有効化することはありません。</summary>
+    /// <returns>保存時の記録、または後のスナップショットの有効版と一致したかどうかです。</returns>
+    internal Task<bool> HasActiveRevisionAsync(string revision, CancellationToken cancellationToken = default)
+        => ConfirmAsync(revision, true, cancellationToken);
+
+    /// <summary>PC の時計や取得順ではなく、採用対象の版と内容で照合します。</summary>
+    /// <returns>対象の版を確認できたかどうかです。</returns>
+    private async Task<bool> ConfirmAsync(string revision, bool active, CancellationToken cancellationToken = default)
     {
         foreach (SnapshotRecord item in await snapshots.ListAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (item.Kind != ESnapshotKind.Configuration || !string.Equals(item.TargetId, ClusterConfigurationStore.Id, StringComparison.Ordinal) || !string.Equals(item.Hash, ContractJson.Hash(item.Value), StringComparison.Ordinal))
-            {
-                continue;
-            }
-            ClusterOperationalState? state = item.Value.Json.Deserialize<ClusterOperationalState>();
-            if (state?.Saved is ClusterOperationalSnapshot saved && string.Equals(saved.Revision, revision, StringComparison.Ordinal) && string.Equals(saved.Revision, ContractJson.Hash(saved.Settings), StringComparison.Ordinal) && ClusterConfigurationValidation.Validate(saved.Settings).Count == 0)
+            ClusterOperationalState? state = OperationalSnapshotEvidence.Verified(item);
+            if (OperationalSnapshotEvidence.Matches(state?.Saved, revision) || active && OperationalSnapshotEvidence.Matches(state?.Effective, revision))
             {
                 return true;
             }

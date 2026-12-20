@@ -46,6 +46,15 @@ internal static class SqliteHistoryProtection
         else if (string.Equals(scope, operational, StringComparison.Ordinal) || string.Equals(scope, effective, StringComparison.Ordinal))
         {
             historyScope = "cluster.operational.history";
+
+            // 有効化だけが進む場合、新しいスナップショットがなくても旧有効版の保護を見直します。
+            command.CommandText = """
+                UPDATE history_candidates SET reviewed_hash=NULL WHERE eligible_after=9223372036854775807 AND kind='entry'
+                AND key IN (SELECT key FROM records WHERE kind='entry' AND scope='snapshots'
+                    AND json_extract(payload,'$.Value.Json.TargetId')=$target)
+                """;
+            command.Parameters.AddWithValue("$target", Configuration.Operational.ClusterConfigurationStore.Id);
+            command.ExecuteNonQuery();
         }
         if (historyScope is not null)
         {
