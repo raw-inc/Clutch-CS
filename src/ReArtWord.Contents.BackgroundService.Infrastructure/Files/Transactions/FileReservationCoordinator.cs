@@ -259,6 +259,14 @@ internal sealed class FileReservationCoordinator(PeerCluster cluster, IDurableRe
         return all || ledger.Slotted && !legacy;
     }
 
+    /// <summary>同じ操作 ID を再利用した別の予約を解放しないよう、所有実体や範囲も含めて照合します。</summary>
+    /// <returns>競合のない台帳に元の予約が残っているかどうかです。</returns>
+    internal async Task<bool> HoldsAsync(bool local, Guid id, string fingerprint, CancellationToken cancellationToken = default)
+    {
+        FileReservationLedger ledger = await ReadAsync(local, cancellationToken).ConfigureAwait(false);
+        return ledger.Active.TryGetValue(id, out FileLease? held) && string.Equals(ContractJson.Hash(held), fingerprint, StringComparison.Ordinal);
+    }
+
     /// <summary>どちらの形式でも競合候補を自動選択しません。</summary>
     /// <returns>比較更新する現在の台帳です。</returns>
     private async Task<FileReservationLedger> ReadAsync(bool local, CancellationToken cancellationToken = default)
