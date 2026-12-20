@@ -26,7 +26,7 @@ internal static class JsonHistoryEligibility
         {
             DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
             if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome) || document.Prepared.ContainsKey(receipt.OperationId)
-                || SourceAssignmentHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address)))
+                || CurrentOperationHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address)))
             {
                 return null;
             }
@@ -71,7 +71,7 @@ internal static class JsonHistoryEligibility
         if (string.Equals(entry.Scope, replication, StringComparison.Ordinal))
         {
             DurableReceipt? receipt = value.Deserialize<DurableReceipt>();
-            return receipt?.Outcome == EOutcome.Unknown || SourceAssignmentHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address));
+            return receipt?.Outcome == EOutcome.Unknown || CurrentOperationHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address));
         }
         if (RetainedHistoryEligibility.StateInProgress(entry, category) is { } running)
         {

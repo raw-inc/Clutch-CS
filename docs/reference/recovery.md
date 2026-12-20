@@ -14,6 +14,10 @@
 | `Sync.ResponseUnconfirmed` | 同期の応答を確認できていません。ネットワーク断だけでなく、書出し・照合・保存待ちの遅延も切り分けます。Readyでも別ピアとの未確認が残る場合があります。 |
 | `Ready · Background Sync` | 現在の稼働基準は確認済みで、過去本文を補完しています。`historySynchronization.pending/total/problem` を同じ実体から連続して確認してください。割合は件数であり残り時間ではありません。過去本文の補完待ちだけを理由に再起動しません。 |
 | `Persistence.HistoryPending` | 元の操作・保存版は存在しますが、本文をまだ取得していません。未実行ではないため、新しい操作IDで再送しません。取得元のReady・元本文の保持・背景の問題コードを確認してください。 |
+| `schedule.confirmationPeersUnavailable` | 旧版で履歴の期限が切れた日時実行の記録を再確認するため、元の保存に参加した Peer の復帰を待っています。各 Peer の参加状態と同期状況を確認してください。 |
+| `schedule.cursorUnconfirmed` / `schedule.indexUnconfirmed` / `schedule.inputUnconfirmed` | それぞれタイマーの受付位置、未完了の一覧、個々の予定入力を確認できません。一覧はワークフロー間で共用するため、新規の予約にも影響します。保存先の異常や同期の遅れを確認してください。 |
+| `schedule.cursorConflict` / `schedule.indexConflict` / `schedule.inputConflict` | 日時実行の記録が競合しています。各 Peer の候補版と実行結果を照合してください。重複実行を防ぐため、記録を削除して初期化しないでください。 |
+| `schedule.inputHistoryExpired` | 処理を終えた入力の結果を、履歴の期限切れで確認できません。未実行と判断して再送せず、実行先で処理結果を確認してください。 |
 | `Sync.HistoryConflict` / `Sync.SnapshotChanged` が少数の履歴で反復 | 未取得行のscope・key・取得元・本文ハッシュと、ローカル版の因果情報を照合してください。途中版とその完了版の組を、本物の並行変更と区別します。手動修復が必要な場合は両側の元レコードを保全し、同一要求・後継関係・書込み予約なしを確認した限定スナップショットを既存の取込み処理へ渡します。未取得台帳だけの削除、時刻順の上書き、更新操作の再実行では解消しません。 |
 | `Sync.ClockUnconfirmed` | 同期相手のCore実体と経過時間の応答を確認できません。通信状態と、相手Peerの再起動・入替の有無を確認してください。 |
 | `Sync.ExportCapacity` | 同期書出しの同時実行枠を確保できません。ディスク容量不足とは別です。進行中・期限切れの同期と、CPU・メモリ・ディスクI/Oを確認してください。 |

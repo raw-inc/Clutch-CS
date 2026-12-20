@@ -12,9 +12,17 @@ internal sealed class ScheduledInputCancellation(PeerCluster cluster, ScheduledI
     {
         foreach (bool local in new[] { false, true })
         {
-            if (await store.ReadAsync(id, local, cancellationToken).ConfigureAwait(false) is not null)
+            try
             {
-                return await MarkAsync(id, local, cancellationToken).ConfigureAwait(false);
+                if (await store.ReadAsync(id, local, cancellationToken).ConfigureAwait(false) is not null)
+                {
+                    return await MarkAsync(id, local, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (ScheduleStateException)
+            {
+                // 共有側の結果が不明なときは、同じ ID のローカル入力を代わりに取り消しません。
+                return false;
             }
         }
         return false;
@@ -31,20 +39,34 @@ internal sealed class ScheduledInputCancellation(PeerCluster cluster, ScheduledI
         bool confirmed = true;
         foreach (bool local in new[] { false, true })
         {
-            ScheduledInputIndex index = (await store.IndexAsync(local, cancellationToken).ConfigureAwait(false)).Index;
+            ScheduledInputIndex index;
+            try
+            {
+                index = (await store.IndexAsync(local, cancellationToken).ConfigureAwait(false)).Index;
+            }
+            catch (ScheduleStateException)
+            {
+                confirmed = false;
+                continue;
+            }
             foreach (ScheduledInputIndexEntry entry in index.Entries)
             {
-                ScheduledInputRecord? record = (await store.ReadAsync(entry.Id, local, cancellationToken).ConfigureAwait(false))?.Record;
-                if (record is null)
+                try
                 {
-                    confirmed = false;
-                }
-                else
-                {
-                    if (record.Source.Id == source.Id && record.Source.PeerInstanceId == source.TargetInstanceId)
+                    ScheduledInputRecord? record = (await store.ReadAsync(entry.Id, local, cancellationToken).ConfigureAwait(false))?.Record;
+                    if (record is null)
+                    {
+                        confirmed = false;
+                    }
+                    else if (record.Source.Id == source.Id && record.Source.PeerInstanceId == source.TargetInstanceId)
                     {
                         confirmed &= await MarkAsync(entry.Id, local, cancellationToken).ConfigureAwait(false);
                     }
+                }
+                catch (ScheduleStateException)
+                {
+                    // 未確認の一件を取消済みとせず、他の予定入力の確認は続けます。
+                    confirmed = false;
                 }
             }
         }

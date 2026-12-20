@@ -201,9 +201,9 @@ internal sealed class SqliteRecordAccess(SqliteConnection connection, SqliteTran
             return false;
         }
         string entryKind = "entry";
-        if (value is DurableEntry assignment && string.Equals(kind, entryKind, StringComparison.Ordinal) && SourceAssignmentHistory.IsScope(assignment.Scope))
+        if (value is DurableEntry referenced && string.Equals(kind, entryKind, StringComparison.Ordinal) && CurrentOperationHistory.IsScope(referenced.Scope))
         {
-            SqliteHistoryProtection.AssignmentChanged(connection, transaction, Read<DurableEntry>(kind, key, remember: false), assignment);
+            SqliteHistoryProtection.ReferenceChanged(connection, transaction, Read<DurableEntry>(kind, key, remember: false), referenced);
         }
         using SqliteCommand command = new("UPDATE records SET payload=$payload,hash=$hash WHERE kind=$kind AND key=$key AND scope IS $scope", connection, transaction);
         command.Parameters.AddWithValue("$kind", kind);

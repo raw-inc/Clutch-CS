@@ -113,7 +113,7 @@ internal static class SqliteHistoryRetirement
                     deleted[category] = position;
                 }
             }
-            Retire(session, row);
+            Retire(session, row, metadata);
             query.Parameters.Clear();
             query.CommandText = """
                 DELETE FROM history_index WHERE kind=$kind AND key=$key;
@@ -182,7 +182,7 @@ internal static class SqliteHistoryRetirement
     }
 
     /// <summary>本文を削除したIDだけを区間または個別索引に残し、未使用のIDを失効させません。</summary>
-    internal static void Retire(SqliteSession session, HistoryRow row)
+    internal static void Retire(SqliteSession session, HistoryRow row, RepositoryDocument metadata)
     {
         using SqliteCommand command = session.HistoryCommand();
         string receiptKind = "receipt";
@@ -192,6 +192,7 @@ internal static class SqliteHistoryRetirement
             bool shared = HistoryReceiptScope.Shared(session, receipt);
             if (receipt.Outcome == EOutcome.Succeeded && receipt.Entries.Count != 0)
             {
+                ScheduleCursorEvidence.Preserve(receipt, address => session.Read<DurableEntry>("entry", address), metadata);
                 SqliteRetiredRanges.Add(session, RetiredIdRange.Operation(receipt.OperationId, shared));
                 command.CommandText = "DELETE FROM retired_operations WHERE id=$id";
                 command.Parameters.AddWithValue("$id", row.Key);

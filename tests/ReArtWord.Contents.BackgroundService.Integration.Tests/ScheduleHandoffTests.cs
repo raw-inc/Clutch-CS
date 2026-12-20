@@ -22,7 +22,11 @@ public sealed class ScheduleHandoffTests
     [InlineData(false, true, false)]
     [InlineData(false, false, true)]
     [InlineData(false, false, false, true)]
-    public async Task QueuedOccurrenceHandoffDoesNotReplayStartedWorkAsync(bool originReturns, bool startedWork, bool cancel, bool within = false)
+    [InlineData(true, false, false, false, true)]
+    [InlineData(false, true, false, false, true)]
+    [InlineData(false, false, true, false, true)]
+    [InlineData(false, false, false, true, true)]
+    public async Task QueuedOccurrenceHandoffDoesNotReplayStartedWorkAsync(bool originReturns, bool startedWork, bool cancel, bool within = false, bool expireHistory = false)
     {
         string cluster = Guid.NewGuid().ToString("N");
         int port = CorePeer.AvailablePort();
@@ -90,6 +94,11 @@ public sealed class ScheduleHandoffTests
             WorkflowCancelResult cancelled = await first.PostAsync<WorkflowCancelResult>("runs.cancel", new WorkflowCancelRequest(Guid.NewGuid(), run.OperationId, run.OwnerInstanceId!.Value)).ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, cancelled.Outcome);
             await WaitForCancellationAsync(first, run.OperationId).ConfigureAwait(true);
+        }
+        if (expireHistory)
+        {
+            // 引き継ぎ元・先の両方で履歴を整理し、どちらの古い操作結果にも頼れない状態にします。
+            await Task.WhenAll(ScheduleHistoryProcessTests.MaintainAsync(first, "a"), ScheduleHistoryProcessTests.MaintainAsync(standby, "c")).ConfigureAwait(true);
         }
         await first.StopAsync().ConfigureAwait(true);
         await CorePeer.WaitAsync(async token => string.Equals((await standby.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("coordinator").GetString(), "c", StringComparison.Ordinal)).ConfigureAwait(true);
@@ -210,12 +219,12 @@ public sealed class ScheduleHandoffTests
 
     /// <summary>元PCの許可された場所へ、実行のたびに一行を追加します。</summary>
     /// <returns>回数がファイルから確認できる処理。</returns>
-    private static NodeDefinition Append(string id, string path, string peer = "a") => new(id, "file.append", JsonSerializer.SerializeToElement(new { path }),
+    internal static NodeDefinition Append(string id, string path, string peer = "a") => new(id, "file.append", JsonSerializer.SerializeToElement(new { path }),
         new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject("tick\n") }, Target: new(EExecutionScope.One, [peer]));
 
     /// <summary>共通設定を使用できる通常参加状態を待ちます。</summary>
     /// <returns>初期化または同期の完了確認。</returns>
-    private static Task ReadyAsync(CorePeer peer) => CorePeer.WaitAsync(async token =>
+    internal static Task ReadyAsync(CorePeer peer) => CorePeer.WaitAsync(async token =>
         string.Equals((await peer.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("status").GetString(), "ready", StringComparison.Ordinal)
         && (await peer.GetAsync<ClusterOperationalState>("configuration.read", token).ConfigureAwait(true)).Effective is not null);
 }

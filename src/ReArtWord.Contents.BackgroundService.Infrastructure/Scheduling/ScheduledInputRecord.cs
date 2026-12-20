@@ -22,4 +22,27 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Scheduling;
 /// <param name="CancellationRequested">担当交代後にも維持する、元の一件への取消指示。</param>
 internal sealed record ScheduledInputRecord(Guid Id, string WorkflowId, string Revision, SourceExecutionInfo Source, string OwnerPeerId, Guid OwnerInstanceId,
     bool DispatchPermitted, Guid ChangeId, IReadOnlyList<PeerInfo> ConfirmedPeers, ScheduleInputSnapshot? Input, ExecutionResultView? Result = null, EOutcome? Outcome = null, string? Reason = null,
-    bool CancellationRequested = false);
+    bool CancellationRequested = false)
+{
+    /// <summary>引き継ぐ入力が、元のワークフローと待ち受けが受け付けた回かどうかを確認します。</summary>
+    /// <returns>実行 ID・定義の版・待ち受けの実体が一致するかどうかです。</returns>
+    internal bool HasOriginalInput() => Input is { } snapshot && snapshot.Id == Id
+        && string.Equals(WorkflowId, snapshot.Definition.Id, StringComparison.Ordinal)
+        && string.Equals(Revision, snapshot.Revision, StringComparison.Ordinal)
+        && Source.Id == snapshot.Source.Id && Source.Id == snapshot.Schedule.SourceId;
+
+    /// <summary>配送前の取消要求は、結果の保存が終わるまで取消済みの確認待ちとして表示します。</summary>
+    /// <returns>この入力の管理実体と、確認済みの実行結果です。</returns>
+    internal WorkflowRunStatus Status(bool running)
+    {
+        EOutcome outcome = Outcome ?? EOutcome.Unknown;
+        string? reason = Reason;
+        if (Outcome is null && CancellationRequested && !DispatchPermitted)
+        {
+            outcome = EOutcome.Cancelled;
+            reason = "schedule.resultUnconfirmed";
+        }
+        return new(Id, OwnerPeerId, WorkflowId, Revision, outcome, running,
+            Result?.Report, reason, Result?.Summary, Result?.DetailReason, OwnerInstanceId: OwnerInstanceId);
+    }
+}

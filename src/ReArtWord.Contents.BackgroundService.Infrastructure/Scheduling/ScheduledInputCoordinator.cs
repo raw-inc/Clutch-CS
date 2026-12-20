@@ -26,6 +26,7 @@ public sealed class ScheduledInputCoordinator : IDisposable
     private readonly ConcurrentDictionary<Guid, Completion> results = new();
     private readonly ConcurrentDictionary<Guid, byte> offered = new();
     private string? lastProblem;
+    private string? confirmationProblem;
 
     /// <summary>既存のSourceキューと配送直前の境界へ、予定入力の保持を接続します。</summary>
     public ScheduledInputCoordinator(PeerCluster cluster, ScheduledInputStore store, WorkflowCompiler compiler, WorkflowEngine engine, SourceSupervisor sources)
@@ -47,8 +48,8 @@ public sealed class ScheduledInputCoordinator : IDisposable
         engine.CancelScheduledInput = new ScheduledInputCancellation(cluster, store).CancelAsync;
     }
 
-    /// <summary>予定の保持・引継ぎで最後に確認した問題。</summary>
-    public string? LastProblem => Volatile.Read(ref lastProblem);
+    /// <summary>現在、引き継ぎを妨げている問題です。確認が取れた後も、配送や結果の保存に関する問題は残します。</summary>
+    public string? LastProblem => Volatile.Read(ref confirmationProblem) ?? Volatile.Read(ref lastProblem);
 
     /// <summary>この実体が管理し、まだ完了記録を確認していない予定入力の数。</summary>
     public int LocallyManagedInputs => owned.Count;
@@ -57,12 +58,20 @@ public sealed class ScheduledInputCoordinator : IDisposable
     public int UnconfirmedResults => results.Count;
 
     /// <summary>担当変更後も、保持記録にある元の一件と現在の実行実体を返します。</summary>
-    /// <returns>予定入力の状態。未受付または記録を確認できない場合はnull。</returns>
+    /// <returns>未登録なら null、登録内容を確認できない場合は理由を付けた Unknown を返します。</returns>
     public async Task<WorkflowRunStatus?> ReadAsync(Guid id, CancellationToken cancellationToken = default)
     {
         foreach (bool local in new[] { false, true })
         {
-            ScheduledInputRecord? record = (await store.ReadAsync(id, local, cancellationToken).ConfigureAwait(false))?.Record;
+            ScheduledInputRecord? record;
+            try
+            {
+                record = (await store.ReadAsync(id, local, cancellationToken).ConfigureAwait(false))?.Record;
+            }
+            catch (ScheduleStateException error)
+            {
+                return new(id, cluster.LocalPeerId, string.Empty, null, EOutcome.Unknown, false, Reason: error.Reason);
+            }
             if (record is not null)
             {
                 bool running = record.OwnerInstanceId == cluster.LocalInstanceId && engine.Active().Any(item => item.OperationId == id);
@@ -72,16 +81,7 @@ public sealed class ScheduledInputCoordinator : IDisposable
                         completed.View?.Report, "schedule.resultUnconfirmed", completed.View?.Summary, completed.View?.DetailReason,
                         OwnerInstanceId: record.OwnerInstanceId);
                 }
-                EOutcome outcome = record.Outcome ?? EOutcome.Unknown;
-                string? reason = record.Reason;
-                if (record.Outcome is null && record.CancellationRequested && !record.DispatchPermitted)
-                {
-                    outcome = EOutcome.Cancelled;
-                    reason = "schedule.resultUnconfirmed";
-                }
-                return new(id, record.OwnerPeerId, record.WorkflowId, record.Revision, outcome, running,
-                    record.Result?.Report, reason, record.Result?.Summary, record.Result?.DetailReason,
-                    OwnerInstanceId: record.OwnerInstanceId);
+                return record.Status(running);
             }
         }
         return null;
@@ -94,6 +94,7 @@ public sealed class ScheduledInputCoordinator : IDisposable
     /// <returns>今回の保持・引継ぎ確認。</returns>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
+        string? problem = null;
         foreach (Guid id in results.Keys)
         {
             await FlushAsync(id, cancellationToken).ConfigureAwait(false);
@@ -120,31 +121,32 @@ public sealed class ScheduledInputCoordinator : IDisposable
                     }
                     try
                     {
-                        await InspectAsync(entry.Id, local, cancellationToken).ConfigureAwait(false);
+                        await InspectAsync(entry, local, cancellationToken).ConfigureAwait(false);
                     }
-                    catch (Exception error) when (error is IOException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or TimeZoneNotFoundException)
+                    catch (Exception error) when (error is IOException or InvalidDataException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or TimeZoneNotFoundException)
                     {
-                        Volatile.Write(ref lastProblem, "schedule.inputUnconfirmed");
+                        problem ??= (error as ScheduleStateException)?.Reason ?? "schedule.inputUnconfirmed";
                     }
                 }
             }
-            catch (Exception error) when (error is IOException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
+            catch (Exception error) when (error is IOException or InvalidDataException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
             {
-                Volatile.Write(ref lastProblem, "schedule.retentionUnconfirmed");
+                problem ??= (error as ScheduleStateException)?.Reason ?? "schedule.retentionUnconfirmed";
             }
         }
+        Volatile.Write(ref confirmationProblem, problem);
     }
 
     /// <summary>元の管理実体と配送許可を読み直し、古い索引だけで再開しません。</summary>
     /// <returns>一件について必要だった引継ぎ確認。</returns>
-    private async Task InspectAsync(Guid id, bool local, CancellationToken cancellationToken = default)
+    private async Task InspectAsync(ScheduledInputIndexEntry position, bool local, CancellationToken cancellationToken = default)
     {
-        (ScheduledInputRecord Record, Persistence.DurableEntry Entry)? stored = await store.ReadAsync(id, local, cancellationToken).ConfigureAwait(false);
-        if (stored is null || stored.Value.Record.Outcome is not null)
+        Guid id = position.Id;
+        ScheduledInputRecord? record = await store.ReadIndexedAsync(position, local, cancellationToken).ConfigureAwait(false);
+        if (record is null)
         {
             return;
         }
-        ScheduledInputRecord record = stored.Value.Record;
         if (record.CancellationRequested && !record.DispatchPermitted)
         {
             ScheduledInputRecord? cancelled = await store.ChangeAsync(id, local, current =>
@@ -268,7 +270,7 @@ public sealed class ScheduledInputCoordinator : IDisposable
                 return null;
             }
         }
-        catch (Exception error) when (error is IOException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
         {
             Volatile.Write(ref lastProblem, "schedule.dispatchUnconfirmed");
         }
@@ -336,7 +338,7 @@ public sealed class ScheduledInputCoordinator : IDisposable
                 }
             }
         }
-        catch (Exception error) when (error is IOException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or InvalidDataException or System.Data.Common.DbException or System.Text.Json.JsonException or InvalidOperationException)
         {
             Volatile.Write(ref lastProblem, "schedule.resultUnconfirmed");
         }
