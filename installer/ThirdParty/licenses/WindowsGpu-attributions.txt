@@ -1,0 +1,17 @@
+SPIRV-Cross (C++ sources and headers)
+https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6e1fb9b09efadee38748e0fd0e6210d329087e89/LICENSE
+https://raw.githubusercontent.com/mono/skia/7dbfc07dd33181f84e0958afb7ee805c6c769f0b/third_party/spirv-cross/BUILD.gn
+
+Copyright 2015-2021 Arm Limited
+Copyright 2016-2021 Arm Limited
+Copyright 2016-2021 Robert Konrad
+Copyright 2016-2021 The Brenwill Workshop Ltd.
+Copyright 2018-2021 Arm Limited
+Copyright 2018-2021 Bradley Austin Davis
+Copyright 2019-2021 Hans-Kristian Arntzen
+
+Vulkan headers (Apache-2.0)
+https://raw.githubusercontent.com/mono/skia/7dbfc07dd33181f84e0958afb7ee805c6c769f0b/include/third_party/vulkan/vulkan/vulkan_core.h
+
+Copyright 2014-2021 The Khronos Group Inc.
+Copyright 2015-2021 The Khronos Group Inc.

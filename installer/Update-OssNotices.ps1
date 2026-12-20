@@ -2,7 +2,8 @@
 param(
     [string]$NugetRoot = (Join-Path $env:USERPROFILE '.nuget/packages'),
     [string]$RuntimeIdentifier = 'win-x64',
-    [string]$RuntimeVersion = '11.0.1'
+    [string]$RuntimeVersion = '11.0.1',
+    [string]$PublishedCatalog
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ThirdParty/Read-Notice.ps1')
@@ -67,7 +68,8 @@ foreach ($key in ($packages.Keys | Sort-Object)) {
         $file = if ($meta.license.type -eq 'file') { Join-Path $directory $license } else { $packagedLicense.FullName }
         Copy-Item -LiteralPath $file -Destination (Join-Path $output $name) -Force
         $notices += @{label='License';href="/licenses/$name"}
-    } elseif ($previous) {
+    } elseif ($previous -and (-not $rule.files -or $rule.version -eq '*')) {
+        # 版を指定した表記は登録済みの原文から作り直す。共通ルールだけの場合はパッケージ固有の通知を残す。
         $notices += $previous.notices
     } elseif (-not $rule.files) {
         $repo = [string]$meta.repository.url
@@ -133,6 +135,25 @@ $acornVersion = [regex]::Match([IO.File]::ReadAllText((Join-Path $acorn 'acorn.m
 if (-not $acornVersion) { throw 'Could not read the bundled Acorn version.' }
 Copy-Item -LiteralPath (Join-Path $acorn 'LICENSE') -Destination (Join-Path $output 'acorn-license.txt') -Force
 $rows += @{name='Acorn';version=$acornVersion;license='MIT';authors='Acorn contributors';project='https://github.com/acornjs/acorn';notices=@(@{label='License';href='/licenses/acorn-license.txt'})}
+if ($PublishedCatalog) {
+    # 復元結果には、発行時に除かれる依存関係や共有ランタイムに置き換わる版も含まれる。
+    # Installer 自体の依存関係は Web クライアントの表示対象に含めない。
+    $published = (Get-Content -LiteralPath $PublishedCatalog -Raw | ConvertFrom-Json).ClutchCs
+    $runtime = "Microsoft.NETCore.App.Runtime.$RuntimeIdentifier"
+    if (-not ($published | Where-Object { $_.Name -eq $runtime -and $_.Version -eq $RuntimeVersion })) {
+        throw "The catalog does not contain the selected runtime: $runtime/$RuntimeVersion"
+    }
+    $byIdentity = @{}
+    foreach ($row in $rows) { $byIdentity["$($row.name)/$($row.version)"] = $row }
+    $rows = @(foreach ($item in $published) {
+        $key = "$($item.Name)/$($item.Version)"
+        $row = $byIdentity[$key]
+        if (-not $row -or $row.license -ne $item.License) {
+            throw "The published component does not match the restored notices: $key"
+        }
+        $row
+    })
+}
 $rows = @($rows | Sort-Object -Culture en-US { $_.name }, { $_.version })
 # 同一本文は共用し、更新後に参照されない生成ファイルを取り除く。
 $byHash = @{}
@@ -163,4 +184,4 @@ $rows = @($rows | ForEach-Object {
     $entry
 })
 ConvertTo-Json -InputObject $rows -Depth 8 | Set-Content (Join-Path $output 'notices.json') -Encoding utf8NoBOM
-Write-Output "Generated notices for $($rows.Count) components from restored runtime assets."
+Write-Output "Generated notices for $($rows.Count) components."

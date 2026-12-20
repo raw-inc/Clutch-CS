@@ -60,7 +60,8 @@ function Read-VendoredLicense([string] $File) {
     if (-not $source) { throw "License provenance is missing: $File" }
     $path = Join-Path $sourceRoot "licenses/$File"
     if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $source.sha256) { throw "The license source has changed: $File" }
-    return $source.url + "`n`n" + [IO.File]::ReadAllText($path)
+    $heading = if ($source.component) { $source.component + "`n" } else { '' }
+    return $heading + $source.url + "`n`n" + [IO.File]::ReadAllText($path)
 }
 
 function Get-License([string] $Identity) {
@@ -124,9 +125,12 @@ function Get-License([string] $Identity) {
     if (-not $license -or $metadata.license.type -eq 'file') {
         $license = if ($rule.Count -eq 1) { $rule[0].license } else { 'License and third-party notices' }
     }
-    if ($name -like 'SkiaSharp*') {
-        if ($version -ne $nativeSkia.Version) { throw 'The Skia notices do not match the verified native build.' }
-        $texts.Insert(0, 'The Clutch-CS native build excludes Adobe DNG SDK and piex. Upstream notices below also cover optional components that are not included in this build.')
+    if ($name -like 'SkiaSharp*' -and $version -ne $nativeSkia.Version) {
+        throw 'The Skia notices do not match the verified native build.'
+    }
+    if ($name -like 'SkiaSharp.NativeAssets.*' -or $name -like 'HarfBuzzSharp.NativeAssets.*') {
+        # 上流の通知には複数のビルド構成が含まれる。配布先ごとの補足はネイティブ資材だけに付ける。
+        $texts.Insert(0, 'The upstream notices cover multiple builds and may mention components not shipped here. The Clutch-CS Skia build excludes Adobe DNG SDK and piex.')
     }
     $result = [ordered]@{ Name = $name; Version = $version; License = $license; Text = $texts -join "`n`n" }
     if ($rule.Count -eq 1 -and $rule[0].selectedLicense) { $result.SelectedLicense = $rule[0].selectedLicense }
