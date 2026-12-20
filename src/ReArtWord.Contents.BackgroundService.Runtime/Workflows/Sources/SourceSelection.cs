@@ -17,6 +17,11 @@ internal sealed class SourceSelection(IPeerDirectory peers, Func<IClusterOperati
 {
     private readonly TargetResolver resolver = new(peers);
 
+    /// <summary>単独で自動実行できるワークフローだけを、待ち受けの開始と診断の対象にします。</summary>
+    /// <returns>有効で未解決の依存関係がない親ワークフローかどうかです。</returns>
+    internal static bool CanStartAutomatically(CompiledWorkflow plan)
+        => plan.Definition.Enabled && plan.DependencyIssues.Count == 0 && !SubworkflowInterface.IsSubworkflow(plan.Definition);
+
     /// <summary>再計時用の信号配線は、監視自体の自動開始を妨げません。</summary>
     /// <returns>設定値を解決済みの自動待受かです。</returns>
     internal static bool Automatic(CompiledWorkflow plan, NodeDefinition node, INode? implementation)

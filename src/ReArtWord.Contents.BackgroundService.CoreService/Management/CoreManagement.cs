@@ -71,7 +71,8 @@ internal static class CoreManagement
     {
         clusterId = service.Configuration.Cluster.Id, peerId = service.Cluster.LocalPeerId, instanceId = service.Cluster.LocalInstanceId,
         coordinator = service.Cluster.CoordinatorId, liveWorkflowUpdates = service.Operational.Capture()?.Settings.LiveWorkflowUpdates == true, status = service.Status, peers = service.Cluster.GetPeers(), groups = service.Cluster.GetHostGroups(),
-        sources = service.Sources.GetSources(), runningNodes = service.Executor.Running, nodeValues = service.Executor.ValueObservations.Snapshot().Concat(service.Engine.ValueObservations.Snapshot()).ToArray(), sourceFailures = service.Sources.Failures,
+        sources = service.Sources.GetSources(), service.Sources.AutomaticSourceProblems,
+        runningNodes = service.Executor.Running, nodeValues = service.Executor.ValueObservations.Snapshot().Concat(service.Engine.ValueObservations.Snapshot()).ToArray(), sourceFailures = service.Sources.Failures,
         events = service.Events.Statistics,
         runtimeReceipts = service.Cluster.RuntimeStatistics,
         historySynchronization = service.Cluster.HistorySynchronization,
