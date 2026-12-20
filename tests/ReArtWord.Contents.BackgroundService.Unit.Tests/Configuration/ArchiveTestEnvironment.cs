@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -31,14 +33,15 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
     internal readonly ConcurrentQueue<Exception> Errors = [];
 
     /// <summary>試験専用の保存先とUDPピアを作成します。</summary>
-    internal ArchiveTestEnvironment()
+    internal ArchiveTestEnvironment(bool sqlite = false)
     {
         Root = Path.Combine(Path.GetTempPath(), "ClutchArchiveTests", Guid.NewGuid().ToString("N"));
-        JsonFileRepository repository = new(Path.Combine(Root, "state.json"));
+        IDurableRepository repository = sqlite ? new SqliteRepository(Path.Combine(Root, "state.db"))
+                                               : new JsonFileRepository(Path.Combine(Root, "state.json"));
         Repository = repository;
         using UdpClient port = new(new IPEndPoint(IPAddress.Loopback, 0));
-        int number = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
-        Cluster = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", number, 1, true, Root), repository)
+        Port = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
+        Cluster = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", Port, 1, true, Root), repository)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
@@ -66,6 +69,12 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
         worker = Archives.RunAsync(Errors.Enqueue, stopping.Token);
     }
 
+    /// <summary>同じ試験用クラスターに参加する Peer が使用するポート番号です。</summary>
+    internal int Port
+    {
+        get;
+    }
+
     internal string Root
     {
         get;
@@ -76,7 +85,7 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
         get;
     }
 
-    internal JsonFileRepository Repository
+    internal IDurableRepository Repository
     {
         get;
     }
