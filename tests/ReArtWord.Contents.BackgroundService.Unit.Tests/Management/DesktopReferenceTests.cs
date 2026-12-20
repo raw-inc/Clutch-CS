@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Desktop;
+using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Capture;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Video;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
@@ -32,12 +33,48 @@ public sealed class DesktopReferenceTests
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement stream = Assert.Single(metadata.RootElement.GetProperty("streams").EnumerateArray());
         Assert.Equal("wrapped_avframe", stream.GetProperty("codec_name").GetString());
         Assert.Equal("bgra", stream.GetProperty("pix_fmt").GetString());
         Assert.Equal(monitor.Width, stream.GetProperty("width").GetInt32());
         Assert.Equal(monitor.Height, stream.GetProperty("height").GetInt32());
+    }
+
+    /// <summary>実際の取得用パイプを通して十段階の変化とその後の静止画を与えます。</summary>
+    /// <returns>合図による取得間隔と、静止直前の変化まで一度ずつ出力されることの確認です。</returns>
+    [DesktopDuplicationFact]
+    public async Task PacedCaptureKeepsTheFinalChangeWithoutRepeatingItAsync()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134))
+        {
+            return;
+        }
+        DesktopMonitor? monitor = DesktopDuplicationFactAttribute.FindMonitor();
+        Assert.NotNull(monitor);
+        using MediaTestFiles files = new();
+        using DesktopCaptureClock clock = new();
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        DesktopVideoSettings settings = new(60, 6000);
+        ProcessStartInfo start = DesktopEncoder.StartInfo(files.Options.FfmpegPath, monitor, "libvpx-vp9", 20000, settings: settings, clock: clock);
+
+        // 実画面の更新頻度に依存しないように取得元だけを差し替え、符号化したパケットを数えます。
+        string source = "nullsrc=size=64x64:rate=60,geq=lum='16+20*min(N,9)':cb=128:cr=128,format=bgra";
+        start.ArgumentList[start.ArgumentList.IndexOf("-i") + 1] = clock.Pace(source, settings.FramesPerSecond) + ",trim=end_frame=24";
+        int output = start.ArgumentList.IndexOf("-flush_packets");
+        while (output < start.ArgumentList.Count)
+        {
+            start.ArgumentList.RemoveAt(output);
+        }
+        start.ArgumentList.Add("-f");
+        start.ArgumentList.Add("framehash");
+        start.ArgumentList.Add("-");
+        string result = await RunAsync(start, clock, timeout.Token).ConfigureAwait(true);
+        string[] packets = result.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.StartsWith('0', StringComparison.Ordinal)).ToArray();
+        Assert.Equal(10, packets.Length);
+        long[] timestamps = packets.Select(line => long.Parse(line.Split(',')[2], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        Assert.True(timestamps.Zip(timestamps.Skip(1)).All(pair => pair.First < pair.Second));
+        Assert.True(9000 < timestamps[^1] - timestamps[0]);
     }
 
     /// <summary>疎な更新は新しい参照で始まり、完全静止では重複フレームを増やしません。</summary>
@@ -68,13 +105,13 @@ public sealed class DesktopReferenceTests
         {
             production.ArgumentList.Add(argument);
         }
-        await RunAsync(production, timeout.Token).ConfigureAwait(true);
+        await RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_packets", "-show_entries", "packet=pts_time,flags", "-of", "json", path })
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement[] packets = metadata.RootElement.GetProperty("packets").EnumerateArray().ToArray();
         int expected = 4;
         if (unchanged)
@@ -87,12 +124,20 @@ public sealed class DesktopReferenceTests
 
     /// <summary>実プロセスを有限時間で待ち、取消時も所有する子だけを回収します。</summary>
     /// <returns>標準出力です。</returns>
-    private static async Task<string> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken = default)
+    private static async Task<string> RunAsync(ProcessStartInfo start, DesktopCaptureClock? clock = null, CancellationToken cancellationToken = default)
     {
         using Process process = new() { StartInfo = start };
         Assert.True(process.Start());
+        return await CollectAsync(process, clock, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>プロセスの終了で書き込み待ちも解除してから、全入出力を回収します。</summary>
+    /// <returns>標準出力です。</returns>
+    private static async Task<string> CollectAsync(Process process, DesktopCaptureClock? clock, CancellationToken cancellationToken = default)
+    {
         Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
+        Task ticks = clock?.RunAsync(process, null, cancellationToken) ?? Task.CompletedTask;
         try
         {
             await ProcessCompletion.WaitAsync(process, cancellationToken).ConfigureAwait(false);
@@ -106,7 +151,7 @@ public sealed class DesktopReferenceTests
                 process.Kill(true);
             }
             await ProcessCompletion.WaitAsync(process, CancellationToken.None).ConfigureAwait(false);
-            await Task.WhenAll(output, error).ConfigureAwait(false);
+            await Task.WhenAll(output, error, ticks).ConfigureAwait(false);
         }
     }
 }

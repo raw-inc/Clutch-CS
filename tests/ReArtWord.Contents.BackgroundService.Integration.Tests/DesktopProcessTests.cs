@@ -147,6 +147,12 @@ public sealed class DesktopProcessTests(Xunit.Abstractions.ITestOutputHelper out
             }
             Assert.Contains(encoders.RootElement[0].GetProperty("encoder").GetString(), supported);
             Assert.Equal(variableBitrate, encoders.RootElement[0].GetProperty("variableBitrate").GetBoolean());
+            bool paced = encoders.RootElement[0].GetProperty("pacedCapture").GetBoolean();
+            if (paced)
+            {
+                Assert.True(encoders.RootElement[0].GetProperty("desktopDuplication").GetBoolean());
+                Assert.True(30 < encoders.RootElement[0].GetProperty("framesPerSecond").GetInt32());
+            }
             Assert.True(encoders.RootElement[0].GetProperty("cursorShapes").GetBoolean());
             Assert.True(encoders.RootElement[0].GetProperty("scanCodeInput").GetBoolean());
             Assert.True(encoders.RootElement[0].GetProperty("unicodeInput").GetBoolean());
