@@ -20,6 +20,9 @@ internal sealed class SnapshotRequestSender(IDurableRepository repository, PeerC
         (request, token) => cluster.RequestClocks.PrepareAsync(request, cluster.InspectAsync, token));
     private readonly ConcurrentDictionary<string, (Guid Instance, EDerivedIdFormat Format)> formats = new(StringComparer.Ordinal);
 
+    /// <summary>復元候補を記録していない旧形式では、元の準備要求から選択内容を確認します。</summary>
+    internal SnapshotRequestDelivery Delivery => delivery;
+
     /// <summary>段階要求に生成方式を保持できる実体かを確認する読取り専用操作です。</summary>
     internal static string IdentityCapability => "snapshot.derived-identities";
 
