@@ -18,7 +18,7 @@ internal static class RepositoryCausality
     /// <summary>利用者が指定した変更だけを操作指紋に含めます。</summary>
     /// <returns>旧形式と同じ変更内容の指紋です。</returns>
     internal static string Fingerprint(IReadOnlyList<DurableMutation> mutations)
-        => ContractJson.Hash(mutations.Select(mutation => mutation with { CausalVersion = null }).ToArray());
+        => ContractJson.Hash(mutations.Select(mutation => mutation with { CausalVersion = null, AwaitAcknowledgement = false }).ToArray());
 
     /// <summary>親版を固定した共有変更へ、複製先でも同一となる因果情報を付けます。</summary>
     /// <returns>呼出元の配列を書き換えない確定候補です。</returns>

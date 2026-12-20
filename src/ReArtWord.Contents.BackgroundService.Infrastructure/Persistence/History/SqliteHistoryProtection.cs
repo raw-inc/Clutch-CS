@@ -73,8 +73,12 @@ internal static class SqliteHistoryProtection
         }
         else if (string.Equals(scope, operations, StringComparison.Ordinal))
         {
-            command.CommandText = "UPDATE history_candidates SET reviewed_hash=NULL WHERE kind='entry' AND key=$member";
-            command.Parameters.AddWithValue("$member", DurableRepository.GetAddress("cluster:replication-members", JsonSerializer.Deserialize<string[]>(key)![1]));
+            string operation = JsonSerializer.Deserialize<string[]>(key)![1];
+            command.CommandText = """
+                UPDATE history_candidates SET reviewed_hash=NULL WHERE (kind='entry' AND key=$member) OR (kind='receipt' AND key=$id)
+                """;
+            command.Parameters.AddWithValue("$id", operation);
+            command.Parameters.AddWithValue("$member", DurableRepository.GetAddress("cluster:replication-members", operation));
             command.ExecuteNonQuery();
         }
     }
