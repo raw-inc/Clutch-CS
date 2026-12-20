@@ -45,9 +45,14 @@
     "file": "Zstandard.txt"
   },
   {
-    "url": "https://raw.githubusercontent.com/ericsink/SQLitePCL.raw/v3.0.5/LICENSE.TXT",
+    "url": "https://raw.githubusercontent.com/NuGet/NuGet.Client/a15b8284a0dced747ff434cd44404ed23c8c4d3c/LICENSE.txt",
+    "sha256": "F1E3C903178E459EBD0C25D2DC65EBF11163C0A0D3AE46690943DFFD5813040E",
+    "file": "NuGet.txt"
+  },
+  {
+    "url": "https://www.apache.org/licenses/LICENSE-2.0.txt",
     "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
-    "file": "SQLitePCLRaw.txt"
+    "file": "Apache-2.0.txt"
   },
   {
     "url": "https://raw.githubusercontent.com/ericsink/SQLitePCL.raw/v3.0.5/NOTICE.TXT",
@@ -65,7 +70,7 @@
     "file": "Skia.txt"
   },
   {
-    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/8.3.1/COPYING",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/2b3631a866b3077d9d675caa4ec9010b342b5a7c/COPYING",
     "sha256": "BA8F810F2455C2F08E2D56BB49B72F37FCF68F1F4FADE38977CFD7372050AD64",
     "file": "HarfBuzz.txt"
   },
@@ -102,22 +107,14 @@
   {
     "sha256": "CFC7749B96F63BD31C3C42B5C471BF756814053E847C10F3EB003417BC523D30",
     "file": "Skia-wuffs-LICENSE.txt",
-    "url": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git/+/e3f919ccfe3ef542cfc983a82146070258fb57f8/LICENSE?format=TEXT"
+    "url": "https://skia.googlesource.com/external/github.com/google/wuffs-mirror-release-c.git/+/e3f919ccfe3ef542cfc983a82146070258fb57f8/LICENSE?format=TEXT",
+    "component": "Wuffs: Apache License 2.0"
   },
   {
-    "sha256": "E1CFCC55C325B3F78CF55DF9664ABAA066E2271DFFE8213347D9FCCDFBAC8F2C",
+    "sha256": "B7ABB4556E60A9486D5C5F37C80BDEFCA4DC6302A9B954000F746239673AC6E5",
     "file": "Skia-zlib-LICENSE.txt",
-    "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+/e432200a7931de1b0b1b50201aac8a46d9380cb2/LICENSE?format=TEXT"
-  },
-  {
-    "sha256": "3D180008E36922A4E8DAEC11C34C7AF264FED5962D07924AEA928C38E8663C94",
-    "file": "Skia-brotli-LICENSE.txt",
-    "url": "https://skia.googlesource.com/external/github.com/google/brotli.git/+/028fb5a23661f123017c060daa546b55cf4bde29/LICENSE?format=TEXT"
-  },
-  {
-    "sha256": "08C135755DD589039470F1FDBB400DAAABAAA50D0B366D19CEBFF4D22986BAA1",
-    "file": "Skia-freetype-docs-FTL-TXT.txt",
-    "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/83af801b552111e37d9466a887e1783a0fb5f196/docs/FTL.TXT?format=TEXT"
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+/e432200a7931de1b0b1b50201aac8a46d9380cb2/zlib.h?format=TEXT",
+    "component": "Skia: zlib"
   },
   {
     "file": "Roslyn-notices.txt",
@@ -126,5 +123,107 @@
     "sourceFile": "ThirdPartyNotices.rtf",
     "sourceSha256": "EF4678850E7E3AAF9297F07E5C4060D477854E545CCF8E2EF8452D65A7B2EFAF",
     "conversion": "Plain-text transcription preserving the original notice text and capitalization."
+  },
+  {
+    "file": "WindowsGpu-D3D12MemoryAllocator.txt",
+    "component": "D3D12 Memory Allocator",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator/169895d529dfce00390a20e69c2f516066fe7a3b/LICENSE.txt",
+    "sha256": "E078EE4F8C5ED0673F4D93B5318557EB8B4E0D7DBCCEF2AB45C763C7693F0F37"
+  },
+  {
+    "file": "WindowsGpu-VulkanMemoryAllocator.txt",
+    "component": "Vulkan Memory Allocator",
+    "url": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/c788c52156f3ef7bc7ab769cb03c110a53ac8fcb/LICENSE.txt",
+    "sha256": "8D70E4CF2A9941F6454DA71CD60E38484DD3E34810C824760D550E982AF6D97A"
+  },
+  {
+    "file": "WindowsGpu-VulkanMemoryAllocator-wrapper.txt",
+    "component": "Skia Vulkan memory allocator integration",
+    "url": "https://raw.githubusercontent.com/mono/skia/7dbfc07dd33181f84e0958afb7ee805c6c769f0b/third_party/vulkanmemoryallocator/LICENSE",
+    "sha256": "D27678CBA0D529E77201E2D2A053628143E986AAD8F1E77F7039AD4366C8F978"
+  },
+  {
+    "file": "WindowsGpu-Vulkan-headers.txt",
+    "component": "Skia Vulkan headers",
+    "url": "https://raw.githubusercontent.com/mono/skia/7dbfc07dd33181f84e0958afb7ee805c6c769f0b/include/third_party/vulkan/LICENSE",
+    "sha256": "E59BB5C5C6BA426A9AC4BA9FE667AD14C5166B12AA25BE8AF1D122B14FBE2E36"
+  },
+  {
+    "file": "WindowsGpu-SPIRV-Headers.txt",
+    "component": "SPIRV-Cross: spirv.hpp",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6e1fb9b09efadee38748e0fd0e6210d329087e89/LICENSES/LicenseRef-KhronosFreeUse.txt",
+    "sha256": "FBEACA472F4F70E276DD1106CA5097435967A22AD6C1D8200AEF7AD9F70AAF3F"
+  },
+  {
+    "file": "WindowsGpu-GLSL.txt",
+    "component": "SPIRV-Cross: GLSL.std.450.h",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6e1fb9b09efadee38748e0fd0e6210d329087e89/GLSL.std.450.h",
+    "sha256": "6E93AF72A86348F4D96B8B088FCB4B4C2F498D892614EAA9D80389EE155DEEED"
+  },
+  {
+    "file": "WindowsGpu-attributions.txt",
+    "component": "SPIRV-Cross and Vulkan headers",
+    "url": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6e1fb9b09efadee38748e0fd0e6210d329087e89/spirv_cross.cpp",
+    "sha256": "A55F9DCC093AA83495D62F56B75053B7C5B8B26C5C48C6435F783ADBC163665E"
+  },
+  {
+    "file": "Google-Skia-config.txt",
+    "component": "Skia third-party configuration headers",
+    "url": "https://raw.githubusercontent.com/mono/skia/7dbfc07dd33181f84e0958afb7ee805c6c769f0b/third_party/expat/LICENSE",
+    "sha256": "CCA48BACD6E7ED63F00B42A346BCC8549A460B41EFE75D93DB350FC882F54DCA"
+  },
+  {
+    "file": "Chromium.txt",
+    "component": "Chromium zlib optimizations and utilities",
+    "url": "https://raw.githubusercontent.com/chromium/chromium/05dc1be2622dea01a692a4de937537ed1bbaf521/LICENSE",
+    "sha256": "368CCA1106BE99D39ECD32A38D8305585D802A475EFFB66380B91FFC9BCF709B"
+  },
+  {
+    "file": "Angle-xxHash.txt",
+    "component": "ANGLE: xxHash",
+    "url": "https://raw.githubusercontent.com/AvaloniaUI/angle/1c89805903c1482166356d3b950d474973180e61/src/common/third_party/xxhash/LICENSE",
+    "sha256": "6FFEDBC0F7878612D2B23589F1FF2AB15633E1DF7963A5D9FC750EC5500C7E7A"
+  },
+  {
+    "file": "Angle-zlib.txt",
+    "component": "ANGLE: zlib",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/zlib/+/b80f1d1e5256ac25f6aea3f31f13d458981cb1f9/LICENSE?format=TEXT",
+    "sha256": "E32FF4E00D9D94930537635291DA39E7E612703334BF6FDE8C7F1686FE8A45A2"
+  },
+  {
+    "file": "Angle-Abseil.txt",
+    "component": "ANGLE: Abseil",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp/+/677093525ed5a2f357482681a222274866088a2c/LICENSE?format=TEXT",
+    "sha256": "C1B9DF1275E769F3DBAB000D1E457A2D4B0F28EB5DA6C77E48DC37EEBA202ED7"
+  },
+  {
+    "file": "Angle-Khronos.txt",
+    "component": "ANGLE: Khronos API headers",
+    "url": "https://raw.githubusercontent.com/AvaloniaUI/angle/1c89805903c1482166356d3b950d474973180e61/include/KHR/khrplatform.h",
+    "sha256": "B15AC530CE8D82C3F0895F5D5D10A51E5A77D11E4D808130B861337B1F536F73"
+  },
+  {
+    "file": "HarfBuzz-use.txt",
+    "component": "HarfBuzz: Microsoft Universal Shaping Engine data",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/2b3631a866b3077d9d675caa4ec9010b342b5a7c/src/ms-use/COPYING",
+    "sha256": "C2CFCCB812FE482101A8F04597DFC5A9991A6B2748266C47AC91B6A5AAE15383"
+  },
+  {
+    "file": "HarfBuzz-Unicode.txt",
+    "component": "HarfBuzz: Unicode character and emoji data",
+    "url": "https://www.unicode.org/license.txt",
+    "sha256": "E7A93B009565CFCE55919A381437AC4DB883E9DA2126FA28B91D12732BC53D96"
+  },
+  {
+    "file": "HarfBuzz-ucd.txt",
+    "component": "HarfBuzz: Unicode Character Database lookup",
+    "url": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/2b3631a866b3077d9d675caa4ec9010b342b5a7c/src/hb-ucd.cc",
+    "sha256": "0DED3B821501341970C96A390BBCE274103D0AF4672E83D614486EFAAC6C5AF4"
+  },
+  {
+    "sha256": "08C135755DD589039470F1FDBB400DAAABAAA50D0B366D19CEBFF4D22986BAA1",
+    "file": "FreeType-FTL.txt",
+    "component": "Portions of this software are copyright © 2024 The FreeType Project (www.freetype.org). All rights reserved.",
+    "url": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git/+/83af801b552111e37d9466a887e1783a0fb5f196/docs/FTL.TXT?format=TEXT"
   }
 ]

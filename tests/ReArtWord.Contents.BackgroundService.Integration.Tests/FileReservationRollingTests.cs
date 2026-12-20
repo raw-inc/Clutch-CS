@@ -85,6 +85,60 @@ public sealed class FileReservationRollingTests(ITestOutputHelper output)
         output.WriteLine(initial.DirectoryPath);
     }
 
+    /// <summary>元の Coordinator が取得の履歴を整理して再参加した後、全員の現役予約を照合します。</summary>
+    /// <returns>別のファイルは予約中も使え、元の範囲は未使用を確認してから取得できることを検証します。</returns>
+    [Fact]
+    public async Task RejoinedCoordinatorConfirmsTheOriginalLeaseAfterRetentionAsync()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        int port = CorePeer.AvailablePort();
+        CorePeer first = new(id, "a", port, true, "host-a", 10);
+        CorePeer second = new(id, "b", port, false, "host-b", 1);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
+        string root = Path.Combine(Path.GetDirectoryName(first.DirectoryPath)!, "controller");
+        Directory.CreateDirectory(root);
+        Directory.CreateDirectory(Path.Combine(first.DirectoryPath, "content"));
+        Directory.CreateDirectory(Path.Combine(second.DirectoryPath, "content"));
+        SqliteRepository repository = new(Path.Combine(root, "state.db"));
+        PeerCluster controller = new(new(id, "controller", "host-controller", "127.0.0.1", "127.255.255.255", port, 0, false, root), repository)
+        {
+            ReadinessCheck = _ => ValueTask.FromResult(true),
+        };
+
+        using ClusterFileGate gate = new(controller, repository);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable controllerLifetime = controller.ConfigureAwait(true);
+        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(4));
+        await first.StartAsync(timeout.Token).ConfigureAwait(true);
+        await second.StartAsync(timeout.Token).ConfigureAwait(true);
+        await controller.StartAsync(timeout.Token).ConfigureAwait(true);
+        await ReadyAsync(first, second, controller, timeout.Token).ConfigureAwait(true);
+        PeerInfo target = controller.GetPeers().Single(peer => peer.PeerId is "b");
+        FileFootprint footprint = new(target.PeerId, target.InstanceId, target.HostId, Path.Combine(second.DirectoryPath, "content", "reserved.txt"), true);
+        FileLeaseResult acquired = await gate.AcquireAsync(Guid.NewGuid(), [footprint], EFileConflictPolicy.Fail, timeout.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, acquired.Outcome);
+        FileLease lease = acquired.Lease!;
+        await first.StopAsync(timeout.Token).ConfigureAwait(true);
+        IDurableRepository retired = await HistoryRetentionFixture.MaintainAsync(first, "a").ConfigureAwait(true);
+        Assert.Null(await retired.ReadAsync("cluster:operations", lease.ReservationId.ToString("N"), timeout.Token).ConfigureAwait(true));
+        await first.StartAsync(timeout.Token).ConfigureAwait(true);
+        await ReadyAsync(first, second, controller, timeout.Token).ConfigureAwait(true);
+        Assert.DoesNotContain(controller.GetPeers(), peer => peer.InstanceId == lease.Coordinator.InstanceId);
+        await WriteAsync(first, second, "unrelated", timeout.Token).ConfigureAwait(true);
+        Assert.Equal("File.Overlap", (await gate.AcquireAsync(Guid.NewGuid(), [footprint], EFileConflictPolicy.Fail, timeout.Token).ConfigureAwait(true)).Reason);
+
+        // 応答を受け取れず実行を見送った所有者の記録を、定期巡回と同じ経路で確認します。
+        NodeResult execution = NodeResult.Failure("Cluster.ResponseUnconfirmed", "未確認", EOutcome.Unknown);
+        FilePhaseResult release = new(EOutcome.NotExecuted, "File.ReservationRetained");
+        NodeValue record = NodeValue.FromObject(new { lease, execution, release, reservationConfirmed = false, fileExecutionStarted = false });
+        Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(), [new("peer:controller:file-recovery",
+            lease.Id.ToString("N"), null, record)], timeout.Token).ConfigureAwait(true)).Outcome);
+        Assert.True(await gate.RecoverEndedAsync(false, timeout.Token).ConfigureAwait(true));
+        FileLeaseResult next = await gate.AcquireAsync(Guid.NewGuid(), [footprint], EFileConflictPolicy.Fail, timeout.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, next.Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await gate.ReleaseAsync(next.Lease!, timeout.Token).ConfigureAwait(true)).Outcome);
+    }
+
     /// <summary>毎回新しい操作で書込み、保存結果と実ファイルの両方を確認します。</summary>
     /// <returns>更新段階ごとの実ファイル書込みです。</returns>
     private static async Task WriteAsync(CorePeer owner, CorePeer target, string phase, CancellationToken cancellationToken = default)

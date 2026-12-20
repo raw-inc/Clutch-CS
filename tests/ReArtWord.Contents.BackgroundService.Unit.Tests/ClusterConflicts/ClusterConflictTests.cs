@@ -114,10 +114,10 @@ public sealed class ClusterConflictTests
 
     /// <summary>内容に一致する定義の保存用データを作ります。</summary>
     /// <returns>設定内容を検証できる候補です。</returns>
-    private static StoredWorkflow Stored(WorkflowDefinition definition) => new(definition, ContractJson.Hash(definition), DateTimeOffset.UtcNow, EActivationPolicy.Explicit);
+    internal static StoredWorkflow Stored(WorkflowDefinition definition) => new(definition, ContractJson.Hash(definition), DateTimeOffset.UtcNow, EActivationPolicy.Explicit);
 
     /// <summary>同じPeerへ実NodeExecutorと内容依存保護条件を登録します。</summary>
-    private sealed class ConflictRuntime : IAsyncDisposable
+    internal sealed class ConflictRuntime : IAsyncDisposable
     {
         private readonly ManualSafetyFixture fixture;
         private readonly string id;

@@ -296,8 +296,8 @@
     "selectedLicense": "Apache-2.0",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/CsvHelper-33.1.0-license.txt"
+        "label": "CsvHelper",
+        "href": "/licenses/CsvHelper.txt"
       }
     ]
   },
@@ -412,43 +412,7 @@
     ]
   },
   {
-    "name": "Microsoft.AspNetCore.Authorization",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://asp.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
     "name": "Microsoft.AspNetCore.Components",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://asp.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.AspNetCore.Components.Forms",
     "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
@@ -516,24 +480,6 @@
       {
         "label": "Third-party notices",
         "href": "/licenses/Microsoft.AspNetCore.Components-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.AspNetCore.Metadata",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://asp.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
@@ -606,42 +552,6 @@
     ]
   },
   {
-    "name": "Microsoft.Extensions.Configuration.Binder",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.CommandLine",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
     "name": "Microsoft.Extensions.Configuration.EnvironmentVariables",
     "version": "11.0.1",
     "license": "MIT",
@@ -660,43 +570,7 @@
     ]
   },
   {
-    "name": "Microsoft.Extensions.Configuration.FileExtensions",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
     "name": "Microsoft.Extensions.Configuration.Json",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Configuration.UserSecrets",
     "version": "11.0.1",
     "license": "MIT",
     "authors": "Microsoft",
@@ -750,60 +624,6 @@
     ]
   },
   {
-    "name": "Microsoft.Extensions.FileProviders.Physical",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.FileSystemGlobbing",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Hosting",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
     "name": "Microsoft.Extensions.Hosting.Systemd",
     "version": "11.0.1",
     "license": "MIT",
@@ -840,24 +660,6 @@
     ]
   },
   {
-    "name": "Microsoft.Extensions.Localization.Abstractions",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://asp.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
     "name": "Microsoft.Extensions.Logging",
     "version": "11.0.1",
     "license": "MIT",
@@ -872,132 +674,6 @@
       {
         "label": "Third-party notices",
         "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.Configuration",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.Console",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.Debug",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.EventLog",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Logging.EventSource",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Options.ConfigurationExtensions",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "Microsoft.Extensions.Validation",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://asp.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-third-party.txt"
       }
     ]
   },
@@ -1092,20 +768,6 @@
     ]
   },
   {
-    "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      }
-    ]
-  },
-  {
     "name": "Newtonsoft.Json",
     "version": "13.0.3",
     "license": "MIT",
@@ -1142,8 +804,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1156,8 +822,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1170,8 +840,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1184,8 +858,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1198,8 +876,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1212,8 +894,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1226,8 +912,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1240,8 +930,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1254,8 +948,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1268,8 +966,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1282,8 +984,12 @@
     "copyright": "© Microsoft Corporation. All rights reserved.",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/NuGet.Commands-7.9.1-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
+      },
+      {
+        "label": "NuGet",
+        "href": "/licenses/NuGet.txt"
       }
     ]
   },
@@ -1324,8 +1030,8 @@
     "copyright": "Copyright 2014-2026 SourceGear, LLC",
     "notices": [
       {
-        "label": "SQLitePCLRaw",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
       },
       {
         "label": "SQLitePCLRaw-notices",
@@ -1342,8 +1048,8 @@
     "copyright": "Copyright 2014-2025 SourceGear, LLC",
     "notices": [
       {
-        "label": "SQLitePCLRaw",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
       },
       {
         "label": "SQLitePCLRaw-notices",
@@ -1360,8 +1066,8 @@
     "copyright": "Copyright 2014-2025 SourceGear, LLC",
     "notices": [
       {
-        "label": "SQLitePCLRaw",
-        "href": "/licenses/NuGet-7.9.0-license.txt"
+        "label": "Apache-2.0",
+        "href": "/licenses/Apache-2.0.txt"
       },
       {
         "label": "SQLitePCLRaw-notices",
@@ -1379,42 +1085,6 @@
       {
         "label": "License",
         "href": "/licenses/code-editor-license.txt"
-      }
-    ]
-  },
-  {
-    "name": "System.Diagnostics.EventLog",
-    "version": "11.0.1",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "dotnet",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/Microsoft.Extensions.Configuration-11.0.1-third-party.txt"
-      }
-    ]
-  },
-  {
-    "name": "System.Security.Cryptography.Pkcs",
-    "version": "8.0.2",
-    "license": "MIT",
-    "authors": "Microsoft",
-    "project": "https://dot.net/",
-    "copyright": "© Microsoft Corporation. All rights reserved.",
-    "notices": [
-      {
-        "label": "License",
-        "href": "/licenses/Microsoft.AspNetCore.App.Runtime.win-x64-11.0.1-license.txt"
-      },
-      {
-        "label": "Third-party notices",
-        "href": "/licenses/System.Security.Cryptography.Pkcs-8.0.2-third-party.txt"
       }
     ]
   },
@@ -1463,8 +1133,8 @@
     "copyright": "Alexandre Mutel",
     "notices": [
       {
-        "label": "License",
-        "href": "/licenses/Tomlyn-2.10.1-license.txt"
+        "label": "Tomlyn",
+        "href": "/licenses/Tomlyn.txt"
       }
     ]
   },
@@ -1508,7 +1178,7 @@
       },
       {
         "label": "YamlDotNet",
-        "href": "/licenses/YamlDotNet-18.1.0-license.txt"
+        "href": "/licenses/YamlDotNet.txt"
       }
     ]
   },
@@ -1547,7 +1217,7 @@
       },
       {
         "label": "ZstdSharp",
-        "href": "/licenses/ZstdSharp.Port-0.8.8-license.txt"
+        "href": "/licenses/ZstdSharp.txt"
       }
     ]
   }

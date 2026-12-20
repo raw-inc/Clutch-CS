@@ -32,7 +32,7 @@ public sealed class ReplicationPreparationCapabilityTests
         await using PeerCluster source = LargeSynchronizationTests.Create(repository, files.Root, clusterId, "source", port, true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         await source.StartAsync(timeout.Token).ConfigureAwait(true);
-        ReplicationPreparationCapabilities capabilities = new(source);
+        ReplicationCapabilities capabilities = new(source, ReplicationPreparationPayload.Capability);
         string network = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id;
         foreach (int maximum in new[] { 1048576, 0 })
         {
@@ -63,8 +63,8 @@ public sealed class ReplicationPreparationCapabilityTests
             remote.Initialize(network);
             remote.Start();
             PeerInfo target = new("remote", instance, "remote-host", "127.0.0.1", port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-            Assert.Equal(maximum, await capabilities.MaximumBytesAsync(target, timeout.Token).ConfigureAwait(true));
-            Assert.Equal(maximum, await capabilities.MaximumBytesAsync(target, timeout.Token).ConfigureAwait(true));
+            Assert.Equal(maximum, await capabilities.LimitAsync(target, timeout.Token).ConfigureAwait(true) ?? 0);
+            Assert.Equal(maximum, await capabilities.LimitAsync(target, timeout.Token).ConfigureAwait(true) ?? 0);
 
             // 応答が届くまでの再送と、同じ実体への新しい照会を区別します。
             Assert.Single(probes.Distinct());

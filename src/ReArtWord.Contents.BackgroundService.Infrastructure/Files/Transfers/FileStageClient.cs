@@ -18,6 +18,30 @@ internal sealed class FileStageClient(PeerCluster cluster, IDurableRepository re
     /// <returns>検証応答です。</returns>
     public Task<ClusterResponse> InspectAsync(string kind, PeerInfo target, NodeValue payload, CancellationToken cancellationToken = default) => cluster.InspectAsync(new ClusterRequest(Guid.NewGuid(), kind, target.PeerId, target.InstanceId, DateTimeOffset.UtcNow.AddSeconds(30), payload), cancellationToken);
 
+    /// <summary>照会の途中で実処理が終わっても、終了確認と補償の判定には同じ応答を使います。</summary>
+    /// <returns>元の実行結果と、実ファイルへのアクセスが終わったことを確認できたかどうかです。</returns>
+    internal async Task<(NodeResult Result, bool Finished)> ExecuteTargetAsync(RemoteExecutionRequest request, bool recover, CancellationToken cancellationToken = default)
+    {
+        NodeResult? execution = null;
+        if (!recover)
+        {
+            execution = await cluster.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+            if (execution.Outcome != EOutcome.Unknown)
+            {
+                return (execution, true);
+            }
+        }
+
+        // ノードが結果不明を返して終了した場合と、応答自体が届かず実行中かもしれない場合を区別します。
+        ClusterRequest command = new(request.DeliveryId, "node.execute", request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.FromObject(request));
+        ClusterRequestStatus status = await cluster.QueryRequestAsync(command, cancellationToken).ConfigureAwait(false);
+        if (!status.Running && status.Response?.Value?.Json.Deserialize<NodeResult>() is { } saved && saved.Outcome == status.Response.Outcome)
+        {
+            return (saved, true);
+        }
+        return (execution ?? NodeResult.Failure(status.Reason ?? "File.ExecutionUnconfirmed", "元の実行結果を確認できません。", EOutcome.Unknown), false);
+    }
+
     /// <summary>固定実体と期限を記録して一度だけ要求本体を送ります。</summary>
     /// <returns>元段階の完了結果または確認不能。</returns>
     public async Task<ClusterResponse> InvokeAsync(Guid id, string kind, PeerInfo target, NodeValue payload, IReadOnlyList<PeerInfo> members, CancellationToken cancellationToken = default)

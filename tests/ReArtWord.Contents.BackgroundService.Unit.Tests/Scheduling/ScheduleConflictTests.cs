@@ -60,12 +60,87 @@ public sealed class ScheduleConflictTests
         Assert.Empty(emissions);
     }
 
+    /// <summary>起動時や予約前に保存元の Peer を待った場合も、復帰後は最新の位置から再開します。</summary>
+    /// <returns>再参加した Peer で受付済みだった回を重複通知しないことの確認です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RejoiningPeersMayAlreadyHaveAcceptedTheOccurrenceAsync(bool atReservation)
+    {
+        ScheduleCursor first = Initial();
+        ScheduleCursor waiting = first with { Outcome = EOutcome.NotExecuted, Reason = "schedule.confirmationPeersUnavailable" };
+        ScheduleCursor completed = first with { LastScheduledAt = DateTimeOffset.UnixEpoch, Count = 1 };
+        ScriptedCursor cursor = atReservation ? new([first, completed], [waiting])
+                                              : new([waiting, completed], []);
+        List<NodeEmission> emissions = [];
+        List<NodeSourceStatus> statuses = [];
+        NodeResult result = await RunAsync(cursor, emissions, statuses).ConfigureAwait(true);
+        Assert.Equal("alreadyCompleted", result.Route);
+        Assert.Contains(statuses, status => status.State == ESourceState.Unavailable && string.Equals(status.ReasonCode, waiting.Reason, StringComparison.Ordinal));
+        Assert.Equal(2, cursor.ReadCount);
+        if (atReservation)
+        {
+            Assert.Single(cursor.AdvancedVersions);
+        }
+        else
+        {
+            Assert.Empty(cursor.AdvancedVersions);
+        }
+        Assert.Empty(emissions);
+    }
+
+    /// <summary>書き込み前に履歴待ちとなった回は、同期で届いた位置を確認してから受付を判断します。</summary>
+    /// <returns>別の担当が先に受け付けた場合は再送せず、未受付の場合だけ一度通知します。</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WaitingForHistoryResumesAtSynchronizedPositionAsync(bool atReservation, bool alreadyAccepted)
+    {
+        ScheduleCursor first = Initial();
+        ScheduleCursor waiting = first with { Outcome = EOutcome.NotExecuted, Reason = "schedule.historyPending" };
+        ScheduleCursor completed = first with { Version = "accepted", LastScheduledAt = DateTimeOffset.UnixEpoch, Count = 1 };
+        ScheduleCursor next = alreadyAccepted ? completed
+                                              : first;
+        List<ScheduleCursor> advances = [];
+        if (atReservation)
+        {
+            advances.Add(waiting);
+        }
+        if (!alreadyAccepted)
+        {
+            advances.Add(completed);
+        }
+        ScheduleCursor initial = atReservation ? first
+                                               : waiting;
+        ScriptedCursor cursor = new([initial, next], advances);
+        List<NodeEmission> emissions = [];
+        List<NodeSourceStatus> statuses = [];
+        NodeResult result = await RunAsync(cursor, emissions, statuses).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, result.Outcome);
+        Assert.Contains(statuses, status => status.State == ESourceState.Unavailable && string.Equals(status.ReasonCode, waiting.Reason, StringComparison.Ordinal));
+        Assert.Equal(2, cursor.ReadCount);
+        Assert.Equal(advances.Count, cursor.AdvancedVersions.Count);
+        if (alreadyAccepted)
+        {
+            Assert.Empty(emissions);
+            Assert.Equal("alreadyCompleted", result.Route);
+        }
+        else
+        {
+            Assert.Single(emissions);
+        }
+    }
+
     /// <summary>受付中止が確定していない失敗は再実行の対象にしません。</summary>
     /// <param name="outcome">最初の予約結果です。</param>
     /// <param name="reason">再照合を許可しない理由です。</param>
     /// <returns>一回の受付要求で終了する確認です。</returns>
     [Theory]
+    [InlineData(EOutcome.Unknown, "schedule.historyPending")]
     [InlineData(EOutcome.Unknown, "Persistence.VersionConflict")]
+    [InlineData(EOutcome.Unknown, "schedule.confirmationPeersUnavailable")]
     [InlineData(EOutcome.Unknown, "Replication.RequiredAcknowledgementMissing")]
     [InlineData(EOutcome.Failed, "Persistence.OperationMismatch")]
     [InlineData(EOutcome.NotExecuted, "schedule.ownerUnavailable")]
@@ -123,6 +198,24 @@ public sealed class ScheduleConflictTests
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(1, cursor.ReadCount);
         Assert.Empty(emissions);
+    }
+
+    /// <summary>索引を確認できなかった回を再試行せず、時刻設定のエラーとは区別して通知します。</summary>
+    /// <returns>通知の有無と、開始元に返る理由です。</returns>
+    [Theory]
+    [InlineData("schedule.indexConflict")]
+    [InlineData("schedule.indexUnconfirmed")]
+    public async Task IndexFailureIsNotReportedAsATimeZoneErrorAsync(string reason)
+    {
+        ScheduleCursor first = Initial();
+        ScriptedCursor cursor = new([first], [first with { Outcome = EOutcome.Unknown, Reason = reason }]);
+        List<NodeEmission> emissions = [];
+        NodeResult result = await RunAsync(cursor, emissions, []).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Unknown, result.Outcome);
+        Assert.Equal(reason, result.ReasonCode);
+        Assert.Contains("索引", result.Message, StringComparison.Ordinal);
+        Assert.Empty(emissions);
+        Assert.Single(cursor.AdvancedVersions);
     }
 
     /// <summary>一回指定の進行がまだない確定位置です。</summary>

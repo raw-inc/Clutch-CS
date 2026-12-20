@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
@@ -20,7 +19,7 @@ public sealed class ScheduleCursorStore : ISourceScheduleStore
     public static string ScopePrefix => "execution:schedules:";
     private readonly PeerCluster cluster;
     private readonly IDurableRepository repository;
-    private readonly ReplicatedEntryConfirmation confirmation;
+    private readonly ScheduleConfirmation confirmation;
 
     /// <summary>既存の比較更新と、固定した参加者への共有確認を使用します。</summary>
     public ScheduleCursorStore(PeerCluster cluster, IDurableRepository repository)
@@ -98,16 +97,42 @@ public sealed class ScheduleCursorStore : ISourceScheduleStore
         }
         if (entry?.Value is not null)
         {
-            ScheduleProgressRecord? saved = entry.Value.Json.Deserialize<ScheduleProgressRecord>(ContractJson.Options);
+            ScheduleProgressRecord? saved = ScheduleConfirmation.ReadValue<ScheduleProgressRecord>(entry);
             if (saved is null || !string.Equals(saved.NodeId, source.Node.Id, StringComparison.Ordinal) || !string.Equals(saved.Cursor.Key, key, StringComparison.Ordinal)
-                || saved.Cursor.Count < 0 || saved.Cursor.Outcome != EOutcome.Succeeded
-                || !await confirmation.CheckAsync(entry, saved.OperationId, saved.ConfirmedPeers, local.Status == EPeerStatus.Detached, cancellationToken).ConfigureAwait(false))
+                || saved.Cursor.Count < 0 || saved.Cursor.Outcome != EOutcome.Succeeded || (saved.Cursor.Count == 0) != (saved.Cursor.LastScheduledAt is null))
+            {
+                return initial with { Outcome = EOutcome.Unknown, Reason = "schedule.cursorUnconfirmed" };
+            }
+            bool detached = local.Status == EPeerStatus.Detached;
+            ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, saved.OperationId, saved.ConfirmedPeers, detached, cancellationToken).ConfigureAwait(false);
+            if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+            {
+                return initial with { Outcome = EOutcome.NotExecuted, Reason = "schedule.historyPending" };
+            }
+            if (state == ReplicatedEntryConfirmation.EConfirmation.Expired)
+            {
+                try
+                {
+                    entry = await confirmation.RenewAsync(entry, saved.OperationId, saved.ConfirmedPeers, detached,
+                        (id, members) => NodeValue.FromObject(saved with { OperationId = id, ConfirmedPeers = members }), cancellationToken).ConfigureAwait(false);
+                }
+                catch (ScheduleStateException error) when (error.WaitingForPeers)
+                {
+                    return initial with { Outcome = EOutcome.NotExecuted, Reason = error.Reason };
+                }
+            }
+            if (entry is null || state == ReplicatedEntryConfirmation.EConfirmation.Unconfirmed)
             {
                 return initial with { Outcome = EOutcome.Unknown, Reason = "schedule.cursorUnconfirmed" };
             }
             return saved.Cursor with { Version = entry.Version };
         }
-        return await SaveAsync(source, initial with { Version = entry?.Version }, local, cancellationToken).ConfigureAwait(false);
+        if (entry is not null)
+        {
+            // 削除済みの位置を初回として扱うと、受付済みの回を重複して発生させます。
+            return initial with { Outcome = EOutcome.Unknown, Reason = "schedule.cursorUnconfirmed" };
+        }
+        return await SaveAsync(source, initial, local, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>確認した版からだけ予定位置を進めます。競合した操作で入力を再発生させません。</summary>

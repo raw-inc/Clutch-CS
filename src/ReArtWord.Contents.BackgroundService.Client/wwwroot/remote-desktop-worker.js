@@ -37,9 +37,10 @@ function draw()
     }
     try
     {
+        const before = video.presented;
         if (video.draw(audible()))
         {
-            schedule();
+            schedule(before === video.presented);
         }
     }
     catch (error)
@@ -49,11 +50,14 @@ function draw()
 }
 
 /** 重複した描画要求を次の一回にまとめます。 */
-function schedule()
+function schedule(waiting = false)
 {
-    if (!render && !closed)
+    if (!render && !closed && video.hasPending)
     {
-        render = setTimeout(draw, 8);
+        // 描画時間に固定の待ち時間を足さず、前の描画開始からの残り時間だけ待ちます。
+        // GPU や音声の待ち合わせでは、直ちに再試行するループを避けます。
+        const delay = !waiting && video.hasFrames && audible() == null ? video.nextDrawDelay : null;
+        render = setTimeout(draw, delay ?? 8);
     }
 }
 
@@ -64,7 +68,7 @@ function report()
     {
         return;
     }
-    postMessage({ type: 'stats', delay: video.delay, presented: video.presented, dropped: video.dropped,
+    postMessage({ type: 'stats', sampledAt: now(), delay: video.delay, received: video.received, presented: video.presented, coalesced: video.coalesced, dropped: video.dropped,
         hasDisplayed: video.hasDisplayed, preference: video.preference, renderer: renderer.name,
         decodeDelay: video.decodeDelay, drawCost: video.drawCost, flushes: video.flushes, replays: video.replays, lastPresented: video.lastPresented });
 }

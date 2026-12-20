@@ -14,7 +14,7 @@ internal static class JsonHistoryMaintenance
 {
     /// <summary>保持境界、期限、本文の圧縮・削除を一回の原子的保存で確定します。</summary>
     /// <returns>削除した本文数です。</returns>
-    internal static int Run(RepositoryDocument document, DataRetentionSettings policy, DateTimeOffset now, int maximum)
+    internal static int Run(RepositoryDocument document, DataRetentionSettings policy, DateTimeOffset now, int maximum, HistoryDeletionProtection protection)
     {
         RepositoryHistory history = document.History ??= new();
         JsonHistoryCheckpoints.Capture(document, policy, now);
@@ -47,7 +47,7 @@ internal static class JsonHistoryMaintenance
                 continue;
             }
             bool tooLarge = HistoryBlockCodec.MaximumBytes < HistoryBlockCodec.EstimatedBytes(row) + 2;
-            if (tooLarge && (deadline.DeleteAt is null || HistoryRetentionPolicy.Boundary(policy, now) <= deadline.DeleteAt))
+            if (tooLarge && (deadline.DeleteAt is null || HistoryRetentionPolicy.Boundary(policy, now) <= deadline.DeleteAt || protection.Required(row)))
             {
                 continue;
             }
@@ -65,6 +65,7 @@ internal static class JsonHistoryMaintenance
             {
                 DurableReceipt receipt = document.Receipts[Guid.Parse(row.Key)];
                 bool shared = HistoryReceiptScope.Shared(document, receipt);
+                ScheduleCursorEvidence.Preserve(receipt, document.Entries.GetValueOrDefault, document);
                 if (shared || receipt.Entries.Count == 0)
                 {
                     history.RetiredOperations.TryAdd(receipt.OperationId, new(receipt.OperationId, receipt.Fingerprint, shared, receipt.Outcome, receipt.Reason));
@@ -108,14 +109,14 @@ internal static class JsonHistoryMaintenance
         {
             RepositoryHistoryGuard.Merge(document, new(raw, deletedHot, default, now, RetirementFormat: 1));
         }
-        int deleted = Delete(document, policy, now, maximum);
+        int deleted = Delete(document, policy, now, maximum, protection);
         JsonHistoryCheckpoints.Maintain(history, policy, now);
         return deleted + hotRemoved;
     }
 
     /// <summary>圧縮済みの一件を検証してから削除します。</summary>
     /// <returns>今回の削除件数です。</returns>
-    private static int Delete(RepositoryDocument document, DataRetentionSettings policy, DateTimeOffset now, int maximum)
+    private static int Delete(RepositoryDocument document, DataRetentionSettings policy, DateTimeOffset now, int maximum, HistoryDeletionProtection protection)
     {
         RepositoryHistory history = document.History!;
         DateTimeOffset boundary = HistoryRetentionPolicy.Boundary(policy, now);
@@ -131,7 +132,7 @@ internal static class JsonHistoryMaintenance
                 continue;
             }
             HistoryRow row = HistoryBlockCodec.Decode(record.Data, record.Length, record.Hash).Single();
-            if (JsonHistoryEligibility.Recorded(document, row, deadline.RecordedAt, now) is null)
+            if (protection.Required(row) || JsonHistoryEligibility.Recorded(document, row, deadline.RecordedAt, now) is null)
             {
                 continue;
             }
@@ -189,6 +190,7 @@ internal static class JsonHistoryMaintenance
             bool shared = HistoryReceiptScope.Shared(document, receipt);
             if (receipt.Outcome == EOutcome.Succeeded && receipt.Entries.Count != 0)
             {
+                ScheduleCursorEvidence.Preserve(receipt, document.Entries.GetValueOrDefault, document);
                 (history.RetiredRanges ??= new()).Add(RetiredIdRange.Operation(receipt.OperationId, shared));
                 history.RetiredOperations.Remove(receipt.OperationId);
             }

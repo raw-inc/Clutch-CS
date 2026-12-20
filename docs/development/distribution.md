@@ -33,6 +33,7 @@ Clutch-CS-win-x64/
     cli/
     installer/
     LICENSE
+    THIRD-PARTY-NOTICES.txt
 ~~~
 
 配布するときは、フォルダー全体を ZIP にまとめてください。
@@ -160,7 +161,7 @@ Linux・macOS 向けの配布物は、対象と同じ OS・CPU アーキテク�
 
 ## 第三者ライブラリの表記を更新する
 
-依存パッケージを更新したら、配布先のランタイムも復元してから Web クライアントのライセンス一覧を生成してください。Windows x64 の場合は次のコマンドを実行します。
+依存パッケージを更新したら、まず配布先のランタイムを含めて復元し、ライセンスの原文を揃えてください。次は Windows x64 の例です。
 
 ~~~powershell
 dotnet restore Clutch-CS.slnx
@@ -170,6 +171,17 @@ dotnet restore src/ReArtWord.Contents.BackgroundService.ClientHost -p:RuntimeIde
 
 別の配布先やランタイムを使う場合は、ClientHost の復元時に指定する値と、`Update-OssNotices.ps1` の `-RuntimeIdentifier`、`-RuntimeVersion` を配布ビルドに揃えてください。
 
-インストーラーのライセンス一覧は配布物の作成時に `.work/third-party` に生成されます。生成された版と本文を確認し、`src/ReArtWord.Contents.BackgroundService.Installer/ThirdParty/catalog.json` に反映して、Web クライアントの一覧と一緒にコミットしてください。
+復元したパッケージには、発行時に省かれるものや、同梱するランタイムに含まれるものもあります。`New-InstallPackage.ps1` で配布物を作成し、今回生成された `.work/third-party/<ID>.json` のバージョンと本文を確認してください。インストーラーと Clutch-CS 本体の一覧は別々に記録されます。
 
-ライセンスの選択と補足通知は `installer/ThirdParty/packages.json` で管理し、インストーラーと Web クライアントに反映します。
+確認したファイルを `src/ReArtWord.Contents.BackgroundService.Installer/ThirdParty/catalog.json` に反映し、次のコマンドで Web クライアントの一覧を本体の同梱分に絞ってください。
+
+~~~powershell
+./installer/Update-OssNotices.ps1 -PublishedCatalog ./src/ReArtWord.Contents.BackgroundService.Installer/ThirdParty/catalog.json
+~~~
+
+両方の一覧と参照先の原文を一緒にコミットしてください。配布物に含まれる `files/THIRD-PARTY-NOTICES.txt` では、インストーラーと本体の両方の表記を確認できます。
+
+ライセンスの選択と補足通知は [packages.json](../../installer/ThirdParty/packages.json) で管理します。ネイティブライブラリを更新した場合は、パッケージの依存一覧だけでなく、配布先ごとのビルド設定とリンク対象も確認してください。取得しただけのソースと実際に組み込んだコードを区別し、追加の通知は [sources.json](../../installer/ThirdParty/sources.json) に出典と SHA-256 を登録してください。
+
+- Skia は [固定したソース](../../eng/native-skia/build.json) と [ビルド設定](../../eng/native-skia/Build-NativeSkia.ps1) に基づき、共通の画像処理ライブラリに加えて、Windows 版では Direct3D・Vulkan 関連、Linux 版では FreeType の表記を同梱します。
+- HarfBuzzSharp と ANGLE の依存関係は Skia とは別に確認してください。上流の通知には、複数の OS や任意の機能だけで使用されるライブラリも記載されています。通知に名前があるだけでは、特定の配布物への同梱を意味しません。

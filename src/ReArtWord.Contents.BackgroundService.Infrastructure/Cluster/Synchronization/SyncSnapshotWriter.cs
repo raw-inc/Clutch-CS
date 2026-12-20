@@ -99,6 +99,7 @@ internal static class SyncSnapshotWriter
         WriteArray(nameof(snapshot.OperationOwners), snapshot.OperationOwners, owner => SyncInventory.ReceiptBucket(owner.OperationId), (output, value) => JsonSerializer.Serialize(output, value));
         WriteArray(nameof(snapshot.CausalEntries), snapshot.CausalEntries, entry => SyncInventory.KeyBucket(entry.Scope, entry.Key), (output, value) => JsonSerializer.Serialize(output, value));
         WriteArray(nameof(snapshot.LegacyEntries), snapshot.LegacyEntries, entry => SyncInventory.KeyBucket(entry.Scope, entry.Key), (output, value) => JsonSerializer.Serialize(output, value));
+        WriteArray(nameof(snapshot.ScheduleProofs), snapshot.ScheduleProofs, proof => SyncInventory.KeyBucket(proof.Scope, proof.Key), (output, value) => JsonSerializer.Serialize(output, value));
         WriteProperty(writer, nameof(snapshot.HistoryBoundary), snapshot.HistoryBoundary);
         WriteArray(nameof(snapshot.RetiredOperations), snapshot.RetiredOperations, operation => SyncInventory.ReceiptBucket(operation.Id), (output, value) => JsonSerializer.Serialize(output, value));
         WriteProperty(writer, nameof(snapshot.ProtectedHistory), snapshot.ProtectedHistory);

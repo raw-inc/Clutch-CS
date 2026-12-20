@@ -8,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.InternalData;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -72,6 +73,59 @@ public sealed class PartitionContentTests
         Assert.Empty((await first.GetAsync<ConflictListPage>("conflicts.list")).Entries);
         Assert.Equal(EOutcome.Succeeded, (await RunAsync(first, new(Guid.NewGuid(), workflow.Id, saved.Revision, "read"))).Outcome);
         Assert.Equal(3, (await second.GetAsync<InternalDataReadResult>("internal-data.read", target)).ConfirmedValue!.Json.GetInt32());
+    }
+
+    /// <summary>親版の結果を整理した後の分断で、両方の Core が独立した設定変更を採用できます。</summary>
+    /// <returns>担当交代後も編集した二つの座標が残り、有効版で実行できることを確認します。</returns>
+    [Fact]
+    public async Task IndependentEditsRejoinAfterParentReceiptExpiresAsync()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        int port = CorePeer.AvailablePort();
+        CorePeer first = new(id, "a", port, true, "host-a", 100);
+        CorePeer second = new(id, "b", port, false, "host-b", 900);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
+        await first.StartAsync().ConfigureAwait(true);
+        await CountAsync(first, "ready", 1).ConfigureAwait(true);
+        WorkflowDefinition original = new("merge-show", "Show", [Pass("one"), Pass("two")], []);
+        WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), original, null)).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
+        IDurableRepository store = await HistoryRetentionFixture.MaintainAsync(first, "a").ConfigureAwait(true);
+        Assert.Equal("Persistence.HistoryExpired", (await store.ReadReceiptAsync(saved.OperationId).ConfigureAwait(true))?.Reason);
+        await second.StartAsync().ConfigureAwait(true);
+        await BothAsync(first, second, "ready").ConfigureAwait(true);
+        await second.StopAsync().ConfigureAwait(true);
+        await CountAsync(first, "ready", 1).ConfigureAwait(true);
+        NodeDefinition left = original.Nodes[0] with { Position = new NodePosition(10, 20) };
+        NodeDefinition right = original.Nodes[1] with { Position = new NodePosition(30, 40) };
+        WorkflowSaveResult a = await first.PostAsync<WorkflowSaveResult>("workflows.save",
+            new WorkflowSaveRequest(Guid.NewGuid(), original with { Nodes = [left, original.Nodes[1]] }, saved.Revision)).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, a.Activation.Outcome);
+        await first.StopAsync().ConfigureAwait(true);
+        await second.StartAsync().ConfigureAwait(true);
+        await CountAsync(second, "ready", 1).ConfigureAwait(true);
+        WorkflowSaveResult b = await second.PostAsync<WorkflowSaveResult>("workflows.save",
+            new WorkflowSaveRequest(Guid.NewGuid(), original with { Nodes = [original.Nodes[0], right] }, saved.Revision)).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, b.Activation.Outcome);
+        await first.StartAsync().ConfigureAwait(true);
+        await BothAsync(first, second, "ready").ConfigureAwait(true);
+        foreach (CorePeer peer in new[] { first, second })
+        {
+            string? revision = null;
+            await CorePeer.WaitAsync(async token =>
+            {
+                JsonElement status = await peer.GetAsync<JsonElement>("workflows.read", original.Id, token).ConfigureAwait(true);
+                JsonElement current = status.GetProperty("saved");
+                revision = status.GetProperty("effectiveRevision").GetString();
+                JsonElement nodes = current.GetProperty("definition").GetProperty("nodes");
+                return revision is not null && string.Equals(revision, current.GetProperty("revision").GetString(), StringComparison.Ordinal)
+                    && nodes[0].GetProperty("position").ValueKind == JsonValueKind.Object && nodes[0].GetProperty("position").GetProperty("x").GetInt32() == 10
+                    && nodes[1].GetProperty("position").ValueKind == JsonValueKind.Object && nodes[1].GetProperty("position").GetProperty("y").GetInt32() == 40;
+            }).ConfigureAwait(true);
+            Assert.Empty((await peer.GetAsync<ConflictListPage>("conflicts.list").ConfigureAwait(true)).Entries);
+            Assert.Equal(EOutcome.Succeeded, (await RunAsync(peer, new(Guid.NewGuid(), original.Id, revision, "one")).ConfigureAwait(true)).Outcome);
+        }
     }
 
     /// <summary>離脱Coreのローカル保存と実行は共有正本を変えず、明示再参加後に統合します。</summary>

@@ -26,6 +26,7 @@ public sealed class SnapshotService
     private readonly SnapshotScopeExpander scopes;
     private readonly SnapshotEditProtection protection;
     private readonly SnapshotEditorArbitration editors;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> restoring = new();
 
     /// <summary>取得・復元操作の開始と確認結果を通知する共通Hook。</summary>
     public IWorkflowEvents? Events
@@ -133,10 +134,33 @@ public sealed class SnapshotService
     /// <returns>保存した結果または明示回復結果。</returns>
     private async Task<SnapshotRestoreResult> RestoreJournaledAsync(SnapshotRestoreRequest request, bool recover, CancellationToken cancellationToken = default)
     {
+        if (!restoring.TryAdd(request.OperationId, 0))
+        {
+            return new(request.OperationId, EOutcome.Unknown, [], "Snapshot.RestoreInProgress");
+        }
+        try
+        {
+            return await RunRestoreAsync(request, recover, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            restoring.TryRemove(request.OperationId, out _);
+        }
+    }
+
+    /// <summary>同じ操作の再照会によって、先に完了した復元の結果を上書きしないようにします。</summary>
+    /// <returns>最初に保存した条件で確認した結果です。</returns>
+    private async Task<SnapshotRestoreResult> RunRestoreAsync(SnapshotRestoreRequest request, bool recover, CancellationToken cancellationToken = default)
+    {
         ConfigurationOperation? operation = await journal.ReadAsync("restore", request.OperationId, cancellationToken).ConfigureAwait(false);
         using DerivedIdentityScope identities = new(operation?.IdentityFormat ?? EDerivedIdFormat.Uuid8);
+        string operationKind = "restore";
         if (recover && operation is null)
         {
+            if (await journal.IsRetiredAsync(operationKind, request.OperationId, cancellationToken).ConfigureAwait(false))
+            {
+                return new(request.OperationId, EOutcome.Unknown, [], "Snapshot.OriginalResultExpired");
+            }
             return new SnapshotRestoreResult(request.OperationId, EOutcome.NotExecuted, [], "Snapshot.OriginalOperationMissing");
         }
         if (operation is not null)
@@ -153,15 +177,21 @@ public sealed class SnapshotService
         }
         else
         {
-            JsonElement members = JsonSerializer.SerializeToElement(cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray());
-            string operationKind = "restore";
-            if (!await journal.BeginAsync(operationKind, request.OperationId, request, members, cancellationToken).ConfigureAwait(false))
+            SnapshotRestorePlan initial = SnapshotRestorePlan.Create(request, cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray(),
+                await catalog.ListAsync(cancellationToken).ConfigureAwait(false));
+            JsonElement context = JsonSerializer.SerializeToElement(initial);
+            if (!await journal.BeginAsync(operationKind, request.OperationId, request, context, cancellationToken).ConfigureAwait(false))
             {
                 return new SnapshotRestoreResult(request.OperationId, EOutcome.Unknown, [], "Snapshot.StartUnconfirmed");
             }
             operation = await journal.ReadAsync("restore", request.OperationId, cancellationToken).ConfigureAwait(false);
         }
-        PeerInfo[] fixedMembers = operation!.Context?.Deserialize<PeerInfo[]>() ?? [];
+        SnapshotRestorePlan? plan = SnapshotRestorePlan.Read(operation?.Context, request.Selections.Count);
+        if (plan is null || recover && plan.Members.Length == 0)
+        {
+            return new(request.OperationId, EOutcome.Unknown, [], "Snapshot.OriginalSelectionUnconfirmed");
+        }
+        PeerInfo[] fixedMembers = plan.Members;
         if (recover && !fixedMembers.All(member => cluster.GetPeers().Any(peer => peer.InstanceId == member.InstanceId && PeerStatusRules.CanParticipate(peer.Status))))
         {
             return new SnapshotRestoreResult(request.OperationId, EOutcome.Unknown, [], "Snapshot.OriginalParticipantUnavailable");
@@ -175,8 +205,13 @@ public sealed class SnapshotService
         }
         await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, phase), name, DateTimeOffset.UtcNow,
             cluster.LocalPeerId, ContractJson.ToValue(new { request.OperationId, request.At, targets = request.Selections.Select(selection => selection.Target) }), CausationId: request.OperationId), CancellationToken.None).ConfigureAwait(false);
-        SnapshotRestoreResult result = await RestoreCoreAsync(request, fixedMembers, cancellationToken).ConfigureAwait(false);
-        await journal.CompleteAsync("restore", request.OperationId, result, CancellationToken.None).ConfigureAwait(false);
+        SnapshotRestoreResult result = await RestoreCoreAsync(request, plan, recover, cancellationToken).ConfigureAwait(false);
+        JsonElement? completed = null;
+        if (result.Outcome != EOutcome.Unknown)
+        {
+            completed = JsonSerializer.SerializeToElement(fixedMembers);
+        }
+        await journal.CompleteAsync("restore", request.OperationId, result, completed, CancellationToken.None).ConfigureAwait(false);
         await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, "hook.restore.completed:" + ContractJson.Hash(result)),
             "snapshot.restore.completed", DateTimeOffset.UtcNow, cluster.LocalPeerId, ContractJson.ToValue(result), CausationId: request.OperationId), CancellationToken.None).ConfigureAwait(false);
         return result;
@@ -184,7 +219,7 @@ public sealed class SnapshotService
 
     /// <summary>元操作の選択と参加集合で復元します。</summary>
     /// <returns>復元結果。</returns>
-    private async Task<SnapshotRestoreResult> RestoreCoreAsync(SnapshotRestoreRequest request, PeerInfo[] members, CancellationToken cancellationToken = default)
+    private async Task<SnapshotRestoreResult> RestoreCoreAsync(SnapshotRestoreRequest request, SnapshotRestorePlan plan, bool recover, CancellationToken cancellationToken = default)
     {
         if (request.Selections.Select(item => item.Target).Distinct().Count() != request.Selections.Count)
         {
@@ -199,47 +234,61 @@ public sealed class SnapshotService
             return new SnapshotRestoreResult(request.OperationId, EOutcome.NotExecuted, [], "Snapshot.MultipleCandidatesForScope");
         }
         Dictionary<SnapshotTarget, SnapshotTargetResult> results = request.Selections.ToDictionary(item => item.Target, item => Empty(item.Target));
-        Dictionary<SnapshotTarget, SnapshotRecord?> selected = [];
-        IReadOnlyList<SnapshotRecord> available = await catalog.ListAsync(cancellationToken).ConfigureAwait(false);
-        foreach (SnapshotSelection selection in request.Selections)
+        Dictionary<SnapshotTarget, NodeValue?> selected = [];
+        for (int index = 0; index < request.Selections.Count; index++)
         {
+            SnapshotSelection selection = request.Selections[index];
             if (selection.Excluded)
             {
                 results[selection.Target] = Empty(selection.Target) with { Warning = "Snapshot.ExplicitlyExcluded" };
                 continue;
             }
-            SnapshotRecord? snapshot = Select(selection, request.At, available);
-            if (snapshot is null && (selection.SnapshotId is not null || request.At is null))
+            NodeValue? value;
+            if (plan.Candidates is null)
             {
-                return new SnapshotRestoreResult(request.OperationId, EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.ExplicitCandidateMissing");
+                SnapshotStep? original = await plan.ReadPreparedAsync(sender.Delivery, request.OperationId, selection.Target, cancellationToken).ConfigureAwait(false);
+                if (original is null)
+                {
+                    return new(request.OperationId, EOutcome.Unknown, results.Values.ToArray(), "Snapshot.OriginalSelectionUnconfirmed");
+                }
+                value = original.Value;
             }
-            if (snapshot is not null && (!string.Equals(snapshot.Hash, ContractJson.Hash(snapshot.Value), StringComparison.Ordinal)
-                || !SnapshotNodeSelection.Covers(snapshot, selection.Target)))
+            else
             {
-                return new SnapshotRestoreResult(request.OperationId, EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.CandidateInvalid");
+                SnapshotRecord? snapshot = plan.Candidates[index];
+                if (snapshot is not null && (!string.Equals(snapshot.Hash, ContractJson.Hash(snapshot.Value), StringComparison.Ordinal)
+                    || !SnapshotNodeSelection.Covers(snapshot, selection.Target)
+                    || selection.SnapshotId is not null && !string.Equals(snapshot.Id, selection.SnapshotId, StringComparison.Ordinal)
+                    || selection.SnapshotId is null && request.At < snapshot.CapturedAt))
+                {
+                    return new(request.OperationId, recover ? EOutcome.Unknown
+                                                            : EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.CandidateInvalid");
+                }
+                value = snapshot?.Value;
             }
-            selected.Add(selection.Target, snapshot);
-            if (snapshot is null)
+            if (value is null && (selection.SnapshotId is not null || request.At is null))
+            {
+                if (recover)
+                {
+                    return new(request.OperationId, EOutcome.Unknown, results.Values.ToArray(), "Snapshot.OriginalSelectionUnconfirmed");
+                }
+                return new(request.OperationId, EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.ExplicitCandidateMissing");
+            }
+            selected.Add(selection.Target, value);
+            if (value is null)
             {
                 results[selection.Target] = Empty(selection.Target) with { Warning = "Snapshot.NoCandidateAtTime" };
             }
         }
         if (!selected.Values.Any(value => value is not null))
         {
+            if (recover)
+            {
+                return new(request.OperationId, EOutcome.Unknown, results.Values.ToArray(), "Snapshot.OriginalSelectionUnconfirmed");
+            }
             return new SnapshotRestoreResult(request.OperationId, EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.NoApplyTargets");
         }
-        return await new SnapshotRestoration(cluster, catalog, sender, endpoint, protection, editors).RestoreAsync(request.OperationId, members, selected, results, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>時点指定は対象ごとの直前を選びます。</summary>
-    /// <returns>選択候補。</returns>
-    private static SnapshotRecord? Select(SnapshotSelection selection, DateTimeOffset? at, IReadOnlyList<SnapshotRecord> available)
-    {
-        if (selection.SnapshotId is not null)
-        {
-            return available.FirstOrDefault(snapshot => string.Equals(snapshot.Id, selection.SnapshotId, StringComparison.Ordinal));
-        }
-        return available.Where(snapshot => SnapshotNodeSelection.Covers(snapshot, selection.Target) && snapshot.CapturedAt <= at).OrderByDescending(snapshot => snapshot.CapturedAt).FirstOrDefault();
+        return await new SnapshotRestoration(cluster, catalog, sender, endpoint, protection, editors).RestoreAsync(request.OperationId, plan.Members, selected, results, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>未実施の初期結果です。</summary>

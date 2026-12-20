@@ -281,6 +281,7 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
             snapshot.LegacyEntries?.Where(entry => routes.Backend(entry.Scope) == pair.Key).ToArray(), snapshot.HistoryBoundary, snapshot.RetiredOperations, snapshot.ProtectedHistory,
             snapshot.RetiredKeys?.Where(key => routes.Backend(key.Scope) == pair.Key).ToArray(), DeferredHistory: snapshot.DeferredHistory,
             DeferredSourcePeer: snapshot.DeferredSourcePeer,
+            ScheduleProofs: snapshot.ScheduleProofs?.Where(proof => proof is not null && !string.IsNullOrEmpty(proof.Scope) && routes.Backend(proof.Scope) == pair.Key).ToArray(),
             RetiredRanges: snapshot.RetiredRanges?.Where(range => range.Scope is null || routes.Backend(range.Scope) == pair.Key).ToArray())), existingOwners);
     }
 

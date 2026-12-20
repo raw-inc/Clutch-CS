@@ -9,6 +9,35 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
 /// <summary>現担当維持と分断両側の担当宣言の収束を区別します。</summary>
 public sealed class PeerCoordinatorElectionTests
 {
+    /// <summary>同時に戻った以前の参加者が担当を認識するまでは、先にReadyになった側だけで再確定しません。</summary>
+    [Fact]
+    public void ReconfirmationRequiresAgreementOfCurrentInstancesButNotAnOfflinePeer()
+    {
+        ElectionClock clock = new();
+        PeerMembership first = Create("a", clock);
+        first.SetLocal(EPeerStatus.Ready);
+        PeerInfo local = Assert.Single(first.Snapshot());
+        PeerInfo other = new("b", Guid.NewGuid(), "b", local.Address, local.Port, EPeerStatus.Syncing, 0, null, clock.GetUtcNow());
+        PeerInfo[] previous = [local, other with { InstanceId = Guid.NewGuid() }];
+        long revision = first.CoordinatorRevision;
+        Assert.True(first.Observe(new(other, "same", null, null, 1), other.Address));
+        Assert.False(first.CanReconfirm(revision, [local], previous));
+        other = other with { Status = EPeerStatus.Ready, ReadySince = clock.GetUtcNow() };
+        Assert.True(first.Observe(new(other, "same", "b", null, 2), other.Address));
+        Assert.False(first.CanReconfirm(revision, [local, other], previous));
+        Assert.True(first.Observe(new(other, "same", "a", null, 3), other.Address));
+        Assert.False(first.CanReconfirm(revision, previous, previous));
+        Assert.True(first.CanReconfirm(revision, [local, other], previous));
+        clock.Advance(TimeSpan.FromSeconds(3));
+        first.Expire();
+        Assert.False(first.CanReconfirm(revision, [local, other], previous));
+        Assert.True(first.CanReconfirm(revision, [local], previous));
+        first.SetLocal(EPeerStatus.Syncing);
+        first.SetLocal(EPeerStatus.Ready);
+        Assert.False(first.CanReconfirm(revision, [local], previous));
+        Assert.True(first.CanReconfirm(first.CoordinatorRevision, [local], previous));
+    }
+
     /// <summary>同順位の単一担当を、相手の古い参加時刻や分断履歴で退位させません。</summary>
     [Fact]
     public void SingleOwnerSurvivesEarlierFollowerAndStaleHistory()

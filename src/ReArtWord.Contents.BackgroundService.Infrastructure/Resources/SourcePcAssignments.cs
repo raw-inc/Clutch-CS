@@ -34,9 +34,11 @@ public sealed class SourcePcAssignments
     private readonly TimeProvider clock;
     private readonly Dictionary<(string Workflow, string Node), FailedAttempt> attempts = [];
 
-    // 抑制理由: 一回の確認結果を一括公開し、読取り中の旧辞書を変更しません。
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW170", Justification = "確認済み担当をVolatileで一括交換し、取得済みの旧一覧を変更しないため。")]
-    private IReadOnlyDictionary<(string Workflow, string Node), SourcePcAssignment> confirmed = new Dictionary<(string Workflow, string Node), SourcePcAssignment>();
+    private static readonly AssignmentSnapshot empty = new([]);
+    private AssignmentSnapshot snapshot = empty;
+
+    /// <summary>診断には未確定の理由も渡します。実行先の解決には確認済みの担当だけを使います。</summary>
+    public IReadOnlyCollection<SourceAssignmentCheck> Checks => Volatile.Read(ref snapshot).Entries.Values;
 
     /// <summary>通常の共有保存と、反映済みワークフローの参照元を接続します。</summary>
     public SourcePcAssignments(PeerCluster cluster, IDurableRepository repository, SourceSupervisor sources, NodeRegistry registry,
@@ -61,7 +63,7 @@ public sealed class SourcePcAssignments
     public TargetResolution? Read(string workflowId, string nodeId)
     {
         CompiledWorkflow? plan = sources.GetEffective(workflowId);
-        SourcePcAssignment? assignment = Volatile.Read(ref confirmed).GetValueOrDefault((workflowId, nodeId));
+        SourcePcAssignment? assignment = Volatile.Read(ref snapshot).Entries.GetValueOrDefault((workflowId, nodeId)).Assignment;
         if (assignment is null || plan?.FindNode(nodeId) is not { } node || !string.Equals(assignment.ChoiceRevision, ChoiceRevision(plan, node), StringComparison.Ordinal))
         {
             return null;
@@ -79,7 +81,7 @@ public sealed class SourcePcAssignments
         if (plans.Length == 0)
         {
             attempts.Clear();
-            Volatile.Write(ref confirmed, new Dictionary<(string Workflow, string Node), SourcePcAssignment>());
+            Volatile.Write(ref snapshot, empty);
             return;
         }
         HashSet<(string Workflow, string Node)> active = plans.SelectMany(plan => plan.PcSelections!.Keys.Select(node => (plan.Definition.Id, node))).ToHashSet();
@@ -99,7 +101,7 @@ public sealed class SourcePcAssignments
         string membershipContext = ContractJson.Hash(new { owner, detached, Peers = observedPeers.OrderBy(peer => peer.PeerId, StringComparer.Ordinal)
             .Select(peer => new { peer.PeerId, peer.HostId, peer.InstanceId, peer.Status, peer.Priority, peer.Address }).ToArray() });
 
-        Dictionary<(string Workflow, string Node), SourcePcAssignment> next = [];
+        Dictionary<(string Workflow, string Node), SourceAssignmentCheck> next = [];
         IReadOnlyDictionary<string, ResourceSample> samples = observations();
         foreach (CompiledWorkflow plan in plans)
         {
@@ -116,25 +118,35 @@ public sealed class SourcePcAssignments
                 }
                 try
                 {
-                    SourcePcAssignment? assignment = await ResolveAsync(plan, node, scope, members, samples, owner, detached, sharedVersion, membershipContext, cancellationToken).ConfigureAwait(false);
+                    (SourcePcAssignment? assignment, string? reason) = await ResolveAsync(plan, node, scope, members, samples, owner, detached, sharedVersion, membershipContext, cancellationToken).ConfigureAwait(false);
                     if (assignment is not null)
                     {
                         attempts.Remove((plan.Definition.Id, node.Id));
-                        next[(plan.Definition.Id, node.Id)] = assignment;
+
+                        // 再起動前の自分を指す記録は、別の PC が引き継いだ証拠にはなりません。
+                        if (assignment.Targets.Any(peer => peer.InstanceId != cluster.LocalInstanceId && string.Equals(peer.PeerId, cluster.LocalPeerId, StringComparison.Ordinal)))
+                        {
+                            reason = "source.assignmentStale";
+                        }
+                    }
+                    if (assignment is not null || reason is not null)
+                    {
+                        next[(plan.Definition.Id, node.Id)] = new(plan, node, assignment, reason);
                     }
                 }
-                catch (Exception error) when (error is IOException or System.Data.Common.DbException or JsonException or InvalidOperationException or ArgumentException)
+                catch (Exception error) when (error is IOException or InvalidDataException or System.Data.Common.DbException or JsonException or InvalidOperationException or ArgumentException)
                 {
-                    // この待受だけを未確認に戻し、他ワークフローの担当確認は継続します。
+                    // 保存先や設定値を含む例外本文は管理画面へ渡しません。
+                    next[(plan.Definition.Id, node.Id)] = new(plan, node, null, "source.assignmentCheckFailed");
                 }
             }
         }
-        Volatile.Write(ref confirmed, next);
+        Volatile.Write(ref snapshot, new(next));
     }
 
     /// <summary>既存担当を照合し、必要な場合だけCoordinatorが新しい担当を保存します。</summary>
-    /// <returns>保存確認済みの担当。確認不能の場合はnull。</returns>
-    private async Task<SourcePcAssignment?> ResolveAsync(CompiledWorkflow plan, Contracts.Workflow.NodeDefinition node, string scope, PeerInfo[] members,
+    /// <returns>確認済みの担当または未確定の理由です。新規登録直後の共有待ちに限り、どちらも null です。</returns>
+    private async Task<(SourcePcAssignment? Assignment, string? ReasonCode)> ResolveAsync(CompiledWorkflow plan, Contracts.Workflow.NodeDefinition node, string scope, PeerInfo[] members,
         IReadOnlyDictionary<string, ResourceSample> samples, bool owner, bool detached, string? sharedVersion, string membershipContext, CancellationToken cancellationToken = default){
         string revision = ChoiceRevision(plan, node);
         string readContext = ContractJson.Hash(new { revision, scope, membershipContext, node.PcExecution });
@@ -145,39 +157,59 @@ public sealed class SourcePcAssignments
             && string.Equals(previous.ReadVersion, sharedVersion, StringComparison.Ordinal) && string.Equals(previous.ReadContext, readContext, StringComparison.Ordinal))
         {
             // 保存だけでなく、待機中の同じ担当本文・競合集合・確定履歴の読取りも開始しません。
-            return null;
+            return (null, previous.ReasonCode);
         }
+        long coordinatorRevision = cluster.CoordinatorRevision;
         (DurableEntry? entry, IReadOnlyList<DurableEntry> conflicts) = await repository.ReadWithConflictsAsync(scope, node.Id, cancellationToken).ConfigureAwait(false);
         DurableEntry[] candidates = conflicts.Where(candidate => string.Equals(candidate.Key, node.Id, StringComparison.Ordinal)).ToArray();
         if (candidates.Length != 0 && (!owner || candidates.Any(candidate => candidate.Value?.Json.Deserialize<SourcePcAssignment>(ContractJson.Options) is not { } assignment
             || !string.Equals(assignment.WorkflowId, plan.Definition.Id, StringComparison.Ordinal) || !string.Equals(assignment.NodeId, node.Id, StringComparison.Ordinal))))
         {
-            Defer(attemptKey, "conflict:" + revision, sharedVersion, readContext);
-            return null;
+            return Defer(attemptKey, "conflict:" + revision, sharedVersion, readContext, "source.assignmentConflict");
         }
         SourcePcAssignment? saved = entry?.Value?.Json.Deserialize<SourcePcAssignment>(ContractJson.Options);
         bool same = candidates.Length == 0 && saved is not null && string.Equals(saved.ChoiceRevision, revision, StringComparison.Ordinal) && Valid(saved, plan.Definition.Id, node.Id);
-        if (same && !await confirmation.CheckAsync(entry!, saved!.OperationId, saved.ConfirmedPeers, detached, cancellationToken).ConfigureAwait(false))
+        bool expired = false;
+        if (same)
         {
-            Defer(attemptKey, "confirm:" + saved.OperationId.ToString("N"), sharedVersion, readContext);
-            return null;
+            ReplicatedEntryConfirmation.EConfirmation status = await confirmation.InspectAsync(entry!, saved!.OperationId, saved.ConfirmedPeers, detached, cancellationToken).ConfigureAwait(false);
+            expired = status == ReplicatedEntryConfirmation.EConfirmation.Expired;
+            if (status is ReplicatedEntryConfirmation.EConfirmation.Unconfirmed or ReplicatedEntryConfirmation.EConfirmation.HistoryPending
+                || expired && (!owner || string.IsNullOrEmpty(entry!.Version) || await repository.HasPendingWriteAsync(scope, node.Id, cancellationToken).ConfigureAwait(false)))
+            {
+                return Defer(attemptKey, "confirm:" + saved.OperationId.ToString("N"), sharedVersion, readContext,
+                    expired ? "source.assignmentExpired"
+                            : "source.assignmentUnconfirmed");
+            }
         }
-        bool usable = same && saved!.Targets.All(target => PeerStatusRules.CanParticipate(target.Status)
+
+        // 旧版で操作履歴だけが消えた担当は、負荷選択を含めて現在の設定から決め直します。
+        // 同じ PC が選ばれても旧操作は再送せず、読み取った担当の版を条件に新しい操作で確定します。
+        bool usable = same && !expired && saved!.Targets.All(target => PeerStatusRules.CanParticipate(target.Status)
             || (detached && target.InstanceId == cluster.LocalInstanceId));
         if (!owner)
         {
             if (!usable)
             {
-                Defer(attemptKey, "waiting:" + revision, sharedVersion, readContext);
+                // 受信ポートの変更時も、設定が新しい担当の記録より先に届くことがあります。
+                // 初回の配信待ちだけは通常の再照会を待ち、担当を確認できなければ通知します。
+                bool initial = previous is null && cluster.CoordinatorId is not null && IsFirstSelection(attemptKey, revision, entry, saved);
+                string? reason = initial ? null
+                                         : "source.assignmentPending";
+                return Defer(attemptKey, "waiting:" + revision, sharedVersion, readContext, reason);
             }
-            return usable ? saved
-                          : null;
+            return (saved, null);
         }
         PeerInfo[] peers = cluster.GetPeers().ToArray();
+        if (expired)
+        {
+            // 履歴の照会中にも Peer は参加・離脱します。再選択と複製先の固定には同じ時点の一覧を使います。
+            members = peers.Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+        }
         if (usable && choices.Any(UsesResource) && saved!.Targets.All(target => peers.Any(peer => peer.InstanceId == target.InstanceId
             && (PeerStatusRules.CanParticipate(peer.Status) || (detached && peer.InstanceId == cluster.LocalInstanceId)))))
         {
-            return saved;
+            return (saved, null);
         }
         TargetResolution resolved = new PcSelectionResolver(peers, samples, clock.GetUtcNow(), cluster.LocalInstanceId).Resolve(choices, node.PcExecution);
         PeerInfo[] available = resolved.Peers.Where(peer => PeerStatusRules.CanParticipate(peer.Status)
@@ -185,12 +217,13 @@ public sealed class SourcePcAssignments
         if (resolved.Error is not null || available.Length == 0)
         {
             // 停止・再参加中の観測は担当変更として保存せず、利用可能な実体を確認してから共有します。
-            Defer(attemptKey, "unavailable:" + revision, sharedVersion, readContext);
-            return null;
+            return Defer(attemptKey, "unavailable:" + revision, sharedVersion, readContext,
+                candidates.Length != 0 ? "source.assignmentConflict"
+                                       : "source.pcUnavailable");
         }
         if (usable && saved!.Targets.Select(peer => (peer.PeerId, peer.InstanceId)).ToHashSet().SetEquals(available.Select(peer => (peer.PeerId, peer.InstanceId))))
         {
-            return saved;
+            return (saved, null);
         }
         IReadOnlyList<string>? resolveVersions = null;
         if (candidates.Length != 0)
@@ -204,7 +237,11 @@ public sealed class SourcePcAssignments
         if (previous is not null && string.Equals(previous.Identity, attemptIdentity, StringComparison.Ordinal) && clock.GetElapsedTime(previous.Started) < TimeSpan.FromSeconds(previous.DelaySeconds))
         {
             attempts[attemptKey] = previous with { ReadVersion = sharedVersion, ReadContext = readContext };
-            return null;
+            return (null, previous.ReasonCode);
+        }
+        if (expired && !CanReassign(plan, members, saved!, detached, coordinatorRevision))
+        {
+            return (null, "source.assignmentExpired");
         }
         SourcePcAssignment candidate = new(Guid.NewGuid(), plan.Definition.Id, node.Id, revision, available, resolved.Selection!, members);
         DurableMutation mutation = new(scope, node.Id, entry?.Version, NodeValue.FromObject(candidate), resolveVersions);
@@ -219,14 +256,47 @@ public sealed class SourcePcAssignments
         }
         if (receipt.Outcome != EOutcome.Succeeded)
         {
-            Defer(attemptKey, attemptIdentity, sharedVersion, readContext);
+            return Defer(attemptKey, attemptIdentity, sharedVersion, readContext,
+                candidates.Length != 0 ? "source.assignmentConflict"
+                                       : "source.assignmentSaveFailed");
         }
-        return receipt.Outcome == EOutcome.Succeeded ? candidate
-                                                     : null;
+        if (expired && !CanReassign(plan, members, saved!, detached, coordinatorRevision))
+        {
+            return (null, "source.assignmentExpired");
+        }
+        return (candidate, null);
+    }
+
+    /// <summary>同じ設定のまま担当の記録を失った場合は、新しい設定の配信待ちと区別してすぐに通知します。</summary>
+    /// <returns>初めて参照する未登録のノードか、設定だけが変わり、前回確認した担当が残っている場合に限り true です。</returns>
+    private bool IsFirstSelection((string Workflow, string Node) key, string revision, DurableEntry? entry, SourcePcAssignment? saved)
+    {
+        if (!Volatile.Read(ref snapshot).Entries.TryGetValue(key, out SourceAssignmentCheck previous))
+        {
+            return entry is null;
+        }
+        return previous.ReasonCode is null && previous.Assignment is { } confirmed && saved?.OperationId == confirmed.OperationId
+            && !string.Equals(confirmed.ChoiceRevision, revision, StringComparison.Ordinal);
+    }
+
+    /// <summary>担当の照会・複製中に設定や決定権、参加実体が変わった場合は次の巡回で選び直します。</summary>
+    /// <returns>同じ参加者に対して引き続き担当を決定できるかどうかです。</returns>
+    private bool CanReassign(CompiledWorkflow plan, PeerInfo[] members, SourcePcAssignment saved, bool detached, long coordinatorRevision)
+    {
+        if (!ReferenceEquals(sources.GetEffective(plan.Definition.Id), plan))
+        {
+            return false;
+        }
+        if (detached)
+        {
+            return cluster.IsDetached && cluster.CoordinatorRevision == coordinatorRevision;
+        }
+        return saved.ConfirmedPeers is not null && 0 < saved.ConfirmedPeers.Count && cluster.CanReconfirm(coordinatorRevision, members, saved.ConfirmedPeers);
     }
 
     /// <summary>同じ条件への再確認間隔は経過時間で測ります。設定・共有状態・参加実体の変化では待たずに読取りから再確認します。</summary>
-    private void Defer((string Workflow, string Node) key, string identity, string? readVersion, string readContext)
+    /// <returns>再確認までの巡回でも同じ理由を表示します。</returns>
+    private (SourcePcAssignment? Assignment, string? ReasonCode) Defer((string Workflow, string Node) key, string identity, string? readVersion, string readContext, string? reasonCode)
     {
         FailedAttempt? previous = attempts.GetValueOrDefault(key);
         int delay = 1;
@@ -234,7 +304,8 @@ public sealed class SourcePcAssignments
         {
             delay = Math.Min(5, previous.DelaySeconds * 2);
         }
-        attempts[key] = new(identity, delay, clock.GetTimestamp(), readVersion, readContext);
+        attempts[key] = new(identity, delay, clock.GetTimestamp(), readVersion, readContext, reasonCode);
+        return (null, reasonCode);
     }
 
     /// <summary>表示位置と安全停止方針の編集では待受の担当を作り直しません。</summary>
@@ -255,6 +326,9 @@ public sealed class SourcePcAssignments
             && assignment.Targets.All(peer => peer.InstanceId != Guid.Empty && !string.IsNullOrWhiteSpace(peer.PeerId) && !string.IsNullOrWhiteSpace(peer.HostId))
             && assignment.Targets.Select(peer => peer.HostId).Distinct(StringComparer.Ordinal).Count() == assignment.Targets.Count;
 
+    /// <summary>担当とその診断を一度に公開し、巡回途中の状態を実行先の判定に使わせません。</summary>
+    private sealed record AssignmentSnapshot(Dictionary<(string Workflow, string Node), SourceAssignmentCheck> Entries);
+
     /// <summary>同じ確認条件で失敗を量産せず、設定・参加実体の変化では直ちに再確認する期限です。</summary>
-    private sealed record FailedAttempt(string Identity, int DelaySeconds, long Started, string? ReadVersion, string ReadContext);
+    private sealed record FailedAttempt(string Identity, int DelaySeconds, long Started, string? ReadVersion, string ReadContext, string? ReasonCode);
 }

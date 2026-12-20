@@ -36,7 +36,7 @@ internal sealed class DetachedWorkflowReintegration(IDurableRepository repositor
             WorkflowSaveResult? integration = null;
             if (record.Integration is not null)
             {
-                integration = await workflows.GetSaveOperationAsync(record.Integration.OperationId, cancellationToken).ConfigureAwait(false);
+                integration = await ReadIntegrationAsync(record.Integration, cancellationToken).ConfigureAwait(false);
             }
             result.Add(new(entry.Key, record.Base, record.Local, current, merge.Conflicts, record.Integration?.OperationId, integration, CanReplaceIntegration(integration)));
         }
@@ -57,7 +57,7 @@ internal sealed class DetachedWorkflowReintegration(IDurableRepository repositor
             {
                 if (state.Integration?.Shared.Outcome == EOutcome.Succeeded)
                 {
-                    await CompleteAsync(state.WorkflowId, state.Local.Revision, cancellationToken).ConfigureAwait(false);
+                    await CompleteAsync(state.WorkflowId, state.Local.Revision, state.IntegrationOperationId, cancellationToken).ConfigureAwait(false);
                 }
                 continue;
             }
@@ -119,7 +119,7 @@ internal sealed class DetachedWorkflowReintegration(IDurableRepository repositor
         }
         if (record.Integration is not null)
         {
-            WorkflowSaveResult? original = await workflows.GetSaveOperationAsync(record.Integration.OperationId, cancellationToken).ConfigureAwait(false);
+            WorkflowSaveResult? original = await ReadIntegrationAsync(record.Integration, cancellationToken).ConfigureAwait(false);
             if (!CanReplaceIntegration(original))
             {
                 return new(record.Integration.Definition, [], [], original ?? WorkflowStore.UnknownSave(record.Integration.OperationId, EOutcome.Unknown, "Detached.OriginalIntegrationUnknown"));
@@ -137,7 +137,7 @@ internal sealed class DetachedWorkflowReintegration(IDurableRepository repositor
             {
                 return Rejected("Detached.DiscardUnconfirmed");
             }
-            await CompleteAsync(request.WorkflowId, record.Local.Revision, cancellationToken).ConfigureAwait(false);
+            await CompleteAsync(request.WorkflowId, record.Local.Revision, record.Integration?.OperationId, cancellationToken).ConfigureAwait(false);
             ConfigurationPhaseResult localOnly = new(EOutcome.NotExecuted, "Detached.Discarded");
             WorkflowSaveResult discarded = new(request.OperationId, current?.Revision, [], new(EOutcome.Succeeded), localOnly, localOnly, localOnly, true);
             await journal.CompleteAsync(kind, request.OperationId, discarded, cancellationToken).ConfigureAwait(false);
@@ -163,18 +163,49 @@ internal sealed class DetachedWorkflowReintegration(IDurableRepository repositor
         WorkflowSaveResult result = await workflows.SaveAsync(save, cancellationToken).ConfigureAwait(false);
         if (result.Shared.Outcome == EOutcome.Succeeded)
         {
-            await CompleteAsync(request.WorkflowId, record.Local.Revision, cancellationToken).ConfigureAwait(false);
+            await CompleteAsync(request.WorkflowId, record.Local.Revision, save.OperationId, cancellationToken).ConfigureAwait(false);
         }
         return merged with { Save = result };
     }
 
+    /// <summary>同じ操作 ID でも別の保存要求の結果を使って保留を解除しないよう、統合候補と元の結果を照合します。</summary>
+    /// <returns>保存を開始できなかった場合は、統合要求に残った未実行の結果を返します。</returns>
+    private async Task<WorkflowSaveResult?> ReadIntegrationAsync(WorkflowSaveRequest request, CancellationToken cancellationToken = default)
+    {
+        ConfigurationOperation? save = await journal.ReadAsync("save", request.OperationId, cancellationToken).ConfigureAwait(false);
+        WorkflowSaveResult? result;
+        if (save is not null)
+        {
+            if (!string.Equals(save.Fingerprint, ContractJson.Hash(request), StringComparison.Ordinal))
+            {
+                return null;
+            }
+            result = save.Result?.Deserialize<WorkflowSaveResult>();
+        }
+        else
+        {
+            ConfigurationOperation? resolution = await journal.ReadAsync("detached.resolve", request.OperationId, cancellationToken).ConfigureAwait(false);
+            WorkflowMergeResult? merge = resolution?.Result?.Deserialize<WorkflowMergeResult>();
+            if (merge?.Candidate is null || !string.Equals(ContractJson.Hash(merge.Candidate), ContractJson.Hash(request.Definition), StringComparison.Ordinal))
+            {
+                return null;
+            }
+            result = merge.Save;
+        }
+        if (result?.OperationId != request.OperationId)
+        {
+            return null;
+        }
+        return result;
+    }
+
     /// <summary>ローカル版の明示取消・共有完了だけを記録し、元情報は消しません。</summary>
     /// <returns>ローカル状態の更新完了です。</returns>
-    private async Task CompleteAsync(string id, string revision, CancellationToken cancellationToken = default)
+    private async Task CompleteAsync(string id, string revision, Guid? integrationId, CancellationToken cancellationToken = default)
     {
         DurableEntry? entry = await repository.ReadAsync(detached.Scope, id, cancellationToken).ConfigureAwait(false);
         DetachedWorkflowRecord? record = entry?.Value?.Json.Deserialize<DetachedWorkflowRecord>();
-        if (record is null || !string.Equals(record.Local.Revision, revision, StringComparison.Ordinal))
+        if (record is null || record.Integration?.OperationId != integrationId || !string.Equals(record.Local.Revision, revision, StringComparison.Ordinal))
         {
             throw new InvalidDataException("局所版が変更されています。");
         }

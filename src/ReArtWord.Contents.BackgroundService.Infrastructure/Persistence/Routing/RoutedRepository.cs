@@ -54,21 +54,16 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
     /// <summary>業務変更と同じ単一媒体で、複製用の因果情報を固定します。</summary>
     /// <returns>媒体を跨ぐ不正な変更はそのまま通常の拒否判定へ渡します。</returns>
     public ValueTask<IReadOnlyList<DurableMutation>> StampAsync(IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
-        => new(AccessAsync(async () =>
-        {
-            EStorageBackend? backend = routes.Select(mutations.Select(mutation => mutation.Scope));
-            if (backend is null)
-            {
-                return mutations;
-            }
-            return await routes.Stores[backend.Value].StampAsync(mutations, cancellationToken).ConfigureAwait(false);
-        }, cancellationToken: cancellationToken));
+        => new(AccessAsync(() => RoutedReplication.StampAsync(routes, mutations, cancellationToken), cancellationToken: cancellationToken));
 
     /// <summary>用途割当で実際に使用するSQLiteだけを保守対象にします。</summary>
     internal SqliteRepository? HistoryStore => routes.Stores.Values.OfType<SqliteRepository>().SingleOrDefault();
 
     /// <summary>JSONへ割り当てた共有用途も同じ保持設定の対象です。</summary>
     internal Json.JsonFileRepository? JsonHistoryStore => routes.Stores.Values.OfType<Json.JsonFileRepository>().SingleOrDefault();
+
+    /// <summary>要求履歴と実行情報を別の媒体に保存する構成でも、現役の予約を確認します。</summary>
+    internal IDurableRepository FileTransactionStore => routes.Stores[routes.Backend("file:transactions")];
 
     /// <summary>選別と確定だけを既存の取込み排他へ接続し、圧縮計算中には排他を保持しません。</summary>
     /// <returns>同じ保存領域を所有して行った短い処理の結果です。</returns>
@@ -113,7 +108,7 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
 
     /// <summary>指定スコープの実保存先から読みます。</summary>
     /// <returns>元の版と値です。</returns>
-    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.ReadStore(scope, key).ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>取込み途中の確認と排他を一回だけ行い、同じ媒体の値と競合を取得します。</summary>
     /// <returns>用途に対応する保存先の項目と競合です。</returns>

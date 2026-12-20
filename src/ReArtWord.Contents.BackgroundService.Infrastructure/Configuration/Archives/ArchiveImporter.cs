@@ -11,6 +11,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Snapshot
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Observability.Logging;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 
@@ -20,11 +21,13 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Arch
 internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster cluster, WorkflowStore workflows,
     ClusterConfigurationStore operational, WorkflowLogService log)
 {
+    private readonly ArchiveProtection evidence = new(repository, cluster);
     private readonly ClusterArchiveState state = new(cluster, workflows, operational);
 
     /// <summary>各ピアの保存版と有効版を比較するため、設定のハッシュを返す照会を登録します。</summary>
     internal void Register()
     {
+        cluster.RegisterInspection(ArchiveProtection.Inspection, evidence.InspectAsync);
         cluster.RegisterInspection("archive.fingerprint", async (_, token) => new(EOutcome.Succeeded,
             NodeValue.FromObject(ClusterArchiveState.Fingerprint(await state.CaptureAsync(cancellationToken: token).ConfigureAwait(false)))));
     }
@@ -80,8 +83,7 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
             return new(id, "preflight", true, EOutcome.NotExecuted, "Archive.ParticipantsChanged");
         }
         SnapshotEditProtection protection = new(repository, cluster);
-        SnapshotEditLock[] desired = plan.Before.Workflows.Concat(plan.Incoming.Workflows).Select(item => item.Saved.Definition.Id).Distinct(StringComparer.Ordinal)
-            .Select(workflow => new SnapshotEditLock(id, workflow, null)).Append(new(id, ClusterConfigurationStore.Id, null, true)).ToArray();
+        SnapshotEditLock[] desired = ArchiveProtection.Desired(plan);
         await save(new(id, "protecting", false, EOutcome.Unknown), cancellationToken).ConfigureAwait(false);
         ConfigurationPhaseResult locked = await protection.AcquireAsync(id, desired, cancellationToken).ConfigureAwait(false);
         if (locked.Outcome != EOutcome.Succeeded)
@@ -90,10 +92,11 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
         }
         if (!string.Equals(ClusterArchiveState.Fingerprint(await state.CaptureAsync(cancellationToken: cancellationToken).ConfigureAwait(false)), ClusterArchiveState.Fingerprint(plan.Before), StringComparison.Ordinal))
         {
-            ConfigurationPhaseResult unlocked = await protection.ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
+            ArchiveStepResult[] stopped = [new("configuration", EOutcome.NotExecuted, "Archive.PreviewChanged")];
+            ConfigurationPhaseResult unlocked = await evidence.ReleaseAsync(plan, stopped, save, cancellationToken).ConfigureAwait(false);
             if (unlocked.Outcome != EOutcome.Succeeded)
             {
-                return new(id, "protecting", true, EOutcome.Unknown, unlocked.Reason);
+                return new(id, "releasing", true, EOutcome.Unknown, unlocked.Reason, Steps: stopped);
             }
             return new(id, "preflight", true, EOutcome.NotExecuted, "Archive.PreviewChanged");
         }
@@ -104,7 +107,7 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
         {
             if (receipt.Outcome != EOutcome.Unknown)
             {
-                ConfigurationPhaseResult unlocked = await protection.ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
+                ConfigurationPhaseResult unlocked = await evidence.ReleaseAsync(plan, [new("configuration", receipt.Outcome, receipt.Reason)], save, cancellationToken).ConfigureAwait(false);
                 if (unlocked.Outcome != EOutcome.Succeeded)
                 {
                     return new(id, "releasing", true, EOutcome.Unknown, unlocked.Reason, Steps: [new("configuration", receipt.Outcome, receipt.Reason)]);
@@ -117,12 +120,13 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
         {
             return new(id, "confirming", true, EOutcome.Unknown, "Archive.ActivationUnconfirmed", Steps: [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Unknown)]);
         }
-        ConfigurationPhaseResult released = await protection.ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
+
+        List<ArchiveStepResult> steps = [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Succeeded)];
+        ConfigurationPhaseResult released = await evidence.ReleaseAsync(plan, steps, save, cancellationToken).ConfigureAwait(false);
         if (released.Outcome != EOutcome.Succeeded)
         {
             return new(id, "releasing", true, EOutcome.Unknown, released.Reason, Steps: [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Succeeded)]);
         }
-        List<ArchiveStepResult> steps = [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Succeeded)];
         if (plan.Incoming.IncludesLogs)
         {
             await save(new(id, "logs", false, EOutcome.Unknown, Steps: [.. steps, new("logs", EOutcome.Unknown)]), cancellationToken).ConfigureAwait(false);
@@ -137,49 +141,103 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
 
     /// <summary>中断した復元の結果を再確認します。設定やログは再度書き込みません。</summary>
     /// <returns>再確認後の復元結果。</returns>
-    internal async Task<ArchiveOperationResult> ReconcileAsync(ArchiveImportPlan plan, ArchiveOperationResult previous, CancellationToken cancellationToken = default)
-    {
+    internal async Task<ArchiveOperationResult> ReconcileAsync(ArchiveImportPlan plan, ArchiveOperationResult previous,
+        Func<ArchiveOperationResult, CancellationToken, Task> save, CancellationToken cancellationToken = default){
         using DerivedIdentityScope identities = new(plan.IdentityFormat);
         Guid id = plan.Preview.OperationId;
-        string protecting = "protecting";
-        if (string.Equals(previous.Stage, protecting, StringComparison.Ordinal))
+        string protecting = "protecting", releasing = "releasing", logs = "logs";
+        ArchiveStepResult? saved = previous.Steps?.FirstOrDefault(step => step.Target is "configuration");
+        bool activated = previous.Steps?.Any(step => step.Target is "activation" && step.Outcome == EOutcome.Succeeded) == true;
+        if (saved?.Outcome == EOutcome.Succeeded && activated && string.Equals(previous.Stage, logs, StringComparison.Ordinal))
         {
-            DurableReceipt? reservation = await cluster.ConfirmReplicationAsync(WorkflowStore.PhaseId(id, "edit-lock"), plan.Members, cancellationToken).ConfigureAwait(false);
-            if (reservation?.Outcome == EOutcome.Succeeded)
+            return Completion(plan, previous);
+        }
+        if (string.Equals(previous.Stage, releasing, StringComparison.Ordinal) && saved is not null && saved.Outcome != EOutcome.Unknown
+            && (saved.Outcome != EOutcome.Succeeded || activated))
+        {
+            return await FinishAsync(plan, previous, saved, save, cancellationToken).ConfigureAwait(false);
+        }
+
+        bool before = string.Equals(previous.Stage, protecting, StringComparison.Ordinal);
+        Guid phase = before ? WorkflowStore.PhaseId(id, "edit-lock")
+                            : CommitId(id);
+        DurableReceipt? receipt = await cluster.ConfirmReplicationAsync(phase, plan.Members, cancellationToken).ConfigureAwait(false);
+        bool retired = receipt is null || string.Equals(receipt.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal);
+        if (retired)
+        {
+            if (!await evidence.ConfirmAsync(plan, phase, cancellationToken).ConfigureAwait(false))
             {
-                ConfigurationPhaseResult unlocked = await new SnapshotEditProtection(repository, cluster).ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
-                if (unlocked.Outcome == EOutcome.Succeeded)
-                {
-                    return new(id, "preflight", true, EOutcome.NotExecuted, "Archive.StoppedBeforeApply");
-                }
+                return Unconfirmed(previous, before);
             }
-            return previous with { Completed = true, Outcome = EOutcome.Unknown, Reason = "Archive.ProtectionUnconfirmed" };
         }
-        DurableReceipt? receipt = await cluster.ConfirmReplicationAsync(CommitId(id), plan.Members, cancellationToken).ConfigureAwait(false);
-        if (receipt is { Outcome: not EOutcome.Succeeded and not EOutcome.Unknown })
+        else if (receipt!.Outcome == EOutcome.Unknown || receipt.OperationId != phase || before && receipt.Outcome != EOutcome.Succeeded)
         {
-            ConfigurationPhaseResult unlocked = await new SnapshotEditProtection(repository, cluster).ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
-            if (unlocked.Outcome == EOutcome.Succeeded)
-            {
-                return new(id, "configuration", true, receipt.Outcome, receipt.Reason, Steps: [new("configuration", receipt.Outcome, receipt.Reason)]);
-            }
-            return previous with { Completed = true, Outcome = EOutcome.Unknown, Reason = unlocked.Reason };
+            return Unconfirmed(previous, before);
         }
-        if (receipt?.Outcome != EOutcome.Succeeded || !await ConfirmAsync(plan, cancellationToken).ConfigureAwait(false))
+
+        ArchiveStepResult configuration = new("configuration", EOutcome.Succeeded);
+        if (before)
         {
-            return previous with { Completed = true, Outcome = EOutcome.Unknown, Reason = "Archive.ConfigurationUnconfirmed" };
+            configuration = new("configuration", EOutcome.NotExecuted, "Archive.StoppedBeforeApply");
         }
-        ConfigurationPhaseResult released = await new SnapshotEditProtection(repository, cluster).ReleaseAsync(id, cancellationToken).ConfigureAwait(false);
+        else if (!retired && receipt!.Outcome != EOutcome.Succeeded)
+        {
+            configuration = new("configuration", receipt.Outcome, receipt.Reason);
+        }
+        else if (!await ConfirmAsync(plan, cancellationToken).ConfigureAwait(false))
+        {
+            return new(id, "confirming", true, EOutcome.Unknown, "Archive.ActivationUnconfirmed", Steps: [configuration, new("activation", EOutcome.Unknown)]);
+        }
+        return await FinishAsync(plan, previous, configuration, save, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>結果の根拠がないときは、どの段階の確認が必要かを残します。</summary>
+    /// <returns>保護を維持したまま再照会できる結果です。</returns>
+    private static ArchiveOperationResult Unconfirmed(ArchiveOperationResult previous, bool before)
+    {
+        string reason = before ? "Archive.ProtectionUnconfirmed"
+                               : "Archive.ConfigurationUnconfirmed";
+        return previous with { Completed = true, Outcome = EOutcome.Unknown, Reason = reason };
+    }
+
+    /// <summary>設定の処理結果を保持したまま、保護の解除だけを再開できるようにします。</summary>
+    /// <returns>未実施、反映済み、保護解除待ちを区別した結果です。</returns>
+    private async Task<ArchiveOperationResult> FinishAsync(ArchiveImportPlan plan, ArchiveOperationResult previous, ArchiveStepResult configuration,
+        Func<ArchiveOperationResult, CancellationToken, Task> save, CancellationToken cancellationToken = default){
+        List<ArchiveStepResult> steps = [configuration];
+        if (configuration.Outcome == EOutcome.Succeeded)
+        {
+            steps.Add(new("activation", EOutcome.Succeeded));
+        }
+        ConfigurationPhaseResult released = await evidence.ReleaseAsync(plan, steps, save, cancellationToken).ConfigureAwait(false);
         if (released.Outcome != EOutcome.Succeeded)
         {
-            return previous with { Completed = true, Outcome = EOutcome.Unknown, Reason = released.Reason };
+            return new(previous.OperationId, "releasing", true, EOutcome.Unknown, released.Reason, Steps: steps);
         }
-        bool logsConfirmed = !plan.Incoming.IncludesLogs || previous.Steps?.Any(step => step.Target is "logs" && step.Outcome == EOutcome.Succeeded) == true;
-        if (!logsConfirmed)
+        if (configuration.Outcome != EOutcome.Succeeded)
         {
-            return new(id, "logs", true, EOutcome.Unknown, "Archive.LogRestoreUnconfirmed", Steps: [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Succeeded), new("logs", EOutcome.Unknown)]);
+            string stage = configuration.Outcome == EOutcome.NotExecuted ? "preflight"
+                                                                         : "configuration";
+            return new(previous.OperationId, stage, true, configuration.Outcome, configuration.Reason, Steps: steps);
         }
-        return new(id, "completed", true, EOutcome.Succeeded, Steps: previous.Steps);
+        return Completion(plan, previous);
+    }
+
+    /// <summary>ログの一部だけが取り込まれた可能性があるため、設定の成功だけでログの成功を推測しません。</summary>
+    /// <returns>ログの再投入を行わずに確定できる各段階の結果です。</returns>
+    private static ArchiveOperationResult Completion(ArchiveImportPlan plan, ArchiveOperationResult previous)
+    {
+        List<ArchiveStepResult> steps = [new("configuration", EOutcome.Succeeded), new("activation", EOutcome.Succeeded)];
+        if (plan.Incoming.IncludesLogs)
+        {
+            ArchiveStepResult logs = previous.Steps?.FirstOrDefault(step => step.Target is "logs") ?? new("logs", EOutcome.NotExecuted);
+            steps.Add(logs);
+            if (logs.Outcome != EOutcome.Succeeded)
+            {
+                return new(plan.Preview.OperationId, "logs", true, EOutcome.Unknown, "Archive.LogRestoreUnconfirmed", Steps: steps);
+            }
+        }
+        return new(plan.Preview.OperationId, "completed", true, EOutcome.Succeeded, Steps: steps);
     }
 
     /// <summary>復元計画に記録した全ピアへ、設定が反映されたか確認します。</summary>
@@ -196,8 +254,13 @@ internal sealed class ArchiveImporter(IDurableRepository repository, PeerCluster
                 await operational.ReconcileAsync(timeout.Token).ConfigureAwait(false);
                 await workflows.ReconcileActivationAsync(timeout.Token).ConfigureAwait(false);
                 bool matched = true;
-                foreach (PeerInfo member in plan.Members)
+                foreach (PeerInfo original in plan.Members)
                 {
+                    PeerInfo? member = evidence.Current(original);
+                    if (member is null)
+                    {
+                        return false;
+                    }
                     ClusterResponse response = await cluster.InspectAsync(new(Guid.NewGuid(), "archive.fingerprint", member.PeerId, member.InstanceId,
                         DateTimeOffset.UtcNow.AddSeconds(3), NodeValue.Null), timeout.Token).ConfigureAwait(false);
                     matched &= response.Outcome == EOutcome.Succeeded && string.Equals(response.Value?.GetString(), expected, StringComparison.Ordinal);

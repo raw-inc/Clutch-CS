@@ -1,6 +1,7 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Files;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -11,7 +12,7 @@ using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.FilesTransactions;
 
-/// <summary>実SQLite・UDP・許可ルート内のファイルを持つ試験Peerです。</summary>
+/// <summary>実際の保存先と UDP・許可ルート内のファイルを持つ試験Peerです。</summary>
 internal sealed class FileTestPeer : IAsyncDisposable
 {
     private readonly RepositoryRuntime runtime;
@@ -31,18 +32,23 @@ internal sealed class FileTestPeer : IAsyncDisposable
         Cluster.RemoteExecutionHandler = (request, token) => Transactions.ExecuteFileAsync((IActionNode)Registry.Find(request.Node.Type)!, Context(request), token).AsTask();
     }
 
-    /// <summary>独立した保存先でWALと接続の所有期間を設定します。</summary>
+    /// <summary>既定の保存先で WAL と接続の所有期間を設定します。</summary>
+    /// <returns>終了時に保存先も解放する試験 Peer です。</returns>
+    internal static Task<FileTestPeer> CreateAsync(string clusterId, string peerId, int port, bool fresh, Func<INode, INode>? wrap = null, CancellationToken cancellationToken = default)
+        => CreateWithStorageAsync(clusterId, peerId, port, fresh, new(), wrap, cancellationToken);
+
+    /// <summary>実行用と要求履歴の保存先を指定できるようにします。</summary>
     /// <returns>終了時に保存先も解放する試験Peerです。</returns>
     // 抑制理由: 成功時は試験Peerへ所有権を渡し、構築失敗時はfinallyで解放します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "返却する試験Peerが保存先を所有し、構築失敗時だけfinallyで破棄します。")]
-    internal static async Task<FileTestPeer> CreateAsync(string clusterId, string peerId, int port, bool fresh, Func<INode, INode>? wrap = null, CancellationToken cancellationToken = default)
+    internal static async Task<FileTestPeer> CreateWithStorageAsync(string clusterId, string peerId, int port, bool fresh, PersistenceOptions options, Func<INode, INode>? wrap = null, CancellationToken cancellationToken = default)
     {
         MediaTestFiles files = new();
         RepositoryRuntime? runtime = null;
         bool transferred = false;
         try
         {
-            runtime = await RepositoryFactory.CreateRuntimeAsync(files.Root, peerId, new(), cancellationToken).ConfigureAwait(false);
+            runtime = await RepositoryFactory.CreateRuntimeAsync(files.Root, peerId, options, cancellationToken).ConfigureAwait(false);
             FileTestPeer peer = new(runtime, files, clusterId, peerId, port, fresh, wrap);
             transferred = true;
             return peer;

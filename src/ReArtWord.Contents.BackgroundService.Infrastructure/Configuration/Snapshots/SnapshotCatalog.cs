@@ -16,6 +16,10 @@ public sealed class SnapshotCatalog
     private readonly IDurableRepository repository;
     private readonly PeerCluster cluster;
 
+    /// <summary>同じ保存先で復元前の退避と復元操作の進捗を照合します。</summary>
+    /// <returns>今回の復元だけで使用する進捗記録です。</returns>
+    internal SnapshotRestoreJournal OpenRestoreJournal() => new(repository);
+
     /// <summary>通常の共有保存経路を使用します。</summary>
     public SnapshotCatalog(IDurableRepository repository, PeerCluster cluster)
     {

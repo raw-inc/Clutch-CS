@@ -189,9 +189,9 @@ public sealed class ScheduleNode : ISourceNode
                     });
                 }
                 cursor = await AdvanceCursorAsync(context, cursor, new NodeEmission(current, result), lifetime.Token).ConfigureAwait(false);
-                if (IsRejectedConflict(cursor))
+                if (CanRecheck(cursor))
                 {
-                    await WaitForCursorAsync(context, current, lifetime.Token).ConfigureAwait(false);
+                    await WaitForCursorAsync(context, current, cursor, lifetime.Token).ConfigureAwait(false);
                     refreshCursor = true;
                     continue;
                 }
@@ -249,11 +249,11 @@ public sealed class ScheduleNode : ISourceNode
             while (!context.IsStopRequested && !cancellationToken.IsCancellationRequested)
             {
                 ScheduleCursor cursor = await context.Schedule.ReadAsync(key, now, cancellationToken).ConfigureAwait(false);
-                if (!IsRejectedConflict(cursor))
+                if (!CanRecheck(cursor))
                 {
                     return cursor;
                 }
-                await WaitForCursorAsync(context, snapshot, cancellationToken).ConfigureAwait(false);
+                await WaitForCursorAsync(context, snapshot, cursor, cancellationToken).ConfigureAwait(false);
                 _ = context.BeginItem();
             }
             throw new OperationCanceledException(cancellationToken);
@@ -261,16 +261,27 @@ public sealed class ScheduleNode : ISourceNode
         return new ScheduleCursor(key, null, now);
     }
 
-    /// <summary>全参加者で受付中止を確認した版競合だけを読み直しの対象にします。</summary>
+    /// <summary>受付中止が確定した版競合と、書き込み前の参加待ち・履歴取得待ちだけを読み直します。</summary>
     /// <returns>結果不明の回を再発生させず、進行位置を再照合できるかです。</returns>
-    private static bool IsRejectedConflict(ScheduleCursor cursor)
-        => cursor.Outcome == EOutcome.Failed && string.Equals(cursor.Reason, "Persistence.VersionConflict", StringComparison.Ordinal);
+    private static bool CanRecheck(ScheduleCursor cursor)
+        => cursor is { Outcome: EOutcome.Failed, Reason: "Persistence.VersionConflict" }
+            or { Outcome: EOutcome.NotExecuted, Reason: "schedule.confirmationPeersUnavailable" or "schedule.historyPending" };
 
-    /// <summary>競合中は発火を保留し、停止要求に応答しながら再読取りを間引きます。</summary>
+    /// <summary>受付を保留した理由を通知し、停止要求に応答しながら再読取りを間引きます。</summary>
     /// <returns>有限の待機と未受付状態の通知です。</returns>
-    private static async ValueTask WaitForCursorAsync(NodeSourceContext context, NodeExecutionContext snapshot, CancellationToken cancellationToken = default)
+    private static async ValueTask WaitForCursorAsync(NodeSourceContext context, NodeExecutionContext snapshot, ScheduleCursor cursor, CancellationToken cancellationToken = default)
     {
-        await context.ReportStatusAsync(new(ESourceState.Unavailable, "schedule.cursorRetry", "時間指定の受付が競合したため、確定済みの進行位置を再確認します。"), cancellationToken).ConfigureAwait(false);
+        NodeSourceStatus status = new(ESourceState.Unavailable, "schedule.cursorRetry", "時間指定の受付が競合したため、確定済みの進行位置を再確認します。");
+        switch (cursor.Reason)
+        {
+            case "schedule.historyPending":
+                status = new(ESourceState.Unavailable, cursor.Reason, "時間指定の受付に必要な記録を同期しています。");
+                break;
+            case "schedule.confirmationPeersUnavailable":
+                status = new(ESourceState.Unavailable, cursor.Reason, "時間指定の記録を再確認するため、前回の保存に参加した Peer の復帰を待っています。");
+                break;
+        }
+        await context.ReportStatusAsync(status, cancellationToken).ConfigureAwait(false);
         await Task.Delay(TimeSpan.FromMilliseconds(250), snapshot.TimeProvider, cancellationToken).ConfigureAwait(false);
     }
 
@@ -288,5 +299,14 @@ public sealed class ScheduleNode : ISourceNode
     /// <summary>受付済みか確認できない回を、未受付として扱わないための結果です。</summary>
     /// <returns>記録の確認不能を示す結果。</returns>
     private static NodeResult CursorFailure(ScheduleCursor cursor)
-        => NodeResult.Failure(cursor.Reason ?? "schedule.cursorUnconfirmed", "時間指定の受付記録を確認できないため、新しい回を発生させません。", cursor.Outcome);
+    {
+        string message = cursor.Reason switch
+        {
+            "schedule.indexConflict" => "予定入力の索引が競合しているため、今回の入力を登録できません。",
+            "schedule.indexUnconfirmed" => "予定入力の索引を確認できないため、今回の入力は登録していません。保存先と Peer 間の同期状況を確認してください。",
+            "schedule.cursorConflict" => "前回までの受付位置が競合しているため、新しい回を発生させません。",
+            _ => "時間指定の受付記録を確認できないため、新しい回を発生させません。",
+        };
+        return NodeResult.Failure(cursor.Reason ?? "schedule.cursorUnconfirmed", message, cursor.Outcome);
+    }
 }

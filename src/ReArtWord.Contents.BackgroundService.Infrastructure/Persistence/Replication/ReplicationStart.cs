@@ -19,6 +19,14 @@ internal sealed class ReplicationStart
         Initialization = DurableMutationOwnership.Copy(initialization);
         Fingerprint = RepositoryCausality.Fingerprint(Mutations);
         InitializationFingerprint = RepositoryCausality.Fingerprint(Initialization);
+
+        // 受信側には送信元の複製台帳がありません。準備と一緒に保護を依頼し、コミット直後の中断にも備えます。
+        string members = "cluster:replication-members";
+        if (Initialization.Any(item => string.Equals(item.Scope, members, StringComparison.Ordinal)
+            && item.Value?.Json.ValueKind == System.Text.Json.JsonValueKind.Array && 1 < item.Value.Json.GetArrayLength()))
+        {
+            Mutations[0] = Mutations[0] with { AwaitAcknowledgement = true };
+        }
     }
 
     /// <summary>複製の元操作IDです。</summary>

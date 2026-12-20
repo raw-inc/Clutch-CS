@@ -26,9 +26,23 @@ internal static class DesktopEncoder
         get;
     } = ["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265"];
 
+    /// <summary>詳細設定を扱えるエンコーダだけを試行順に返します。</summary>
+    /// <returns>選択したコーデックの候補です。</returns>
+    internal static IEnumerable<string> CandidatesFor(EDesktopVideoCodec codec, DesktopVideoSettings? settings)
+    {
+        IReadOnlyList<string> candidates = codec switch
+        {
+            EDesktopVideoCodec.H264 => Candidates,
+            EDesktopVideoCodec.Vp9 => Vp9Candidates,
+            EDesktopVideoCodec.H265 => HevcCandidates,
+            _ => throw new ArgumentOutOfRangeException(nameof(codec)),
+        };
+        return candidates.Where(encoder => DesktopCodecOptions.Supports(encoder, settings));
+    }
+
     /// <summary>ユーザー設定の実行物をshellを介さず起動します。</summary>
     /// <returns>画面ごとに独立したエンコーダの起動設定です。</returns>
-    internal static ProcessStartInfo StartInfo(string executable, DesktopMonitor monitor, string encoder, int port, bool probe = false, bool duplication = true, DesktopVideoSettings? settings = null)
+    internal static ProcessStartInfo StartInfo(string executable, DesktopMonitor monitor, string encoder, int port, bool probe = false, bool duplication = true, DesktopVideoSettings? settings = null, DesktopCaptureClock? clock = null)
     {
         settings ??= DesktopVideoSettings.FromWire(0, Vp9Candidates.Contains(encoder, StringComparer.Ordinal));
         settings.Validate();
@@ -67,7 +81,8 @@ internal static class DesktopEncoder
             // DDAの次のAcquireNextFrame待ちへ入る前にGPUから読み出します。
             // 別threadのencoder/filterへD3D11 surfaceを渡すと、疎な更新でも
             // GPUの受渡しが数百ms停滞します。-vf側のhwdownloadでは遅すぎます。
-            arguments.AddRange(["-f", "lavfi", "-i", FormattableString.Invariant($"ddagrab=output_idx={index}:framerate={fps}:dup_frames={duplicateFrames}:draw_mouse={drawMouse},hwdownload,format=bgra")]);
+            string source = FormattableString.Invariant($"ddagrab=output_idx={index}:framerate={fps}:dup_frames={duplicateFrames}:draw_mouse={drawMouse},hwdownload,format=bgra");
+            arguments.AddRange(["-f", "lavfi", "-i", clock?.Pace(source, settings.FramesPerSecond) ?? source]);
             bool acceptsBgra = encoder switch { "h264_nvenc" or "h264_amf" or "hevc_nvenc" or "hevc_amf" => true, _ => false };
             if (acceptsBgra && monitor.Width % 2 == 0 && monitor.Height % 2 == 0)
             {
@@ -87,6 +102,11 @@ internal static class DesktopEncoder
             arguments.AddRange(["-vf", filters]);
         }
         arguments.AddRange(["-fps_mode", "vfr", "-c:v", encoder, "-g", gop]);
+        if (clock is not null && output is not null)
+        {
+            // 近接した別の更新を同一時刻に丸めず、静止直前の変化も RTP に渡します。
+            arguments.AddRange(["-enc_time_base", "1:90000"]);
+        }
 
         // 到着した変更frameだけを独立参照にします。静止中のframeを生成せず、
         // 疎な更新で「120枚」が数分の履歴になることを防ぎます。

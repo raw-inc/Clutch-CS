@@ -219,7 +219,13 @@ public sealed class ClusterArchiveService : IDisposable
             }
             ArchiveImportPlan plan = await workspace.ReadAsync<ArchiveImportPlan>(id, "plan.json", cancellationToken).ConfigureAwait(false)
                 ?? throw new InvalidOperationException("This operation is not an archive import.");
-            ArchiveOperationResult result = await importer.ReconcileAsync(plan, previous, cancellationToken).ConfigureAwait(false);
+            ArchiveImportRequest? request = await workspace.ReadAsync<ArchiveImportRequest>(id, "import-request.json", cancellationToken).ConfigureAwait(false);
+            if (request?.OperationId != id || previous.OperationId != id || plan.Preview.OperationId != id || plan.File.OperationId != id
+                || !string.Equals(plan.Preview.Confirmation, request.Confirmation, StringComparison.Ordinal))
+            {
+                return previous with { Outcome = EOutcome.Unknown, Reason = "Archive.OperationMismatch" };
+            }
+            ArchiveOperationResult result = await importer.ReconcileAsync(plan, previous, (value, token) => workspace.WriteAsync(id, "result.json", value, token), cancellationToken).ConfigureAwait(false);
             await workspace.WriteAsync(id, "result.json", result, cancellationToken).ConfigureAwait(false);
             return result;
         }

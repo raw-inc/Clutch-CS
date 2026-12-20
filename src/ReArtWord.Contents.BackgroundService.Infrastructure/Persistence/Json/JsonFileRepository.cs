@@ -13,6 +13,22 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 {
     private readonly string path;
 
+    /// <summary>元の要求が一致する保護だけを一回の置換で解除します。</summary>
+    /// <returns>解除済みを含む全件の確認結果です。</returns>
+    internal bool ReleaseConfirmations(IReadOnlyList<ReplicationRelease> releases, bool settlement) => Access(document =>
+    {
+        if (releases.Any(item => document.Entries.TryGetValue(item.Address(settlement), out DurableEntry? hold)
+            && (!item.Matches(hold, settlement) || document.Prepared.ContainsKey(item.Id))))
+        {
+            return false;
+        }
+        foreach (ReplicationRelease item in releases)
+        {
+            document.Entries.Remove(item.Address(settlement));
+        }
+        return true;
+    }, true);
+
     /// <summary>JSONの開始処理は既存の順序を維持します。</summary>
     /// <returns>開始前の未対応を示すnullです。</returns>
     ValueTask<ReplicationStartResult?> IReplicationTransactionStore.TryStartAsync(ReplicationStart start, CancellationToken cancellationToken)
@@ -49,8 +65,12 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 
     /// <summary>JSON本文と圧縮履歴を同じ原子的保存で保守します。</summary>
     /// <returns>削除した確定本文の件数です。</returns>
-    internal int MaintainHistory(Contracts.Retention.DataRetentionSettings policy, DateTimeOffset now, int maximum)
-        => Access(document => JsonHistoryMaintenance.Run(document, policy, now, maximum), true);
+    internal int MaintainHistory(Contracts.Retention.DataRetentionSettings policy, DateTimeOffset now, int maximum, Sqlite.SqliteRepository? runtime)
+        => Access(document => JsonHistoryMaintenance.Run(document, policy, now, maximum, new HistoryDeletionProtection(document, runtime)), true);
+
+    /// <summary>要求履歴が SQLite の場合に、実行用の JSON から復旧中の要求を読み取ります。</summary>
+    /// <returns>予約を保持している操作の要求 ID です。</returns>
+    internal HashSet<Guid> FileRequests(string peer) => Access(document => FileRequestHistory.Select(document, peer), false);
 
     /// <summary>大きい基準点本文を画面へ返さず保存状態だけを列挙します。</summary>
     /// <returns>新しい順の基準点です。</returns>

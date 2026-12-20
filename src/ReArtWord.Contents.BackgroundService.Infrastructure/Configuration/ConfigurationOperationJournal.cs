@@ -72,6 +72,11 @@ internal sealed class ConfigurationOperationJournal(IDurableRepository repositor
                                  : ConfigurationIdentityContext.Read(operation);
     }
 
+    /// <summary>開始記録が見つからない場合に、期限整理された操作を未実行と区別します。</summary>
+    /// <returns>指定した操作の保存キーがすでに整理されたかどうかです。</returns>
+    internal ValueTask<bool> IsRetiredAsync(string kind, Guid id, CancellationToken cancellationToken = default)
+        => repository.IsHistoryRetiredAsync("cluster:configuration-operations:" + kind, id.ToString("N"), cancellationToken);
+
     /// <summary>一度だけ操作開始と固定条件を保存します。</summary>
     /// <returns>開始記録を作成できたか。</returns>
     public async Task<bool> BeginAsync<T>(string kind, Guid id, T request, JsonElement? context = null, CancellationToken cancellationToken = default)
@@ -84,7 +89,12 @@ internal sealed class ConfigurationOperationJournal(IDurableRepository repositor
 
     /// <summary>操作の既知結果を開始記録と同じ項目へ保存します。</summary>
     /// <returns>記録完了。</returns>
-    public async Task CompleteAsync<T>(string kind, Guid id, T result, CancellationToken cancellationToken = default)
+    public Task CompleteAsync<T>(string kind, Guid id, T result, CancellationToken cancellationToken = default)
+        => CompleteAsync(kind, id, result, null, cancellationToken);
+
+    /// <summary>確定後に不要になる作業用の本文を、結果を保存する取引で取り除きます。</summary>
+    /// <returns>完了時の固定条件と結果の保存です。固定条件の指定がない場合は開始時の記録を維持します。</returns>
+    internal async Task CompleteAsync<T>(string kind, Guid id, T result, JsonElement? completedContext, CancellationToken cancellationToken = default)
     {
         string scope = "cluster:configuration-operations:" + kind;
         DurableEntry? entry = await repository.ReadAsync(scope, id.ToString("N"), cancellationToken).ConfigureAwait(false);
@@ -92,6 +102,10 @@ internal sealed class ConfigurationOperationJournal(IDurableRepository repositor
         if (operation is null)
         {
             throw new InvalidDataException("操作の開始記録がありません。");
+        }
+        if (completedContext.HasValue)
+        {
+            operation = operation with { Context = ConfigurationIdentityContext.Write(completedContext, ConfigurationIdentityContext.Read(operation).IdentityFormat) };
         }
         DurableReceipt receipt = await repository.ApplyBatchAsync(OperationIdentity.Create(shared: false), [new DurableMutation(scope, id.ToString("N"), entry!.Version, NodeValue.FromObject(operation with { Result = JsonSerializer.SerializeToElement(result) }))], cancellationToken).ConfigureAwait(false);
         if (receipt.Outcome != EOutcome.Succeeded)

@@ -1,0 +1,24 @@
+@if (Problems.Count > 0)
+{
+    <section class="section" aria-labelledby="pending-listeners">
+        <div class="section-heading">
+            <h2 id="pending-listeners"><UiIcon Name="warning" />@Ui["Auto-start on · Listening not confirmed"]</h2>
+            <span>Peer · @PeerId</span>
+        </div>
+        <div class="table-wrap">
+            <table class="record-table">
+                <thead><tr><th>Workflow ID</th><th>Node ID</th><th>@Ui["Reason"]</th></tr></thead>
+                <tbody>
+                    @foreach (var problem in Problems)
+                    {
+                        <tr @key="(problem.WorkflowId, problem.NodeId)">
+                            <td data-field="Workflow ID"><a href="@("/editor?workflow=" + Uri.EscapeDataString(problem.WorkflowId))">@problem.WorkflowId</a></td>
+                            <td data-field="Node ID">@problem.NodeId</td>
+                            <td data-field='@Ui["Reason"]'>@Ui[problem.ReasonCode]<div class="small muted mono">@problem.ReasonCode</div></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}

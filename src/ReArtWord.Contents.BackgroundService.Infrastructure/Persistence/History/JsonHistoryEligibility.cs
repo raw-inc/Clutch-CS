@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
@@ -25,7 +26,9 @@ internal static class JsonHistoryEligibility
         if (string.Equals(row.Kind, receiptKind, StringComparison.Ordinal))
         {
             DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
-            if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome) || document.Prepared.ContainsKey(receipt.OperationId))
+            if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome) || document.Prepared.ContainsKey(receipt.OperationId)
+                || Replication.ReplicationHold.Required(document, receipt.OperationId)
+                || CurrentOperationHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address)))
             {
                 return null;
             }
@@ -69,7 +72,8 @@ internal static class JsonHistoryEligibility
         }
         if (string.Equals(entry.Scope, replication, StringComparison.Ordinal))
         {
-            return value.Deserialize<DurableReceipt>()?.Outcome == EOutcome.Unknown;
+            DurableReceipt? receipt = value.Deserialize<DurableReceipt>();
+            return receipt?.Outcome == EOutcome.Unknown || CurrentOperationHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address));
         }
         if (RetainedHistoryEligibility.StateInProgress(entry, category) is { } running)
         {
@@ -82,11 +86,13 @@ internal static class JsonHistoryEligibility
             {
                 return true;
             }
-            SnapshotRecord? newest = document.Entries.Values.Where(candidate => string.Equals(candidate.Scope, entry.Scope, StringComparison.Ordinal) && candidate.Value is not null)
+            IEnumerable<SnapshotRecord> candidates = document.Entries.Values.Where(candidate => string.Equals(candidate.Scope, entry.Scope, StringComparison.Ordinal) && candidate.Value is not null)
                 .Select(candidate => candidate.Value!.Json.Deserialize<SnapshotRecord>()).Where(candidate => candidate is not null && candidate.Kind == snapshot.Kind
                     && string.Equals(candidate.TargetId, snapshot.TargetId, StringComparison.Ordinal))
-                .OrderByDescending(candidate => candidate!.CapturedAt).ThenByDescending(candidate => candidate!.Id, StringComparer.Ordinal).FirstOrDefault();
-            return string.Equals(newest?.Id, snapshot.Id, StringComparison.Ordinal);
+                .OfType<SnapshotRecord>().OrderByDescending(candidate => candidate.CapturedAt).ThenByDescending(candidate => candidate.Id, StringComparer.Ordinal);
+            return string.Equals(candidates.FirstOrDefault()?.Id, snapshot.Id, StringComparison.Ordinal)
+                || entry.Scope is "snapshots" && string.Equals(snapshot.TargetId, ClusterConfigurationStore.Id, StringComparison.Ordinal)
+                    && OperationalSnapshotEvidence.Select(document.Entries.GetValueOrDefault, candidates).Contains(snapshot.Id, StringComparer.Ordinal);
         }
         if (category == ERetentionCategory.WorkflowVersions)
         {

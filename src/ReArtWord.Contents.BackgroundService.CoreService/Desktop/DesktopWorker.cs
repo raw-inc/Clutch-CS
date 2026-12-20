@@ -176,7 +176,8 @@ internal static class DesktopWorker
                 {
                     encoders[monitor.Id] ??= await DesktopVideo.SelectEncoderAsync(executable, monitor, (EDesktopVideoCodec)codec, settings, lifetime.Token).ConfigureAwait(false);
                 }
-                byte[] status = JsonSerializer.SerializeToUtf8Bytes(active.Select(monitor => new { monitor.Id, Encoder = encoders[monitor.Id]!.Name, DesktopDuplication = encoders[monitor.Id]!.Duplication, Codec = codec, Selection = selection, Heartbeat = heartbeatRequested,
+                byte[] status = JsonSerializer.SerializeToUtf8Bytes(active.Select(monitor => new { monitor.Id, Encoder = encoders[monitor.Id]!.Name, DesktopDuplication = encoders[monitor.Id]!.Duplication,
+                    PacedCapture = encoders[monitor.Id]!.Paced, Codec = codec, Selection = selection, Heartbeat = heartbeatRequested,
                     settings.FramesPerSecond, MaximumBitrateKbps = settings.CodecDetails?.Quality is null ? settings.MaximumBitrateKbps
                                                                                                           : (int?)null,
                     settings.HideCursor, settings.CodecDetails, settings.VariableBitrate, EffectiveKeyFrameInterval = DesktopCodecOptions.KeyFrameLimit(settings), ScanCodeInput = true, UnicodeInput = true, CursorVisibility = true, CursorShapes = true, AdministratorInput = Windows.WindowsInteractiveIdentity.IsAdministrator() }), ContractJson.Options);

@@ -7,6 +7,12 @@ using ReArtWord.Contents.BackgroundService.Contracts.Files.Transactions;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
+using ReArtWord.Contents.BackgroundService.Contracts.Retention;
+using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
+using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.FilesTransactions;
@@ -14,6 +20,73 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.FilesTransactions;
 /// <summary>次のファイル操作がなくても終了済み予約を回収し、無関係な履歴を読まないことを検証します。</summary>
 public sealed class FileReservationMaintenanceTests
 {
+    /// <summary>システム時計を変えず、通常の保守処理で取得履歴を圧縮・期限削除します。</summary>
+    /// <returns>保持期間経過後の状態です。</returns>
+    internal static async Task RetireAsync(IDurableRepository store)
+    {
+        using HistoryArchiveService archive = new(store);
+        DataRetentionSettings policy = new(7, 30);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        foreach (int day in new[] { 0, 9, 32 })
+        {
+            for (int pass = 0; pass < 10; pass++)
+            {
+                await archive.MaintainAsync(new(), policy, now.AddDays(day)).ConfigureAwait(true);
+            }
+        }
+    }
+
+    /// <summary>全対象の取得確認前に中断した場合、復旧のためだけに新しい退避や実行を始めません。</summary>
+    /// <returns>未着手の場合だけ解放し、途中の段階が不明なら予約を残すことを確認します。</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RecoverFixedReservationWithoutStartingCaptureAsync(bool unused)
+    {
+        FileTestPeer peer = await FileTestPeer.CreateAsync(Guid.NewGuid().ToString("N"), "one", LargeSynchronizationTests.Port(), true).ConfigureAwait(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        await peer.Cluster.StartAsync().ConfigureAwait(true);
+        PeerInfo member = Assert.Single(peer.Cluster.GetPeers());
+        string path = Path.Combine(peer.Root, "example.txt");
+        RemoteExecutionRequest target = new(Guid.NewGuid(), Guid.NewGuid(), "demo", "revision",
+            new("write", "file.upsert", JsonSerializer.SerializeToElement(new { path, failurePolicy = "rollbackAll" })),
+            new Dictionary<string, NodeValue> { ["value"] = NodeValue.FromObject("after") }, member.PeerId, member.InstanceId, DateTimeOffset.UtcNow.AddMinutes(1));
+        FileTransactionRequest request = new(Guid.NewGuid(), [target]);
+        FileLease lease = new(request.OperationId, member.PeerId, member.InstanceId, member, [member],
+            [new(member.PeerId, member.InstanceId, member.HostId, path, true)], ReservationId: Guid.NewGuid(), AdmissionExpiresAt: target.ExpiresAt);
+        ClusterRequest acquire = new(lease.ReservationId, "file.gate.acquire", member.PeerId, member.InstanceId, lease.AdmissionExpiresAt, NodeValue.FromObject(lease));
+        ClusterResponse response = await peer.Cluster.RequestAsync(acquire).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, (await RemoteNodeCompletion.ConfirmAsync(peer.Cluster, acquire, response).ConfigureAwait(true)).Outcome);
+        NodeResult execution = NodeResult.Failure("File.NotStarted", "未実行", EOutcome.NotExecuted);
+        FilePhaseResult preparation = new(EOutcome.NotExecuted);
+        if (!unused)
+        {
+            preparation = new(EOutcome.Unknown);
+        }
+        FileTargetTransactionResult stage = new(member.PeerId, member.InstanceId, target.Id, execution, preparation, new(EOutcome.NotExecuted), new(EOutcome.NotExecuted));
+        FileTransactionOperation operation = new(ContractJson.Hash(request), request, [member], member.PeerId, member.InstanceId, lease,
+            new(request.OperationId, EOutcome.Unknown, [stage], Reservation: lease));
+        FileTransactionJournal journal = new(peer.Repository, peer.Cluster);
+        await journal.BeginAsync(operation).ConfigureAwait(true);
+        await RetireAsync(peer.Repository).ConfigureAwait(true);
+        FileTransactionResult result = (await peer.Transactions.RecoverAsync(request.OperationId).ConfigureAwait(true))!;
+        Assert.False(File.Exists(path));
+        Assert.Null(await peer.Repository.ReadAsync("peer:one:file-prepared", target.Id.ToString("N")).ConfigureAwait(true));
+        Assert.Empty(await peer.Repository.ListAsync("file:requests").ConfigureAwait(true));
+        FileReservationLedger ledger = await FileReservationLedger.ReadAsync(peer.Repository, "file:reservations").ConfigureAwait(true);
+        if (unused)
+        {
+            Assert.Equal(EOutcome.NotExecuted, result.Outcome);
+            Assert.Equal(EOutcome.Succeeded, result.ReservationRelease!.Outcome);
+            Assert.Empty(ledger.Active);
+        }
+        else
+        {
+            Assert.Equal(EOutcome.Unknown, result.Outcome);
+            Assert.Single(ledger.Active);
+        }
+    }
+
     /// <summary>同じパスへの再実行を必要とせず、実アクセスの終了証拠だけで解放します。</summary>
     /// <returns>元の不明結果を維持し、未完了と別所有者の予約を残すことを確認します。</returns>
     [Theory]

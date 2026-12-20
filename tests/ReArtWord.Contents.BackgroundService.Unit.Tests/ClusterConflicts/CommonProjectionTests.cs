@@ -31,36 +31,47 @@ public sealed class CommonProjectionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ConfirmedEffectiveAndSafeProjectionHaveDifferentAdmission(bool activate)
+    public Task ConfirmedEffectiveAndSafeProjectionHaveDifferentAdmission(bool activate) => VerifyProjectionAsync(activate, false);
+
+    /// <summary>競合中に操作履歴を整理しても、ファイル操作には統合済みの方針が適用されます。</summary>
+    /// <returns>タイムゾーンだけを保留し、保存しただけの変更も有効化しないことを確認します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ProjectionSurvivesReceiptRetirementAsync(bool activate) => VerifyProjectionAsync(activate, true);
+
+    /// <summary>有効化の有無と、再参加後の履歴保守を組み合わせて比較します。</summary>
+    /// <returns>元の設定と非競合項目を使った実行可否の判定です。</returns>
+    private static async Task VerifyProjectionAsync(bool activate, bool retire)
     {
         ManualSafetyFixture fixture = new();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
-        await fixture.StartAsync("a", true);
+        await fixture.StartAsync("a", true).ConfigureAwait(true);
         using ClusterConfigurationStore first = new(fixture.Repositories["a"], fixture.Peers["a"]);
         ClusterOperationalSettings initial = new("UTC", EFileConflictPolicy.Fail, EFileInternalFailurePolicy.Keep, new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal));
-        Assert.Equal(EOutcome.Succeeded, (await first.InitializeAsync(initial, true)).Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await first.InitializeAsync(initial, true).ConfigureAwait(true)).Outcome);
 
         // 共通の起点を確定してから参加させ、初期化と参加時同期を競合させません。
-        await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2));
-        await fixture.StopAsync("b");
+        await fixture.StartAsync("b").ConfigureAwait(true);
+        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2)).ConfigureAwait(true);
+        await fixture.StopAsync("b").ConfigureAwait(true);
         using UdpClient probe = new(new IPEndPoint(IPAddress.Loopback, 0));
         int partition = ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
         probe.Close();
-        await fixture.StartAsync("b", networkPort: partition);
+        await fixture.StartAsync("b", networkPort: partition).ConfigureAwait(true);
         using ClusterConfigurationStore second = new(fixture.Repositories["b"], fixture.Peers["b"]);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 1));
-        await second.InitializeAsync(initial, false);
+        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 1)).ConfigureAwait(true);
+        await second.InitializeAsync(initial, false).ConfigureAwait(true);
         EActivationPolicy policy = EActivationPolicy.Explicit;
         if (activate)
         {
             policy = EActivationPolicy.Auto;
         }
         string baseline = first.Capture()!.Revision;
-        Assert.Equal(EOutcome.Succeeded, (await first.SaveAsync(new(Guid.NewGuid(), initial with { TimeZoneId = "Asia/Tokyo" }, baseline, policy))).Shared.Outcome);
-        Assert.Equal(EOutcome.Succeeded, (await second.SaveAsync(new(Guid.NewGuid(), initial with { TimeZoneId = "Asia/Shanghai", FileConflictPolicy = EFileConflictPolicy.Wait }, baseline, policy))).Shared.Outcome);
-        await fixture.StopAsync("b");
-        await fixture.StartAsync("b");
+        Assert.Equal(EOutcome.Succeeded, (await first.SaveAsync(new(Guid.NewGuid(), initial with { TimeZoneId = "Asia/Tokyo" }, baseline, policy)).ConfigureAwait(true)).Shared.Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await second.SaveAsync(new(Guid.NewGuid(), initial with { TimeZoneId = "Asia/Shanghai", FileConflictPolicy = EFileConflictPolicy.Wait }, baseline, policy)).ConfigureAwait(true)).Shared.Outcome);
+        await fixture.StopAsync("b").ConfigureAwait(true);
+        await fixture.StartAsync("b").ConfigureAwait(true);
         using ClusterConfigurationStore returned = new(fixture.Repositories["b"], fixture.Peers["b"]);
         string root = Path.GetTempPath();
         NodeRegistry registry = new([new ConditionNode(), .. FileSystemNodeRegistration.Create(new FileSystemOptions([root]))]);
@@ -68,9 +79,18 @@ public sealed class CommonProjectionTests
         using ClusterConflictService remote = new(fixture.Repositories["b"], fixture.Peers["b"], new WorkflowStore(fixture.Repositories["b"], fixture.Peers["b"], new WorkflowCompiler(registry)), returned, registry);
         fixture.Peers["a"].SetConflictReadinessCheck(conflicts.PrepareAsync);
         fixture.Peers["b"].SetConflictReadinessCheck(remote.PrepareAsync);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Degraded) == 2));
-        await conflicts.RefreshAsync();
-        Assert.Equal(ELocalPreparationState.Prepared, (await first.PrepareLocalAsync()).State);
+        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Degraded) == 2)).ConfigureAwait(true);
+        await conflicts.RefreshAsync().ConfigureAwait(true);
+        Assert.Equal(ELocalPreparationState.Prepared, (await first.PrepareLocalAsync().ConfigureAwait(true)).State);
+        if (retire)
+        {
+            await Task.WhenAll(fixture.Repositories.Values.Select(ConfigurationMergeRetentionTests.RetireAsync)).ConfigureAwait(true);
+            await conflicts.RefreshAsync().ConfigureAwait(true);
+            await remote.RefreshAsync().ConfigureAwait(true);
+            Assert.Equal(ELocalPreparationState.Prepared, (await first.PrepareLocalAsync().ConfigureAwait(true)).State);
+            Assert.Equal(ELocalPreparationState.Prepared, (await returned.PrepareLocalAsync().ConfigureAwait(true)).State);
+            Assert.Equal(first.Capture()!.Revision, returned.Capture()!.Revision);
+        }
         ClusterOperationalSnapshot effective = first.Capture()!;
         NodeDefinition time = new("time", "control.condition", JsonSerializer.SerializeToElement(new { operation = "timeWindow" }));
         NodeDefinition file = new("file", "file.read", JsonSerializer.SerializeToElement(new { path = "test" }));

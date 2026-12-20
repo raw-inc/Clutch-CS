@@ -6,6 +6,17 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routin
 /// <summary>複製の耐久取引と復旧確認を、元操作の保存媒体へ接続します。</summary>
 internal static class RoutedReplication
 {
+    /// <summary>複製元の保存先で因果情報を確定します。複数の媒体にまたがる場合は通常の拒否判定に委ねます。</summary>
+    /// <returns>変更と同じ媒体で確認した因果情報を含む変更一覧です。</returns>
+    internal static async Task<IReadOnlyList<DurableMutation>> StampAsync(RepositoryRoutes routes, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
+    {
+        if (routes.Select(mutations.Select(mutation => mutation.Scope)) is { } backend)
+        {
+            return await routes.Stores[backend].StampAsync(mutations, cancellationToken).ConfigureAwait(false);
+        }
+        return mutations;
+    }
+
     /// <summary>元操作が準備を所有する媒体だけを照会します。</summary>
     /// <returns>現在も準備中である操作の指紋です。</returns>
     internal static async Task<string?> ReadPreparationAsync(RepositoryRoutes routes, RoutingState state, Guid operationId, CancellationToken cancellationToken = default)

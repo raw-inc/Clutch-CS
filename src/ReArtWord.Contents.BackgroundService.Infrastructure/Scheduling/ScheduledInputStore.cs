@@ -19,7 +19,8 @@ public sealed class ScheduledInputStore : IDisposable
     internal static string IndexKey => "active";
     private readonly PeerCluster cluster;
     private readonly IDurableRepository repository;
-    private readonly ReplicatedEntryConfirmation confirmation;
+    private readonly ScheduleConfirmation confirmation;
+    private static long RetentionBytes => 128L * 1024 * 1024;
     private readonly SemaphoreSlim changes = new(1, 1);
 
     /// <summary>ローカルで保持を確定した入力を、実行管理へ登録します。</summary>
@@ -45,7 +46,21 @@ public sealed class ScheduledInputStore : IDisposable
         {
             for (int attempt = 0; attempt < 8; attempt++)
             {
-                (ScheduledInputIndex Index, DurableEntry? Entry) current = await IndexAsync(local, cancellationToken).ConfigureAwait(false);
+                (ScheduledInputIndex Index, DurableEntry? Entry) current;
+                try
+                {
+                    current = await IndexAsync(local, cancellationToken).ConfigureAwait(false);
+                }
+                catch (ScheduleStateException error)
+                {
+                    EOutcome outcome = error.BeforeReservation ? EOutcome.NotExecuted
+                                                               : EOutcome.Unknown;
+                    return new(Guid.Empty, string.Empty, outcome, [], error.Reason);
+                }
+                catch (Exception error) when (error is InvalidOperationException or IOException or InvalidDataException or System.Data.Common.DbException or JsonException)
+                {
+                    return new(Guid.Empty, string.Empty, EOutcome.Unknown, [], "schedule.indexUnconfirmed");
+                }
                 Guid id = Guid.NewGuid();
                 PeerInfo[] members = Members(local);
                 NodeValue? timing = null;
@@ -56,7 +71,7 @@ public sealed class ScheduledInputStore : IDisposable
                     timing = NodeValue.FromObject(bounds);
                     retained += JsonSize.Measure(timing);
                 }
-                if (512 <= current.Index.Entries.Count || 128L * 1024 * 1024 < current.Index.Entries.Sum(entry => entry.Bytes) + retained)
+                if (512 <= current.Index.Entries.Count || RetentionBytes < current.Index.Entries.Sum(entry => entry.Bytes) + retained)
                 {
                     return await RejectAsync(progress, local, "schedule.retentionCapacity", cancellationToken).ConfigureAwait(false);
                 }
@@ -111,17 +126,32 @@ public sealed class ScheduledInputStore : IDisposable
         (DurableEntry? entry, IReadOnlyList<DurableEntry> conflicts) = await repository.ReadWithConflictsAsync(scope, IndexKey, cancellationToken).ConfigureAwait(false);
         if (conflicts.Count != 0)
         {
-            throw new InvalidOperationException("予定入力の索引に未解消の競合があります。");
+            throw new ScheduleStateException("schedule.indexConflict");
         }
-        if (entry?.Value is null)
+        if (entry is null)
         {
-            return (new(Guid.Empty, [], []), entry);
+            return (new(Guid.Empty, [], []), null);
         }
-        ScheduledInputIndex index = entry.Value.Json.Deserialize<ScheduledInputIndex>(ContractJson.Options) ?? throw new JsonException();
-        if (512 < index.Entries.Count || index.Entries.Select(item => item.Id).Distinct().Count() != index.Entries.Count
-            || !await confirmation.CheckAsync(entry, index.ChangeId, index.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false))
+        ScheduledInputIndex? index = ScheduleConfirmation.ReadValue<ScheduledInputIndex>(entry);
+        if (index is null || 512 < index.Entries.Count || index.Entries.Any(item => item is null || item.Id == Guid.Empty || item.Bytes < 0 || RetentionBytes < item.Bytes)
+            || RetentionBytes < index.Entries.Sum(item => item.Bytes) || index.Entries.Select(item => item.Id).Distinct().Count() != index.Entries.Count)
         {
-            throw new InvalidOperationException("予定入力の索引の確定結果を確認できません。");
+            throw new ScheduleStateException("schedule.indexUnconfirmed");
+        }
+        ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, index.ChangeId, index.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false);
+        if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+        {
+            throw new ScheduleStateException("schedule.historyPending");
+        }
+        if (state == ReplicatedEntryConfirmation.EConfirmation.Expired)
+        {
+            entry = await confirmation.RenewAsync(entry, index.ChangeId, index.ConfirmedPeers, local,
+                (id, members) => NodeValue.FromObject(index with { ChangeId = id, ConfirmedPeers = members }), cancellationToken).ConfigureAwait(false);
+            index = entry?.Value?.Json.Deserialize<ScheduledInputIndex>(ContractJson.Options);
+        }
+        if (index is null || state == ReplicatedEntryConfirmation.EConfirmation.Unconfirmed)
+        {
+            throw new ScheduleStateException("schedule.indexUnconfirmed");
         }
         return (index, entry);
     }
@@ -135,18 +165,61 @@ public sealed class ScheduledInputStore : IDisposable
         (DurableEntry? entry, IReadOnlyList<DurableEntry> conflicts) = await repository.ReadWithConflictsAsync(scope, key, cancellationToken).ConfigureAwait(false);
         if (conflicts.Any(candidate => string.Equals(candidate.Key, key, StringComparison.Ordinal)))
         {
-            return null;
+            throw new ScheduleStateException("schedule.inputConflict");
         }
-        if (entry?.Value is null)
+        if (entry is null)
         {
             return null;
         }
-        ScheduledInputRecord record = entry.Value.Json.Deserialize<ScheduledInputRecord>(ContractJson.Options) ?? throw new JsonException();
-        if (record.Id != id || !await confirmation.CheckAsync(entry, record.ChangeId, record.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false))
+        ScheduledInputRecord? record = ScheduleConfirmation.ReadValue<ScheduledInputRecord>(entry);
+        if (record is null || record.Id != id || record.Outcome is null && !record.HasOriginalInput())
         {
-            return null;
+            throw new ScheduleStateException("schedule.inputUnconfirmed");
         }
-        return (record, entry);
+        ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, record.ChangeId, record.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false);
+        if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+        {
+            throw new ScheduleStateException("schedule.historyPending");
+        }
+        if (state == ReplicatedEntryConfirmation.EConfirmation.Confirmed)
+        {
+            return (record, entry);
+        }
+        if (state == ReplicatedEntryConfirmation.EConfirmation.Expired && record.Outcome is not null)
+        {
+            throw new ScheduleStateException("schedule.inputHistoryExpired");
+        }
+        if (state == ReplicatedEntryConfirmation.EConfirmation.Expired)
+        {
+            ScheduledInputIndex index = (await IndexAsync(local, cancellationToken).ConfigureAwait(false)).Index;
+            if (index.Entries.SingleOrDefault(item => item.Id == id)?.Matches(record) == true)
+            {
+                entry = await confirmation.RenewAsync(entry, record.ChangeId, record.ConfirmedPeers, local,
+                    (change, members) => NodeValue.FromObject(record with { ChangeId = change, ConfirmedPeers = members }), cancellationToken).ConfigureAwait(false);
+                record = entry?.Value?.Json.Deserialize<ScheduledInputRecord>(ContractJson.Options);
+                if (record is not null && entry is not null)
+                {
+                    return (record, entry);
+                }
+            }
+        }
+        throw new ScheduleStateException("schedule.inputUnconfirmed");
+    }
+
+    /// <summary>索引と本文が一致する回だけを引き継ぎます。読み取り中の完了や担当交代は次回の巡回に任せます。</summary>
+    /// <returns>現在も同じ状態の未完了入力、または索引が更新されていれば null です。</returns>
+    internal async ValueTask<ScheduledInputRecord?> ReadIndexedAsync(ScheduledInputIndexEntry position, bool local, CancellationToken cancellationToken = default)
+    {
+        ScheduledInputRecord? record = (await ReadAsync(position.Id, local, cancellationToken).ConfigureAwait(false))?.Record;
+        if (record is not null && position.Matches(record))
+        {
+            return record;
+        }
+        if ((await IndexAsync(local, cancellationToken).ConfigureAwait(false)).Index.Entries.Contains(position))
+        {
+            throw new ScheduleStateException();
+        }
+        return null;
     }
 
     /// <summary>管理実体・配送許可・完了結果を索引と同時に比較更新します。</summary>
@@ -170,17 +243,17 @@ public sealed class ScheduledInputStore : IDisposable
                 {
                     return null;
                 }
+                ScheduledInputIndexEntry? position = index.Index.Entries.FirstOrDefault(entry => entry.Id == inputId);
+                if (current.Value.Record.Outcome is null && position?.Matches(current.Value.Record) != true || position is null && next.Outcome is null)
+                {
+                    return null;
+                }
                 if (next == current.Value.Record)
                 {
                     return next;
                 }
                 if (await repository.HasPendingWriteAsync(current.Value.Entry.Scope, current.Value.Entry.Key, cancellationToken).ConfigureAwait(false)
                     || await repository.HasPendingWriteAsync(Scope(IndexScope, local), IndexKey, cancellationToken).ConfigureAwait(false))
-                {
-                    return null;
-                }
-                ScheduledInputIndexEntry? position = index.Index.Entries.FirstOrDefault(entry => entry.Id == inputId);
-                if (position is null && next.Outcome is null)
                 {
                     return null;
                 }

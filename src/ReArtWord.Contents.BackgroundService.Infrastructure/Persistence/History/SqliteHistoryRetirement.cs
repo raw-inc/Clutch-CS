@@ -51,6 +51,7 @@ internal static class SqliteHistoryRetirement
             {
                 DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
                 bool shared = HistoryReceiptScope.Shared(session, receipt);
+                ScheduleCursorEvidence.Preserve(receipt, address => session.Read<DurableEntry>("entry", address), document);
                 if (shared || receipt.Entries.Count == 0)
                 {
                     (document.History ??= new()).RetiredOperations[receipt.OperationId] = new(receipt.OperationId, receipt.Fingerprint, shared, receipt.Outcome, receipt.Reason);
@@ -70,7 +71,7 @@ internal static class SqliteHistoryRetirement
 
     /// <summary>一つの有限ブロックを処理し、混在する永久保持分も再圧縮して不要本文を残しません。</summary>
     /// <returns>削除した本文の件数です。</returns>
-    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, CancellationToken cancellationToken = default)
+    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, Json.JsonFileRepository? runtime = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
@@ -93,10 +94,11 @@ internal static class SqliteHistoryRetirement
         RepositoryDocument metadata = new();
         Dictionary<ERetentionCategory, DateTimeOffset> deleted = [];
         SqliteHistoryGuard.Load(session, metadata);
+        HistoryDeletionProtection protection = new(session, runtime);
         foreach (HistoryRow row in rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!CanDelete(session, row, time, policy, now))
+            if (!CanDelete(session, row, time, policy, now, protection))
             {
                 keep.Add(row);
                 continue;
@@ -113,7 +115,7 @@ internal static class SqliteHistoryRetirement
                     deleted[category] = position;
                 }
             }
-            Retire(session, row);
+            Retire(session, row, metadata);
             query.Parameters.Clear();
             query.CommandText = """
                 DELETE FROM history_index WHERE kind=$kind AND key=$key;
@@ -159,7 +161,7 @@ internal static class SqliteHistoryRetirement
 
     /// <summary>期限と現在の参照を再検証し、圧縮後に必要になった履歴を守ります。</summary>
     /// <returns>本文を削除できるかです。</returns>
-    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now)
+    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now, HistoryDeletionProtection protection)
     {
         using SqliteCommand query = session.HistoryCommand();
         query.CommandText = "SELECT recorded_at FROM retention_deadlines WHERE kind=$kind AND key=$key AND delete_at<$now AND policy=$policy";
@@ -171,7 +173,7 @@ internal static class SqliteHistoryRetirement
         {
             return false;
         }
-        if (RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
+        if (!protection.Required(row) && RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
         {
             return true;
         }
@@ -182,7 +184,7 @@ internal static class SqliteHistoryRetirement
     }
 
     /// <summary>本文を削除したIDだけを区間または個別索引に残し、未使用のIDを失効させません。</summary>
-    internal static void Retire(SqliteSession session, HistoryRow row)
+    internal static void Retire(SqliteSession session, HistoryRow row, RepositoryDocument metadata)
     {
         using SqliteCommand command = session.HistoryCommand();
         string receiptKind = "receipt";
@@ -192,6 +194,7 @@ internal static class SqliteHistoryRetirement
             bool shared = HistoryReceiptScope.Shared(session, receipt);
             if (receipt.Outcome == EOutcome.Succeeded && receipt.Entries.Count != 0)
             {
+                ScheduleCursorEvidence.Preserve(receipt, address => session.Read<DurableEntry>("entry", address), metadata);
                 SqliteRetiredRanges.Add(session, RetiredIdRange.Operation(receipt.OperationId, shared));
                 command.CommandText = "DELETE FROM retired_operations WHERE id=$id";
                 command.Parameters.AddWithValue("$id", row.Key);

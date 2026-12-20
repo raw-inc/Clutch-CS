@@ -23,6 +23,10 @@
         {
             <button class="badge warn" @onclick='()=>ChangeSection("Resolve conflicts")'>@Ui["Resolve conflicts"] (@conflictCount)</button>
         }
+        @if(view != MatchExecutionProcesses && ListenerProblems.Count > 0)
+        {
+            <button class="badge warn" @onclick="()=>ChangeSection(MatchExecutionProcesses)"><UiIcon Name="warning" />@Ui.Format("Pending listeners: {0}", ListenerProblems.Count)</button>
+        }
         <div class="toolbar"><button class="quiet" @onclick="RefreshAsync"><UiIcon Name="refresh" /><span class="control-label">@Ui["Refresh"]</span></button><button @onclick="()=>membershipOpen=true" disabled="@(!HasSelection)"><UiIcon Name="user" /><span class="control-label">@Ui["Peer membership"]</span></button></div></div>
     @if(fleetUpdates is not null){<FleetUpdateBanner Updates="@fleetUpdates.Activities" OwnedOperations="@(fleetUpdates.Updates.Select(update=>update.OperationId).ToArray())" StaleOperations="@fleetUpdates.StaleOperations" Unavailable="@fleetUpdates.Unavailable" ShowDetails='()=>{settingsTopic=UpdateTopic;ChangeSection("Settings & maintenance");return Task.CompletedTask;}' />}
     <p class="notice" role="status">@Ui[message]</p>
@@ -34,6 +38,10 @@
                 var selected = item.Name == view;
                 <button type="button" role="tab" aria-selected="@(selected?"true":"false")" aria-controls="dashboard-view" tabindex="@(selected?0:-1)" disabled="@ViewUnavailable(item.Name)" @onclick="()=>ChangeSection(item.Name)">
                     <UiIcon Name="@item.Icon" /><span class="control-label">@Ui[item.Name]</span>
+                    @if (item.Name == MatchExecutionProcesses && ListenerProblems.Count > 0)
+                    {
+                        <span class="badge warn" title='@Ui.Format("Pending listeners: {0}", ListenerProblems.Count)'>@ListenerProblems.Count</span>
+                    }
                     @if(item.Name=="Resolve conflicts" && conflictCount>0 && conflictTarget==Connection.Current?.InstanceId)
                     {
                         <span class="badge warn">@conflictCount</span>
@@ -65,6 +73,7 @@
         </div>
     </div>
     @if(view=="Execution & processes" && HasSelection){<div class="dashboard-operations">
+        <AutomaticSourceAlerts Problems="ListenerProblems" PeerId="@Api.SelectedPeerId" />
         <ActiveRunsPanel @key="(Api.SelectedClusterId, Api.SelectedPeerId, Connection.Current?.InstanceId)" />
         @if(Connection.Current is {} running)
         {
@@ -97,7 +106,7 @@
                     <p class="notice">@Ui["Last schedule problem"]: @scheduleProblem</p>
                 }
             </div></clutch-card-rows>
-            <section><div class="section-heading"><h2>@Ui["Sources"]</h2><span>@Ui["Inputs waiting for events"]</span></div>@if (running.Sources.Count > 0){<div class="table-wrap"><table class="record-table"><thead><tr><th>Workflow / Node</th><th>@Ui["State"]</th><th>@Ui["Reason"]</th><th>@Ui["Actions"]</th></tr></thead><tbody>@foreach(var source in running.Sources){<tr><td data-field='Workflow / Node'>@source.WorkflowId / @source.NodeId</td><td data-field='@Ui["State"]'>@source.Status.State</td><td data-field='@Ui["Reason"]'>@source.Status.ReasonCode</td><td data-field='@Ui["Actions"]'><button disabled="@(!source.CanStop)" @onclick="()=>StopSourceAsync(source,false)">@Ui["Stop intake"]</button><button disabled="@(!source.CanStop)" @onclick="()=>StopSourceAsync(source,true)">@Ui["Cancel accepted work too"]</button></td></tr>}</tbody></table></div>}else{<div class="empty"><UiIcon Name="history" />@Ui["No listening sources."]</div>}<p class="footer-note">@Ui["Stopping intake allows accepted work to finish. It does not confirm or undo external side effects."]</p></section>
+            <section><div class="section-heading"><h2>@Ui["Sources"]</h2><span>@Ui["Current and recent listener sessions"]</span></div>@if (running.Sources.Count > 0){<div class="table-wrap"><table class="record-table"><thead><tr><th>Workflow / Node</th><th>@Ui["State"]</th><th>@Ui["Reason"]</th><th>@Ui["Actions"]</th></tr></thead><tbody>@foreach(var source in running.Sources){<tr><td data-field='Workflow / Node'>@source.WorkflowId / @source.NodeId</td><td data-field='@Ui["State"]'>@source.Status.State</td><td data-field='@Ui["Reason"]'>@source.Status.ReasonCode</td><td data-field='@Ui["Actions"]'><button disabled="@(!source.CanStop)" @onclick="()=>StopSourceAsync(source,false)">@Ui["Stop intake"]</button><button disabled="@(!source.CanStop)" @onclick="()=>StopSourceAsync(source,true)">@Ui["Cancel accepted work too"]</button></td></tr>}</tbody></table></div>}else{<div class="empty"><UiIcon Name="history" />@Ui["No listener sessions on this peer."]</div>}<p class="footer-note">@Ui["Stopping intake allows accepted work to finish. It does not confirm or undo external side effects."]</p></section>
         }
         <ResourcePanel @ref="resourcePanel" />
     </div>}

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Runtime.State;
 
@@ -9,7 +11,7 @@ internal sealed class RepositoryRoutes
     private static readonly string[] configurationPrefixes = ["workflow.history:", "snapshot.", "cluster.operational", "trace:", "cluster:configuration-", "cluster:snapshot-"];
     private static readonly string[] configurationScopes = ["workflows", "workflow.activation", "snapshots", "secrets", "configuration"];
     private static readonly string[] runtimePrefixes = ["workflow:", "execution:", "file:", "cluster:replication-", "cluster:operations"];
-    private static readonly string[] runtimeScopes = ["manual-runs", "updates", NodeStateScope.Cluster];
+    private static readonly string[] runtimeScopes = ["manual-runs", "updates", NodeStateScope.Cluster, History.ScheduleCursorEvidence.Scope];
     private static readonly string[] processNames = ["processDefinitions", "processStates", "processSchedules", "processGroups", "processGroupStates", "processGroupMembers"];
     private static readonly string[] diagnosticNames = ["resources", "log-index", "log-forward"];
     private static readonly string[] configurationNames = ["effective", "operational-effective", "trace-operations", "snapshot-draft-requests", "detached-workflows", "detached-snapshots"];
@@ -53,6 +55,19 @@ internal sealed class RepositoryRoutes
             return configured;
         }
         return Default;
+    }
+
+    /// <summary>因果索引は既定の保存先ではなく、対象の設定と同じ媒体に保存されます。</summary>
+    /// <returns>指定項目を読み取る保存先です。</returns>
+    internal IDurableRepository ReadStore(string scope, string key)
+    {
+        string prefix = "entry:";
+        if (string.Equals(scope, RepositoryCausality.Scope, StringComparison.Ordinal) && key.StartsWith(prefix, StringComparison.Ordinal)
+            && JsonSerializer.Deserialize<string[]>(key.AsSpan(prefix.Length)) is [string target, _])
+        {
+            return Stores[Backend(target)];
+        }
+        return Stores[Backend(scope)];
     }
 
     /// <summary>一取引が一つの原子媒体で完了できるか確認します。</summary>

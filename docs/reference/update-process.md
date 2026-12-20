@@ -23,7 +23,16 @@
 
 配布元ファイルを持つピアが予約を所有します。自動で他ピアへ担当を移しません。停止・保留中は指定猶予内で復帰を待ち、猶予超過は未実行にします。予約時の対象実体を固定するため、対象ピアが再起動して実体が変わった場合は予約を変更して再確認してください。開始したか不明な予約がある間は後続予約も自動開始しません。設定変更は既に開始した一回へ遡及しません。
 
+起点ピアは、開始済みの更新結果を予約に記録してから次の予約を判定します。前の更新を確認できた時点で次の予約が開始時刻から許容遅延の範囲内であれば、その場で開始できます。結果を待つ間も期限は延長されません。
+
 CLIは `update schedules`、`update schedule-save --body reservation.json`、`update schedule-cancel --body cancellation.json`、`update schedule-status --id <更新ID>`、`update schedule-operation --id <予約変更ID>` です。
+
+結果が `Unconfirmed` の場合は、起点ピアで `update schedule-status --id <更新ID>` と `update status --id <更新ID>` を照合してください。予約変更の ID ではなく、更新本体の ID を指定します。
+
+- `schedule.startUnconfirmedNoReplay`：更新の開始を要求しましたが、受理されたかどうかを確認できません。起点ピアは更新を起動し直さず、元の更新 ID で結果を照会します。
+- `schedule.awaitOriginalStatusNoReplay`：元の更新結果を確認中です。同じ更新を再実行せず、元の ID で再照会してください。
+- `schedule.originalResultExpired`：元の結果が履歴に残っていません。各対象ピアの稼働バージョンと更新ログを確認し、起点ピアの予約と更新 ID を保全してください。結果がないことを未実行とはみなさず、後続の予約は自動開始しません。
+- `schedule.originalRequestMismatch`：同じ更新 ID の要求が予約内容と一致しません。対象ピアと配布物を確認してください。
 
 保存要求は `{ "operationId": "予約変更のGUID", "plan": { "startAt": "offset付き日時", "maximumDelaySeconds": 300, "update": { "operationId": "更新本体のGUID", "manifest": {}, "payloadRoot": "...", "peerIds": [], "failurePolicy": "rollbackSuccessful" } }, "expectedVersion": null }` の形です。
 

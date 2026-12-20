@@ -9,6 +9,7 @@ namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.Sources;
 internal sealed class SourceSession : IDisposable
 {
     private SourceExecutionInfo info;
+    private static TimeSpan StartupWait => TimeSpan.FromSeconds(10);
 
     /// <summary>固定した開始要求から待受を作成します。</summary>
     internal SourceSession(RemoteExecutionRequest request, DateTimeOffset startedAt, bool resettable = false)
@@ -139,6 +140,26 @@ internal sealed class SourceSession : IDisposable
         {
             Started.TrySetResult(status);
         }
+    }
+
+    /// <summary>開始確認の待機を打ち切っても、非同期で進んでいる待ち受け自体は止めません。</summary>
+    /// <returns>開始要求に対する応答。入力を処理した結果とは区別します。</returns>
+    internal async Task<NodeResult> WaitForStartAsync(TimeProvider clock, CancellationToken cancellationToken = default)
+    {
+        NodeSourceStatus status;
+        try
+        {
+            status = await Started.Task.WaitAsync(StartupWait, clock, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return new NodeResult(EOutcome.Succeeded, "starting", new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["source"] = NodeValue.FromObject(Info) });
+        }
+        if (status.State != ESourceState.Listening)
+        {
+            return NodeResult.Failure(status.ReasonCode ?? "source.unavailable", "待受は利用可能な状態になっていません。状態表示で回復または終了を確認してください。", EOutcome.NotExecuted);
+        }
+        return new NodeResult(EOutcome.Succeeded, "listening", new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["source"] = NodeValue.FromObject(Info) });
     }
 
     /// <summary>元の受付済み入力と待受の終了を確認し、確認待ちの取消を実停止と区別します。</summary>

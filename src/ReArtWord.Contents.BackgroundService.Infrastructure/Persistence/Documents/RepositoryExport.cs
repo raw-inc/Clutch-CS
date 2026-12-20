@@ -26,6 +26,8 @@ internal static class RepositoryExport
                 && JsonHistoryEligibility.Protected(document, entry, category)).Select(entry => DurableRepository.GetAddress(entry.Scope, entry.Key) + entry.Version).ToArray(),
             RetiredKeys: RepositoryHistoryGuard.ExportKeys(document),
             PendingOperations: document.Prepared.Values.Where(batch => batch.Mutations.Any(mutation => DurableRepository.IsShared(mutation.Scope))).Select(batch => batch.OperationId).ToArray(),
-            RetiredRanges: document.History?.RetiredRanges?.Export());
+            RetiredRanges: document.History?.RetiredRanges?.Export(),
+            ScheduleProofs: ScheduleCursorEvidence.Export(entries, document.Entries.GetValueOrDefault, document.History?.RetiredOperations.Values,
+                id => JsonHistoryAccess.Receipt(document, id)));
     }
 }
