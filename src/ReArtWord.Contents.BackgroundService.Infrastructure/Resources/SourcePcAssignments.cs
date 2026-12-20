@@ -191,10 +191,9 @@ public sealed class SourcePcAssignments
         {
             if (!usable)
             {
-                // 新規登録時は、WF が担当の共有記録より先に届くことがあります。初回だけは通常の再照会を待ち、
-                // そこで担当が決まっていなければ通知します。既存の担当を失った場合はすぐに通知します。
-                bool initial = entry is null && previous is null && cluster.CoordinatorId is not null
-                    && !Volatile.Read(ref snapshot).Entries.ContainsKey(attemptKey);
+                // 受信ポートの変更時も、設定が新しい担当の記録より先に届くことがあります。
+                // 初回の配信待ちだけは通常の再照会を待ち、担当を確認できなければ通知します。
+                bool initial = previous is null && cluster.CoordinatorId is not null && IsFirstSelection(attemptKey, revision, entry, saved);
                 string? reason = initial ? null
                                          : "source.assignmentPending";
                 return Defer(attemptKey, "waiting:" + revision, sharedVersion, readContext, reason);
@@ -266,6 +265,18 @@ public sealed class SourcePcAssignments
             return (null, "source.assignmentExpired");
         }
         return (candidate, null);
+    }
+
+    /// <summary>同じ設定のまま担当の記録を失った場合は、新しい設定の配信待ちと区別してすぐに通知します。</summary>
+    /// <returns>初めて参照する未登録のノードか、設定だけが変わり、前回確認した担当が残っている場合に限り true です。</returns>
+    private bool IsFirstSelection((string Workflow, string Node) key, string revision, DurableEntry? entry, SourcePcAssignment? saved)
+    {
+        if (!Volatile.Read(ref snapshot).Entries.TryGetValue(key, out SourceAssignmentCheck previous))
+        {
+            return entry is null;
+        }
+        return previous.ReasonCode is null && previous.Assignment is { } confirmed && saved?.OperationId == confirmed.OperationId
+            && !string.Equals(confirmed.ChoiceRevision, revision, StringComparison.Ordinal);
     }
 
     /// <summary>担当の照会・複製中に設定や決定権、参加実体が変わった場合は次の巡回で選び直します。</summary>

@@ -34,9 +34,10 @@ public sealed class SourcePcAssignmentAvailabilityTests
     /// <summary>新しい WF の初回配信待ちと、担当を確認できないまま再照会を終えた場合を区別します。</summary>
     /// <returns>通常の再照会で未確定が続いたときだけ警告し、別の PC に確定すれば解除します。</returns>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FirstAssignmentCanArriveAfterTheWorkflowAsync(bool stillWaiting)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task FirstAssignmentCanArriveAfterTheWorkflowAsync(bool stillWaiting, bool changeSelection)
     {
         using MediaTestFiles files = new();
         string cluster = Guid.NewGuid().ToString("N");
@@ -88,6 +89,22 @@ public sealed class SourcePcAssignmentAvailabilityTests
         await sources.UpdateAutomaticSourceProblemsAsync(assignments.Checks, timeout.Token).ConfigureAwait(true);
         Assert.Equal(owner.InstanceId, Assert.Single(assignments.Read("initial", "timer")!.Peers).InstanceId);
         Assert.Empty(sources.AutomaticSourceProblems);
+
+        if (changeSelection)
+        {
+            NodeDefinition updated = definition.Nodes[0] with { Settings = NodeSettings.Schema("""{"mode":"selected","hostIds":["host-b"]}""") };
+            CompiledWorkflow changed = Assert.IsType<CompiledWorkflow>(new WorkflowCompiler(registry).Compile(definition with { Nodes = [updated, definition.Nodes[1]] }).Workflow);
+            await sources.ApplyAsync(changed, timeout.Token).ConfigureAwait(true);
+            await assignments.RefreshAsync(timeout.Token).ConfigureAwait(true);
+            await sources.UpdateAutomaticSourceProblemsAsync(assignments.Checks, timeout.Token).ConfigureAwait(true);
+            Assert.Empty(sources.AutomaticSourceProblems);
+            Assert.Null(assignments.Read("initial", "timer"));
+            clock.Advance(TimeSpan.FromSeconds(1));
+            await assignments.RefreshAsync(timeout.Token).ConfigureAwait(true);
+            await sources.UpdateAutomaticSourceProblemsAsync(assignments.Checks, timeout.Token).ConfigureAwait(true);
+            Assert.Equal("source.assignmentPending", Assert.Single(sources.AutomaticSourceProblems).ReasonCode);
+            return;
+        }
 
         // いったん確認済みの担当を失った場合は、初回配信待ちには戻しません。
         DurableReceipt removed = await store.ApplyBatchAsync(Guid.NewGuid(), [new(scope, "timer", Assert.Single(saved.Entries).Version, null)], timeout.Token).ConfigureAwait(true);
