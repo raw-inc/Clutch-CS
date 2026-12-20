@@ -66,7 +66,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
     /// <summary>JSON本文と圧縮履歴を同じ原子的保存で保守します。</summary>
     /// <returns>削除した確定本文の件数です。</returns>
     internal int MaintainHistory(Contracts.Retention.DataRetentionSettings policy, DateTimeOffset now, int maximum, Sqlite.SqliteRepository? runtime)
-        => Access(document => JsonHistoryMaintenance.Run(document, policy, now, maximum, new FileRequestHistory(document, runtime)), true);
+        => Access(document => JsonHistoryMaintenance.Run(document, policy, now, maximum, new HistoryDeletionProtection(document, runtime)), true);
 
     /// <summary>要求履歴が SQLite の場合に、実行用の JSON から復旧中の要求を読み取ります。</summary>
     /// <returns>予約を保持している操作の要求 ID です。</returns>

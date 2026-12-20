@@ -40,8 +40,8 @@ internal static class SqliteHistoryHotDeletion
         }
         command.Parameters.AddWithValue("$kind", row.Kind);
         command.Parameters.AddWithValue("$key", row.Key);
-        FileRequestHistory requests = new(session, runtime);
-        if (requests.Required(row) || RetainedHistoryEligibility.Classify(session, row, recorded, now) is null)
+        HistoryDeletionProtection protection = new(session, runtime);
+        if (protection.Required(row) || RetainedHistoryEligibility.Classify(session, row, recorded, now) is null)
         {
             command.CommandText = "UPDATE retention_deadlines SET delete_at=$later WHERE kind=$kind AND key=$key";
             command.Parameters.AddWithValue("$later", now.AddDays(1).ToUnixTimeSeconds());

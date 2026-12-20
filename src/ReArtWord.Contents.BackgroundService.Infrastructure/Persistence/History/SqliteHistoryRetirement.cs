@@ -94,11 +94,11 @@ internal static class SqliteHistoryRetirement
         RepositoryDocument metadata = new();
         Dictionary<ERetentionCategory, DateTimeOffset> deleted = [];
         SqliteHistoryGuard.Load(session, metadata);
-        FileRequestHistory requests = new(session, runtime);
+        HistoryDeletionProtection protection = new(session, runtime);
         foreach (HistoryRow row in rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!CanDelete(session, row, time, policy, now, requests))
+            if (!CanDelete(session, row, time, policy, now, protection))
             {
                 keep.Add(row);
                 continue;
@@ -161,7 +161,7 @@ internal static class SqliteHistoryRetirement
 
     /// <summary>期限と現在の参照を再検証し、圧縮後に必要になった履歴を守ります。</summary>
     /// <returns>本文を削除できるかです。</returns>
-    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now, FileRequestHistory requests)
+    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now, HistoryDeletionProtection protection)
     {
         using SqliteCommand query = session.HistoryCommand();
         query.CommandText = "SELECT recorded_at FROM retention_deadlines WHERE kind=$kind AND key=$key AND delete_at<$now AND policy=$policy";
@@ -173,7 +173,7 @@ internal static class SqliteHistoryRetirement
         {
             return false;
         }
-        if (!requests.Required(row) && RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
+        if (!protection.Required(row) && RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
         {
             return true;
         }
