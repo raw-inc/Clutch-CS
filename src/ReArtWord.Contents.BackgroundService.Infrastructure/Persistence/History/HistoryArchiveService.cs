@@ -58,7 +58,7 @@ public sealed class HistoryArchiveService : IDisposable
             int jsonRemoved = 0;
             if (json is not null)
             {
-                jsonRemoved = await AccessAsync(() => json.MaintainHistory(retention, now, options.BatchRecords), cancellationToken).ConfigureAwait(false);
+                jsonRemoved = await AccessAsync(() => json.MaintainHistory(retention, now, options.BatchRecords, routed?.FileTransactionStore as SqliteRepository), cancellationToken).ConfigureAwait(false);
             }
             if (sqlite is null)
             {
@@ -73,8 +73,8 @@ public sealed class HistoryArchiveService : IDisposable
                 int moved = await AccessAsync(() => SqliteHistoryArchive.CommitRetained(sqlite.HistoryPath, rows, data, length, hash, now, cancellationToken), cancellationToken).ConfigureAwait(false);
                 reclaimPending |= moved != 0;
             }
-            int removed = await AccessAsync(() => SqliteHistoryRetirement.DeleteOne(sqlite.HistoryPath, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
-            removed += await AccessAsync(() => SqliteHistoryHotDeletion.DeleteOne(sqlite.HistoryPath, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+            int removed = await AccessAsync(() => SqliteHistoryRetirement.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
+            removed += await AccessAsync(() => SqliteHistoryHotDeletion.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
             await AccessAsync(() =>
             {
                 SqliteHistoryCheckpoints.Maintain(sqlite.HistoryPath, retention, now);

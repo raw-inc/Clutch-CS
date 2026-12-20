@@ -71,7 +71,7 @@ internal static class SqliteHistoryRetirement
 
     /// <summary>一つの有限ブロックを処理し、混在する永久保持分も再圧縮して不要本文を残しません。</summary>
     /// <returns>削除した本文の件数です。</returns>
-    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, CancellationToken cancellationToken = default)
+    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, Json.JsonFileRepository? runtime = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
@@ -94,10 +94,11 @@ internal static class SqliteHistoryRetirement
         RepositoryDocument metadata = new();
         Dictionary<ERetentionCategory, DateTimeOffset> deleted = [];
         SqliteHistoryGuard.Load(session, metadata);
+        FileRequestHistory requests = new(session, runtime);
         foreach (HistoryRow row in rows)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!CanDelete(session, row, time, policy, now))
+            if (!CanDelete(session, row, time, policy, now, requests))
             {
                 keep.Add(row);
                 continue;
@@ -160,7 +161,7 @@ internal static class SqliteHistoryRetirement
 
     /// <summary>期限と現在の参照を再検証し、圧縮後に必要になった履歴を守ります。</summary>
     /// <returns>本文を削除できるかです。</returns>
-    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now)
+    private static bool CanDelete(SqliteSession session, HistoryRow row, long time, DataRetentionSettings policy, DateTimeOffset now, FileRequestHistory requests)
     {
         using SqliteCommand query = session.HistoryCommand();
         query.CommandText = "SELECT recorded_at FROM retention_deadlines WHERE kind=$kind AND key=$key AND delete_at<$now AND policy=$policy";
@@ -172,7 +173,7 @@ internal static class SqliteHistoryRetirement
         {
             return false;
         }
-        if (RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
+        if (!requests.Required(row) && RetainedHistoryEligibility.Classify(session, row, recorded, now) is not null)
         {
             return true;
         }

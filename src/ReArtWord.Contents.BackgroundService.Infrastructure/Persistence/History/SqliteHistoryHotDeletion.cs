@@ -11,7 +11,7 @@ internal static class SqliteHistoryHotDeletion
 {
     /// <summary>大きい行は一回に一件だけ検証し、未確定や予約中なら保護を継続します。</summary>
     /// <returns>今回削除した件数です。</returns>
-    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, CancellationToken cancellationToken = default)
+    internal static int DeleteOne(string path, DataRetentionSettings policy, DateTimeOffset now, Json.JsonFileRepository? runtime = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
@@ -40,7 +40,8 @@ internal static class SqliteHistoryHotDeletion
         }
         command.Parameters.AddWithValue("$kind", row.Kind);
         command.Parameters.AddWithValue("$key", row.Key);
-        if (RetainedHistoryEligibility.Classify(session, row, recorded, now) is null)
+        FileRequestHistory requests = new(session, runtime);
+        if (requests.Required(row) || RetainedHistoryEligibility.Classify(session, row, recorded, now) is null)
         {
             command.CommandText = "UPDATE retention_deadlines SET delete_at=$later WHERE kind=$kind AND key=$key";
             command.Parameters.AddWithValue("$later", now.AddDays(1).ToUnixTimeSeconds());

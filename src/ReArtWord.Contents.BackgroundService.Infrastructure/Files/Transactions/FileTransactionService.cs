@@ -230,25 +230,30 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
                         if (captured.Outcome != EOutcome.Unknown)
                         {
                             operation = await ApplyTokensAsync(operation, "release", cancellationToken).ConfigureAwait(false);
-                            if (operation.Result.Targets.All(target => target.Backup is null || target.Release.Outcome == EOutcome.Succeeded) && (await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false)).Outcome == EOutcome.Succeeded)
+                            if (operation.Result.Targets.All(target => target.Backup is null || target.Release.Outcome == EOutcome.Succeeded))
                             {
-                                return await FinishAsync(operation, EOutcome.NotExecuted, "File.PreparationFailed", cancellationToken).ConfigureAwait(false);
+                                return await ReleaseAndFinishAsync(operation, EOutcome.NotExecuted, cancellationToken).ConfigureAwait(false);
                             }
                         }
                         return await FinishAsync(operation, EOutcome.Unknown, "File.PreparationUnconfirmed", cancellationToken).ConfigureAwait(false);
                     }
                 }
             }
-            NodeResult[] executions = await Task.WhenAll(operation.Request.Targets.Select(request => ExecuteTargetAsync(request, recover, cancellationToken))).ConfigureAwait(false);
-            for (int index = 0; index < results.Length; index++)
+
+            // 退避をすべて解放した後は、予約の解放結果だけが未確認です。再照会で確定済みの結果を失わないようにします。
+            if (!recover || results.Any(target => target.Release.Outcome != EOutcome.Succeeded))
             {
-                results[index] = results[index] with { Execution = executions[index] };
-            }
-            operation = operation with { Result = operation.Result with { Targets = results } };
-            await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
-            if (!MembersRemain(operation.Members) || (results.Any(target => target.Execution.Outcome == EOutcome.Unknown) && !await AllFinishedAsync(operation, cancellationToken).ConfigureAwait(false)))
-            {
-                return await FinishAsync(operation, EOutcome.Unknown, "File.ExecutionUnconfirmed", cancellationToken).ConfigureAwait(false);
+                (NodeResult Result, bool Finished)[] executions = await Task.WhenAll(operation.Request.Targets.Select(request => client.ExecuteTargetAsync(request, recover, cancellationToken))).ConfigureAwait(false);
+                for (int index = 0; index < results.Length; index++)
+                {
+                    results[index] = results[index] with { Execution = executions[index].Result };
+                }
+                operation = operation with { Result = operation.Result with { Targets = results } };
+                await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
+                if (!MembersRemain(operation.Members) || executions.Any(target => !target.Finished))
+                {
+                    return await FinishAsync(operation, EOutcome.Unknown, "File.ExecutionUnconfirmed", cancellationToken).ConfigureAwait(false);
+                }
             }
             bool failed = results.Any(target => target.Execution.Outcome != EOutcome.Succeeded);
             if (failed)
@@ -264,18 +269,9 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
             {
                 return await FinishAsync(operation, EOutcome.Unknown, "File.ReleaseUnconfirmed", cancellationToken).ConfigureAwait(false);
             }
-            FilePhaseResult released = await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false);
-            operation = operation with { Result = operation.Result with { ReservationRelease = released } };
-            EOutcome outcome = EOutcome.Succeeded;
-            if (failed)
-            {
-                outcome = EOutcome.Failed;
-            }
-            if (released.Outcome != EOutcome.Succeeded)
-            {
-                outcome = EOutcome.Unknown;
-            }
-            return await FinishAsync(operation, outcome, released.Reason, cancellationToken).ConfigureAwait(false);
+            EOutcome outcome = failed ? EOutcome.Failed
+                                      : EOutcome.Succeeded;
+            return await ReleaseAndFinishAsync(operation, outcome, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -291,7 +287,9 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         string restore = "restore";
         for (int index = 0; index < results.Length; index++)
         {
-            if (results[index].Backup is null)
+            FilePhaseResult previous = string.Equals(phase, restore, StringComparison.Ordinal) ? results[index].Compensation
+                                                                                               : results[index].Release;
+            if (results[index].Backup is null || previous.Outcome == EOutcome.Succeeded)
             {
                 continue;
             }
@@ -312,6 +310,25 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         return updated;
     }
 
+    /// <summary>退避の失敗で書き込まなかった場合も、解放を確認できた操作だけを履歴整理の対象にします。</summary>
+    /// <returns>予約の解放結果を含む全体の結果です。</returns>
+    private async Task<FileTransactionResult> ReleaseAndFinishAsync(FileTransactionOperation operation, EOutcome outcome, CancellationToken cancellationToken = default)
+    {
+        FilePhaseResult released = await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false);
+        operation = operation with { Result = operation.Result with { ReservationRelease = released } };
+        string? reason = released.Reason;
+        if (outcome == EOutcome.NotExecuted)
+        {
+            reason = released.Outcome == EOutcome.Succeeded ? "File.PreparationFailed"
+                                                            : "File.PreparationUnconfirmed";
+        }
+        if (released.Outcome != EOutcome.Succeeded)
+        {
+            outcome = EOutcome.Unknown;
+        }
+        return await FinishAsync(operation, outcome, reason, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>元操作の結果を保存して返します。</summary>
     /// <returns>最終または確認不能の結果。</returns>
     private async Task<FileTransactionResult> FinishAsync(FileTransactionOperation operation, EOutcome outcome, string? reason, CancellationToken cancellationToken = default)
@@ -319,34 +336,6 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         FileTransactionOperation updated = operation with { Result = operation.Result with { Outcome = outcome, Reason = reason } };
         await journal.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
         return updated.Result;
-    }
-
-    /// <summary>新規実行と読取り専用の明示回復を区別します。</summary>
-    /// <returns>元要求の実行結果。</returns>
-    private async Task<NodeResult> ExecuteTargetAsync(RemoteExecutionRequest request, bool recover, CancellationToken cancellationToken = default)
-    {
-        if (!recover)
-        {
-            return await cluster.ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        ClusterRequest command = new(request.DeliveryId, "node.execute", request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.FromObject(request));
-        ClusterRequestStatus status = await cluster.QueryRequestAsync(command, cancellationToken).ConfigureAwait(false);
-        return status.Response?.Value?.Json.Deserialize<NodeResult>() ?? NodeResult.Failure(status.Reason ?? "File.ExecutionUnconfirmed", "元の実行結果を確認できません。", EOutcome.Unknown);
-    }
-
-    /// <summary>補償が実行中の書込みと競合しないことを元操作記録で確認します。</summary>
-    /// <returns>全ての元実行タスクがノード結果を保存して終了したか。</returns>
-    private async Task<bool> AllFinishedAsync(FileTransactionOperation operation, CancellationToken cancellationToken = default)
-    {
-        foreach (RemoteExecutionRequest request in operation.Request.Targets)
-        {
-            ClusterRequestStatus status = await cluster.QueryRequestAsync(new ClusterRequest(request.DeliveryId, "node.execute", request.TargetPeerId, request.TargetInstanceId, request.ExpiresAt, NodeValue.FromObject(request)), cancellationToken).ConfigureAwait(false);
-            if (status.Running || status.Response?.Value is null)
-            {
-                return false;
-            }
-        }
-        return true;
     }
 
     /// <summary>元の実体が引き続き通常参加しているか確認します。</summary>

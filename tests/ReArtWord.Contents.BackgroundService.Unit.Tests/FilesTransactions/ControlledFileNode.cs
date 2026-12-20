@@ -31,6 +31,18 @@ internal sealed class ControlledFileNode(ICompensableFileNode inner) : ICompensa
         get; set;
     }
 
+    /// <summary>実ファイルを戻した後、応答が呼び出し元に届く前に割り込むための処理です。</summary>
+    public Action? Restored
+    {
+        get; set;
+    }
+
+    /// <summary>退避を片付けた後、応答が呼び出し元に届く前に割り込むための処理です。</summary>
+    public Action? Released
+    {
+        get; set;
+    }
+
     /// <summary>元のファイル能力契約です。</summary>
     public NodeDescriptor Descriptor => inner.Descriptor;
 
@@ -71,9 +83,17 @@ internal sealed class ControlledFileNode(ICompensableFileNode inner) : ICompensa
 
     /// <summary>実ファイルを開始前へ戻します。</summary>
     /// <returns>補償完了。</returns>
-    public Task RestoreAsync(FileCompensationToken token, CancellationToken cancellationToken = default) => inner.RestoreAsync(token, cancellationToken);
+    public async Task RestoreAsync(FileCompensationToken token, CancellationToken cancellationToken = default)
+    {
+        await inner.RestoreAsync(token, cancellationToken).ConfigureAwait(false);
+        Restored?.Invoke();
+    }
 
     /// <summary>実退避とローカルリースを解放します。</summary>
     /// <returns>解放完了。</returns>
-    public Task ReleaseAsync(FileCompensationToken token, CancellationToken cancellationToken = default) => inner.ReleaseAsync(token, cancellationToken);
+    public async Task ReleaseAsync(FileCompensationToken token, CancellationToken cancellationToken = default)
+    {
+        await inner.ReleaseAsync(token, cancellationToken).ConfigureAwait(false);
+        Released?.Invoke();
+    }
 }
