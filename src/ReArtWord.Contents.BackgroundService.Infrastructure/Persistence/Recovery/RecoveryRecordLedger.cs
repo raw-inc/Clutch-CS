@@ -13,6 +13,12 @@ internal static class RecoveryRecordLedger
 {
     internal static string PendingReason => "Persistence.HistoryPending";
 
+    /// <summary>結果不明のうち、指定した操作の本文をまだ取得していない場合だけを識別します。</summary>
+    /// <returns>未確認の書き込みや、他の操作の結果は対象外です。</returns>
+    internal static bool IsPending(DurableReceipt? receipt, Guid operationId)
+        => receipt is { Outcome: EOutcome.Unknown, Entries.Count: 0 } && receipt.OperationId == operationId
+            && string.Equals(receipt.Reason, PendingReason, StringComparison.Ordinal);
+
     /// <summary>先行同期と存在証明を同じ保存取引で確定します。</summary>
     internal static void RegisterSnapshot(SqliteSession session, Documents.RepositorySnapshot snapshot, CancellationToken cancellationToken)
     {

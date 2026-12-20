@@ -34,8 +34,7 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
         {
             return EConfirmation.Expired;
         }
-        if (receipt is { Outcome: EOutcome.Unknown, Entries.Count: 0 } && receipt.OperationId == operationId
-            && string.Equals(receipt.Reason, Persistence.Recovery.RecoveryRecordLedger.PendingReason, StringComparison.Ordinal))
+        if (Persistence.Recovery.RecoveryRecordLedger.IsPending(receipt, operationId))
         {
             return EConfirmation.HistoryPending;
         }

@@ -88,9 +88,7 @@ public sealed class StagedScheduleTests
         Assert.Equal(current, await schedules.ReadAsync(other, "pending", DateTimeOffset.UtcNow).ConfigureAwait(true));
         Assert.Equal(pending.Id, Assert.Single((await received.IndexAsync(false).ConfigureAwait(true)).Index.Entries).Id);
         Assert.Null((await received.ReadAsync(pending.Id, false).ConfigureAwait(true))!.Value.Record.Outcome);
-        ScheduleCursor held = await schedules.ReadAsync(other, "done", DateTimeOffset.UtcNow).ConfigureAwait(true);
-        Assert.Equal(EOutcome.NotExecuted, held.Outcome);
-        Assert.Equal("schedule.historyPending", held.Reason);
+        Assert.Equal(RecoveryRecordLedger.PendingReason, (await secondStore.ReadReceiptAsync(Guid.Parse(completed.Version!)).ConfigureAwait(true))?.Reason);
 
         NodeRegistry registry = new([new ScheduleNode()]);
         SourceSupervisor sources = new(registry, second, new WorkflowEngine(registry, second, second), new(second), schedules: schedules);
