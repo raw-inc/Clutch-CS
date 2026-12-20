@@ -1,3 +1,6 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Archives;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
@@ -59,6 +62,55 @@ public sealed class ArchiveRetentionTests
         Assert.Equal(result.Outcome, (await fixture.Archives.ReconcileAsync(id).ConfigureAwait(true)).Outcome);
         string? revision = (await fixture.Workflows.GetAsync("demo").ConfigureAwait(true))?.Revision;
         Assert.Equal(EOutcome.Succeeded, (await fixture.Workflows.SaveAsync(new(Guid.NewGuid(), ArchiveTestEnvironment.Definition("demo", 2), revision)).ConfigureAwait(true)).Shared.Outcome);
+    }
+
+    /// <summary>元の参加先の 1 台だけで保護を確認できても、ほかの参加先の確認が済むまでは解除しません。</summary>
+    /// <returns>操作履歴を整理した後に、2 台の保護の所有者と範囲を再確認して解除します。</returns>
+    [Fact]
+    public async Task ReconcileRequiresProofFromEveryOriginalPeerAsync()
+    {
+        ArchiveTestEnvironment fixture = new(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        ArchiveImportPlan plan = await PrepareAsync(fixture).ConfigureAwait(true);
+        using DerivedIdentityScope identity = new(plan.IdentityFormat);
+        string root = Path.Combine(fixture.Root, "second");
+        SqliteRepository repository = new(Path.Combine(root, "state.db"));
+        PeerCluster remote = new(new(fixture.Cluster.LocalClusterId, "two", "other", "127.0.0.1", "127.255.255.255", fixture.Port, 1, false, root), repository)
+        {
+            ReadinessCheck = _ => ValueTask.FromResult(true),
+        };
+
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable remoteLifetime = remote.ConfigureAwait(true);
+        using CancellationTokenSource deadline = new(TimeSpan.FromMinutes(1));
+        await remote.StartAsync(deadline.Token).ConfigureAwait(true);
+        while (fixture.Cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2 || remote.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2)
+        {
+            await Task.Delay(20, deadline.Token).ConfigureAwait(true);
+        }
+
+        Guid id = plan.Preview.OperationId;
+        plan = plan with { Members = fixture.Cluster.GetPeers().ToArray() };
+        ArchiveWorkspace workspace = new(Path.Combine(fixture.Root, "cluster-archives"));
+        await workspace.WriteAsync(id, "plan.json", plan).ConfigureAwait(true);
+        SnapshotEditProtection localProtection = new(fixture.Repository, fixture.Cluster), remoteProtection = new(repository, remote);
+        Assert.Equal(EOutcome.Succeeded, (await localProtection.AcquireAsync(id, ArchiveProtection.Desired(plan)).ConfigureAwait(true)).Outcome);
+        await workspace.WriteAsync(id, "result.json", new ArchiveOperationResult(id, "protecting", false, EOutcome.Unknown)).ConfigureAwait(true);
+        await RetireAsync(fixture.Repository).ConfigureAwait(true);
+        await RetireAsync(repository).ConfigureAwait(true);
+
+        // 先方が照会に未対応の間は、手元の情報だけを使って保護を外さないことを確認します。
+        ArchiveOperationResult pending = await fixture.Archives.ReconcileAsync(id, deadline.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Unknown, pending.Outcome);
+        Assert.Equal("Archive.ProtectionUnconfirmed", pending.Reason);
+        Assert.Equal(2, (await localProtection.ReadAsync().ConfigureAwait(true)).Count);
+        Assert.Equal(2, (await remoteProtection.ReadAsync().ConfigureAwait(true)).Count);
+        ArchiveProtection proof = new(repository, remote);
+        remote.RegisterInspection(ArchiveProtection.Inspection, proof.InspectAsync);
+        ArchiveOperationResult result = await fixture.Archives.ReconcileAsync(id, deadline.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.NotExecuted, result.Outcome);
+        Assert.Equal("Archive.StoppedBeforeApply", result.Reason);
+        Assert.Empty(await localProtection.ReadAsync().ConfigureAwait(true));
+        Assert.Empty(await remoteProtection.ReadAsync().ConfigureAwait(true));
     }
 
     /// <summary>内容の一致や別の取り込みの保護だけでは、指定した操作の反映を証明できません。</summary>

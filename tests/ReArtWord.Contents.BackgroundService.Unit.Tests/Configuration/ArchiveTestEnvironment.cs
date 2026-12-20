@@ -40,8 +40,8 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
                                                : new JsonFileRepository(Path.Combine(Root, "state.json"));
         Repository = repository;
         using UdpClient port = new(new IPEndPoint(IPAddress.Loopback, 0));
-        int number = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
-        Cluster = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", number, 1, true, Root), repository)
+        Port = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
+        Cluster = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", Port, 1, true, Root), repository)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };
@@ -67,6 +67,12 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
         Log = new(new("one", Path.Combine(Root, "logs")), repository, new SecretStore(repository));
         Archives = new(Root, repository, Cluster, Workflows, Common, Log);
         worker = Archives.RunAsync(Errors.Enqueue, stopping.Token);
+    }
+
+    /// <summary>同じ試験用クラスターに参加する Peer が使用するポート番号です。</summary>
+    internal int Port
+    {
+        get;
     }
 
     internal string Root
