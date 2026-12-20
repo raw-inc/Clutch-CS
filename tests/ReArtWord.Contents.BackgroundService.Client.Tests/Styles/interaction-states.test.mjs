@@ -16,6 +16,94 @@ before(async () =>
 });
 after(async () => browser?.close());
 
+test('グラフを各列に収め、ホバーした Host のグラフに重なる文字だけを薄くする', async context =>
+{
+    const page = await browser.newPage({ viewport: { width: 1440, height: 800 } });
+    context.after(() => page.close());
+    const scope = styles.scopes['Overview/Charts/OverviewTrend'];
+    const cell = `<div class="metric-cell">
+        <div class="metric-content">84.0 %</div>
+        <figure class="trend" ${scope}>
+            <div class="trend-plot" ${scope}>
+                <svg ${scope} viewBox="0 -2 300 104" preserveAspectRatio="none">
+                    <path class="trend-line" d="M-60,40 L0,0 L300,100" />
+                </svg>
+            </div>
+            <figcaption>Five minutes ago / Now</figcaption>
+        </figure>
+    </div>`;
+    const host = `<article class="summary host-card">
+        <div class="primary-metrics">
+            ${cell}${cell}
+            <div class="metric-cell"><div class="metric-content">Not measured</div></div>
+        </div>
+    </article>`;
+    await page.setContent(`<main class="app-shell dashboard-page">${host}${host}</main>`);
+    await page.addStyleTag({ content: styles.css });
+    const cells = page.locator('.metric-cell');
+    const second = cells.nth(1);
+    const bounds = await second.boundingBox();
+    const plot = await second.locator('svg').boundingBox();
+    const line = await second.locator('path').boundingBox();
+    const text = await second.locator('.metric-content').boundingBox();
+    assert.ok(line.x < bounds.x && bounds.x <= plot.x && plot.x + plot.width <= bounds.x + bounds.width);
+    assert.ok(plot.y < text.y + text.height && text.y < plot.y + plot.height);
+    assert.notEqual(await second.locator('svg').evaluate(svg => getComputedStyle(svg).overflow), 'visible');
+
+    /** ホバー中の Host と別の Host で、グラフの有無による違いを確認します。
+     * @returns 各セルの文字の不透明度を表示順に返します。
+     */
+    const opacities = () => cells.locator('.metric-content').evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).opacity)));
+
+    const normal = [1, 1, 1, 1, 1, 1];
+    await page.mouse.move(1439, 799);
+    assert.deepEqual(await opacities(), normal);
+    await second.hover();
+    const [hovered] = await opacities();
+    assert.ok(0 < hovered && hovered < 1);
+    assert.deepEqual(await opacities(), [hovered, hovered, 1, 1, 1, 1]);
+    assert.equal(await second.locator('figure').evaluate(figure => getComputedStyle(figure).opacity), '1');
+    assert.notEqual(await second.locator('figcaption').evaluate(caption => getComputedStyle(caption).clipPath), 'none');
+    await cells.nth(3).hover();
+    assert.deepEqual(await opacities(), [1, 1, 1, hovered, hovered, 1]);
+    await page.mouse.move(1439, 799);
+    assert.deepEqual(await opacities(), normal);
+});
+
+test('高負荷通知が空、1 件、複数件のいずれでも、その下の一覧を動かさない', async context =>
+{
+    const page = await browser.newPage();
+    context.after(() => page.close());
+    await page.setContent(`<main class="app-shell dashboard-page">
+        <section class="all-overview" style="display:grid">
+            <h2>Cluster health</h2>
+            <div class="load-alert-slot"></div>
+        </section>
+    </main>`);
+    await page.addStyleTag({ content: styles.css });
+    const slot = page.locator('.load-alert-slot');
+    const heading = page.getByRole('heading');
+    for (const width of [1440, 390])
+    {
+        await page.setViewportSize({ width, height: 800 });
+        const before = await heading.boundingBox();
+        await slot.evaluate(el =>
+        {
+            el.innerHTML = '<button class="load-alert"><strong>PCs above 80%</strong><span class="load-detail">Host 1 · GPU 81%</span></button>';
+        });
+        assert.deepEqual(await heading.boundingBox(), before);
+        await slot.locator('.load-detail').evaluate(el =>
+        {
+            el.textContent = Array.from({ length: 20 }, (_, i) => `Host ${i} · GPU 81%`).join(' / ');
+        });
+        assert.deepEqual(await heading.boundingBox(), before);
+        const button = await slot.getByRole('button').boundingBox();
+        assert.ok(button.y + button.height <= before.y && button.x + button.width <= width);
+        await slot.evaluate(el => el.replaceChildren());
+        assert.deepEqual(await heading.boundingBox(), before);
+    }
+});
+
 test('設定取得中は一周で二度加減速し、動きを減らす設定では文言と静止した図を保つ', async context =>
 {
     const page = await browser.newPage();
