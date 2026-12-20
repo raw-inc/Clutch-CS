@@ -50,9 +50,7 @@ public sealed class ScheduleHandoffTests
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("peers").EnumerateArray()
             .Count(peer => string.Equals(peer.GetProperty("status").GetString(), "ready", StringComparison.Ordinal)) == 3).ConfigureAwait(true);
         await target.StopAsync().ConfigureAwait(true);
-        await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("peers").EnumerateArray()
-            .Any(peer => string.Equals(peer.GetProperty("peerId").GetString(), "b", StringComparison.Ordinal)
-                && string.Equals(peer.GetProperty("status").GetString(), "unavailable", StringComparison.Ordinal))).ConfigureAwait(true);
+        await WaitForTargetLossAsync(first, standby).ConfigureAwait(true);
         string missed = within ? "within"
                                : "delay";
         List<NodeDefinition> nodes = [
@@ -67,6 +65,7 @@ public sealed class ScheduleHandoffTests
         }
         WorkflowDefinition definition = new("retained-once", "Retained scheduled input", nodes, wires, Enabled: true);
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), definition, null)).ConfigureAwait(true);
+        Assert.True(saved.Saved.Outcome == EOutcome.Succeeded, $"workflows.save: {saved.Saved.Outcome} / {saved.Saved.Reason}");
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
         await CorePeer.WaitAsync(async token => (await first.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("sourceQueue").GetProperty("running").GetInt32() != 0).ConfigureAwait(true);
         if (startedWork)
@@ -215,6 +214,32 @@ public sealed class ScheduleHandoffTests
             string unconfirmed = "schedule.resultUnconfirmed";
             return status.Outcome == EOutcome.Cancelled && !status.Running && !string.Equals(status.Reason, unconfirmed, StringComparison.Ordinal);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>配送先 b の離脱後、保存元 a と引き継ぎ先 c が同じ参加者で共有保存できる状態を待ちます。</summary>
+    /// <returns>配送先が不在でもタイマーを登録できることの確認です。</returns>
+    internal static Task WaitForTargetLossAsync(CorePeer first, CorePeer? standby = null) => CorePeer.WaitAsync(async token =>
+    {
+        // b の離脱通知だけでは a 自身が再同期中のことがあり、保存が始まらないまま試験が終了します。
+        const string operation = "status";
+        if (standby is not null && !CanSave(await standby.GetAsync<JsonElement>(operation, token).ConfigureAwait(true), true))
+        {
+            return false;
+        }
+        JsonElement status = await first.GetAsync<JsonElement>(operation, token).ConfigureAwait(true);
+        return CanSave(status, standby is not null) && status.GetProperty("peers").EnumerateArray().Any(peer =>
+            peer.GetProperty("peerId").GetString() is "b" && peer.GetProperty("status").GetString() is "unavailable");
+    });
+
+    /// <summary>現在の担当と、予約を共有する Peer の組み合わせを一回の状態照会で確認します。</summary>
+    /// <returns>共有保存の対象が試験で想定した構成かどうかです。</returns>
+    private static bool CanSave(JsonElement status, bool withStandby)
+    {
+        string[] expected = withStandby ? ["a", "c"]
+                                        : ["a"];
+        return status.GetProperty("status").GetString() is "ready" && status.GetProperty("coordinator").GetString() is "a"
+            && status.GetProperty("peers").EnumerateArray().Where(peer => peer.GetProperty("status").GetString() is "ready")
+                .Select(peer => peer.GetProperty("peerId").GetString()).ToHashSet(StringComparer.Ordinal).SetEquals(expected);
     }
 
     /// <summary>元PCの許可された場所へ、実行のたびに一行を追加します。</summary>
