@@ -192,7 +192,7 @@ public sealed class ScheduleRetentionTests
 
     /// <summary>一つの実Source開始要求を作成します。</summary>
     /// <returns>現在のPeer実体を指定した要求。</returns>
-    private static RemoteExecutionRequest Source(PeerCluster peer)
+    internal static RemoteExecutionRequest Source(PeerCluster peer)
     {
         NodeDefinition node = new("timer", "scheduling.timer", JsonSerializer.SerializeToElement(new { mode = "once", at = DateTimeOffset.UnixEpoch.AddSeconds(1) }));
         WorkflowDefinition workflow = new("w", "timer", [node], []);
@@ -202,7 +202,7 @@ public sealed class ScheduleRetentionTests
 
     /// <summary>Sourceで取得済みだが、キューへは未配送の予定入力を作成します。</summary>
     /// <returns>保存に必要な固定済み入力。</returns>
-    private static ScheduleInputSnapshot Input(RemoteExecutionRequest source, string key)
+    internal static ScheduleInputSnapshot Input(RemoteExecutionRequest source, string key)
     {
         SourceExecutionInfo info = new(source.Id, source.WorkflowId, source.Node.Id, source.TargetPeerId, source.Revision, DateTimeOffset.UnixEpoch,
             new(ESourceState.Listening), PeerInstanceId: source.TargetInstanceId);
