@@ -83,6 +83,7 @@ internal static class RepositoryMerge
         }
         TrimConflictAncestors(document, snapshot.Entries);
         RepositoryEquivalentValues.Merge(document, snapshot.Entries);
+        ScheduleCursorEvidence.Import(document, snapshot);
         foreach (DurableReceipt receipt in snapshot.Receipts)
         {
             _ = ReceiptReconciliation.TryReconcile(document, receipt);

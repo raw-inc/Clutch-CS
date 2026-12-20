@@ -39,13 +39,16 @@ internal static class SqliteSnapshot
             Recovery.RecoveryRecordLedger.RequireComplete(session);
             receipts = session.ReadReceipts(exportOnly: true);
         }
+        RetiredOperation[] retiredOperations = SqliteHistoryGuard.Export(session);
         return new(entries, receipts, CausalEntries: RepositoryCausality.Export(metadata, entries), LegacyEntries: RepositoryLegacyAncestry.Export(metadata, entries),
-            HistoryBoundary: RepositoryHistoryGuard.Read(metadata), RetiredOperations: SqliteHistoryGuard.Export(session),
+            HistoryBoundary: RepositoryHistoryGuard.Read(metadata), RetiredOperations: retiredOperations,
             ProtectedHistory: entries.Where(entry => entry.Value?.Json.ValueKind == System.Text.Json.JsonValueKind.Object
                 && HistoryRetentionPolicy.Category("entry", entry.Scope) is { } category && RetainedHistoryEligibility.Protected(session, entry, category))
                 .Select(entry => DurableRepository.GetAddress(entry.Scope, entry.Key) + entry.Version).ToArray(), RetiredKeys: retired,
             PendingOperations: metadata.Prepared.Values.Where(batch => batch.Mutations.Any(mutation => DurableRepository.IsShared(mutation.Scope))).Select(batch => batch.OperationId).ToArray(),
-            RetiredRanges: ranges.Export());
+            RetiredRanges: ranges.Export(),
+            ScheduleProofs: ScheduleCursorEvidence.Export(entries, address => session.Read<DurableEntry>("entry", address), retiredOperations,
+                id => session.Read<DurableReceipt>("receipt", id.ToString("N"))));
     }
 
     /// <summary>既存の祖先判定、操作ID衝突、混在操作と予約解放を維持して必要行を集めます。</summary>
