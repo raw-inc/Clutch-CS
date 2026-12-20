@@ -12,6 +12,13 @@ using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Retention;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Detached;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
@@ -137,6 +144,105 @@ public sealed class DetachedWorkflowTests
         Assert.Empty(await first.GetDetachedAsync());
         Assert.Equal(ContractJson.Hash(discarded), ContractJson.Hash(await first.ResolveDetachedAsync(discard)));
         Assert.Equal(ContractJson.Hash(discarded.Save), ContractJson.Hash(await first.GetSaveOperationAsync(discard.OperationId)));
+    }
+
+    /// <summary>編集保護で開始されなかった統合は、履歴整理の後でも明示的に再比較または破棄できます。</summary>
+    /// <returns>元の結果と共有版の保護、保留を解消した後の履歴回収を確認します。</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task PendingIntegrationKeepsOriginalDecisionAsync(bool discard, bool json)
+    {
+        using MediaTestFiles files = new();
+        ManualSafetyFixture fixture = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        if (json)
+        {
+            fixture.Repositories["a"] = new JsonFileRepository(Path.Combine(files.Root, "state.json"));
+        }
+        await StartAsync(fixture).ConfigureAwait(true);
+        WorkflowStore store = Store(fixture, "a", new(StringComparer.Ordinal));
+        WorkflowDefinition original = new("demo", "original", [], []);
+        WorkflowSaveResult initial = await store.SaveAsync(new(Guid.NewGuid(), original, null)).ConfigureAwait(true);
+        await fixture.Peers["a"].DetachAsync().ConfigureAwait(true);
+        WorkflowSaveResult local = await store.SaveAsync(new(Guid.NewGuid(), original with { Name = "local" }, initial.Revision)).ConfigureAwait(true);
+        await fixture.Peers["a"].RejoinAsync().ConfigureAwait(true);
+        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2).ConfigureAwait(true);
+        store.IsRestoreLocked = _ => true;
+        DetachedWorkflowResolution request = new(Guid.NewGuid(), original.Id, local.Revision!, new Dictionary<string, EEditResolution>(StringComparer.Ordinal),
+            ExpectedCurrentRevision: initial.Revision, CurrentRevisionConfirmed: true);
+        WorkflowMergeResult rejected = await store.ResolveDetachedAsync(request).ConfigureAwait(true);
+        Assert.Equal(EOutcome.NotExecuted, rejected.Save!.Saved.Outcome);
+        store.IsRestoreLocked = null;
+        await RetireAsync(fixture.Repositories["a"]).ConfigureAwait(true);
+        Assert.True(Assert.Single(await store.GetDetachedAsync().ConfigureAwait(true)).IntegrationRetryAllowed);
+        Assert.Null(await store.GetSaveOperationAsync(initial.OperationId).ConfigureAwait(true));
+        Assert.Equal(EOutcome.Succeeded, (await store.SaveAsync(new(Guid.NewGuid(), new("other", "another", [], []), null)).ConfigureAwait(true)).Shared.Outcome);
+        DetachedWorkflowResolution changed = request with { OperationId = Guid.NewGuid(), ExpectedCurrentRevision = "stale" };
+        Assert.NotEmpty((await store.ResolveDetachedAsync(changed).ConfigureAwait(true)).Validation);
+        WorkflowMergeResult resolved = await store.ResolveDetachedAsync(request with { OperationId = Guid.NewGuid(), Discard = discard }).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, resolved.Save!.Saved.Outcome);
+        Assert.Empty(await store.GetDetachedAsync().ConfigureAwait(true));
+        Assert.Equal(ContractJson.Hash(rejected), ContractJson.Hash(await store.ResolveDetachedAsync(request).ConfigureAwait(true)));
+        Assert.Equal(discard ? "original"
+                             : "local", (await store.GetAsync(original.Id).ConfigureAwait(true))!.Definition.Name);
+        await RetireAsync(fixture.Repositories["a"], 35).ConfigureAwait(true);
+        Assert.Null(await store.GetSaveOperationAsync(request.OperationId).ConfigureAwait(true));
+    }
+
+    /// <summary>共有成功後、保留の解除だけが中断しても、既存の定義を保存し直しません。</summary>
+    /// <returns>同じ ID だけでは別の変更を取り込んだことにしないことも確認します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReconcileRequiresTheExactSavedRequestAfterRetirementAsync(bool mismatch)
+    {
+        ManualSafetyFixture fixture = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        await StartAsync(fixture).ConfigureAwait(true);
+        WorkflowStore store = Store(fixture, "a", new(StringComparer.Ordinal));
+        IDurableRepository repository = fixture.Repositories["a"];
+        WorkflowDefinition definition = new("demo", "integrated", [], []);
+        WorkflowSaveRequest save = new(Guid.NewGuid(), definition, null);
+        Assert.Equal(EOutcome.Succeeded, (await store.SaveAsync(save).ConfigureAwait(true)).Shared.Outcome);
+        StoredWorkflow local = (await store.GetAsync(definition.Id).ConfigureAwait(true))!;
+        if (mismatch)
+        {
+            save = save with { Definition = definition with { Name = "different" } };
+        }
+        DetachedWorkflowRecord pending = new(null, local, Integration: save);
+        Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(),
+            [new("peer:a:detached-workflows", definition.Id, null, NodeValue.FromObject(pending))]).ConfigureAwait(true)).Outcome);
+        await RetireAsync(repository).ConfigureAwait(true);
+        DurableEntry? before = await repository.ReadAsync("workflows", definition.Id).ConfigureAwait(true);
+        await store.ReconcileDetachedAsync().ConfigureAwait(true);
+        Assert.Equal(before!.Version, (await repository.ReadAsync("workflows", definition.Id).ConfigureAwait(true))!.Version);
+        if (mismatch)
+        {
+            Assert.False(Assert.Single(await store.GetDetachedAsync().ConfigureAwait(true)).IntegrationRetryAllowed);
+        }
+        else
+        {
+            Assert.Empty(await store.GetDetachedAsync().ConfigureAwait(true));
+        }
+    }
+
+    /// <summary>OS の時計は変えず、保存直後、圧縮後、保持期限後の順に保守を行います。</summary>
+    /// <returns>通常の保持期間を超えた保存先です。</returns>
+    private static async Task RetireAsync(IDurableRepository repository, int offset = 0)
+    {
+        using HistoryArchiveService archive = new(repository);
+        DataRetentionSettings policy = new(7, 30);
+        DateTimeOffset now = DateTimeOffset.UtcNow.AddDays(offset);
+        foreach (int days in new[] { 0, 9, 32 })
+        {
+            for (int pass = 0; pass < 10; pass++)
+            {
+                await archive.MaintainAsync(new(), policy, now.AddDays(days)).ConfigureAwait(true);
+            }
+        }
     }
 
     /// <summary>同じ共有状態を使う二Peerを開始します。</summary>
