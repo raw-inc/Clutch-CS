@@ -8,7 +8,6 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
@@ -32,7 +31,9 @@ public sealed class ClusterFileGate : IDisposable
         coordination = new(cluster, repository);
         cluster.RegisterDeferredHandler(AcquireKind, coordination.AcquireAsync);
         cluster.RegisterDeferredHandler(ReleaseKind, coordination.ReleaseAsync);
-        cluster.RegisterDeferredHandler("file.gate.confirm", ConfirmLocalAsync);
+        FileReservationConfirmation confirmation = new(cluster, repository, coordination);
+        cluster.RegisterDeferredHandler("file.gate.confirm", confirmation.ConfirmAsync);
+        cluster.RegisterInspection(FileReservationConfirmation.Inspection, confirmation.InspectAsync);
         cluster.RegisterInspection("file.gate.probe", coordination.ProbeAsync);
         cluster.RegisterInspection(FileReservationCapabilities.Kind, (_, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(true))));
     }
@@ -165,7 +166,8 @@ public sealed class ClusterFileGate : IDisposable
     public async Task<FileLeaseResult> ConfirmAsync(FileLease lease, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lease);
-        PeerInfo? owner = cluster.GetPeers().FirstOrDefault(peer => string.Equals(peer.PeerId, lease.Coordinator.PeerId, StringComparison.Ordinal));
+        PeerInfo? owner = cluster.GetPeers().FirstOrDefault(peer => string.Equals(peer.PeerId, lease.Coordinator.PeerId, StringComparison.Ordinal)
+            && string.Equals(peer.HostId, lease.Coordinator.HostId, StringComparison.Ordinal));
         if (owner is null)
         {
             return new FileLeaseResult(EOutcome.Unknown, lease, "File.ReservationCoordinatorUnavailable");
@@ -189,27 +191,6 @@ public sealed class ClusterFileGate : IDisposable
             return new(EOutcome.Unknown, Reason: "Cluster.ResponseUnconfirmed");
         }
     }
-
-    /// <summary>元のdurableACKを確認し、取得操作を再実行しません。</summary>
-    /// <returns>予約確認結果。</returns>
-    private async Task<ClusterResponse> ConfirmLocalAsync(ClusterRequest command, CancellationToken cancellationToken = default)
-    {
-        FileLease lease = command.Payload.Json.Deserialize<FileLease>() ?? throw new InvalidDataException("予約がありません。");
-        DurableReceipt? receipt;
-        if (lease.LocalOnly)
-        {
-            receipt = await repository.ReadReceiptAsync(lease.ReservationId, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            receipt = await cluster.ConfirmReplicationAsync(lease.ReservationId, lease.Members, cancellationToken).ConfigureAwait(false);
-        }
-        return Reply(new FileLeaseResult(receipt?.Outcome ?? EOutcome.Unknown, lease, receipt?.Reason));
-    }
-
-    /// <summary>受付結果を通常RPCの応答へ写します。</summary>
-    /// <returns>予約確認応答。</returns>
-    private static ClusterResponse Reply(FileLeaseResult result) => new(result.Outcome, NodeValue.FromObject(result), result.Reason);
 
     /// <summary>調停の同期資源を解放します。</summary>
     public void Dispose() => coordination.Dispose();
