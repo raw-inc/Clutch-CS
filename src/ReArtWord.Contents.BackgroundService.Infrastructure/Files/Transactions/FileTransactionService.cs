@@ -232,9 +232,9 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
                         if (captured.Outcome != EOutcome.Unknown)
                         {
                             operation = await ApplyTokensAsync(operation, "release", cancellationToken).ConfigureAwait(false);
-                            if (operation.Result.Targets.All(target => target.Backup is null || target.Release.Outcome == EOutcome.Succeeded) && (await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false)).Outcome == EOutcome.Succeeded)
+                            if (operation.Result.Targets.All(target => target.Backup is null || target.Release.Outcome == EOutcome.Succeeded))
                             {
-                                return await FinishAsync(operation, EOutcome.NotExecuted, "File.PreparationFailed", cancellationToken).ConfigureAwait(false);
+                                return await ReleaseAndFinishAsync(operation, EOutcome.NotExecuted, cancellationToken).ConfigureAwait(false);
                             }
                         }
                         return await FinishAsync(operation, EOutcome.Unknown, "File.PreparationUnconfirmed", cancellationToken).ConfigureAwait(false);
@@ -271,18 +271,9 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
             {
                 return await FinishAsync(operation, EOutcome.Unknown, "File.ReleaseUnconfirmed", cancellationToken).ConfigureAwait(false);
             }
-            FilePhaseResult released = await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false);
-            operation = operation with { Result = operation.Result with { ReservationRelease = released } };
-            EOutcome outcome = EOutcome.Succeeded;
-            if (failed)
-            {
-                outcome = EOutcome.Failed;
-            }
-            if (released.Outcome != EOutcome.Succeeded)
-            {
-                outcome = EOutcome.Unknown;
-            }
-            return await FinishAsync(operation, outcome, released.Reason, cancellationToken).ConfigureAwait(false);
+            EOutcome outcome = failed ? EOutcome.Failed
+                                      : EOutcome.Succeeded;
+            return await ReleaseAndFinishAsync(operation, outcome, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -319,6 +310,25 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         FileTransactionOperation updated = operation with { Result = operation.Result with { Targets = results } };
         await journal.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
         return updated;
+    }
+
+    /// <summary>退避の失敗で書き込まなかった場合も、解放を確認できた操作だけを履歴整理の対象にします。</summary>
+    /// <returns>予約の解放結果を含む全体の結果です。</returns>
+    private async Task<FileTransactionResult> ReleaseAndFinishAsync(FileTransactionOperation operation, EOutcome outcome, CancellationToken cancellationToken = default)
+    {
+        FilePhaseResult released = await gate.ReleaseAsync(operation.Lease!, cancellationToken).ConfigureAwait(false);
+        operation = operation with { Result = operation.Result with { ReservationRelease = released } };
+        string? reason = released.Reason;
+        if (outcome == EOutcome.NotExecuted)
+        {
+            reason = released.Outcome == EOutcome.Succeeded ? "File.PreparationFailed"
+                                                            : "File.PreparationUnconfirmed";
+        }
+        if (released.Outcome != EOutcome.Succeeded)
+        {
+            outcome = EOutcome.Unknown;
+        }
+        return await FinishAsync(operation, outcome, reason, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>元操作の結果を保存して返します。</summary>

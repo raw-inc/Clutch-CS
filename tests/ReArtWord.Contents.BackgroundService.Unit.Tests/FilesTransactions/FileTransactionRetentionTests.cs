@@ -132,6 +132,34 @@ public sealed class FileTransactionRetentionTests
         Assert.Null(await second.Repository.ReadAsync("peer:b:file-prepared", b.Id.ToString("N"), timeout.Token).ConfigureAwait(true));
     }
 
+    /// <summary>退避の失敗で本体を実行しなかった場合も、確認済みの予約解放を操作記録に残します。</summary>
+    /// <returns>解放済みの操作が保持期限を過ぎても未確定扱いで残らないことを確認します。</returns>
+    [Fact]
+    public async Task FailedPreparationRetiresAfterReservationReleaseAsync()
+    {
+        string upsert = "file.upsert";
+        FileTestPeer peer = await FileTestPeer.CreateAsync(Guid.NewGuid().ToString("N"), "one", LargeSynchronizationTests.Port(), true, node =>
+        {
+            if (string.Equals(node.Descriptor.Type, upsert, StringComparison.Ordinal))
+            {
+                return new ControlledFileNode((ICompensableFileNode)node) { FailCapture = true };
+            }
+            return node;
+        }).ConfigureAwait(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        await peer.Cluster.StartAsync().ConfigureAwait(true);
+        RemoteExecutionRequest target = await RequestAsync(peer, false).ConfigureAwait(true);
+        FileTransactionRequest request = new(Guid.NewGuid(), [target]);
+        FileTransactionResult stopped = await peer.Transactions.ExecuteAsync(request).ConfigureAwait(true);
+        Assert.Equal(EOutcome.NotExecuted, stopped.Outcome);
+        Assert.Equal("File.PreparationFailed", stopped.Reason);
+        Assert.Empty((await FileReservationLedger.ReadAsync(peer.Repository, "file:reservations").ConfigureAwait(true)).Active);
+        Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(peer.Root, "value.txt")).ConfigureAwait(true));
+        await MaintainAsync(peer.Repository, DateTimeOffset.UtcNow).ConfigureAwait(true);
+        Assert.Null(await peer.Transactions.GetOperationAsync(request.OperationId).ConfigureAwait(true));
+        Assert.Equal(EOutcome.Succeeded, stopped.ReservationRelease?.Outcome);
+    }
+
     /// <summary>明示離脱時は補償や退避解放が済んでも、段階の応答を失うと全体の結果は未確定です。</summary>
     /// <returns>保守後に元の段階を再照会し、ファイルへの副作用を繰り返さずに完了できることを確認します。</returns>
     [Theory]
