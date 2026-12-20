@@ -17,8 +17,6 @@ internal static class DesktopVideo
 {
     /// <summary>実際に一フレームを符号化できた方式だけを選びます。</summary>
     /// <returns>指定コーデックで利用可能なエンコーダです。</returns>
-    // 抑制理由: redirect taskはfinallyのStopAsync内で回収してからprocessを解放します。
-    [SuppressMessage("Reliability", "CA2025", Justification = "finallyでredirect taskの終了もawaitします。")]
     internal static async Task<DesktopEncoding> SelectEncoderAsync(string executable, DesktopMonitor monitor, EDesktopVideoCodec codec = EDesktopVideoCodec.H264, DesktopVideoSettings? settings = null, CancellationToken cancellationToken = default)
     {
         bool[] captures = [false];
@@ -26,47 +24,67 @@ internal static class DesktopVideo
         {
             captures = [true, false];
         }
-        IReadOnlyList<string> candidates = codec switch
+        foreach (string encoder in DesktopEncoder.CandidatesFor(codec, settings))
         {
-            EDesktopVideoCodec.H264 => DesktopEncoder.Candidates,
-            EDesktopVideoCodec.Vp9 => DesktopEncoder.Vp9Candidates,
-            EDesktopVideoCodec.H265 => DesktopEncoder.HevcCandidates,
-            _ => throw new ArgumentOutOfRangeException(nameof(codec)),
-        };
-        foreach (string encoder in candidates)
-        {
-            if (!DesktopCodecOptions.Supports(encoder, settings))
-            {
-                continue;
-            }
             foreach (bool duplication in captures)
             {
                 string? desktop = await WaitForDesktopAsync(cancellationToken).ConfigureAwait(false);
-                using Process probe = StartEncoder(DesktopEncoder.StartInfo(executable, monitor, encoder, 0, true, duplication, settings), desktop);
-                using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                Task error = DrainAsync(probe, true, timeout.Token);
-                Task output = DrainAsync(probe, false, timeout.Token);
-                try
+                DesktopEncoding selected = new(encoder, duplication, codec);
+                if (!await ProbeAsync(executable, monitor, selected, settings, desktop, cancellationToken).ConfigureAwait(false))
                 {
-                    await ProcessCompletion.WaitAsync(probe, timeout.Token).ConfigureAwait(false);
-                    await Task.WhenAll(error, output).ConfigureAwait(false);
-                    if (probe.ExitCode == 0)
+                    continue;
+                }
+
+                // 標準の取得に成功した組合せだけを追加確認し、未対応の FFmpeg でも同じ取得方式を使います。
+                if (duplication && 30 < settings?.FramesPerSecond && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134))
+                {
+                    DesktopEncoding paced = selected with { Paced = true };
+                    if (await ProbeAsync(executable, monitor, paced, settings, desktop, cancellationToken).ConfigureAwait(false))
                     {
-                        return new(encoder, duplication, codec);
+                        return paced;
                     }
                 }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                {
-                    // 対応名だけが存在するGPUも有限時間で次の候補へ移ります。
-                }
-                finally
-                {
-                    await StopAsync(probe, error, output, CancellationToken.None).ConfigureAwait(false);
-                }
+                return selected;
             }
         }
         throw new InvalidOperationException("No encoder for the selected codec could capture this interactive desktop.");
+    }
+
+    /// <summary>配信と同じ取得グラフで一枚の符号化を試します。</summary>
+    /// <returns>指定した組合せで映像を取得できたかです。</returns>
+    // 抑制理由: 出力の読取りと取得の合図は finally の StopAsync で回収してからプロセスを解放します。
+    [SuppressMessage("Reliability", "CA2025", Justification = "finally でプロセスと入出力の終了を待ちます。")]
+    private static async Task<bool> ProbeAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder,
+        DesktopVideoSettings? settings, string? desktop, CancellationToken cancellationToken = default){
+        try
+        {
+            using DesktopCaptureClock? clock = encoder.Paced ? new()
+                                                             : null;
+            using Process process = StartEncoder(DesktopEncoder.StartInfo(executable, monitor, encoder.Name, 0, true, encoder.Duplication, settings, clock), desktop);
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            Task error = DrainAsync(process, true, timeout.Token);
+            Task output = DrainAsync(process, false, timeout.Token);
+            Task ticks = clock?.RunAsync(process, null, timeout.Token) ?? Task.CompletedTask;
+            try
+            {
+                await ProcessCompletion.WaitAsync(process, timeout.Token).ConfigureAwait(false);
+                return process.ExitCode == 0;
+            }
+            finally
+            {
+                await timeout.CancelAsync().ConfigureAwait(false);
+                await StopAsync(process, error, output, ticks, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+        catch (Exception exception) when (encoder.Paced && exception is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     /// <summary>フレームごとのmanaged配列生成を行わず、参照破損後はIDRまで待ちます。</summary>
@@ -94,11 +112,14 @@ internal static class DesktopVideo
         // at a key frame. Leave room for that burst while the stream is writing.
         socket.ReceiveBufferSize = DesktopWire.MaximumFrameBytes;
         int port = ((IPEndPoint)socket.LocalEndPoint!).Port;
-        using Process process = StartEncoder(DesktopEncoder.StartInfo(executable, monitor, encoder.Name, port, duplication: encoder.Duplication, settings: settings), desktop);
+        using DesktopCaptureClock? clock = encoder.Paced ? new()
+                                                         : null;
+        using Process process = StartEncoder(DesktopEncoder.StartInfo(executable, monitor, encoder.Name, port, duplication: encoder.Duplication, settings: settings, clock: clock), desktop);
         using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         Task errors = DrainAsync(process, true, lifetime.Token);
         Task output = DrainAsync(process, false, lifetime.Token);
         Task exited = StopOnExitAsync(process, lifetime, lifetime.Token);
+        Task ticks = clock?.RunAsync(process, lifetime, lifetime.Token) ?? Task.CompletedTask;
         Task<bool> changed = Task.FromResult(false);
         if (OperatingSystem.IsWindows() && desktop is not null)
         {
@@ -118,7 +139,7 @@ internal static class DesktopVideo
             await lifetime.CancelAsync().ConfigureAwait(false);
             try
             {
-                await StopAsync(process, errors, output, CancellationToken.None).ConfigureAwait(false);
+                await StopAsync(process, errors, output, ticks, CancellationToken.None).ConfigureAwait(false);
             }
             finally
             {
@@ -319,7 +340,7 @@ internal static class DesktopVideo
 
     /// <summary>外部プロセスとredirectされた両パイプを回収します。</summary>
     /// <returns>OSによるプロセス終了の確認です。</returns>
-    private static async Task StopAsync(Process process, Task error, Task output, CancellationToken cancellationToken = default)
+    private static async Task StopAsync(Process process, Task error, Task output, Task ticks, CancellationToken cancellationToken = default)
     {
         if (!process.HasExited)
         {
@@ -328,7 +349,7 @@ internal static class DesktopVideo
         await ProcessCompletion.WaitAsync(process, cancellationToken).ConfigureAwait(false);
         try
         {
-            await Task.WhenAll(error, output).ConfigureAwait(false);
+            await Task.WhenAll(error, output, ticks).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

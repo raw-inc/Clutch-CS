@@ -496,7 +496,7 @@ export async function desktopView(root, ctx)
     const pointerEvent = { clientX: 0, clientY: 0, pointerType: 'mouse' };
     let lastPointer = -Infinity;
     const wheelPosition = new Int32Array(3);
-    let wheel = 0, lastWheel = -Infinity;
+    let wheel = 0, lastWheel = -Infinity, inputFrame = 0;
     let audio, closing = Promise.resolve(), muted = false, autoMuted = false, audioReady = false, localConnection = false, targetLabel = '';
     let targetHost = '', targetCluster = '';
     let selection = 0, watch = 0, lastMessage = 0, heartbeat = false, lastRefresh = -Infinity, refreshes = 0, lastStats = 0, lastDraw = 0, hidden = false, fullscreenEscape = false;
@@ -790,6 +790,8 @@ export async function desktopView(root, ctx)
         annotationFrame = 0;
         cancelAnimationFrame(render);
         render = 0;
+        cancelAnimationFrame(inputFrame);
+        inputFrame = 0;
         pointer = null;
         for (const view of views)
         {
@@ -993,10 +995,6 @@ export async function desktopView(root, ctx)
         lastDraw = performance.now();
         try
         {
-            // Motion is replaceable. Leave room for ordered key/button/release
-            // messages and retain only the latest unsent pointer position.
-            flushPointer();
-            flushWheel();
             const audible = muted ? null : audio?.playhead();
             for (const view of views)
             {
@@ -1019,6 +1017,28 @@ export async function desktopView(root, ctx)
         if (!render)
         {
             render = requestAnimationFrame(draw);
+        }
+    }
+
+    /** 映像の再描画とは別に、未送信の移動とホイール操作を一回にまとめます。 */
+    function scheduleInput()
+    {
+        if (!inputFrame)
+        {
+            inputFrame = requestAnimationFrame(() =>
+            {
+                inputFrame = 0;
+                try
+                {
+                    flushPointer();
+                    flushWheel();
+                }
+                catch (error)
+                {
+                    disconnect();
+                    ctx.say(error.message);
+                }
+            });
         }
     }
 
@@ -1052,7 +1072,7 @@ export async function desktopView(root, ctx)
         pointerEvent.clientY = event.clientY;
         pointerEvent.pointerType = event.pointerType;
         pointer = pointerEvent;
-        schedule();
+        scheduleInput();
     }
 
     /** 表示を追従させ、操作が許可されている場合だけポインター位置を送信します。 */
@@ -1136,7 +1156,7 @@ export async function desktopView(root, ctx)
         canvas.setAttribute('aria-label', monitor.name);
         panel.append(name, canvas);
         viewport.append(panel);
-        const view = { monitor, canvas, panel, name, label, events: new AbortController(), displayed: 0 };
+        const view = { monitor, canvas, panel, name, label, events: new AbortController(), displayed: 0, displayedAt: performance.now() };
         const createVideo = workerAllowed && supportsDesktopVideoWorker(canvas, chromium ? rendering.value : 'automatic') ? createDesktopVideoWorker : createDesktopVideo;
         view.video = createVideo(monitor, canvas, {
             acceleration: acceleration.value, frameRate: videoSettings.fps, maximumBitrateKbps: appliedCodecSettings?.quality != null ? null : videoSettings.bitrate,
@@ -1286,7 +1306,7 @@ export async function desktopView(root, ctx)
             }
             wheelPosition.set(position);
             wheel = Math.max(-1200, Math.min(1200, wheel + delta));
-            schedule();
+            scheduleInput();
         }, { passive: false, signal: view.events.signal });
     }
 
@@ -1423,9 +1443,16 @@ export async function desktopView(root, ctx)
             receivedBytes = 0;
             metrics.fps.textContent = views.filter(Boolean).map(view =>
             {
+                // Worker の累積枚数は、UI の更新間隔ではなく採取時刻の差で割ります。
+                const sampledAt = view.video.sampledAt;
+                if (sampledAt == null || sampledAt <= view.displayedAt)
+                {
+                    return '—';
+                }
                 const frames = view.video.presented;
-                const fps = Math.max(0, frames - view.displayed) / seconds;
+                const fps = Math.max(0, frames - view.displayed) * 1000 / (sampledAt - view.displayedAt);
                 view.displayed = frames;
+                view.displayedAt = sampledAt;
                 return Math.round(fps);
             }).join(' / ') || '—';
             updateRateDisplay();
@@ -1434,9 +1461,14 @@ export async function desktopView(root, ctx)
             const delay = Math.max(0, ...views.filter(Boolean).map(view => view.video.delay));
             metrics.delay.textContent = Math.round(delay) + ' ms';
             updateDeliveryDisplay(now);
+            const details = views.filter(Boolean).map(({ video }) => [
+                `${ctx.t('Render surface', '描画方式')}: ${video.renderer}`,
+                `${ctx.t('Frames received / drawn / coalesced', '累計枚数（受信 / 描画 / 描画時の間引き）')}: ${video.received} / ${video.presented} / ${video.coalesced}`,
+                `${ctx.t('Decode', 'デコード')}: ${Math.round(video.decodeDelay)} ms · ${ctx.t('Draw', '描画')}: ${video.drawCost.toFixed(1)} ms`,
+                `${ctx.t('Decoder flushes', 'デコーダー再初期化')}: ${video.flushes} · ${ctx.t('Reference frames replayed', '参照用の再復号')}: ${video.replays}`
+            ].join('\n')).join('\n');
             videoStatus.textContent = ctx.t('Receive-to-display: ', '受信から表示: ') + Math.round(delay) + ' ms\n' +
-                ctx.t('Decoder preference: ', 'デコーダー指定: ') + acceleration.options[acceleration.selectedIndex]?.textContent +
-                '\n' + views.filter(Boolean).map(view => `${ctx.t('Render surface', '描画方式')}: ${view.video.renderer}\n${ctx.t('Decode', 'デコード')}: ${Math.round(view.video.decodeDelay)} ms · ${ctx.t('Draw', '描画')}: ${view.video.drawCost.toFixed(1)} ms\n${ctx.t('Decoder flushes', 'デコーダー再初期化')}: ${view.video.flushes} · ${ctx.t('Replays', '再描画')}: ${view.video.replays}`).join('\n');
+                ctx.t('Decoder preference: ', 'デコーダー指定: ') + acceleration.options[acceleration.selectedIndex]?.textContent + '\n' + details;
 
             // Recovery means images are displayed again; network/audio latency
             // is not evidence that the decoder still failed.
@@ -1655,7 +1687,16 @@ export async function desktopView(root, ctx)
             targetLabel,
             `${videoSettings.fps} fps · ` + (appliedCodecSettings?.quality != null ? ctx.t('Quality target (no bitrate cap)', '品質指定（ビットレート上限なし）') : `${videoSettings.bitrate} kbps`)
         ].join('\n');
-        activeEncoder.textContent = encoders.filter(value => value.encoder).map(value => `${monitors[value.id]?.name ?? '—'} · ${value.encoder}`).join('\n');
+        activeEncoder.textContent = encoders.filter(value => value.encoder).map(value =>
+        {
+            const name = `${monitors[value.id]?.name ?? '—'} · ${value.encoder}`;
+            if (value.desktopDuplication == null)
+            {
+                return name;
+            }
+            const capture = value.desktopDuplication ? 'DDA' : 'GDI';
+            return name + ' · ' + capture + (value.pacedCapture ? ctx.t(' (high-resolution timer)', '（高分解能タイマー）') : '');
+        }).join('\n');
         showInputPermission(encoders);
         if (appliedCodecSettings)
         {

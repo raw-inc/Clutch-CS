@@ -234,6 +234,111 @@ test('a stalled GPU raises an error without recycling a surface still in flight'
     assert.equal(g.finished, 1);
 });
 
+test('only a fresh, closely delivered pair is spaced; overload, audio and the final image take precedence', t =>
+{
+    let now = 0, cost = 0, output;
+    t.mock.method(performance, 'now', () => now);
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'VideoDecoder');
+    globalThis.VideoDecoder = class
+    {
+        /** 復号済みフレームを渡す入口を記録します。 */
+        constructor(callbacks)
+        {
+            output = callbacks.output;
+        }
+
+        /** デコーダーを終了します。 */
+        close()
+        {}
+    };
+    t.after(() =>
+    {
+        if (saved)
+        {
+            Object.defineProperty(globalThis, 'VideoDecoder', saved);
+        }
+        else
+        {
+            delete globalThis.VideoDecoder;
+        }
+    });
+    const shown = [], frames = [];
+    const video = createDesktopVideo({ width: 64, height: 64 }, null, {
+        frameRate: 60,
+
+        active: () => true,
+
+        schedule: () => null,
+
+        renderer: {
+            /** 描画開始から制御が戻るまでの経過を再現します。 */
+            draw(frame)
+            {
+                shown.push(frame.timestamp);
+                now += cost;
+            },
+
+            close: () => null }
+    });
+
+    /** 取得時刻の異なる画像を同じタイミングで渡します。 */
+    function deliver(...timestamps)
+    {
+        for (const timestamp of timestamps)
+        {
+            const frame = picture(timestamp);
+            frames.push(frame);
+            output(frame);
+        }
+    }
+
+    deliver(1000000, 1016667);
+    assert.equal(video.draw(null), true);
+    now = 8;
+    assert.equal(video.nextDrawDelay, 5);
+    assert.equal(video.draw(null), true);
+    assert.deepEqual(shown, [1000000]);
+    now = 16;
+    assert.equal(video.nextDrawDelay, 0);
+    assert.equal(video.draw(null), false);
+    assert.deepEqual(shown, [1000000, 1016667]);
+    now = 33;
+    deliver(1033333, 1050000, 1066667);
+    assert.equal(video.draw(null), false);
+    assert.equal(video.lastPresented, 1066667);
+    now = 66;
+    deliver(1083333, 1100000);
+    now = 86;
+    assert.equal(video.draw(null), false);
+    assert.equal(video.lastPresented, 1100000);
+    now = 105;
+    deliver(1116667, 1133333);
+    assert.equal(video.draw(1133333), false);
+    assert.equal(video.lastPresented, 1133333);
+    now = 134;
+    deliver(1150000, 1151000);
+    assert.equal(video.draw(null), false);
+    assert.equal(video.lastPresented, 1151000);
+    assert.equal(video.coalesced, 5);
+    now = 170;
+    deliver(1200000, 1216667);
+    now = 185;
+    assert.equal(video.draw(null), true);
+    now = 190;
+    assert.equal(video.draw(null), true);
+    now = 201;
+    cost = 200;
+    assert.equal(video.draw(null), false);
+    assert.equal(video.nextDrawDelay, null);
+    deliver(1233333, 1250000);
+    assert.equal(video.draw(null), false);
+    assert.equal(video.lastPresented, 1250000);
+    assert.equal(video.coalesced, 6);
+    deliver(1266667);
+    video.close();
+    assert.ok(frames.every(frame => frame.closed === 1));
+});
+
 test('presentation keeps its final frame queued while the GPU is saturated', t =>
 {
     const saved = Object.getOwnPropertyDescriptor(globalThis, 'VideoDecoder');

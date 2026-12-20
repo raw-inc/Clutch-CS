@@ -18,7 +18,7 @@ export function createDesktopVideoWorker(monitor, canvas, options)
     let worker, closed = false, closingTimer, queuedBytes = 0, queuedFrames = 0, ready = false, clockPending = false;
     const started = performance.now();
     let lastResponse = started;
-    const stats = { delay: 0, presented: 0, dropped: 0, hasDisplayed: false, preference: options.acceleration, renderer: 'Worker', decodeDelay: 0, drawCost: 0, flushes: 0, replays: 0 };
+    const stats = { delay: 0, received: 0, presented: 0, coalesced: 0, dropped: 0, hasDisplayed: false, preference: options.acceleration, renderer: 'Worker', decodeDelay: 0, drawCost: 0, flushes: 0, replays: 0 };
 
     /** 現在の経路を終了し、利用可能な代替処理へ通知します。 */
     function fallback(reason)
@@ -213,6 +213,21 @@ export function createDesktopVideoWorker(monitor, canvas, options)
         get delay()
         {
             return stats.delay;
+        },
+
+        get received()
+        {
+            return stats.received;
+        },
+
+        get coalesced()
+        {
+            return stats.coalesced;
+        },
+
+        get sampledAt()
+        {
+            return stats.sampledAt == null ? null : stats.sampledAt - performance.timeOrigin;
         },
 
         get presented()
