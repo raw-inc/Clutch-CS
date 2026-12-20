@@ -9,18 +9,15 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Preview;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
-using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
-using ReArtWord.Contents.BackgroundService.Contracts.Retention;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using Xunit;
 using Xunit.Abstractions;
+using static ReArtWord.Contents.BackgroundService.Integration.Tests.HistoryRetentionFixture;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 
@@ -164,6 +161,7 @@ public sealed class SourcePcAssignmentProcessTests(ITestOutputHelper output)
         (Guid Selected, Guid Direct) sessions = await WaitForListenersAsync(second).ConfigureAwait(true);
         SourcePcAssignment original = await ReadAsync(origin).ConfigureAwait(true);
         Assert.Equal(2, original.ConfirmedPeers.Count);
+        await WaitForSettlementAsync(origin, receiver, original.OperationId).ConfigureAwait(true);
         await Task.WhenAll(MaintainAsync(origin), MaintainAsync(receiver)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, (await receiver.ReadReceiptAsync(original.OperationId).ConfigureAwait(true))?.Outcome);
         await first.StopAsync().ConfigureAwait(true);
@@ -241,27 +239,6 @@ public sealed class SourcePcAssignmentProcessTests(ITestOutputHelper output)
         ], [new("pc", "value", Selected, "$execution.pc"), new(Selected, "value", "selected-preview", "value"), new(Direct, "value", "direct-preview", "value")], Enabled: true);
         WorkflowSaveResult saved = await peer.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), workflow, null)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
-    }
-
-    /// <summary>試験用Coreと同じ保存先を開きます。</summary>
-    /// <returns>試験専用の永続化先です。</returns>
-    private static async Task<IDurableRepository> OpenAsync(CorePeer peer, string id)
-        => await RepositoryFactory.CreateAsync(Path.Combine(peer.DirectoryPath, "state"), id, new(EStorageBackend.Sqlite)).ConfigureAwait(true);
-
-    /// <summary>OSやCoreの時刻を変更せず、通常保守だけを保持期間の前後で実行します。</summary>
-    /// <returns>索引作成・圧縮・期限削除の完了です。</returns>
-    private static async Task MaintainAsync(IDurableRepository store)
-    {
-        using HistoryArchiveService archive = new(store);
-        DataRetentionSettings policy = new(7, 30);
-        DateTimeOffset start = DateTimeOffset.UtcNow;
-        foreach (int days in new[] { 0, 9, 32 })
-        {
-            for (int pass = 0; pass < 10; pass++)
-            {
-                await archive.MaintainAsync(new(), policy, start.AddDays(days)).ConfigureAwait(true);
-            }
-        }
     }
 
     /// <summary>状態表示とは別に、共有保存した担当の実体を取得します。</summary>

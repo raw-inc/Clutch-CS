@@ -56,11 +56,11 @@ public sealed class ReplicationRetentionProcessTests
         }
         if (retireReceiver)
         {
-            await ScheduleHistoryProcessTests.MaintainAsync(second, "b").ConfigureAwait(true);
+            await HistoryRetentionFixture.MaintainAsync(second, "b").ConfigureAwait(true);
         }
         else
         {
-            await ScheduleHistoryProcessTests.MaintainAsync(first, "a").ConfigureAwait(true);
+            await HistoryRetentionFixture.MaintainAsync(first, "a").ConfigureAwait(true);
         }
 
         await second.StartAsync().ConfigureAwait(true);

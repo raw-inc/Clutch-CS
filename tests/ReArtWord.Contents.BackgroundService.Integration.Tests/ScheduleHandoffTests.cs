@@ -7,6 +7,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution.History;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -96,8 +97,11 @@ public sealed class ScheduleHandoffTests
         }
         if (expireHistory)
         {
-            // 引き継ぎ元・先の両方で履歴を整理し、どちらの古い操作結果にも頼れない状態にします。
-            await Task.WhenAll(ScheduleHistoryProcessTests.MaintainAsync(first, "a"), ScheduleHistoryProcessTests.MaintainAsync(standby, "c")).ConfigureAwait(true);
+            // 未達の確定通知による保護と、引き継ぎに必要な予定入力の保護を区別します。
+            IDurableRepository origin = await HistoryRetentionFixture.OpenAsync(first, "a").ConfigureAwait(true);
+            IDurableRepository receiver = await HistoryRetentionFixture.OpenAsync(standby, "c").ConfigureAwait(true);
+            await HistoryRetentionFixture.WaitForCursorSettlementAsync(origin, receiver, definition.Id).ConfigureAwait(true);
+            await Task.WhenAll(HistoryRetentionFixture.MaintainAsync(origin), HistoryRetentionFixture.MaintainAsync(receiver)).ConfigureAwait(true);
         }
         await first.StopAsync().ConfigureAwait(true);
         await CorePeer.WaitAsync(async token => string.Equals((await standby.GetAsync<JsonElement>("status", token).ConfigureAwait(true)).GetProperty("coordinator").GetString(), "c", StringComparison.Ordinal)).ConfigureAwait(true);
