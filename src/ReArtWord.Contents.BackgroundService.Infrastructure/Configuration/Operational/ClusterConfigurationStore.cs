@@ -87,7 +87,7 @@ public sealed class ClusterConfigurationStore : IClusterOperationalProvider, IDi
 
     /// <summary>同期済みの共有版をReady前にローカル採用し、初回seedは行いません。</summary>
     /// <returns>確認済み・未作成・未確認を区別した結果です。</returns>
-    public Task<LocalPreparationResult> PrepareLocalAsync(CancellationToken cancellationToken = default) => effective.PrepareSynchronizedAsync(mutex, SnapshotParticipant.HasSavedRevisionAsync, cancellationToken);
+    public Task<LocalPreparationResult> PrepareLocalAsync(CancellationToken cancellationToken = default) => effective.PrepareSynchronizedAsync(mutex, SnapshotParticipant.HasActiveRevisionAsync, cancellationToken);
 
     /// <summary>既存共有版を優先し、明示新クラスタだけがTOMLの初期値をseedします。</summary>
     /// <returns>このPeerの設定利用可否です。</returns>
@@ -279,7 +279,7 @@ public sealed class ClusterConfigurationStore : IClusterOperationalProvider, IDi
             {
                 return new(EOutcome.NotExecuted, "ClusterConfiguration.NotReady");
             }
-            LocalPreparationResult result = await effective.PrepareAsync(SnapshotParticipant.HasSavedRevisionAsync, cancellationToken).ConfigureAwait(false);
+            LocalPreparationResult result = await effective.PrepareAsync(SnapshotParticipant.HasActiveRevisionAsync, cancellationToken).ConfigureAwait(false);
             if (result.State == ELocalPreparationState.Prepared)
             {
                 return new(EOutcome.Succeeded);

@@ -1,3 +1,6 @@
+using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Snapshots;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using Microsoft.Data.Sqlite;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 
@@ -19,6 +22,10 @@ internal sealed class SqliteHistoryHeads(SqliteConnection connection, SqliteTran
         if (!snapshotsLoaded)
         {
             snapshotKeys.UnionWith(ReadSnapshots());
+            foreach (string id in OperationalSnapshotEvidence.Select(readCurrent, OperationalSnapshots()))
+            {
+                snapshotKeys.Add(DurableRepository.GetAddress("snapshots", id));
+            }
             snapshotsLoaded = true;
         }
         return snapshotKeys.Contains(address);
@@ -50,6 +57,26 @@ internal sealed class SqliteHistoryHeads(SqliteConnection connection, SqliteTran
             snapshotsLoaded = false;
             currentEntries.Clear();
             revision = current;
+        }
+    }
+
+    /// <summary>共通設定だけを新しい順に照合し、巨大な実行時スナップショットの本文は読み込みません。</summary>
+    /// <returns>同じ取引で確認した共通設定の取得記録です。</returns>
+    private IEnumerable<SnapshotRecord> OperationalSnapshots()
+    {
+        using SqliteCommand command = new("""
+            SELECT key FROM records WHERE kind='entry' AND scope='snapshots'
+                AND json_extract(payload,'$.Value.Json.TargetId')=$target
+            ORDER BY json_extract(payload,'$.Value.Json.CapturedAt') DESC,key DESC
+            """, connection, transaction);
+        command.Parameters.AddWithValue("$target", ClusterConfigurationStore.Id);
+        using SqliteDataReader reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (readCurrent(reader.GetString(0))?.Value?.Json.Deserialize<SnapshotRecord>() is { } snapshot)
+            {
+                yield return snapshot;
+            }
         }
     }
 
