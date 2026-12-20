@@ -326,7 +326,7 @@ public sealed class ScheduleHistoryTests
 
     /// <summary>同じファイルから再開できる試験用リポジトリです。</summary>
     /// <returns>選択した保存先です。</returns>
-    private static IDurableRepository Repository(string root, bool json)
+    internal static IDurableRepository Repository(string root, bool json)
     {
         if (json)
         {
@@ -337,19 +337,23 @@ public sealed class ScheduleHistoryTests
 
     /// <summary>一つの試験専用クラスターをループバックに作ります。</summary>
     /// <returns>試験用の Peer です。</returns>
-    private static PeerCluster CreatePeer(IDurableRepository store, string root) => new(
+    internal static PeerCluster CreatePeer(IDurableRepository store, string root) => new(
         new ClusterOptions(Guid.NewGuid().ToString("N"), "local", "host", "127.0.0.1", "127.255.255.255",
             LargeSynchronizationTests.Port(), 1, true, root), store) { ReadinessCheck = _ => ValueTask.FromResult(true) };
 
     /// <summary>OS の時計は変更せず、圧縮と期限削除の判定日時を進めます。</summary>
     /// <returns>各時点で保守処理を進めた結果です。</returns>
-    private static async Task MaintainAsync(IDurableRepository store)
+    internal static async Task MaintainAsync(IDurableRepository store, int throughDay = 32)
     {
         using HistoryArchiveService archive = new(store);
         DataRetentionSettings policy = new(7, 30);
         DateTimeOffset start = DateTimeOffset.UtcNow;
         foreach (int days in new[] { 0, 9, 32 })
         {
+            if (throughDay < days)
+            {
+                break;
+            }
             for (int pass = 0; pass < 10; pass++)
             {
                 await archive.MaintainAsync(new(), policy, start.AddDays(days)).ConfigureAwait(true);
