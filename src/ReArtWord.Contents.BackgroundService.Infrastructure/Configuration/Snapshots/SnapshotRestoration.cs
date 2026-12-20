@@ -20,7 +20,7 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
 
     /// <summary>固定参加集合の下で準備・適用・比較・補償を行います。</summary>
     /// <returns>全体結果。</returns>
-    public async Task<SnapshotRestoreResult> RestoreAsync(Guid operationId, PeerInfo[] members, Dictionary<SnapshotTarget, SnapshotRecord?> selected, Dictionary<SnapshotTarget, SnapshotTargetResult> results, CancellationToken cancellationToken = default)
+    public async Task<SnapshotRestoreResult> RestoreAsync(Guid operationId, PeerInfo[] members, Dictionary<SnapshotTarget, NodeValue?> selected, Dictionary<SnapshotTarget, SnapshotTargetResult> results, CancellationToken cancellationToken = default)
     {
         SnapshotRestoreResult result = await RestoreCoreAsync(operationId, members, selected, results, cancellationToken).ConfigureAwait(false);
         if (releaseUnconfirmed)
@@ -32,7 +32,7 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
 
     /// <summary>処理結果と保護解除の確認を別々に保持します。</summary>
     /// <returns>適用または補償の結果です。</returns>
-    private async Task<SnapshotRestoreResult> RestoreCoreAsync(Guid operationId, PeerInfo[] members, Dictionary<SnapshotTarget, SnapshotRecord?> selected, Dictionary<SnapshotTarget, SnapshotTargetResult> results, CancellationToken cancellationToken = default)
+    private async Task<SnapshotRestoreResult> RestoreCoreAsync(Guid operationId, PeerInfo[] members, Dictionary<SnapshotTarget, NodeValue?> selected, Dictionary<SnapshotTarget, SnapshotTargetResult> results, CancellationToken cancellationToken = default)
     {
         Dictionary<SnapshotTarget, NodeValue> before = [];
         List<SnapshotTarget> locked = [];
@@ -51,7 +51,7 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
             {
                 return new SnapshotRestoreResult(operationId, EOutcome.NotExecuted, results.Values.ToArray(), editing.Reason);
             }
-            foreach (KeyValuePair<SnapshotTarget, SnapshotRecord?> item in selected)
+            foreach (KeyValuePair<SnapshotTarget, NodeValue?> item in selected)
             {
                 PeerInfo? peer = members.FirstOrDefault(member => string.Equals(member.PeerId, item.Key.PeerId, StringComparison.Ordinal));
                 if (peer is null || !MembersRemain(members))
@@ -59,10 +59,10 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
                     return new SnapshotRestoreResult(operationId, EOutcome.NotExecuted, results.Values.ToArray(), "Snapshot.ParticipantUnavailable");
                 }
                 locked.Add(item.Key);
-                Dictionary<string, NodeValue> configurations = selected.Where(pair => pair.Value is not null && pair.Key.Kind == ESnapshotKind.Configuration && string.Equals(pair.Key.PeerId, peer.PeerId, StringComparison.Ordinal)).ToDictionary(pair => pair.Key.Id, pair => pair.Value!.Value);
-                Dictionary<string, NodeValue> runtimeStates = selected.Where(pair => pair.Value is not null && pair.Key.Kind == ESnapshotKind.Runtime && string.Equals(pair.Key.PeerId, peer.PeerId, StringComparison.Ordinal)).ToDictionary(pair => pair.Key.Id, pair => pair.Value!.Value);
+                Dictionary<string, NodeValue> configurations = selected.Where(pair => pair.Value is not null && pair.Key.Kind == ESnapshotKind.Configuration && string.Equals(pair.Key.PeerId, peer.PeerId, StringComparison.Ordinal)).ToDictionary(pair => pair.Key.Id, pair => pair.Value!);
+                Dictionary<string, NodeValue> runtimeStates = selected.Where(pair => pair.Value is not null && pair.Key.Kind == ESnapshotKind.Runtime && string.Equals(pair.Key.PeerId, peer.PeerId, StringComparison.Ordinal)).ToDictionary(pair => pair.Key.Id, pair => pair.Value!);
                 Dictionary<string, SnapshotTarget> configurationTargets = selected.Keys.Where(target => target.Kind == ESnapshotKind.Configuration && string.Equals(target.PeerId, peer.PeerId, StringComparison.Ordinal)).ToDictionary(target => target.Id);
-                ClusterResponse prepared = await sender.SendStepAsync("prepare", "prepare", peer, new SnapshotStep(operationId, item.Key, item.Value?.Value, configurations, runtimeStates, configurationTargets), cancellationToken).ConfigureAwait(false);
+                ClusterResponse prepared = await sender.SendStepAsync("prepare", "prepare", peer, new SnapshotStep(operationId, item.Key, item.Value, configurations, runtimeStates, configurationTargets), cancellationToken).ConfigureAwait(false);
                 if (prepared.Outcome != EOutcome.Succeeded || prepared.Value is null)
                 {
                     unknown = prepared.Outcome == EOutcome.Unknown;
@@ -88,7 +88,7 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
                 }
             }
             bool failed = false;
-            foreach (KeyValuePair<SnapshotTarget, SnapshotRecord?> item in selected.Where(item => item.Value is not null).OrderBy(item => item.Key.Kind == ESnapshotKind.Runtime))
+            foreach (KeyValuePair<SnapshotTarget, NodeValue?> item in selected.Where(item => item.Value is not null).OrderBy(item => item.Key.Kind == ESnapshotKind.Runtime))
             {
                 PeerInfo peer = members.Single(member => string.Equals(member.PeerId, item.Key.PeerId, StringComparison.Ordinal));
                 if (!MembersRemain(members))
@@ -96,10 +96,10 @@ internal sealed class SnapshotRestoration(PeerCluster cluster, SnapshotCatalog c
                     failed = true;
                     break;
                 }
-                ClusterResponse applied = await SendAsync("apply", operationId, item.Key, peer, item.Value!.Value, cancellationToken).ConfigureAwait(false);
+                ClusterResponse applied = await SendAsync("apply", operationId, item.Key, peer, item.Value!, cancellationToken).ConfigureAwait(false);
                 if (applied.Outcome == EOutcome.Succeeded)
                 {
-                    applied = await SendAsync("compare", operationId, item.Key, peer, item.Value.Value, cancellationToken).ConfigureAwait(false);
+                    applied = await SendAsync("compare", operationId, item.Key, peer, item.Value, cancellationToken).ConfigureAwait(false);
                 }
                 results[item.Key] = results[item.Key] with { Apply = new ConfigurationPhaseResult(applied.Outcome, applied.Reason) };
                 if (applied.Outcome != EOutcome.Succeeded)
