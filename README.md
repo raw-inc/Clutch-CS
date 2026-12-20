@@ -112,4 +112,6 @@ SSD の空き容量は、**20 GB とドライブ容量の 3 分の 1 のうち�
 ## ライセンス
 
 Clutch-CS のライセンスと著作権表記は [LICENSE](LICENSE) を参照してください。
-同梱ライブラリとフォントのライセンスは、インストーラーの **Third-party licenses** または管理画面の **Third-party licenses** から確認できます。
+同梱ライブラリ、フォント、アイコンのライセンスは、セットアップの **Third-party licenses** または配布物の `files/THIRD-PARTY-NOTICES.txt` で確認できます。[管理画面のフッター](docs/reference/web-client.md#共通の状態表示とライセンス)からは、インストーラー専用のものを除いた一覧を開けます。
+
+This software is based in part on the work of the Independent JPEG Group.
