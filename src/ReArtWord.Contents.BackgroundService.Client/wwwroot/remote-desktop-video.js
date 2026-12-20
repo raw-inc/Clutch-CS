@@ -24,7 +24,10 @@ export function createDesktopVideo(monitor, canvas, options)
     const gop = new Array(256).fill(null), gopTimes = new Float64Array(256), gopArrivals = new Float64Array(256);
     let gopCount = 0, gopBytes = 0, replay = -1, lastEmitted = -Infinity, keyWaitSince = null;
     let read = 0, count = 0, bytes = 0, frameRead = 0, frameCount = 0, submitted = 0, history = 0;
-    let presented = 0, flushStarted = 0, discontinuitySince = null, tailExpected = -Infinity;
+    let received = 0, presented = 0, coalesced = 0, flushStarted = 0, discontinuitySince = null, tailExpected = -Infinity;
+    let lastDrawAt = -Infinity, lastArrival = -Infinity;
+    const interval = 1000 / (options.frameRate ?? 30);
+    const minimumSpacing = (30) < (options.frameRate) ? interval * 0.75 : 0;
     let decodeDelay = 0, drawCost = 0, flushes = 0, replays = 0, lastPresented = -Infinity;
 
     // The requested fps is a capture ceiling, not the arrival cadence of VFR.
@@ -126,6 +129,7 @@ export function createDesktopVideo(monitor, canvas, options)
     /** 保留しているフレームを解放します。 */
     function clearFrames()
     {
+        lastDrawAt = lastArrival = -Infinity;
         for (const frame of frames)
         {
             frame?.close();
@@ -494,6 +498,34 @@ export function createDesktopVideo(monitor, canvas, options)
         });
     }
 
+    /** 取得間隔は正常で、到着だけが偏った隣り合う二枚を判別します。
+     * @returns 一枚分の間隔を確保する対象かどうかです。
+     */
+    function closePair(first, arrived, next)
+    {
+        const spacing = (frames[next].timestamp - first) / 1000;
+        return minimumSpacing <= spacing && spacing <= interval * 1.25 && Math.abs(frameArrivals[next] - arrived) < interval / 2;
+    }
+
+    /** 到着が偏った二枚のうち、後の一枚だけを次の描画に回します。
+     * @returns 音声同期中や処理が追い付かないときは待たず、最新の表示可能な画像を使います。
+     */
+    function holdLastFrame(audible)
+    {
+        if (audible != null || !minimumSpacing || interval <= drawCost || !frameCount || (2) < (frameCount) || count || discontinuitySince != null)
+        {
+            return false;
+        }
+        const now = performance.now(), arrived = frameArrivals[frameRead];
+        const early = now - lastDrawAt < minimumSpacing;
+        if (frameCount === 1)
+        {
+            // 先頭を描いた後は受信時刻ではなく描画時刻から測り、直後の連続描画を避けます。
+            return early && lastDrawAt - lastArrival < interval && closePair(lastPresented, lastArrival, frameRead);
+        }
+        return !early && now - arrived < interval && closePair(frames[frameRead].timestamp, arrived, (frameRead + 1) % frames.length);
+    }
+
     return {
         decoder,
 
@@ -521,6 +553,7 @@ export function createDesktopVideo(monitor, canvas, options)
             {
                 return;
             }
+            received++;
             if (key)
             {
                 discontinuitySince = null;
@@ -565,14 +598,19 @@ export function createDesktopVideo(monitor, canvas, options)
             {
                 return (0) < (frameCount) || (0) < (count);
             }
-            while (frameCount)
+            const keep = holdLastFrame(audible) ? 1 : 0;
+            while (keep < frameCount)
             {
                 const next = frames[frameRead];
                 if (audible != null && (audible + 3000) < (next.timestamp))
                 {
                     break;
                 }
-                chosen?.close();
+                if (chosen)
+                {
+                    chosen.close();
+                    coalesced++;
+                }
                 chosen = next;
                 arrived = frameArrivals[frameRead];
                 frames[frameRead] = null;
@@ -592,6 +630,8 @@ export function createDesktopVideo(monitor, canvas, options)
                     hasDisplayed = true;
                     presented++;
                     lastPresented = chosen.timestamp;
+                    lastDrawAt = started;
+                    lastArrival = arrived;
                 }
                 finally
                 {
@@ -661,6 +701,11 @@ export function createDesktopVideo(monitor, canvas, options)
             return (0) < (frameCount);
         },
 
+        get nextDrawDelay()
+        {
+            return minimumSpacing && drawCost < interval ? Math.max(0, Math.ceil(lastDrawAt + minimumSpacing - performance.now())) : null;
+        },
+
         get hasPending()
         {
             return (0) < (frameCount) || (0) < (count) || (0) <= (replay);
@@ -674,6 +719,21 @@ export function createDesktopVideo(monitor, canvas, options)
         get dropped()
         {
             return dropped;
+        },
+
+        get received()
+        {
+            return received;
+        },
+
+        get coalesced()
+        {
+            return coalesced;
+        },
+
+        get sampledAt()
+        {
+            return performance.now();
         },
 
         get presented()

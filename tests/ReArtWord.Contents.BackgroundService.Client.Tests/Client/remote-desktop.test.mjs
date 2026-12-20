@@ -575,7 +575,9 @@ async function fixtureAsync(t, videoCodec = null, settings = {})
 
         getComputedStyle: () => ({ columnGap: '6.5px' }),
 
-        performance: { now: () => now },
+        performance: { timeOrigin: 100000,
+
+            now: () => now },
 
         setInterval: action =>
         {
@@ -736,6 +738,7 @@ async function fixtureAsync(t, videoCodec = null, settings = {})
             return;
         }
         socket.onmessage(frame(3, 0, [{ id: 0, encoder: codecSelector.value === 'vp9' ? 'libvpx-vp9' : codecSelector.value === 'h265' ? 'hevc_nvenc' : 'h264_nvenc', codec: codecSelector.value === 'vp9' ? 1 : codecSelector.value === 'h265' ? 2 : 0, selection: socket.sent.findLast(input => input[0] === 6)[3], heartbeat: true, unicodeInput: settings.unicodeInput !== false, scanCodeInput: settings.scanCodeInput !== false, cursorShapes: settings.cursorCore === true, cursorVisibility: settings.cursorVisibility ?? (settings.cursorCore === true), hideCursor: !!(socket.sent.findLast(input => input[0] === 6)[5] & 0x08000000),
+            desktopDuplication: settings.desktopDuplication, pacedCapture: settings.pacedCapture,
             variableBitrate: !!(socket.sent.findLast(input => input[0] === 6)[5] & 0x10000000), codecDetails: codecEcho(), effectiveKeyFrameInterval: 8, framesPerSecond: Number(fields[0].value), maximumBitrateKbps: codecEcho()?.quality != null ? null : Number(fields[1].value), administratorInput: true }]));
     };
 
@@ -1698,6 +1701,47 @@ test('mouse movement backpressure keeps only the latest position without disconn
     assert.equal(movements.length, 1);
     assert.deepEqual(Array.from(movements[0]).slice(1, 4), [0, 199, 299]);
 });
+
+for (const fps of [30, 60, 120])
+{
+    test(`video redraws at ${fps} fps never send pending pointer or wheel input`, async t =>
+    {
+        const f = await fixtureAsync(t, 'h264', { fps }), canvas = descendants(f.root).find(item => item.tag === 'canvas');
+        canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1920, height: 1080 });
+
+        /** 未送信分が重複していないか検証するため、移動とホイールだけを取り出します。
+         * @returns 送信順の操作です。
+         */
+        const motion = () => f.socket.sent.filter(input => input[0] === 1 || input[0] === 3);
+
+        f.socket.bufferedAmount = 2048;
+        canvas.onpointermove({ clientX: 100, clientY: 200 });
+        canvas.onpointermove({ clientX: 150, clientY: 250 });
+        canvas.events.wheel({ clientX: 100, clientY: 200, deltaMode: 1, deltaY: 3,
+
+            /** 既定のスクロールを抑止します。 */
+            preventDefault()
+            {} });
+        f.callbacks.shift()();
+        f.advance(25);
+        f.socket.bufferedAmount = 0;
+        for (const timestamp of [1000000, 1000000 + Math.round(1000000 / fps)])
+        {
+            f.decoders[0].callbacks.output({ timestamp,
+
+                /** 描画した画像を解放します。 */
+                close()
+                {} });
+        }
+        f.callbacks.shift()();
+        assert.deepEqual(motion(), []);
+        f.advance(25);
+        f.callbacks.shift()?.();
+        f.advance(25);
+        assert.deepEqual(motion().map(input => Array.from(input)), [[1, 0, 150, 250, 0, 0], [3, 0, 100, 200, -120, 0]]);
+        assert.equal(f.socket.sent.filter(input => input[0] === 6).length, 1);
+    });
+}
 
 test('fine wheel motion is accumulated into one proportional send and flushes without animation callbacks', async t =>
 {
@@ -2819,6 +2863,41 @@ test('statistics overlay reports displayed frames and can be hidden without reco
     assert.equal(overlay.hidden, false);
     assert.equal(button.getAttribute('aria-pressed'), 'true');
     assert.equal(f.decoders.length, 1);
+});
+
+for (const [desktopDuplication, pacedCapture, label] of [[true, true, 'DDA (high-resolution timer)'], [true, undefined, 'DDA'], [false, false, 'GDI']])
+{
+    test(`connection details reflect the selected capture path: ${label}`, async t =>
+    {
+        const f = await fixtureAsync(t, 'h264', { fps: 60, desktopDuplication, pacedCapture });
+        assert.ok(descendants(f.root).some(item => item.textContent === 'Screen A · h264_nvenc · ' + label));
+    });
+}
+
+test('worker FPS uses the sample clock and never treats a stale report as zero FPS', async t =>
+{
+    const f = await fixtureAsync(t, 'h264', { worker: true, fps: 60 }), worker = f.workers[0];
+    const value = descendants(f.root).find(item => item.className === 'desktop-stats').children[1].children[1];
+
+    /** UI の更新周期からずれた時刻に Worker が取得した累積枚数を通知します。 */
+    function report(ms, count)
+    {
+        worker.onmessage({ data: { type: 'stats', sampledAt: performance.timeOrigin + ms, received: count + 2, presented: count, coalesced: 2 } });
+    }
+
+    worker.onmessage({ data: { type: 'ready' } });
+    report(750, 45);
+    f.advance(1000);
+    assert.equal(value.textContent, '60');
+    report(2000, 120);
+    f.advance(1000);
+    assert.equal(value.textContent, '60');
+    assert.ok(descendants(f.root).some(item => item.textContent?.includes('122 / 120 / 2')));
+    f.advance(1000);
+    assert.equal(value.textContent, '—');
+    report(4000, 120);
+    f.advance(1000);
+    assert.equal(value.textContent, '0');
 });
 
 test('statistics overlay starts closed, reports frames when opened and can be hidden without reconnecting', async t =>
