@@ -6,14 +6,14 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Histor
 /// <summary>現在版が進んだら、以前の復旧基準や未確定記録の保護を再評価します。</summary>
 internal static class SqliteHistoryProtection
 {
-    /// <summary>担当の交代や削除で、保護していた旧操作と新たに参照する操作だけを再判定します。</summary>
-    internal static void AssignmentChanged(SqliteConnection connection, SqliteTransaction transaction, DurableEntry? before, DurableEntry after)
+    /// <summary>現在値の変更や削除に合わせて、新旧の確認操作だけを再判定します。</summary>
+    internal static void ReferenceChanged(SqliteConnection connection, SqliteTransaction transaction, DurableEntry? before, DurableEntry after)
     {
         using SqliteCommand command = new("""
             UPDATE history_candidates SET reviewed_hash=NULL
             WHERE (kind='receipt' AND key=$id) OR (kind='entry' AND key=$result)
             """, connection, transaction);
-        foreach (Guid? operation in new[] { SourceAssignmentHistory.Operation(before), SourceAssignmentHistory.Operation(after) })
+        foreach (Guid? operation in new[] { CurrentOperationHistory.Operation(before), CurrentOperationHistory.Operation(after) })
         {
             if (operation is not Guid id)
             {

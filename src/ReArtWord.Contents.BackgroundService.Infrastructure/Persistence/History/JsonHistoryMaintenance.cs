@@ -189,6 +189,7 @@ internal static class JsonHistoryMaintenance
             bool shared = HistoryReceiptScope.Shared(document, receipt);
             if (receipt.Outcome == EOutcome.Succeeded && receipt.Entries.Count != 0)
             {
+                ScheduleCursorEvidence.Preserve(receipt, document.Entries.GetValueOrDefault, document);
                 (history.RetiredRanges ??= new()).Add(RetiredIdRange.Operation(receipt.OperationId, shared));
                 history.RetiredOperations.Remove(receipt.OperationId);
             }

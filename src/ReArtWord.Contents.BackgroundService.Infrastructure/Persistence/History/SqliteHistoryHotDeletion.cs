@@ -49,9 +49,9 @@ internal static class SqliteHistoryHotDeletion
             return 0;
         }
         SqliteHistoryRetirement.Compressed(session, [row], now);
-        SqliteHistoryRetirement.Retire(session, row);
         RepositoryDocument metadata = new();
         SqliteHistoryGuard.Load(session, metadata);
+        SqliteHistoryRetirement.Retire(session, row, metadata);
         RepositoryHistoryGuard.Merge(metadata, new(new Dictionary<ERetentionCategory, DateTimeOffset>(),
             new Dictionary<ERetentionCategory, DateTimeOffset> { [category] = DateTimeOffset.FromUnixTimeSeconds(recorded).AddSeconds(1) }, default, now, RetirementFormat: 1));
         session.Save(metadata);
