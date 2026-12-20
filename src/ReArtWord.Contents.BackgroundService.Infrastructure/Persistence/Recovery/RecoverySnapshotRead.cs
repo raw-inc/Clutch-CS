@@ -15,7 +15,7 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recove
 internal static class RecoverySnapshotRead
 {
     /// <summary>同じSQLite読取り取引で現在値と確定済み操作の識別を固定します。</summary>
-    /// <returns>現在値、直近30秒と未確定の結果、および背景取得する履歴の指紋です。</returns>
+    /// <returns>現在値とその確認記録、直近30秒と未確定の結果、および背景取得する履歴の指紋です。</returns>
     internal static RepositorySnapshot Read(string path, string peerId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         using SqliteSession session = new(path, write: false);
@@ -55,6 +55,8 @@ internal static class RecoverySnapshotRead
             HashSet<(string Scope, string Key, string Version)> retained = selected.Select(entry => (entry.Scope, entry.Key, entry.Version)).ToHashSet();
             current = current with { Entries = current.Entries.Where(selected.Contains).ToArray(), CausalEntries = current.CausalEntries?.Where(item => retained.Contains((item.Scope, item.Key, item.Version))).ToArray() };
         }
+        HashSet<Guid> referenced = CurrentOperationHistory.References(current.Entries);
+        DurableEntry? ReadCurrent(string address) => session.Read<DurableEntry>("entry", address);
         using (SqliteCommand command = session.HistoryCommand())
         {
             // LEGACY-FORMAT: receipt-recovery-metadata-v1 — 補完前・旧writer更新分だけ本文へ戻り、旧writerのサポート終了後にフォールバックを撤去します。
@@ -81,9 +83,16 @@ internal static class RecoverySnapshotRead
                 {
                     throw new InvalidDataException("保存結果の状態が不正です。");
                 }
-                if (outcome == EOutcome.Unknown || now.AddSeconds(-30).ToUnixTimeSeconds() <= reader.GetInt64(5))
+                bool recent = outcome == EOutcome.Unknown || now.AddSeconds(-30).ToUnixTimeSeconds() <= reader.GetInt64(5);
+                DurableReceipt? active = null;
+                if (!recent && referenced.Contains(id))
                 {
-                    DurableReceipt receipt = session.Read<DurableReceipt>("receipt", id.ToString("N")) ?? throw new InvalidDataException("固定した直近履歴がありません。");
+                    // 保守で保護する現在値の確認記録は、保存からの経過時間にかかわらず Ready より先に渡します。
+                    active = session.Read<DurableReceipt>("receipt", id.ToString("N"));
+                }
+                if (recent || CurrentOperationHistory.Required(active, ReadCurrent))
+                {
+                    DurableReceipt receipt = active ?? session.Read<DurableReceipt>("receipt", id.ToString("N")) ?? throw new InvalidDataException("固定した保存結果がありません。");
                     RoutingOwner? owner = session.Read<DurableEntry>("entry", DurableRepository.GetAddress("peer:persistence-routing", "owner:" + id.ToString("N")))?.Value?.Json.Deserialize<RoutingOwner>(ContractJson.Options);
                     PersistenceOperationOwner operation = owner?.Operation ?? new(id, receipt.Fingerprint, receipt.Entries.Select(entry => entry.Scope).Distinct(StringComparer.Ordinal).ToArray());
                     if (operation.Scopes.All(DurableRepository.IsShared))
@@ -123,6 +132,18 @@ internal static class RecoverySnapshotRead
         {
             deferred.Remove(("receipt", receipt.OperationId.ToString("N")));
         }
-        return current with { Receipts = immediate, OperationOwners = owners, DeferredHistory = deferred.Values.ToArray(), DeferredSourcePeer = peerId };
+
+        // 終了した入力を含む予約は、本文を先行同期に含めず、背景取得の先頭に回します。
+        List<RecoveryRecord> history = new(deferred.Count);
+        foreach (Guid id in referenced)
+        {
+            (string Kind, string Key) key = ("receipt", id.ToString("N"));
+            if (deferred.Remove(key, out RecoveryRecord? record))
+            {
+                history.Add(record);
+            }
+        }
+        history.AddRange(deferred.Values);
+        return current with { Receipts = immediate, OperationOwners = owners, DeferredHistory = history, DeferredSourcePeer = peerId };
     }
 }
