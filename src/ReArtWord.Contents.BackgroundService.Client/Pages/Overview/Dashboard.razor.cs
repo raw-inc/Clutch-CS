@@ -61,6 +61,9 @@ public sealed partial class Dashboard : IAsyncDisposable
     private int conflictCount;
     private Guid? conflictTarget;
 
+    private IReadOnlyList<AutomaticSourceProblem> ListenerProblems => Connection.Connected ? Connection.Current?.AutomaticSourceProblems ?? []
+                                                                                           : [];
+
     private EPeerStatus? MembershipStatus => Connection.Connected ? Connection.Current?.Status
                                                                   : null;
     private static readonly (string Name, string Icon)[] views =

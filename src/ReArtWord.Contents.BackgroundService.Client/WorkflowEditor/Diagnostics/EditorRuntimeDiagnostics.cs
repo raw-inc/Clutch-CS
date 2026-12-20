@@ -39,7 +39,8 @@ internal sealed class EditorRuntimeDiagnostics(ManagementApi api, EditorDiagnost
             if (fresh.All(snapshot => snapshot.Status.HasValue) && fresh.Length == snapshots.Count && fresh.Length == peers.DistinctBy(peer => (peer.PeerId, peer.InstanceId)).Take(256).Count())
             {
                 ServiceStatus[] statuses = fresh.Select(snapshot => ManagementApi.ReadResponse<ServiceStatus>(snapshot.Status!.Value)).OfType<ServiceStatus>().ToArray();
-                diagnostics.SetSources(cluster, statuses.SelectMany(status => status.Sources).ToArray());
+                diagnostics.SetSources(cluster, statuses.SelectMany(status => status.Sources).ToArray(),
+                    statuses.SelectMany(status => status.AutomaticSourceProblems ?? []));
                 diagnostics.Values.Update(cluster, statuses.SelectMany(status => status.NodeValues ?? []));
             }
             diagnostics.SetHistory(cluster, fresh.SelectMany(snapshot => snapshot.NodeExecutions ?? []).ToArray());
