@@ -28,4 +28,6 @@ Windows では、このフォルダーの一つ上にある **Clutch-CS-Setup.ex
 ## ライセンス
 
 Clutch-CS のライセンスは、このフォルダーの `LICENSE` に記載しています。
-同梱ライブラリとフォントのライセンスは、セットアップの **Third-party licenses** または管理画面の **Third-party licenses** から確認できます。
+同梱ライブラリ、フォント、アイコンのライセンスは、このフォルダーの `THIRD-PARTY-NOTICES.txt` またはセットアップの **Third-party licenses** で確認できます。管理画面のフッターにある **Third-party licenses** からは、インストーラー専用のものを除いた一覧を開けます。
+
+This software is based in part on the work of the Independent JPEG Group.
