@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Management;
 
@@ -9,4 +10,4 @@ internal sealed record ServiceStatus(string PeerId, Guid InstanceId, string? Coo
     string? StartupProblem, JsonElement Maintenance, string? SynchronizationProblem = null,
     Contracts.Observability.WorkflowEventStatistics? Events = null, ScheduleRetentionStatus? Schedules = null, string? ScheduleProblem = null,
     IReadOnlyList<Contracts.Management.Preview.NodeValueObservation>? NodeValues = null, bool LiveWorkflowUpdates = false,
-    HistorySynchronizationStatus? HistorySynchronization = null);
+    HistorySynchronizationStatus? HistorySynchronization = null, IReadOnlyList<AutomaticSourceProblem>? AutomaticSourceProblems = null);

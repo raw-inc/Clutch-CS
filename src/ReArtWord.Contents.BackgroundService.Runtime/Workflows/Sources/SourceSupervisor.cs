@@ -24,6 +24,7 @@ public sealed class SourceSupervisor : IAsyncDisposable
     private readonly TimeProvider clock;
     private readonly SourceRunner runner;
     private readonly SourceSelection selection;
+    private readonly AutomaticSourceDiagnostics diagnostics;
     private readonly SourceScopeAdmission scopeAdmission;
     private readonly ConcurrentDictionary<string, CompiledWorkflow> effective = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Workflow, string Node), SourceSession> sessions = new();
@@ -31,7 +32,6 @@ public sealed class SourceSupervisor : IAsyncDisposable
     private readonly SemaphoreSlim changes = new(1, 1);
     private readonly CancellationTokenSource stopping = new();
     private readonly SourceEmissionQueue queue;
-    private static TimeSpan StartupWait => TimeSpan.FromSeconds(10);
     private static TimeSpan AdmissionLifetime => TimeSpan.FromMinutes(5);
 
     /// <summary>ノードカタログと実配送を行うエンジンを接続します。</summary>
@@ -45,6 +45,7 @@ public sealed class SourceSupervisor : IAsyncDisposable
         this.peers = peers;
         clock = timeProvider ?? TimeProvider.System;
         scopeAdmission = new(clock);
+        diagnostics = new(peers, registry, clock, log);
         queue = new SourceEmissionQueue(engine, safety);
         selection = new SourceSelection(peers, () => OperationalProvider, GetEffective, engine.Targets);
         runner = new SourceRunner(peers, clock, timeZone ?? TimeZoneInfo.Utc, GetEffective, queue.EnqueueAsync, selection, () => TracePolicyProvider, () => Trace, (id, node, descriptor) => DetachedOperationPolicy.GetSourceProblem(peers, DependencyCheck, DetachedOptions, id, node, descriptor), log, engine.Targets, stopping.Token);
@@ -58,6 +59,17 @@ public sealed class SourceSupervisor : IAsyncDisposable
     /// <summary>各待受の状態と実停止結果を取得します。</summary>
     /// <returns>現在および直近終了した待受です。</returns>
     public IReadOnlyList<SourceExecutionInfo> GetSources() => sessions.Values.Select(static session => session.Info).Concat(history).OrderByDescending(static item => item.StartedAt).ToArray();
+
+    /// <summary>待ち受けの開始前に担当の確認が止まっているノードも、実際のセッションと区別して示します。</summary>
+    public IReadOnlyCollection<AutomaticSourceProblem> AutomaticSourceProblems => diagnostics.Problems;
+
+    /// <summary>担当 PC を照合した巡回で、待ち受けを調整した後に一度だけ呼び出します。</summary>
+    /// <returns>現在の診断と状態変化の記録です。</returns>
+    public Task UpdateAutomaticSourceProblemsAsync(IReadOnlyCollection<SourceAssignmentCheck> checks, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(checks);
+        return diagnostics.UpdateAsync(checks, this, sessions, cancellationToken);
+    }
 
     /// <summary>反映済みワークフローを、現在の担当確認に使用するため取得します。</summary>
     /// <returns>列挙中に変更されない計画の一覧。</returns>
@@ -210,7 +222,7 @@ public sealed class SourceSupervisor : IAsyncDisposable
         {
             return;
         }
-        foreach (CompiledWorkflow plan in effective.Values.Where(static plan => plan.Definition.Enabled && plan.DependencyIssues.Count == 0 && !SubworkflowInterface.IsSubworkflow(plan.Definition)))
+        foreach (CompiledWorkflow plan in effective.Values.Where(SourceSelection.CanStartAutomatically))
         {
             foreach (NodeDefinition node in plan.OrderedNodes.Where(node => SourceSelection.Automatic(plan, node, registry.Find(node.Type))))
             {
@@ -280,20 +292,7 @@ public sealed class SourceSupervisor : IAsyncDisposable
         {
             changes.Release();
         }
-        NodeSourceStatus status;
-        try
-        {
-            status = await session.Started.Task.WaitAsync(StartupWait, clock, cancellationToken).ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return new NodeResult(EOutcome.Succeeded, "starting", new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["source"] = NodeValue.FromObject(session.Info) });
-        }
-        if (status.State != ESourceState.Listening)
-        {
-            return NodeResult.Failure(status.ReasonCode ?? "source.unavailable", "待受は利用可能な状態になっていません。状態表示で回復または終了を確認してください。", EOutcome.NotExecuted);
-        }
-        return new NodeResult(EOutcome.Succeeded, "listening", new Dictionary<string, NodeValue>(StringComparer.Ordinal) { ["source"] = NodeValue.FromObject(session.Info) });
+        return await session.WaitForStartAsync(clock, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>正常停止と緊急取消を区別し、呼出元が待つ間に実停止を確認します。</summary>

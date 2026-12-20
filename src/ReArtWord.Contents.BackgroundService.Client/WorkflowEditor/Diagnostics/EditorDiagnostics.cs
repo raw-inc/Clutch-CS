@@ -93,11 +93,17 @@ internal sealed class EditorDiagnostics
     }
 
     /// <summary>観測した待受の回復・終了を反映し、他クラスタの状態には触れません。</summary>
-    internal void SetSources(string? cluster, IReadOnlyList<SourceView> sources)
+    internal void SetSources(string? cluster, IReadOnlyList<SourceView> sources, IEnumerable<AutomaticSourceProblem>? problems = null)
     {
         foreach (DiagnosticState state in states.Where(pair => string.Equals(pair.Key.Cluster, cluster, StringComparison.Ordinal)).Select(pair => pair.Value))
         {
             state.Sources.Clear();
+        }
+
+        // 担当未確定の間はセッションがなく、直前の正常終了も現在の受信を示すものではありません。
+        foreach (AutomaticSourceProblem problem in (problems ?? []).Distinct())
+        {
+            State(cluster, problem.WorkflowId).Sources.Add(new(problem.ReasonCode, problem.ReasonCode, problem.NodeId));
         }
         IEnumerable<SourceView> latest = sources.GroupBy(source => (source.WorkflowId, source.NodeId, source.PeerId))
             .Select(group => group.OrderByDescending(source => source.StartedAt).First());

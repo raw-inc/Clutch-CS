@@ -7,6 +7,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Preview;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Retention;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
@@ -58,6 +60,89 @@ public sealed class SourcePcAssignmentProcessTests(ITestOutputHelper output)
         await ReceiveAsync(peer, ports).ConfigureAwait(true);
     }
 
+    /// <summary>担当の確定結果だけが欠けた場合、停止履歴の有無にかかわらず対象ノードを特定できます。</summary>
+    /// <returns>管理状態とログ、独立した受信の継続、担当復旧後の実通信の確認です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingConfirmationIsReportedUntilListeningResumesAsync(bool restart)
+    {
+        int[] ports = CorePeer.AvailableUdpPorts(3);
+        CorePeer peer = new(Guid.NewGuid().ToString("N"), "a", ports[0], true, "host-a");
+        await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        output.WriteLine(peer.DirectoryPath);
+        IDurableRepository store = await OpenAsync(peer, "a").ConfigureAwait(true);
+        await peer.StartAsync().ConfigureAwait(true);
+        await SaveAsync(peer, ports, "a").ConfigureAwait(true);
+        (Guid Selected, Guid Direct) original = await WaitForListenersAsync(peer).ConfigureAwait(true);
+        if (restart)
+        {
+            await peer.StopAsync().ConfigureAwait(true);
+        }
+
+        // 担当の本文は保存し、本文から参照する操作だけを未確定にします。
+        string scope = SourcePcAssignments.ScopePrefix + Workflow;
+        DurableEntry current = Assert.IsType<DurableEntry>(await store.ReadAsync(scope, Selected).ConfigureAwait(true));
+        SourcePcAssignment assignment = (await ReadAsync(store).ConfigureAwait(true)) with { OperationId = Guid.NewGuid() };
+        DurableReceipt pending = await store.ApplyBatchAsync(Guid.NewGuid(), [new(scope, Selected, current.Version, NodeValue.FromObject(assignment))]).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, pending.Outcome);
+        if (restart)
+        {
+            await peer.StartAsync().ConfigureAwait(true);
+        }
+        JsonElement status = default;
+        await CorePeer.WaitAsync(async token =>
+        {
+            status = await peer.GetAsync<JsonElement>("status", token).ConfigureAwait(false);
+            return status.GetProperty("automaticSourceProblems").GetArrayLength() == 1 &&
+                Listening(status) is [var active] && active.GetProperty("nodeId").GetString() is Direct;
+        }).ConfigureAwait(true);
+        Assert.Equal("ready", status.GetProperty("status").GetString());
+        Assert.Empty(status.GetProperty("sourceFailures").EnumerateObject());
+        JsonElement[] previous = status.GetProperty("sources").EnumerateArray().Where(source => source.GetProperty("nodeId").GetString() is Selected).ToArray();
+        if (restart)
+        {
+            Assert.Empty(previous);
+        }
+        else
+        {
+            Assert.Equal("completed", Assert.Single(previous).GetProperty("status").GetProperty("state").GetString());
+            Assert.Equal(original.Direct, Assert.Single(Listening(status)).GetProperty("id").GetGuid());
+        }
+        JsonElement dashboard = await peer.GetAsync<JsonElement>("dashboard.current").ConfigureAwait(true);
+        AutomaticSourceProblem problem = Assert.Single(dashboard.GetProperty("status").GetProperty("automaticSourceProblems").Deserialize<AutomaticSourceProblem[]>(ContractJson.Options)!);
+        Assert.Equal(new AutomaticSourceProblem(Workflow, Selected, "source.assignmentUnconfirmed"), problem);
+
+        DurableEntry saved = Assert.Single(pending.Entries);
+        Assert.Equal(EOutcome.Succeeded, (await store.ApplyBatchAsync(assignment.OperationId, [new(scope, Selected, saved.Version, saved.Value)]).ConfigureAwait(true)).Outcome);
+        (Guid Selected, Guid Direct) resumed = await WaitForListenersAsync(peer).ConfigureAwait(true);
+        Assert.NotEqual(original.Selected, resumed.Selected);
+        Assert.Equal(Assert.Single(Listening(status)).GetProperty("id").GetGuid(), resumed.Direct);
+        await ReceiveAsync(peer, ports).ConfigureAwait(true);
+        LogQuery query = new(WorkflowId: Workflow, NodeId: Selected);
+        LogQueryResult? logs = null;
+        await CorePeer.WaitAsync(async token =>
+        {
+            logs = await peer.GetAsync<LogQueryResult>("logs.query", query, token).ConfigureAwait(false);
+            return logs.Entries.Any(entry => Reason(entry) is "source.listeningResumed");
+        }).ConfigureAwait(true);
+        Assert.Equal("WARN", Assert.Single(logs!.Entries, entry => Reason(entry) is "source.assignmentUnconfirmed").Level);
+        Assert.Equal("INFO", Assert.Single(logs.Entries, entry => Reason(entry) is "source.listeningResumed").Level);
+        Assert.Empty((await peer.GetAsync<JsonElement>("status").ConfigureAwait(true)).GetProperty("automaticSourceProblems").EnumerateArray());
+    }
+
+    /// <summary>同じノードの受信ログと、担当の状態遷移を区別します。</summary>
+    /// <returns>診断の理由コードです。</returns>
+    private static string? Reason(WorkflowLogEntry entry)
+    {
+        const string reason = "reasonCode";
+        if (entry.Data?.Json is { ValueKind: JsonValueKind.Object } data && data.TryGetProperty(reason, out JsonElement code))
+        {
+            return code.GetString();
+        }
+        return null;
+    }
+
     /// <summary>受信側がCoordinatorを引き継いでも待受を作り直さず、両Peerの再起動後は新しい実体だけを選びます。</summary>
     /// <returns>複製先の操作結果・担当の一意性・両経路での受信確認です。</returns>
     [Fact]
@@ -95,6 +180,13 @@ public sealed class SourcePcAssignmentProcessTests(ITestOutputHelper output)
         await WaitForClusterAsync(first, second, "a").ConfigureAwait(true);
         await WaitForListenersAsync(second).ConfigureAwait(true);
         Assert.Empty(Listening(await first.GetAsync<JsonElement>("status").ConfigureAwait(true)));
+
+        // 受信側の開始と各 Peer の診断の更新は別々の巡回で行われます。
+        await CorePeer.WaitAsync(async token =>
+        {
+            JsonElement[] states = await Task.WhenAll(first.GetAsync<JsonElement>("status", token), second.GetAsync<JsonElement>("status", token)).ConfigureAwait(false);
+            return states.All(state => state.GetProperty("automaticSourceProblems").GetArrayLength() == 0);
+        }).ConfigureAwait(true);
         SourcePcAssignment replacement = await ReadAsync(receiver).ConfigureAwait(true);
         Assert.Equal(replacement.OperationId, (await ReadAsync(origin).ConfigureAwait(true)).OperationId);
         Assert.NotEqual(original.OperationId, replacement.OperationId);

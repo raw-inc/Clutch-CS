@@ -196,6 +196,7 @@ internal sealed class RuntimeWorker : Microsoft.Extensions.Hosting.BackgroundSer
                 }
                 await sourcePcs.RefreshAsync(cancellationToken).ConfigureAwait(false);
                 await runtime.Sources.ReconcileAsync(cancellationToken).ConfigureAwait(false);
+                await runtime.Sources.UpdateAutomaticSourceProblemsAsync(sourcePcs.Checks, cancellationToken).ConfigureAwait(false);
                 if (!runtime.Maintenance.IsClosed && PeerStatusRules.CanParticipate(runtime.Status) && runtime.Updater is { } updateObserver)
                 {
                     await updateObserver.Events.DrainAsync(cancellationToken).ConfigureAwait(false);
