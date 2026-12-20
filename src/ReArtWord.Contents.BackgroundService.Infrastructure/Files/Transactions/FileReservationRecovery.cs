@@ -30,6 +30,31 @@ internal static class FileReservationRecovery
         }
     }
 
+    /// <summary>全対象の取得確認前に中断した操作では、復旧時に新しく退避を作っても、照会できる実行結果はありません。</summary>
+    /// <returns>全対象が未着手で、元の予約を解放できたときだけ未実行と確定します。</returns>
+    internal static async Task<FileTransactionResult> ReleaseUnusedAsync(ClusterFileGate gate, FileTransactionOperation operation, CancellationToken cancellationToken = default)
+    {
+        FileTransactionResult result = operation.Result;
+        string notStarted = "File.NotStarted";
+        if (operation.Lease is not { } lease || lease.Id != operation.Request.OperationId || lease.Id != result.OperationId
+            || lease.OwnerInstanceId != operation.OwnerInstanceId
+            || !string.Equals(lease.OwnerPeerId, operation.OwnerPeerId, StringComparison.Ordinal) || operation.ReservationConfirmed
+            || result.Targets.Count == 0 || !result.Targets.Select(target => (target.ExecutionId, target.PeerId, target.InstanceId))
+                .SequenceEqual(operation.Request.Targets.Select(target => (target.Id, target.TargetPeerId, target.TargetInstanceId)))
+            || result.Targets.Any(target => target.Backup is not null
+                || target.Preparation.Outcome != EOutcome.NotExecuted || target.Execution.Outcome != EOutcome.NotExecuted
+                || !string.Equals(target.Execution.ReasonCode, notStarted, StringComparison.Ordinal)))
+        {
+            return result with { Outcome = EOutcome.Unknown, Reason = "File.ReservationUnconfirmed" };
+        }
+        FilePhaseResult release = await ReleaseEndedAsync(gate, lease, false, cancellationToken).ConfigureAwait(false);
+        if (release.Outcome != EOutcome.Succeeded)
+        {
+            return result with { Outcome = EOutcome.Unknown, Reason = release.Reason, ReservationRelease = release };
+        }
+        return result with { Outcome = EOutcome.NotExecuted, Reason = notStarted, ReservationRelease = release };
+    }
+
     /// <summary>失われた元Coreに属する保存済み記録だけを、運用者の確認後に解放します。</summary>
     /// <returns>元の不明結果を成功へ書き換えない、予約だけの確認結果です。</returns>
     internal static async Task<FilePhaseResult> ReleaseConfirmedAsync(PeerCluster cluster, IDurableRepository repository, ClusterFileGate gate,

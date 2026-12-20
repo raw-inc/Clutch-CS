@@ -201,21 +201,19 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
                 }
                 FileLeaseResult acquired = await gate.AcquireFixedAsync(operation.Request.OperationId, footprints, fixedPolicy, operation.Members, cancellationToken).ConfigureAwait(false);
                 operation = operation with { Lease = acquired.Lease, ReservationConfirmed = acquired.Outcome == EOutcome.Succeeded, Result = operation.Result with { Reservation = acquired.Lease } };
-                await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
+
+                // 呼び出し元の取消後に取得が確定することがあります。退避を始めなかった事実と予約を一緒に残します。
                 if (acquired.Outcome != EOutcome.Succeeded)
                 {
-                    return await FinishAsync(operation, acquired.Outcome, acquired.Reason, cancellationToken).ConfigureAwait(false);
+                    return await FinishAsync(operation, acquired.Outcome, acquired.Reason, CancellationToken.None).ConfigureAwait(false);
                 }
+                await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
             }
             if (!operation.ReservationConfirmed)
             {
-                FileLeaseResult confirmed = await gate.ConfirmAsync(operation.Lease!, cancellationToken).ConfigureAwait(false);
-                if (confirmed.Outcome != EOutcome.Succeeded)
-                {
-                    return await FinishAsync(operation, EOutcome.Unknown, "File.ReservationUnconfirmed", cancellationToken).ConfigureAwait(false);
-                }
-                operation = operation with { ReservationConfirmed = true };
-                await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
+                FileTransactionResult result = await FileReservationRecovery.ReleaseUnusedAsync(gate, operation, cancellationToken).ConfigureAwait(false);
+                await journal.SaveAsync(operation with { Result = result }, cancellationToken).ConfigureAwait(false);
+                return result;
             }
             FileTargetTransactionResult[] results = operation.Result.Targets.ToArray();
             for (int index = 0; index < results.Length; index++)
