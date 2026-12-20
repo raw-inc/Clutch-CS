@@ -16,7 +16,7 @@ internal sealed class SnapshotEndpoint
 {
     private readonly PeerCluster cluster;
     private readonly WorkflowStore workflows;
-    private readonly ConcurrentDictionary<SnapshotTarget, Guid> locks = [];
+    private readonly SnapshotPhaseResults phases = new();
     private readonly ConcurrentDictionary<string, IRuntimeSnapshotParticipant> participants = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, IRuntimeSnapshotParticipant> configurations = new(StringComparer.Ordinal);
 
@@ -26,8 +26,9 @@ internal sealed class SnapshotEndpoint
         this.cluster = cluster;
         this.workflows = workflows;
         cluster.RegisterHandler("snapshot.capture", CaptureAsync);
-        cluster.RegisterHandler("snapshot.prepare", PrepareAsync);
-        cluster.RegisterHandler("snapshot.apply", ApplyAsync);
+        cluster.RegisterHandler("snapshot.prepare", (request, token) => phases.RunAsync(request, Read(request), PrepareAsync, token));
+        cluster.RegisterHandler("snapshot.apply", (request, token) => phases.RunAsync(request, Read(request), ApplyAsync, token));
+        cluster.RegisterInspection(SnapshotPhaseResults.Inspection, phases.InspectAsync);
         cluster.RegisterHandler("snapshot.compare", CompareAsync);
         cluster.RegisterHandler("snapshot.release", ReleaseAsync);
         cluster.RegisterInspection(SnapshotRequestSender.IdentityCapability, (_, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(true))));
@@ -56,7 +57,7 @@ internal sealed class SnapshotEndpoint
 
     /// <summary>共有設定の通常編集が確認する復元保護です。</summary>
     /// <returns>当該設定が保護中か。</returns>
-    public bool IsConfigurationLocked(string id) => locks.Keys.Any(target => target.Kind == ESnapshotKind.Configuration && string.Equals(target.Id, id, StringComparison.Ordinal));
+    public bool IsConfigurationLocked(string id) => phases.IsConfigurationLocked(id);
 
     /// <summary>ノード状態は対応ワークフロー全体、設定は選択範囲を保護します。</summary>
     /// <returns>共有編集の保護対象です。</returns>
@@ -171,13 +172,8 @@ internal sealed class SnapshotEndpoint
 
     /// <summary>影響対象だけを保護し、現在処理を止めず準備可能性を確認します。</summary>
     /// <returns>準備結果と開始前値。</returns>
-    private async Task<ClusterResponse> PrepareAsync(ClusterRequest request, CancellationToken cancellationToken = default)
+    private async Task<ClusterResponse> PrepareAsync(ClusterRequest request, SnapshotStep step, CancellationToken cancellationToken = default)
     {
-        SnapshotStep step = Read(request);
-        if (!locks.TryAdd(step.Target, step.OperationId) && locks[step.Target] != step.OperationId)
-        {
-            return new ClusterResponse(EOutcome.NotExecuted, Reason: "Snapshot.ScopeLocked");
-        }
         if (step.Value is not null)
         {
             if (!await CompatibleAsync(step, cancellationToken).ConfigureAwait(false))
@@ -225,11 +221,10 @@ internal sealed class SnapshotEndpoint
 
     /// <summary>保護した対象だけを変更します。</summary>
     /// <returns>変更結果。</returns>
-    private async Task<ClusterResponse> ApplyAsync(ClusterRequest request, CancellationToken cancellationToken = default)
+    private async Task<ClusterResponse> ApplyAsync(ClusterRequest request, SnapshotStep step, CancellationToken cancellationToken = default)
     {
-        SnapshotStep step = Read(request);
         using DerivedIdentityScope identities = new(step.IdentityFormat);
-        if (!locks.TryGetValue(step.Target, out Guid owner) || owner != step.OperationId || step.Value is null)
+        if (step.Value is null)
         {
             return new ClusterResponse(EOutcome.NotExecuted, Reason: "Snapshot.PreparationMissing");
         }
@@ -301,10 +296,7 @@ internal sealed class SnapshotEndpoint
     private Task<ClusterResponse> ReleaseAsync(ClusterRequest request, CancellationToken cancellationToken = default)
     {
         SnapshotStep step = Read(request);
-        if (locks.TryGetValue(step.Target, out Guid owner) && owner == step.OperationId)
-        {
-            locks.TryRemove(step.Target, out _);
-        }
+        phases.Release(step);
         return Task.FromResult(new ClusterResponse(EOutcome.Succeeded));
     }
 
