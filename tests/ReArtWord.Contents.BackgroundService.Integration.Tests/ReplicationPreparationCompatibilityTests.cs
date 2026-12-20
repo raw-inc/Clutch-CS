@@ -3,6 +3,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -66,6 +68,12 @@ public sealed class ReplicationPreparationCompatibilityTests(ITestOutputHelper o
         WorkflowSaveResult repeated = await sender.PostAsync<WorkflowSaveResult>("workflows.save", last!, timeout.Token).ConfigureAwait(true);
         Assert.Equal(saved!.Revision, repeated.Revision);
         Assert.Equal(EOutcome.Succeeded, repeated.Shared.Outcome);
+
+        // 旧版との混在時も、確認通知の送信待ちが残らないことを確認します。
+        IDurableRepository local = await RepositoryFactory.CreateAsync(Path.Combine(current.DirectoryPath, "state"), "current", new(), timeout.Token).ConfigureAwait(true);
+        await CorePeer.WaitAsync(async token =>
+            (await local.ListAsync("cluster:replication-settlements", token).ConfigureAwait(true)).Count == 0
+            && (await local.ListAsync("cluster:replication-holds", token).ConfigureAwait(true)).Count == 0, timeout.Token).ConfigureAwait(true);
         await receiver.StopAsync(timeout.Token).ConfigureAwait(true);
         await receiver.StartAsync(timeout.Token).ConfigureAwait(true);
         JsonElement restored = await receiver.GetAsync<JsonElement>("workflows.read", last!.Definition.Id, timeout.Token).ConfigureAwait(true);
