@@ -18,7 +18,7 @@ internal static class SqliteSnapshot
 
     /// <summary>ローカルの診断・要求履歴をオブジェクト化せず共有内容を取得します。</summary>
     /// <returns>従来と同じ共有値・共有可能な操作履歴です。</returns>
-    internal static RepositorySnapshot Export(SqliteSession session, bool includeReceipts = true)
+    internal static RepositorySnapshot Export(SqliteSession session, bool includeReceipts = true, bool staged = false)
     {
         RetiredHistoryKey[] retired = SqliteHistoryGuard.ExportKeys(session);
         HashSet<(string Scope, string Key)> retiredKeys = retired.Select(key => (key.Scope, key.Key)).ToHashSet();
@@ -48,7 +48,7 @@ internal static class SqliteSnapshot
             PendingOperations: metadata.Prepared.Values.Where(batch => batch.Mutations.Any(mutation => DurableRepository.IsShared(mutation.Scope))).Select(batch => batch.OperationId).ToArray(),
             RetiredRanges: ranges.Export(),
             ScheduleProofs: ScheduleCursorEvidence.Export(entries, address => session.Read<DurableEntry>("entry", address), retiredOperations,
-                id => session.Read<DurableReceipt>("receipt", id.ToString("N"))));
+                id => session.Read<DurableReceipt>("receipt", id.ToString("N")), staged));
     }
 
     /// <summary>既存の祖先判定、操作ID衝突、混在操作と予約解放を維持して必要行を集めます。</summary>

@@ -51,7 +51,7 @@ internal static class ScheduleCursorEvidence
     /// <summary>現在の共有版に一致する照合記録だけを書き出します。競合候補と離脱中の局所版は対象外です。</summary>
     /// <returns>予約の本文を含まない確認情報です。</returns>
     internal static ScheduleCursorProof[]? Export(IReadOnlyList<DurableEntry> entries, Func<string, DurableEntry?> read,
-        IReadOnlyCollection<RetiredOperation>? retired, Func<Guid, DurableReceipt?> readArchived){
+        IReadOnlyCollection<RetiredOperation>? retired, Func<Guid, DurableReceipt?> readReceipt, bool staged = false){
         List<ScheduleCursorProof>? proofs = null;
         HashSet<Guid>? archived = null;
         foreach (IGrouping<(string Scope, string Key), DurableEntry> group in entries.Where(entry => CurrentOperationHistory.IsCursor(entry.Scope)
@@ -68,11 +68,16 @@ internal static class ScheduleCursorEvidence
             bool confirmed = sameOperation
                 && evidence?.Value?.Json is { ValueKind: JsonValueKind.String } value && string.Equals(value.GetString(), hash, StringComparison.Ordinal);
 
-            // 旧版では削除時まで照合記録を作らなかったため、圧縮済みなら元の成功結果を照合します。
-            if (!sameOperation && retired is not null)
+            // 段階同期では、圧縮前でも元の操作結果が背景取得に回ります。入力本文を転送せず、送信側で現在位置だけを照合します。
+            // 通常の同期で元の結果を読み直すのは、旧版で照合記録を作らずに圧縮した場合だけです。
+            if (!sameOperation && (staged || retired is not null))
             {
-                archived ??= retired.Where(item => item.Shared && item.Outcome == EOutcome.Succeeded).Select(item => item.Id).ToHashSet();
-                if (archived.Contains(operation) && AllowsConfirmation(read, operation) && readArchived(operation) is { Outcome: EOutcome.Succeeded } receipt && receipt.OperationId == operation)
+                if (!staged)
+                {
+                    archived ??= retired!.Where(item => item.Shared && item.Outcome == EOutcome.Succeeded).Select(item => item.Id).ToHashSet();
+                }
+                if ((staged || archived!.Contains(operation)) && readReceipt(operation) is { Outcome: EOutcome.Succeeded } receipt
+                    && receipt.OperationId == operation && AllowsConfirmation(read, operation))
                 {
                     confirmed = receipt.Entries.Any(item => string.Equals(item.Scope, entry.Scope, StringComparison.Ordinal)
                         && string.Equals(item.Key, entry.Key, StringComparison.Ordinal) && string.Equals(ContractJson.Hash(item.Value), hash, StringComparison.Ordinal));

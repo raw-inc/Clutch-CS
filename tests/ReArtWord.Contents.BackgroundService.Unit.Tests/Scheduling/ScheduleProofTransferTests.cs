@@ -8,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Scheduling;
 using ReArtWord.Contents.BackgroundService.Runtime.Scheduling;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
@@ -60,6 +61,32 @@ public sealed class ScheduleProofTransferTests
         Assert.Equal(EOutcome.NotExecuted, (await returned.AdvanceAsync(original, current, Input(original, current.Key)).ConfigureAwait(true)).Outcome);
         Assert.Single((await restored.IndexAsync(false).ConfigureAwait(true)).Index.Entries);
         Assert.NotNull(await restored.ReadAsync(next.Id, false).ConfigureAwait(true));
+    }
+
+    /// <summary>圧縮前に元の担当が停止しても、後から取得する入力本文を待たずに確定位置を確認できます。</summary>
+    /// <returns>受付位置は確定済みですが、元の操作結果は未取得のままです。</returns>
+    [Fact]
+    public async Task StagedTransferConfirmsProgressWithoutCompletedInputAsync()
+    {
+        using MediaTestFiles files = new();
+        IDurableRepository store = Repository(files.Root, false);
+        PeerCluster peer = CreatePeer(store, files.Root);
+        await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        await peer.StartAsync().ConfigureAwait(true);
+        ScheduleCursor completed = await CompleteFirstAsync(peer, store).ConfigureAwait(true);
+        RepositorySnapshot snapshot = await RecoveryRepository.Create(store)!.ReadAsync("original", DateTimeOffset.UtcNow.AddMinutes(2)).ConfigureAwait(true);
+        await peer.StopAsync().ConfigureAwait(true);
+
+        using MediaTestFiles destination = new();
+        IDurableRepository copy = Repository(destination.Root, false);
+        PeerCluster other = CreatePeer(copy, destination.Root);
+        await using ConfiguredAsyncDisposable otherLifetime = other.ConfigureAwait(true);
+        await other.StartAsync().ConfigureAwait(true);
+        Assert.True(await copy.ImportAsync(snapshot).ConfigureAwait(true));
+        ScheduleCursorStore schedules = new(other, copy);
+        using ScheduledInputStore inputs = schedules.Inputs;
+        Assert.Equal(completed, await schedules.ReadAsync(Source(other), "interval", DateTimeOffset.UtcNow).ConfigureAwait(true));
+        Assert.Equal(RecoveryRecordLedger.PendingReason, (await copy.ReadReceiptAsync(Guid.Parse(completed.Version!)).ConfigureAwait(true))?.Reason);
     }
 
     /// <summary>同じ保存版でも確定情報の追加が差分になり、別の位置や版の情報は受理されないことを確認します。</summary>

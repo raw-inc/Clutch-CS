@@ -19,7 +19,7 @@ internal static class RecoverySnapshotRead
     internal static RepositorySnapshot Read(string path, string peerId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         using SqliteSession session = new(path, write: false);
-        RepositorySnapshot current = SqliteSnapshot.Export(session, includeReceipts: false);
+        RepositorySnapshot current = SqliteSnapshot.Export(session, includeReceipts: false, staged: true);
         List<DurableReceipt> immediate = [];
         List<PersistenceOperationOwner> owners = [];
         Dictionary<(string Kind, string Key), RecoveryRecord> deferred = [];
