@@ -57,6 +57,7 @@ public sealed class SourcePcAssignmentRetryTests
         for (int pass = 0; pass < 10; pass++)
         {
             await assignments.RefreshAsync();
+            Assert.Equal("source.assignmentSaveFailed", Assert.Single(assignments.Checks).ReasonCode);
         }
         Assert.Equal(1, repository.Preparations);
         Assert.Equal(1, repository.AssignmentReads);
@@ -77,6 +78,7 @@ public sealed class SourcePcAssignmentRetryTests
         await assignments.RefreshAsync();
         Assert.Equal(2, repository.Preparations);
         Assert.NotNull(assignments.Read(definition.Id, "timer"));
+        Assert.Null(Assert.Single(assignments.Checks).ReasonCode);
         await assignments.RefreshAsync();
         Assert.Equal(2, repository.Preparations);
     }

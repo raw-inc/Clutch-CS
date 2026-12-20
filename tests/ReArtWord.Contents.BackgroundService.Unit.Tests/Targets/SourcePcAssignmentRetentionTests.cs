@@ -26,6 +26,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Sources;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Targets;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Observability;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Targets;
@@ -140,7 +141,7 @@ public sealed class SourcePcAssignmentRetentionTests
         // 他の更新がこの版を予約している間は、再確定の複製自体を始めません。
         Guid pending = Guid.NewGuid();
         Assert.Equal(EOutcome.Succeeded, (await store.PrepareAsync(pending, [new(Scope, Node, version, null)]).ConfigureAwait(true)).Outcome);
-        await AssertDeferredAsync(store, peer, version).ConfigureAwait(true);
+        await AssertDeferredAsync(store, peer, version, "source.assignmentExpired").ConfigureAwait(true);
         Assert.True(await store.HasPendingWriteAsync(Scope, Node).ConfigureAwait(true));
         _ = await store.AbortPreparedAsync(pending).ConfigureAwait(true);
         SourcePcAssignment replacement = await AssignAsync(store, peer, version).ConfigureAwait(true);
@@ -173,20 +174,52 @@ public sealed class SourcePcAssignmentRetentionTests
             DurableReceipt result = new(missing, "pending", outcome.Value, [], "Replication.InProgress");
             Assert.Equal(EOutcome.Succeeded, (await store.ApplyBatchAsync(Guid.NewGuid(), [new("cluster:operations", missing.ToString("N"), null, NodeValue.FromObject(result))]).ConfigureAwait(true)).Outcome);
         }
-        await AssertDeferredAsync(store, peer, Assert.Single(saved.Entries).Version).ConfigureAwait(true);
+        await AssertDeferredAsync(store, peer, Assert.Single(saved.Entries).Version, "source.assignmentUnconfirmed").ConfigureAwait(true);
+    }
+
+    /// <summary>対象 WF が異なる候補を採用せず、解消できない競合を通知します。</summary>
+    /// <returns>担当記録が競合したまま再確認しても、警告は一度だけ記録されます。</returns>
+    [Fact]
+    public async Task UnresolvedAssignmentConflictHasItsOwnDiagnosticAsync()
+    {
+        using MediaTestFiles files = new();
+        IDurableRepository store = Repository(files.Root, false);
+        PeerCluster peer = CreatePeer(store, files.Root);
+        await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        await peer.StartAsync().ConfigureAwait(true);
+        SourcePcAssignment first = await AssignAsync(store, peer, null).ConfigureAwait(true);
+        SqliteRepository branch = new(Path.Combine(files.Root, "branch.db"));
+        SourcePcAssignment other = first with { WorkflowId = "other", OperationId = Guid.NewGuid() };
+        Assert.Equal(EOutcome.Succeeded, (await branch.ApplyBatchAsync(other.OperationId, [new(Scope, Node, null, NodeValue.FromObject(other))]).ConfigureAwait(true)).Outcome);
+        Assert.False(await store.ImportAsync(await branch.ExportAsync().ConfigureAwait(true)).ConfigureAwait(true));
+        Assert.NotEmpty(await store.GetConflictsAsync(Scope).ConfigureAwait(true));
+        await AssertDeferredAsync(store, peer, (await store.ReadAsync(Scope, Node).ConfigureAwait(true))?.Version, "source.assignmentConflict").ConfigureAwait(true);
     }
 
     /// <summary>未確認のまま担当の版を進めたり、置換操作の記録を増やしたりしないことを確認します。</summary>
     /// <returns>保留状態の検証です。</returns>
-    private static async Task AssertDeferredAsync(IDurableRepository store, PeerCluster peer, string version)
+    private static async Task AssertDeferredAsync(IDurableRepository store, PeerCluster peer, string? version, string reason)
     {
         int operations = (await store.ListAsync("cluster:operations").ConfigureAwait(true)).Count;
         NodeRegistry registry = Registry();
-        SourceSupervisor sources = new(registry, peer, new WorkflowEngine(registry, peer, peer), new(peer));
+        RecordingWorkflowLog log = new();
+        SourceSupervisor sources = new(registry, peer, new WorkflowEngine(registry, peer, peer), new(peer), log: log);
         await using ConfiguredAsyncDisposable sourceLifetime = sources.ConfigureAwait(true);
         SourcePcAssignments assignments = await BindAsync(sources, registry, peer, store).ConfigureAwait(true);
         await assignments.RefreshAsync().ConfigureAwait(true);
         Assert.Null(assignments.Read(Workflow, Node));
+        await sources.UpdateAutomaticSourceProblemsAsync(assignments.Checks).ConfigureAwait(true);
+        Assert.Empty(sources.AutomaticSourceProblems);
+        Assert.Empty(log.Entries);
+
+        assignments = await BindAsync(sources, registry, peer, store, automatic: true).ConfigureAwait(true);
+        for (int pass = 0; pass < 3; pass++)
+        {
+            await assignments.RefreshAsync().ConfigureAwait(true);
+            await sources.UpdateAutomaticSourceProblemsAsync(assignments.Checks).ConfigureAwait(true);
+            Assert.Equal(new AutomaticSourceProblem(Workflow, Node, reason), Assert.Single(sources.AutomaticSourceProblems));
+        }
+        Assert.Equal("WARN", Assert.Single(log.Entries).Level);
         Assert.Equal(version, (await store.ReadAsync(Scope, Node).ConfigureAwait(true))?.Version);
         Assert.Equal(operations, (await store.ListAsync("cluster:operations").ConfigureAwait(true)).Count);
     }
@@ -214,11 +247,11 @@ public sealed class SourcePcAssignmentRetentionTests
 
     /// <summary>同一の選択条件で待受の実行計画を反映します。</summary>
     /// <returns>担当の再照合に使うサービスです。</returns>
-    private static async Task<SourcePcAssignments> BindAsync(SourceSupervisor sources, NodeRegistry registry, PeerCluster peer, IDurableRepository store)
+    private static async Task<SourcePcAssignments> BindAsync(SourceSupervisor sources, NodeRegistry registry, PeerCluster peer, IDurableRepository store, bool automatic = false)
     {
         WorkflowDefinition definition = new(Workflow, "Retention", [
             new("pc", PcSelectionPorts.SelectNode, NodeSettings.Schema("""{"mode":"selected","hostIds":["host"]}""")),
-            new(Node, "scheduling.timer", NodeSettings.Schema("""{"mode":"once","at":"2099-01-01T00:00:00Z"}""")),
+            new(Node, "scheduling.timer", NodeSettings.Schema("""{"mode":"once","at":"2099-01-01T00:00:00Z"}"""), StartOnLoad: automatic),
         ], [new("pc", "value", Node, PcSelectionPorts.Execution)], Enabled: true);
         CompiledWorkflow plan = Assert.IsType<CompiledWorkflow>(new WorkflowCompiler(registry).Compile(definition).Workflow);
         await sources.ApplyAsync(plan).ConfigureAwait(true);
