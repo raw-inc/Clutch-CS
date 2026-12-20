@@ -2,6 +2,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Replication;
@@ -12,23 +13,47 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
     /// <summary>操作元では全員の確認結果を、受信先では取込済みの同じ確定結果を確認します。</summary>
     /// <returns>指定内容を使用できる保存証拠があるか。競合解消で版だけが変わった場合も内容を照合します。</returns>
     internal async ValueTask<bool> CheckAsync(DurableEntry expected, Guid operationId, IReadOnlyList<PeerInfo> members, bool local,
+        CancellationToken cancellationToken = default)
+        => await InspectAsync(expected, operationId, members, local, cancellationToken).ConfigureAwait(false) == EConfirmation.Confirmed;
+
+    /// <summary>削除済みの操作には再照会できる本文がありません。応答待ちや記録の欠落とは区別して返します。</summary>
+    /// <returns>指定した値の確定状態です。期限切れは成功を意味しません。</returns>
+    internal async ValueTask<EConfirmation> InspectAsync(DurableEntry expected, Guid operationId, IReadOnlyList<PeerInfo> members, bool local,
         CancellationToken cancellationToken = default){
         DurableReceipt? receipt = null;
         if (!local)
         {
             receipt = await cluster.GetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
-            if (receipt?.Outcome == EOutcome.Unknown)
+            if (receipt?.Outcome == EOutcome.Unknown && !Expired(receipt, operationId))
             {
                 receipt = await cluster.ConfirmReplicationAsync(operationId, members, cancellationToken).ConfigureAwait(false);
             }
-            if (receipt is not null && receipt.Outcome != EOutcome.Succeeded)
-            {
-                return false;
-            }
         }
         receipt ??= await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
-        return receipt?.Outcome == EOutcome.Succeeded && receipt.Entries.Any(entry => string.Equals(entry.Scope, expected.Scope, StringComparison.Ordinal)
+        if (Expired(receipt, operationId))
+        {
+            return EConfirmation.Expired;
+        }
+        if (receipt?.Outcome == EOutcome.Succeeded && receipt.OperationId == operationId && receipt.Entries.Any(entry => string.Equals(entry.Scope, expected.Scope, StringComparison.Ordinal)
             && string.Equals(entry.Key, expected.Key, StringComparison.Ordinal)
-            && string.Equals(ContractJson.Hash(entry.Value), ContractJson.Hash(expected.Value), StringComparison.Ordinal));
+            && string.Equals(ContractJson.Hash(entry.Value), ContractJson.Hash(expected.Value), StringComparison.Ordinal)))
+        {
+            return EConfirmation.Confirmed;
+        }
+        return EConfirmation.Unconfirmed;
+    }
+
+    /// <summary>保守が返す、対象操作の本文を削除済みと示す結果だけを認めます。</summary>
+    /// <returns>期限切れの記録かどうかです。</returns>
+    private static bool Expired(DurableReceipt? receipt, Guid operationId)
+        => receipt is { Outcome: EOutcome.Unknown, Entries.Count: 0 } && receipt.OperationId == operationId
+            && string.Equals(receipt.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal);
+
+    /// <summary>現在値を使えるか、操作記録が期限切れかを区別します。</summary>
+    internal enum EConfirmation
+    {
+        Unconfirmed,
+        Confirmed,
+        Expired,
     }
 }
