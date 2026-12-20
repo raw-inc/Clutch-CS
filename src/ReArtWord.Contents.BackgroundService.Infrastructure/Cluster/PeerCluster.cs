@@ -60,7 +60,7 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
         replication = ClusterReplication.Create(this, repository, options.MaximumMessageBytes, clock);
         transient = new TransientChannel(LocalPeerId, LocalInstanceId, (body, token) => transport.SendAsync(CreateMessage("transient", null, body), token), () => recovery.Detached);
         retention = new(this, clock, options.PeerTimeout);
-        heartbeat = new Lazy<Task>(() => HeartbeatAsync(stopping.Token));
+        heartbeat = new Lazy<Task>(() => Task.WhenAll(HeartbeatAsync(stopping.Token), replication.Settlements.RunAsync(stopping.Token)));
         repositorySync = new(this, repository, options, clock, () => new(transport.InterfaceId, options.BindAddress), stopping.Token);
         participation = new(this, membership, recovery, repositorySync, repository);
         requestStream = new(this, () => new(transport.InterfaceId, options.BindAddress), options,

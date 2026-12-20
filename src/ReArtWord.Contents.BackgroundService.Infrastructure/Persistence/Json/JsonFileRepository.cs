@@ -13,6 +13,22 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 {
     private readonly string path;
 
+    /// <summary>元の要求が一致する保護だけを一回の置換で解除します。</summary>
+    /// <returns>解除済みを含む全件の確認結果です。</returns>
+    internal bool ReleaseConfirmations(IReadOnlyList<ReplicationRelease> releases, bool settlement) => Access(document =>
+    {
+        if (releases.Any(item => document.Entries.TryGetValue(item.Address(settlement), out DurableEntry? hold)
+            && (!item.Matches(hold, settlement) || document.Prepared.ContainsKey(item.Id))))
+        {
+            return false;
+        }
+        foreach (ReplicationRelease item in releases)
+        {
+            document.Entries.Remove(item.Address(settlement));
+        }
+        return true;
+    }, true);
+
     /// <summary>JSONの開始処理は既存の順序を維持します。</summary>
     /// <returns>開始前の未対応を示すnullです。</returns>
     ValueTask<ReplicationStartResult?> IReplicationTransactionStore.TryStartAsync(ReplicationStart start, CancellationToken cancellationToken)

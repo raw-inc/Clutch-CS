@@ -12,4 +12,12 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 /// <param name="CausalVersion">複製元が固定した因果情報です。呼出元の変更内容指紋には含めません。</param>
 public sealed record DurableMutation(string Scope, string Key, string? ExpectedVersion, NodeValue? Value,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ResolveVersions = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CausalVersion = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CausalVersion = null)
+{
+    /// <summary>複製元が各参加者の結果を照合するまで、準備から確定した操作の保存結果を保護します。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AwaitAcknowledgement
+    {
+        get; init;
+    }
+}

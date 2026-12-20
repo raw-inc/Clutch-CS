@@ -219,7 +219,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
                 return new DurableReceipt(operationId, fingerprint, EOutcome.Failed, [], "Persistence.VersionConflict");
             }
         }
-        document.Prepared.Add(operationId, new PreparedBatch(fingerprint, mutations.ToArray(), operationId));
+        PreparedBatch.Register(document, new(fingerprint, mutations.ToArray(), operationId));
         return new DurableReceipt(operationId, fingerprint, EOutcome.Succeeded, []);
     }
 

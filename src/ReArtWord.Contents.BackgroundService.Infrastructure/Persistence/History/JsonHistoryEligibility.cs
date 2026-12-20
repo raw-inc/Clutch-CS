@@ -27,6 +27,7 @@ internal static class JsonHistoryEligibility
         {
             DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
             if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome) || document.Prepared.ContainsKey(receipt.OperationId)
+                || Replication.ReplicationHold.Required(document, receipt.OperationId)
                 || CurrentOperationHistory.Required(receipt, address => document.Entries.GetValueOrDefault(address)))
             {
                 return null;

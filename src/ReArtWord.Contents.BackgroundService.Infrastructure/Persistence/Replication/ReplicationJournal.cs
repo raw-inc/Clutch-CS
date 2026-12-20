@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
@@ -11,6 +12,15 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Replic
 /// <summary>クラスタ全体の確定判断を、個別Peerの保存結果と区別して耐久保存します。</summary>
 internal sealed class ReplicationJournal(IDurableRepository repository)
 {
+    private int settlements = 1;
+
+    /// <summary>起動時と、新たな通知を保存した後だけ送信待ちを読みます。</summary>
+    /// <returns>未送信分を確認する必要があるかどうかです。</returns>
+    internal bool TakeNotification() => Interlocked.Exchange(ref settlements, 0) != 0;
+
+    /// <summary>新しく保存した通知と、未達の通知を次回の送信対象にします。</summary>
+    internal void Notify() => Interlocked.Exchange(ref settlements, 1);
+
     /// <summary>新しい複製では、コミット決定前であることを明示して保存します。</summary>
     internal static string Preparing => "Replication.Preparing";
 
@@ -69,13 +79,23 @@ internal sealed class ReplicationJournal(IDurableRepository repository)
 
     /// <summary>同じ操作の確認が先行した場合だけ成功を共有し、別結果の上書きは拒否します。</summary>
     /// <returns>共有判断の永続確認です。</returns>
-    internal async Task SaveAsync(DurableReceipt receipt, CancellationToken cancellationToken = default)
+    internal Task SaveAsync(DurableReceipt receipt, CancellationToken cancellationToken = default)
+        => SaveResultAsync(receipt, null, cancellationToken);
+
+    /// <summary>複製結果の確定と確認通知の予約を分けず、確定前の保護解除を防ぎます。</summary>
+    /// <returns>同じ内容を再確認した場合も含む保存の完了です。</returns>
+    internal async Task SaveResultAsync(DurableReceipt receipt, IReadOnlyList<PeerInfo>? members, CancellationToken cancellationToken = default)
     {
         string key = receipt.OperationId.ToString("N"), scope = "cluster:operations";
         DurableEntry? current = await repository.ReadAsync(scope, key, cancellationToken).ConfigureAwait(false);
-        DurableReceipt saved = await repository.ApplyBatchAsync(OperationIdentity.Create(shared: false), [new DurableMutation(scope, key, current?.Version, NodeValue.FromObject(receipt))], cancellationToken).ConfigureAwait(false);
+        DurableMutation[] mutations = ReplicationSettlement.WithResult(new(scope, key, current?.Version, NodeValue.FromObject(receipt)), receipt, members);
+        DurableReceipt saved = await repository.ApplyBatchAsync(OperationIdentity.Create(shared: false), mutations, cancellationToken).ConfigureAwait(false);
         if (saved.Outcome == EOutcome.Succeeded)
         {
+            if (1 < mutations.Length)
+            {
+                Notify();
+            }
             return;
         }
         string versionConflict = "Persistence.VersionConflict";

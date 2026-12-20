@@ -17,9 +17,14 @@ internal sealed class ClusterReplication : IDisposable
 {
     private readonly PeerCluster cluster;
     private readonly IDurableRepository repository;
-    private readonly ReplicationPreparationCapabilities preparationCapabilities;
+    private readonly ReplicationCapabilities preparationCapabilities;
     private readonly ReplicationJournal journal;
     private readonly ReplicationRecovery recovery;
+    internal ReplicationSettlements Settlements
+    {
+        get;
+    }
+
     private readonly int maximumBytes;
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -29,9 +34,10 @@ internal sealed class ClusterReplication : IDisposable
         this.cluster = cluster;
         this.repository = repository;
         this.maximumBytes = maximumBytes;
-        preparationCapabilities = new(cluster);
+        preparationCapabilities = new(cluster, ReplicationPreparationPayload.Capability);
         journal = new(repository);
         recovery = new(cluster, repository, journal, gate, timeProvider ?? TimeProvider.System);
+        Settlements = new(cluster, repository, journal, timeProvider ?? TimeProvider.System);
     }
 
     /// <summary>Peerの保存受付と、圧縮対応の参照専用照会を一度登録します。</summary>
@@ -39,6 +45,7 @@ internal sealed class ClusterReplication : IDisposable
     internal static ClusterReplication Create(PeerCluster cluster, IDurableRepository repository, int maximumBytes, TimeProvider? timeProvider = null)
     {
         cluster.RegisterInspection(ReplicationPreparationPayload.Capability, (_, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(maximumBytes))));
+        cluster.RegisterInspection(ReplicationSettlements.Capability, (_, _) => Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(ReplicationSettlements.BatchSize))));
         return new(cluster, repository, maximumBytes, timeProvider);
     }
 
@@ -148,7 +155,7 @@ internal sealed class ClusterReplication : IDisposable
                                 unknown = pending with { Outcome = EOutcome.Failed, Reason = result.Reason };
                             }
                         }
-                        await journal.SaveAsync(unknown, cancellationToken).ConfigureAwait(false);
+                        await journal.SaveResultAsync(unknown, targets, cancellationToken).ConfigureAwait(false);
                         string commitment = "commit";
                         if (string.Equals(phase, commitment, StringComparison.Ordinal))
                         {
@@ -160,7 +167,7 @@ internal sealed class ClusterReplication : IDisposable
                 }
             }
             DurableReceipt confirmed = await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false) ?? pending;
-            await journal.SaveAsync(confirmed, cancellationToken).ConfigureAwait(false);
+            await journal.SaveResultAsync(confirmed, targets, cancellationToken).ConfigureAwait(false);
             return confirmed;
         }
         finally
@@ -187,7 +194,7 @@ internal sealed class ClusterReplication : IDisposable
         if (string.Equals(phase, prepare, StringComparison.Ordinal))
         {
             body = payload.Value.Plain;
-            if (payload.Value.Compressed is { } compressed && payload.Value.Length <= await preparationCapabilities.MaximumBytesAsync(target, cancellationToken).ConfigureAwait(false))
+            if (payload.Value.Compressed is { } compressed && payload.Value.Length <= await preparationCapabilities.LimitAsync(target, cancellationToken).ConfigureAwait(false))
             {
                 body = compressed;
                 deliveryKind = ReplicationPreparationPayload.Kind;
@@ -219,8 +226,10 @@ internal sealed class ClusterReplication : IDisposable
     public async ValueTask<DurableReceipt?> ConfirmAsync(Guid operationId, IReadOnlyList<PeerInfo> originalMembers, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(originalMembers);
-        DurableReceipt? known = await GetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
-        if (known is null || known.Outcome != EOutcome.Unknown || originalMembers.Count == 0)
+        DurableReceipt? decision = await journal.ReadAsync(operationId, cancellationToken).ConfigureAwait(false);
+        DurableReceipt? known = ReplicationJournal.PublicResult(decision);
+        if (known is null || known.OperationId != operationId || known.Outcome != EOutcome.Unknown || originalMembers.Count == 0
+            || string.Equals(known.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal))
         {
             return known;
         }
@@ -232,45 +241,15 @@ internal sealed class ClusterReplication : IDisposable
         {
             return known;
         }
-        DurableReceipt? confirmed = null;
-        bool? succeeded = null;
-        string abortedReason = "Persistence.Aborted";
-        foreach (PeerInfo original in fixedMembers)
-        {
-            PeerInfo? current = cluster.GetPeers().FirstOrDefault(peer => string.Equals(peer.PeerId, original.PeerId, StringComparison.Ordinal)
-                && string.Equals(peer.HostId, original.HostId, StringComparison.Ordinal) && PeerStatusRules.CanParticipate(peer.Status));
-            if (current is null)
-            {
-                return known;
-            }
-            DurableReceipt? receipt;
-            if (current.InstanceId == cluster.LocalInstanceId)
-            {
-                receipt = await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                WireMessage? reply = await cluster.ExchangeAsync("query", current.PeerId, current.InstanceId, JsonSerializer.SerializeToElement(new ReplicationRequest(operationId, [])), cancellationToken).ConfigureAwait(false);
-                receipt = reply?.Body.Deserialize<DurableReceipt>();
-            }
-            bool success = receipt?.OperationId == operationId && receipt.Outcome == EOutcome.Succeeded && string.Equals(receipt.Fingerprint, known.Fingerprint, StringComparison.Ordinal);
-            bool aborted = receipt?.OperationId == operationId && receipt.Outcome == EOutcome.Failed && string.Equals(receipt.Reason, abortedReason, StringComparison.Ordinal)
-                && (string.IsNullOrEmpty(receipt.Fingerprint) || string.Equals(receipt.Fingerprint, known.Fingerprint, StringComparison.Ordinal));
-            if ((!success && !aborted) || succeeded.HasValue && succeeded.Value != success
-                || success && confirmed is not null && !string.Equals(ContractJson.Hash(confirmed.Entries), ContractJson.Hash(receipt!.Entries), StringComparison.Ordinal))
-            {
-                return known;
-            }
-            succeeded = success;
-            confirmed = receipt;
-        }
+        DurableReceipt? confirmed = await ReplicationConfirmation.ReadAsync(cluster, repository, known, fixedMembers, cancellationToken).ConfigureAwait(false);
         if (confirmed is not null)
         {
-            if (succeeded == false)
+            if (confirmed.Outcome == EOutcome.Succeeded && string.Equals(decision!.Reason, ReplicationJournal.AbortDecided, StringComparison.Ordinal)
+                || confirmed.Outcome == EOutcome.Failed && string.Equals(decision!.Reason, ReplicationJournal.CommitDecided, StringComparison.Ordinal))
             {
-                confirmed = new(operationId, known.Fingerprint, EOutcome.Failed, [], abortedReason);
+                return known;
             }
-            await journal.SaveAsync(confirmed, cancellationToken).ConfigureAwait(false);
+            await journal.SaveResultAsync(confirmed, fixedMembers, cancellationToken).ConfigureAwait(false);
         }
         return confirmed ?? known;
     }
@@ -279,6 +258,10 @@ internal sealed class ClusterReplication : IDisposable
     /// <returns>永続保存後の確認本文。</returns>
     public async Task<JsonElement> ReceiveAsync(string kind, JsonElement body, CancellationToken cancellationToken = default)
     {
+        if (string.Equals(kind, ReplicationSettlements.Kind, StringComparison.Ordinal))
+        {
+            return await Settlements.ReceiveAsync(body, cancellationToken).ConfigureAwait(false);
+        }
         if (string.Equals(kind, ReplicationRecovery.Kind, StringComparison.Ordinal))
         {
             return await recovery.ReceiveAsync(body.Deserialize<Guid>(), cancellationToken).ConfigureAwait(false);

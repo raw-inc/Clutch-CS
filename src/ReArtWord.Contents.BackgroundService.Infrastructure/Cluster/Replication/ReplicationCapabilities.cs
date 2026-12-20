@@ -7,22 +7,22 @@ using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Replication;
 
-/// <summary>起動実体ごとに準備要求の圧縮対応を読み取り専用で確認し、未確認対象へ新形式を送りません。</summary>
-internal sealed class ReplicationPreparationCapabilities(PeerCluster cluster)
+/// <summary>起動実体ごとに複製要求の受け入れ上限を確認し、未確認対象へ新形式を送りません。</summary>
+internal sealed class ReplicationCapabilities(PeerCluster cluster, string capability)
 {
     private readonly ConcurrentDictionary<string, Observation> observations = new(StringComparer.Ordinal);
 
-    /// <summary>旧版の明示的未対応は記憶し、通信欠測は通常形式を選んで次回再確認します。</summary>
-    /// <returns>この実体が展開できる最大バイト数。未確認・未対応なら0です。</returns>
-    internal async Task<int> MaximumBytesAsync(PeerInfo peer, CancellationToken cancellationToken = default)
+    /// <summary>対応の有無は起動実体ごとに記憶し、応答がない場合は次回改めて問い合わせます。</summary>
+    /// <returns>受け入れ上限です。明示的な未対応は 0、確認できなかった場合は null です。</returns>
+    internal async Task<int?> LimitAsync(PeerInfo peer, CancellationToken cancellationToken = default)
     {
         if (observations.TryGetValue(peer.PeerId, out Observation? known) && known.InstanceId == peer.InstanceId)
         {
-            return known.MaximumBytes;
+            return known.Limit;
         }
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(2));
-        ClusterRequest request = new(Guid.NewGuid(), ReplicationPreparationPayload.Capability, peer.PeerId, peer.InstanceId, DateTimeOffset.UtcNow.AddSeconds(2), NodeValue.Null);
+        ClusterRequest request = new(Guid.NewGuid(), capability, peer.PeerId, peer.InstanceId, DateTimeOffset.UtcNow.AddSeconds(2), NodeValue.Null);
         try
         {
             WireMessage? reply = await cluster.ExchangeAsync("inspect", peer.PeerId, peer.InstanceId, JsonSerializer.SerializeToElement(request), timeout.Token).ConfigureAwait(false);
@@ -48,15 +48,15 @@ internal sealed class ReplicationPreparationCapabilities(PeerCluster cluster)
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            // 参照だけの欠測では書込みは始まっていないため、従来形式を選べます。
+            // 通信途絶だけで旧版と判定すると、必要な確定通知を失います。
         }
         catch (Exception error) when (error is IOException or System.Net.Sockets.SocketException or JsonException)
         {
-            // 保存要求をまだ送っていない照会障害だけを従来形式へ戻します。
+            // 確認に失敗した起動実体はキャッシュに登録しません。
         }
-        return 0;
+        return null;
     }
 
     /// <summary>大きな本文を持たない、固定実体の能力確認です。</summary>
-    private sealed record Observation(Guid InstanceId, int MaximumBytes);
+    private sealed record Observation(Guid InstanceId, int Limit);
 }

@@ -34,6 +34,7 @@ internal static class RetainedHistoryEligibility
         {
             DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
             if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome)
+                || Replication.ReplicationHold.Required(session, receipt.OperationId)
                 || CurrentOperationHistory.Required(receipt, address => session.Read<DurableEntry>(entryKind, address)))
             {
                 return null;
