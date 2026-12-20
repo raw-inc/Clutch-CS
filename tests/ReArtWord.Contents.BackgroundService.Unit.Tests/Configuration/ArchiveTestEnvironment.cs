@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -31,10 +33,11 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
     internal readonly ConcurrentQueue<Exception> Errors = [];
 
     /// <summary>試験専用の保存先とUDPピアを作成します。</summary>
-    internal ArchiveTestEnvironment()
+    internal ArchiveTestEnvironment(bool sqlite = false)
     {
         Root = Path.Combine(Path.GetTempPath(), "ClutchArchiveTests", Guid.NewGuid().ToString("N"));
-        JsonFileRepository repository = new(Path.Combine(Root, "state.json"));
+        IDurableRepository repository = sqlite ? new SqliteRepository(Path.Combine(Root, "state.db"))
+                                               : new JsonFileRepository(Path.Combine(Root, "state.json"));
         Repository = repository;
         using UdpClient port = new(new IPEndPoint(IPAddress.Loopback, 0));
         int number = ((IPEndPoint)port.Client.LocalEndPoint!).Port;
@@ -76,7 +79,7 @@ internal sealed class ArchiveTestEnvironment : IAsyncDisposable
         get;
     }
 
-    internal JsonFileRepository Repository
+    internal IDurableRepository Repository
     {
         get;
     }
