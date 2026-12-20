@@ -1,0 +1,13 @@
+{
+  "schedule.latenessExceeded": "The latest allowed start time has passed.",
+  "schedule.cancelledBeforeStart": "The reservation was cancelled before the update started.",
+  "schedule.startReserved": "The update is reserved. Checking its status with the original update ID.",
+  "schedule.startUnconfirmedNoReplay": "The update may have started. It will not be started again automatically.",
+  "schedule.awaitOriginalStatusNoReplay": "Waiting for the original update result. The update will not be started again automatically.",
+  "schedule.originalResultExpired": "The update result is no longer in history. Later reservations are on hold. Check the installed version and update logs on each target peer.",
+  "schedule.originalRequestMismatch": "The recorded update has the same ID but different details. Check the reservation.",
+  "schedule.changedOrAlreadyStarted": "The reservation has changed or the update has already started. Refresh the list.",
+  "schedule.validationFailed": "Could not verify the update files or target peers. The reservation was not saved.",
+  "schedule.stateUnavailable": "Could not read the saved reservations.",
+  "update.scheduleTargetChanged": "A target peer has restarted since the reservation was made. The update did not start."
+}

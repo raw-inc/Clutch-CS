@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using ReArtWord.Contents.BackgroundService.Contracts.Updates.Scheduling;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Scheduling;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
@@ -13,12 +15,16 @@ internal sealed class HistoryDeletionProtection
     private static string Resolve => "cluster:configuration-operations:detached.resolve";
     private readonly FileRequestHistory files;
     private readonly Lazy<HashSet<string>> integrations;
+    private readonly Lazy<string[]> scheduleScopes;
+    private readonly Func<string, DurableEntry?> read;
 
     /// <summary>一度の整理で複数の保存結果を扱っても、保留一覧は同じ取引で一度だけ読みます。</summary>
     internal HistoryDeletionProtection(SqliteSession session, JsonFileRepository? runtime)
     {
         files = new(session, runtime);
-        integrations = new(() => ReadIntegrations(session));
+        integrations = new(() => References(LocalScopes(session, ":detached-workflows").SelectMany(scope => session.List<DurableEntry>("entry", scope))));
+        scheduleScopes = new(() => LocalScopes(session, UpdateScheduleStore.ScopeSuffix));
+        read = address => session.Read<DurableEntry>("entry", address);
     }
 
     /// <summary>JSON でも通常の保存と離脱中の編集は同じ設定用の文書にあります。</summary>
@@ -26,25 +32,59 @@ internal sealed class HistoryDeletionProtection
     {
         files = new(document, runtime);
         integrations = new(() => References(document.Entries.Values));
+        scheduleScopes = new(() => document.Entries.Values.Select(entry => entry.Scope)
+            .Where(scope => scope.StartsWith("peer:", StringComparison.Ordinal) && scope.EndsWith(UpdateScheduleStore.ScopeSuffix, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal).ToArray());
+        read = address => document.Entries.GetValueOrDefault(address);
     }
 
-    /// <summary>編集保護で保存を開始できなかった場合、未実行の証拠は統合要求の結果にしか残りません。</summary>
-    /// <returns>未解決の変更が参照する通常保存と統合要求の両方を保護します。</returns>
+    /// <summary>操作単体で完了していても、その結果を待つ側が確認を終えるまでは削除しません。</summary>
+    /// <returns>保留中の処理が参照している行かどうかです。</returns>
     internal bool Required(HistoryRow row)
     {
         if (string.Equals(row.Scope, Save, StringComparison.Ordinal) || string.Equals(row.Scope, Resolve, StringComparison.Ordinal))
         {
             return integrations.Value.Contains(row.Key);
         }
+        string updates = "updates";
+        if (string.Equals(row.Scope, updates, StringComparison.Ordinal))
+        {
+            return AwaitingUpdate(row.Key);
+        }
         return files.Required(row);
     }
 
-    /// <summary>過去の操作を走査せず、各 Peer のローカル変更だけを取り出します。</summary>
-    /// <returns>保留が参照する操作の保存キーです。</returns>
-    private static HashSet<string> ReadIntegrations(SqliteSession session)
+    /// <summary>予約の変更 ID ではなく、更新本体の ID で照合します。過去の予約の配布情報は読み込みません。</summary>
+    /// <returns>実行結果を取り込んでいない予約が残る場合は、その結果を保護します。</returns>
+    private bool AwaitingUpdate(string address)
+    {
+        if (JsonSerializer.Deserialize<string[]>(address) is not [_, string key])
+        {
+            return true;
+        }
+        foreach (string scope in scheduleScopes.Value)
+        {
+            if (read(DurableRepository.GetAddress(scope, key))?.Value is not { } schedule)
+            {
+                continue;
+            }
+            if (!HistoryJson.TryGet(schedule.Json, nameof(ScheduledUpdate.State), out JsonElement saved)
+                || !Enum.TryParse(saved.ToString(), ignoreCase: true, out EUpdateScheduleState state)
+                || !Enum.IsDefined(state) || UpdateScheduleStore.AwaitsResult(state))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>対象の履歴があるときだけ、同じ取引内で参照元の保存領域を列挙します。</summary>
+    /// <returns>該当する Peer 固有の保存領域です。</returns>
+    private static string[] LocalScopes(SqliteSession session, string suffix)
     {
         using SqliteCommand command = session.HistoryCommand();
-        command.CommandText = "SELECT DISTINCT scope FROM records WHERE kind='entry' AND scope GLOB 'peer:*:detached-workflows'";
+        command.CommandText = "SELECT DISTINCT scope FROM records WHERE kind='entry' AND scope GLOB $pattern";
+        command.Parameters.AddWithValue("$pattern", "peer:*" + suffix);
         List<string> scopes = [];
         using (SqliteDataReader reader = command.ExecuteReader())
         {
@@ -53,10 +93,10 @@ internal sealed class HistoryDeletionProtection
                 scopes.Add(reader.GetString(0));
             }
         }
-        return References(scopes.SelectMany(scope => session.List<DurableEntry>("entry", scope)));
+        return scopes.ToArray();
     }
 
-    /// <summary>再比較や破棄で参照が外れると、以前の結果も通常の保持期間で整理できます。</summary>
+    /// <summary>編集保護で保存を開始できなかった場合、未実行の証拠は統合要求の結果にしか残りません。</summary>
     /// <returns>完了済みのローカル変更を除いた参照先です。</returns>
     private static HashSet<string> References(IEnumerable<DurableEntry> entries)
     {

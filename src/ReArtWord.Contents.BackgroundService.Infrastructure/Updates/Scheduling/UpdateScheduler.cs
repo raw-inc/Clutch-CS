@@ -30,7 +30,7 @@ public sealed class UpdateScheduler(UpdateScheduleStore store, IUpdateScheduleLa
                 await TickAsync(cancellationToken).ConfigureAwait(false);
                 Problem = null;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Data.Common.DbException or InvalidOperationException or System.Text.Json.JsonException)
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or System.Data.Common.DbException or InvalidOperationException or System.Text.Json.JsonException)
             {
                 Problem = "schedule.stateUnavailable";
             }
@@ -43,15 +43,20 @@ public sealed class UpdateScheduler(UpdateScheduleStore store, IUpdateScheduleLa
     public async Task TickAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<UpdateScheduleView> views = await store.ListAsync(cancellationToken).ConfigureAwait(false);
-        bool active = views.Any(item => item.Schedule.State is EUpdateScheduleState.Starting or EUpdateScheduleState.Running or EUpdateScheduleState.Unconfirmed);
-        foreach (UpdateScheduleView view in views.Where(item => item.Schedule.State is EUpdateScheduleState.Waiting or EUpdateScheduleState.Starting or EUpdateScheduleState.Running or EUpdateScheduleState.Unconfirmed).Take(128))
+
+        // 次の巡回まで待つと後続の予約が期限を過ぎることがあります。
+        // 先に開始した更新の完了を予約に保存できれば、この巡回で次の予約を判定します。
+        bool active = false;
+        foreach (UpdateScheduleView view in views.Where(item => UpdateScheduleStore.AwaitsResult(item.Schedule.State)))
+        {
+            if (!await ObserveAsync(view, cancellationToken).ConfigureAwait(false))
+            {
+                active = true;
+            }
+        }
+        foreach (UpdateScheduleView view in views.Where(item => item.Schedule.State == EUpdateScheduleState.Waiting).Take(128))
         {
             ScheduledUpdate schedule = view.Schedule;
-            if (schedule.State != EUpdateScheduleState.Waiting)
-            {
-                await ObserveAsync(view, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
             DateTimeOffset now = clock.GetUtcNow();
             if (now < schedule.Plan.StartAt)
             {
@@ -75,12 +80,7 @@ public sealed class UpdateScheduler(UpdateScheduleStore store, IUpdateScheduleLa
             try
             {
                 ClusterUpdateStatus update = await launcher.StartScheduledAsync(schedule.Plan.Update, schedule.PeerInstances, cancellationToken).ConfigureAwait(false);
-                EUpdateScheduleState state = EUpdateScheduleState.Running;
-                if (update.Completed)
-                {
-                    state = EUpdateScheduleState.Completed;
-                }
-                next = schedule with { State = state, Outcome = update.Outcome, Update = update, Reason = update.Reason };
+                next = FromStatus(schedule, update);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
             {
@@ -91,32 +91,45 @@ public sealed class UpdateScheduler(UpdateScheduleStore store, IUpdateScheduleLa
         }
     }
 
-    /// <summary>開始意図しか残らない再起動でも、同じ更新を起動し直しません。</summary>
-    /// <returns>元IDを照会した状態だけを反映します。</returns>
-    private async Task ObserveAsync(UpdateScheduleView view, CancellationToken cancellationToken = default)
+    /// <summary>再起動後も元の更新 ID を照会し、結果が見つからない場合は更新をやり直しません。</summary>
+    /// <returns>照合した終端結果を予約に保存できたかどうかです。</returns>
+    private async Task<bool> ObserveAsync(UpdateScheduleView view, CancellationToken cancellationToken = default)
     {
         ScheduledUpdate schedule = view.Schedule;
-        ClusterUpdateStatus? update = await launcher.ReadAsync(schedule.Plan.Update.OperationId, cancellationToken).ConfigureAwait(false);
-        ScheduledUpdate next = schedule with { State = EUpdateScheduleState.Unconfirmed, Outcome = EOutcome.Unknown, Reason = "schedule.awaitOriginalStatusNoReplay" };
-        if (update is not null)
+        Guid id = schedule.Plan.Update.OperationId;
+        ClusterUpdateStatus? update = await launcher.ReadAsync(id, cancellationToken).ConfigureAwait(false);
+        ScheduledUpdate next;
+        if (update is null)
         {
-            if (!string.Equals(ContractJson.Hash(update.Request), ContractJson.Hash(schedule.Plan.Update), StringComparison.Ordinal))
+            string reason = "schedule.awaitOriginalStatusNoReplay";
+            if (await store.IsResultRetiredAsync(id, cancellationToken).ConfigureAwait(false))
             {
-                next = next with { Reason = "schedule.originalRequestMismatch" };
+                reason = "schedule.originalResultExpired";
             }
-            else
-            {
-                EUpdateScheduleState state = EUpdateScheduleState.Running;
-                if (update.Completed)
-                {
-                    state = EUpdateScheduleState.Completed;
-                }
-                next = schedule with { State = state, Outcome = update.Outcome, Update = update, Reason = update.Reason };
-            }
+            next = schedule with { State = EUpdateScheduleState.Unconfirmed, Outcome = EOutcome.Unknown, Reason = reason };
         }
-        if (!string.Equals(ContractJson.Hash(schedule), ContractJson.Hash(next), StringComparison.Ordinal))
+        else
         {
-            await store.WriteAsync(view.Version, next, cancellationToken).ConfigureAwait(false);
+            next = FromStatus(schedule, update);
         }
+        if (string.Equals(ContractJson.Hash(schedule), ContractJson.Hash(next), StringComparison.Ordinal))
+        {
+            return false;
+        }
+        UpdateScheduleResult saved = await store.WriteAsync(view.Version, next, cancellationToken).ConfigureAwait(false);
+        return saved.Outcome == EOutcome.Succeeded && saved.View?.Schedule.State == EUpdateScheduleState.Completed;
+    }
+
+    /// <summary>起動直後の応答と再照会のどちらでも、対象や配布物が異なる結果は採用しません。</summary>
+    /// <returns>元の要求に対応する更新状態、または照合できなかった理由です。</returns>
+    private static ScheduledUpdate FromStatus(ScheduledUpdate schedule, ClusterUpdateStatus update)
+    {
+        if (!string.Equals(ContractJson.Hash(update.Request), ContractJson.Hash(schedule.Plan.Update), StringComparison.Ordinal))
+        {
+            return schedule with { State = EUpdateScheduleState.Unconfirmed, Outcome = EOutcome.Unknown, Reason = "schedule.originalRequestMismatch" };
+        }
+        EUpdateScheduleState state = update.Completed ? EUpdateScheduleState.Completed
+                                                      : EUpdateScheduleState.Running;
+        return schedule with { State = state, Outcome = update.Outcome, Update = update, Reason = update.Reason };
     }
 }
