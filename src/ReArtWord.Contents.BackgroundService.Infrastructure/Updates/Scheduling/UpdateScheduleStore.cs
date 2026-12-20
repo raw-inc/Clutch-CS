@@ -13,8 +13,15 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Scheduling
 /// <summary>予約の登録・比較変更・取消と元要求照会を永続化します。</summary>
 public sealed class UpdateScheduleStore(IDurableRepository repository, string owner, IUpdateScheduleLauncher launcher)
 {
-    private string Scope => "peer:" + owner + ":update-schedules";
+    /// <summary>予約と実行結果は同じ実行用の保存先にあり、予約だけが起点 Peer ごとに分かれます。</summary>
+    internal static string ScopeSuffix => ":update-schedules";
+    private string Scope => "peer:" + owner + ScopeSuffix;
     private string Operations => "peer:" + owner + ":update-schedule-operations";
+
+    /// <summary>起動の応答を失った場合も、元の更新結果を確認するまでは次の更新を開始できません。</summary>
+    /// <returns>履歴の整理と予約の開始判定で共通に使う、結果の確認が必要な状態です。</returns>
+    internal static bool AwaitsResult(EUpdateScheduleState state)
+        => state is EUpdateScheduleState.Starting or EUpdateScheduleState.Running or EUpdateScheduleState.Unconfirmed;
 
     /// <summary>一つの予約を保存版と一緒に取得します。</summary>
     /// <returns>存在する予約かnullです。</returns>
@@ -52,7 +59,7 @@ public sealed class UpdateScheduleStore(IDurableRepository repository, string ow
             {
                 return new(EOutcome.NotExecuted, current, "schedule.changedOrAlreadyStarted");
             }
-            if (current is null && 128 <= (await ListAsync(token).ConfigureAwait(false)).Count(item => item.Schedule.State is EUpdateScheduleState.Waiting or EUpdateScheduleState.Starting or EUpdateScheduleState.Running or EUpdateScheduleState.Unconfirmed))
+            if (current is null && 128 <= (await ListAsync(token).ConfigureAwait(false)).Count(item => item.Schedule.State == EUpdateScheduleState.Waiting || AwaitsResult(item.Schedule.State)))
             {
                 return new(EOutcome.NotExecuted, null, "schedule.pendingLimit");
             }
