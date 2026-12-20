@@ -29,11 +29,12 @@ internal static class RetainedHistoryEligibility
         {
             observed = DateTimeOffset.FromUnixTimeSeconds(recordedAt);
         }
-        string receiptKind = "receipt";
+        string receiptKind = "receipt", entryKind = "entry";
         if (string.Equals(row.Kind, receiptKind, StringComparison.Ordinal))
         {
             DurableReceipt receipt = JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!;
-            if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome))
+            if (receipt.Outcome == EOutcome.Unknown || !Enum.IsDefined(receipt.Outcome)
+                || SourceAssignmentHistory.Required(receipt, address => session.Read<DurableEntry>(entryKind, address)))
             {
                 return null;
             }
@@ -92,7 +93,8 @@ internal static class RetainedHistoryEligibility
         }
         if (string.Equals(entry.Scope, replication, StringComparison.Ordinal))
         {
-            return value.Deserialize<DurableReceipt>()?.Outcome == EOutcome.Unknown;
+            DurableReceipt? receipt = value.Deserialize<DurableReceipt>();
+            return receipt?.Outcome == EOutcome.Unknown || SourceAssignmentHistory.Required(receipt, address => session.Read<DurableEntry>("entry", address));
         }
         if (StateInProgress(entry, category) is { } running)
         {

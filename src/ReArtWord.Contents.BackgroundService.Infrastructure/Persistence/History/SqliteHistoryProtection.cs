@@ -6,6 +6,27 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Histor
 /// <summary>現在版が進んだら、以前の復旧基準や未確定記録の保護を再評価します。</summary>
 internal static class SqliteHistoryProtection
 {
+    /// <summary>担当の交代や削除で、保護していた旧操作と新たに参照する操作だけを再判定します。</summary>
+    internal static void AssignmentChanged(SqliteConnection connection, SqliteTransaction transaction, DurableEntry? before, DurableEntry after)
+    {
+        using SqliteCommand command = new("""
+            UPDATE history_candidates SET reviewed_hash=NULL
+            WHERE (kind='receipt' AND key=$id) OR (kind='entry' AND key=$result)
+            """, connection, transaction);
+        foreach (Guid? operation in new[] { SourceAssignmentHistory.Operation(before), SourceAssignmentHistory.Operation(after) })
+        {
+            if (operation is not Guid id)
+            {
+                continue;
+            }
+            string key = id.ToString("N");
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$id", key);
+            command.Parameters.AddWithValue("$result", DurableRepository.GetAddress("cluster:operations", key));
+            command.ExecuteNonQuery();
+        }
+    }
+
     /// <summary>変更と同じ取引で、依存する過去行だけを再確認対象へ戻します。</summary>
     internal static void Reconsider(SqliteConnection connection, SqliteTransaction transaction, string kind, string key, string? scope)
     {
