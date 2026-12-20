@@ -53,8 +53,8 @@ public sealed class ScheduledInputStore : IDisposable
                 }
                 catch (ScheduleStateException error)
                 {
-                    EOutcome outcome = error.WaitingForPeers ? EOutcome.NotExecuted
-                                                             : EOutcome.Unknown;
+                    EOutcome outcome = error.BeforeReservation ? EOutcome.NotExecuted
+                                                               : EOutcome.Unknown;
                     return new(Guid.Empty, string.Empty, outcome, [], error.Reason);
                 }
                 catch (Exception error) when (error is InvalidOperationException or IOException or InvalidDataException or System.Data.Common.DbException or JsonException)
@@ -139,6 +139,10 @@ public sealed class ScheduledInputStore : IDisposable
             throw new ScheduleStateException("schedule.indexUnconfirmed");
         }
         ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, index.ChangeId, index.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false);
+        if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+        {
+            throw new ScheduleStateException("schedule.historyPending");
+        }
         if (state == ReplicatedEntryConfirmation.EConfirmation.Expired)
         {
             entry = await confirmation.RenewAsync(entry, index.ChangeId, index.ConfirmedPeers, local,
@@ -173,6 +177,10 @@ public sealed class ScheduledInputStore : IDisposable
             throw new ScheduleStateException("schedule.inputUnconfirmed");
         }
         ReplicatedEntryConfirmation.EConfirmation state = await confirmation.InspectAsync(entry, record.ChangeId, record.ConfirmedPeers, local, cancellationToken).ConfigureAwait(false);
+        if (state == ReplicatedEntryConfirmation.EConfirmation.HistoryPending)
+        {
+            throw new ScheduleStateException("schedule.historyPending");
+        }
         if (state == ReplicatedEntryConfirmation.EConfirmation.Confirmed)
         {
             return (record, entry);

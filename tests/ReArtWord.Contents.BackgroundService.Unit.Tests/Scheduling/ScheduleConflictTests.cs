@@ -89,11 +89,56 @@ public sealed class ScheduleConflictTests
         Assert.Empty(emissions);
     }
 
+    /// <summary>書き込み前に履歴待ちとなった回は、同期で届いた位置を確認してから受付を判断します。</summary>
+    /// <returns>別の担当が先に受け付けた場合は再送せず、未受付の場合だけ一度通知します。</returns>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task WaitingForHistoryResumesAtSynchronizedPositionAsync(bool atReservation, bool alreadyAccepted)
+    {
+        ScheduleCursor first = Initial();
+        ScheduleCursor waiting = first with { Outcome = EOutcome.NotExecuted, Reason = "schedule.historyPending" };
+        ScheduleCursor completed = first with { Version = "accepted", LastScheduledAt = DateTimeOffset.UnixEpoch, Count = 1 };
+        ScheduleCursor next = alreadyAccepted ? completed
+                                              : first;
+        List<ScheduleCursor> advances = [];
+        if (atReservation)
+        {
+            advances.Add(waiting);
+        }
+        if (!alreadyAccepted)
+        {
+            advances.Add(completed);
+        }
+        ScheduleCursor initial = atReservation ? first
+                                               : waiting;
+        ScriptedCursor cursor = new([initial, next], advances);
+        List<NodeEmission> emissions = [];
+        List<NodeSourceStatus> statuses = [];
+        NodeResult result = await RunAsync(cursor, emissions, statuses).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, result.Outcome);
+        Assert.Contains(statuses, status => status.State == ESourceState.Unavailable && string.Equals(status.ReasonCode, waiting.Reason, StringComparison.Ordinal));
+        Assert.Equal(2, cursor.ReadCount);
+        Assert.Equal(advances.Count, cursor.AdvancedVersions.Count);
+        if (alreadyAccepted)
+        {
+            Assert.Empty(emissions);
+            Assert.Equal("alreadyCompleted", result.Route);
+        }
+        else
+        {
+            Assert.Single(emissions);
+        }
+    }
+
     /// <summary>受付中止が確定していない失敗は再実行の対象にしません。</summary>
     /// <param name="outcome">最初の予約結果です。</param>
     /// <param name="reason">再照合を許可しない理由です。</param>
     /// <returns>一回の受付要求で終了する確認です。</returns>
     [Theory]
+    [InlineData(EOutcome.Unknown, "schedule.historyPending")]
     [InlineData(EOutcome.Unknown, "Persistence.VersionConflict")]
     [InlineData(EOutcome.Unknown, "schedule.confirmationPeersUnavailable")]
     [InlineData(EOutcome.Unknown, "Replication.RequiredAcknowledgementMissing")]

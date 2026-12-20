@@ -260,7 +260,7 @@ public sealed class SourcePcAssignmentRetentionTests
 
     /// <summary>二度の照合で同じ担当が維持され、想定した親版だけが更新されることを確認します。</summary>
     /// <returns>実際に保存した担当です。</returns>
-    private static async Task<SourcePcAssignment> AssignAsync(IDurableRepository store, PeerCluster peer, string? parent)
+    internal static async Task<SourcePcAssignment> AssignAsync(IDurableRepository store, PeerCluster peer, string? parent)
     {
         NodeRegistry registry = Registry();
         SourceSupervisor sources = new(registry, peer, new WorkflowEngine(registry, peer, peer), new(peer));

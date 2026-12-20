@@ -71,6 +71,21 @@ internal static class CurrentOperationHistory
         return null;
     }
 
+    /// <summary>終了済みの予定入力を除き、参加直後の待ち受けで照合する操作だけを抽出します。</summary>
+    /// <returns>現在の担当、受付位置、索引、未完了入力が参照する操作 ID です。</returns>
+    internal static HashSet<Guid> References(IReadOnlyList<DurableEntry> entries)
+    {
+        HashSet<Guid> result = [];
+        foreach (DurableEntry entry in entries)
+        {
+            if (IsScope(entry.Scope) && (!IsInput(entry.Scope) || Pending(entry)) && Operation(entry) is Guid id)
+            {
+                result.Add(id);
+            }
+        }
+        return result;
+    }
+
     /// <summary>操作元の複製結果と各 Peer の保存結果を、現在値が参照している間だけ保護します。</summary>
     /// <returns>同じ本文を別の操作で書き戻した場合も、参照先の操作だけが対象です。</returns>
     internal static bool Required(DurableReceipt? receipt, Func<string, DurableEntry?> read)
