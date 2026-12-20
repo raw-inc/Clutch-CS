@@ -139,13 +139,13 @@ public sealed class StagedSynchronizationTests
 
     /// <summary>WFエンジンを持たない保存・通信だけのPeerを用意します。</summary>
     /// <returns>ループバックだけへ接続する実Peerです。</returns>
-    private static PeerCluster Create(IDurableRepository repository, string root, string id, string peer, int port, bool fresh, TimeProvider clock) => new(
+    internal static PeerCluster Create(IDurableRepository repository, string root, string id, string peer, int port, bool fresh, TimeProvider clock) => new(
         new ClusterOptions(id, peer, peer, "127.0.0.1", "127.255.255.255", port, 1, fresh, root)
         { HeartbeatInterval = TimeSpan.FromMilliseconds(100), RequestTimeout = TimeSpan.FromSeconds(2) }, repository, clock)
         { ReadinessCheck = _ => ValueTask.FromResult(true) };
 
     /// <summary>1秒の単発タイマーを保留し、履歴取得前の状態を確認できるようにします。</summary>
-    private sealed class HistoryClock : TimeProvider, IDisposable
+    internal sealed class HistoryClock : TimeProvider, IDisposable
     {
         private readonly Lock gate = new();
         private readonly List<ITimer> held = [];
