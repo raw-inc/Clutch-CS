@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using ReArtWord.Contents.BackgroundService.Contracts.Retention;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
@@ -80,10 +81,26 @@ internal static class SqliteHistoryGuard
         {
             return false;
         }
-        DurableEntry? retained = session.Read<DurableEntry>("entry", DurableRepository.GetAddress(RepositoryHistoryGuard.Scope, "boundary"));
-        HistoryRetentionBoundary? boundary = retained?.Value?.Json.Deserialize<HistoryRetentionBoundary>();
+        HistoryRetentionBoundary? boundary = ReadBoundary(session);
         return boundary?.RetirementFormat == 1 && RetiredIdRange.Key(scope, key) is { } point && SqliteRetiredRanges.Find(command, point) is not null
             || !Receipts.BoundedRequestReceipts.IsBounded(scope, key) && RepositoryHistoryGuard.Expired(id, boundary) is not null;
+    }
+
+    /// <summary>履歴の取得を依頼した後にも、他の Peer との同期や保守で保持境界が進むことがあります。</summary>
+    /// <returns>今回の書込みと同じ取引で確認した保持境界です。</returns>
+    internal static HistoryRetentionBoundary? ReadBoundary(SqliteSession session)
+        => session.Read<DurableEntry>("entry", DurableRepository.GetAddress(RepositoryHistoryGuard.Scope, "boundary"))?.Value?.Json.Deserialize<HistoryRetentionBoundary>();
+
+    /// <summary>通常の取込みと同じく、保持範囲から外れた過去の設定を背景取得で復活させません。</summary>
+    /// <returns>手元に本文がなく、取得不要と確認できた過去版なら true です。</returns>
+    internal static bool OutsideConfigurationWindow(SqliteSession session, string scope, string key, long recordedAt, HistoryRetentionBoundary? boundary)
+    {
+        // 設定は同じ内容を保存し直すと同じキーを使います。操作 ID のようにキーを失効させず、
+        // 転送対象の旧版だけを除きます。記録日時が不明な場合や、現在参照中の版は取得します。
+        return boundary is not null && 0 < recordedAt
+            && HistoryRetentionPolicy.Category("entry", scope) == ERetentionCategory.WorkflowVersions
+            && recordedAt < boundary.RawBefore.GetValueOrDefault(ERetentionCategory.WorkflowVersions).ToUnixTimeSeconds()
+            && !RetainedHistoryEligibility.ReferencedVersion(session, scope, key);
     }
 
     /// <summary>一つの同期取引に境界を読み込みます。</summary>

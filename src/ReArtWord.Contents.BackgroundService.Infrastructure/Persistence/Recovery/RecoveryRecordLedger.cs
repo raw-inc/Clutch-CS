@@ -4,7 +4,6 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
 
@@ -128,9 +127,7 @@ internal static class RecoveryRecordLedger
         command.CommandText = "SELECT count(*) FROM recovery_history";
         long before = (long)command.ExecuteScalar()!;
         RemovePresent(session);
-        RepositoryDocument retention = new();
-        SqliteHistoryGuard.Load(session, retention);
-        HistoryRetentionBoundary? boundary = RepositoryHistoryGuard.Read(retention);
+        HistoryRetentionBoundary? boundary = SqliteHistoryGuard.ReadBoundary(session);
         Dictionary<Guid, RetiredOperation> retired = SqliteHistoryGuard.Export(session).ToDictionary(operation => operation.Id);
         long added = 0;
         foreach (RecoveryRecord receipt in receipts)
@@ -164,7 +161,8 @@ internal static class RecoveryRecordLedger
                 }
                 else
                 {
-                    verified = SqliteHistoryGuard.IsRetiredKey(session, receipt.Entry.Scope, receipt.Entry.Key);
+                    verified = SqliteHistoryGuard.IsRetiredKey(session, receipt.Entry.Scope, receipt.Entry.Key)
+                        || SqliteHistoryGuard.OutsideConfigurationWindow(session, receipt.Entry.Scope, receipt.Entry.Key, receipt.RecordedAt, boundary);
                 }
             }
             if (verified)

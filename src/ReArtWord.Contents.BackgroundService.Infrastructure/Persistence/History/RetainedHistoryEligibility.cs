@@ -109,13 +109,7 @@ internal static class RetainedHistoryEligibility
         }
         if (category == ERetentionCategory.WorkflowVersions)
         {
-            string workflowPrefix = "workflow.history:";
-            if (entry.Scope.StartsWith(workflowPrefix, StringComparison.Ordinal))
-            {
-                string id = entry.Scope[workflowPrefix.Length..];
-                return session.IsCurrentRevision("workflows", id, entry.Key) || session.IsCurrentRevision("workflow.activation", id, entry.Key);
-            }
-            return session.IsCurrentRevision("cluster.operational", "cluster-operational", entry.Key) || session.IsCurrentRevision("cluster.operational.activation", "cluster-operational", entry.Key);
+            return ReferencedVersion(session, entry.Scope, entry.Key);
         }
         string operationPrefix = "cluster:configuration-operations:", resultKey = "Result", routing = "peer:persistence-routing", ownerPrefix = "owner:";
         if (entry.Scope.StartsWith(operationPrefix, StringComparison.Ordinal))
@@ -133,6 +127,19 @@ internal static class RetainedHistoryEligibility
             return receipt is null || receipt.Outcome == EOutcome.Unknown && !string.Equals(receipt.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal);
         }
         return false;
+    }
+
+    /// <summary>履歴整理と背景同期で、保存版・反映版のどちらが参照していても同じように保護します。</summary>
+    /// <returns>ワークフローまたは共通設定の復元に必要な版なら true です。</returns>
+    internal static bool ReferencedVersion(SqliteSession session, string scope, string key)
+    {
+        string workflowPrefix = "workflow.history:";
+        if (scope.StartsWith(workflowPrefix, StringComparison.Ordinal))
+        {
+            string id = scope[workflowPrefix.Length..];
+            return session.IsCurrentRevision("workflows", id, key) || session.IsCurrentRevision("workflow.activation", id, key);
+        }
+        return session.IsCurrentRevision("cluster.operational", "cluster-operational", key) || session.IsCurrentRevision("cluster.operational.activation", "cluster-operational", key);
     }
 
     /// <summary>操作開始記録は現在状態とし、終端結果だけを履歴へ移します。</summary>
