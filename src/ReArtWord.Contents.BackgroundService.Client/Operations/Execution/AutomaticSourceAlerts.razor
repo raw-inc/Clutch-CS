@@ -2,7 +2,7 @@
 {
     <section class="section" aria-labelledby="pending-listeners">
         <div class="section-heading">
-            <h2 id="pending-listeners"><UiIcon Name="warning" />@Ui["Auto-start on · Listening not confirmed"]</h2>
+            <h2 id="pending-listeners"><UiIcon Name="warning" />@Ui[Problems.Any(item => item.IsContinuing) ? "Automatic listener status" : "Auto-start on · Listening not confirmed"]</h2>
             <span>Peer · @PeerId</span>
         </div>
         <div class="table-wrap">

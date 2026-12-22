@@ -32,7 +32,6 @@ public sealed class SourceSupervisor : IAsyncDisposable
     private readonly SemaphoreSlim changes = new(1, 1);
     private readonly CancellationTokenSource stopping = new();
     private readonly SourceEmissionQueue queue;
-    private static TimeSpan AdmissionLifetime => TimeSpan.FromMinutes(5);
 
     /// <summary>ノードカタログと実配送を行うエンジンを接続します。</summary>
     public SourceSupervisor(NodeRegistry registry, IPeerDirectory peers, WorkflowEngine engine, NodeSafetyGate safety, TimeProvider? timeProvider = null, TimeZoneInfo? timeZone = null, IWorkflowLog? log = null, Scheduling.ISourceScheduleStore? schedules = null)
@@ -48,7 +47,8 @@ public sealed class SourceSupervisor : IAsyncDisposable
         diagnostics = new(peers, registry, clock, log);
         queue = new SourceEmissionQueue(engine, safety);
         selection = new SourceSelection(peers, () => OperationalProvider, GetEffective, engine.Targets);
-        runner = new SourceRunner(peers, clock, timeZone ?? TimeZoneInfo.Utc, GetEffective, queue.EnqueueAsync, selection, () => TracePolicyProvider, () => Trace, (id, node, descriptor) => DetachedOperationPolicy.GetSourceProblem(peers, DependencyCheck, DetachedOptions, id, node, descriptor), log, engine.Targets, stopping.Token);
+        Handoff = new(this, registry, peers, sessions);
+        runner = new SourceRunner(peers, clock, timeZone ?? TimeZoneInfo.Utc, GetEffective, queue.EnqueueAsync, selection, () => TracePolicyProvider, () => Trace, Handoff, log, engine.Targets, stopping.Token);
         runner.ScheduleStore = schedules;
     }
 
@@ -132,6 +132,12 @@ public sealed class SourceSupervisor : IAsyncDisposable
         get; set;
     }
 
+    /// <summary>既存の自動待ち受けにだけ適用する引き継ぎの判定です。</summary>
+    public AutomaticSourceHandoff Handoff
+    {
+        get;
+    }
+
     /// <summary>新しい入力の受付を止めて有効版を除去します。開始済みの一件は保持した版で継続します。</summary>
     /// <returns>受付停止の通知と設定除去です。</returns>
     public async Task RemoveAsync(string workflowId, CancellationToken cancellationToken = default)
@@ -206,8 +212,9 @@ public sealed class SourceSupervisor : IAsyncDisposable
                 {
                     continue;
                 }
-                bool selected = node is not null && selection.Contains(node, registry.Find(node.Type)!.Descriptor, operational, local, session.Request.WorkflowId);
-                if (node is not null && DetachedOperationPolicy.GetSourceProblem(peers, DependencyCheck, DetachedOptions, session.Request.WorkflowId, node, registry.Find(node.Type)!.Descriptor) is not null || AdmissionCheck?.Invoke() is not null || !(local is not null && (PeerStatusRules.CanParticipate(local.Status) || local.Status == EPeerStatus.Detached)) || plan?.Definition.Enabled != true || !selected)
+                bool continuing = node is not null && Handoff.Continuing(session, plan!, node);
+                bool selected = node is not null && selection.Contains(node, registry.Find(node.Type)!.Descriptor, operational, local, session.Request.WorkflowId, continuing);
+                if (node is not null && Handoff.AdmissionProblem(session.Request.WorkflowId, node, registry.Find(node.Type)!.Descriptor, continuing) is not null || AdmissionCheck?.Invoke() is not null || !(local is not null && (PeerStatusRules.CanParticipate(local.Status) || local.Status == EPeerStatus.Detached)) || plan?.Definition.Enabled != true || !selected)
                 {
                     session.RestartRequested = true;
                     await session.Stop.CancelAsync().ConfigureAwait(false);
@@ -222,34 +229,22 @@ public sealed class SourceSupervisor : IAsyncDisposable
         {
             return;
         }
-        foreach (CompiledWorkflow plan in effective.Values.Where(SourceSelection.CanStartAutomatically))
+        foreach (RemoteExecutionRequest request in selection.AutomaticStarts(effective.Values, registry, sessions, operational, clock))
         {
-            foreach (NodeDefinition node in plan.OrderedNodes.Where(node => SourceSelection.Automatic(plan, node, registry.Find(node.Type))))
-            {
-                (string Workflow, string Node) key = (plan.Definition.Id, node.Id);
-                if (sessions.TryGetValue(key, out SourceSession? previous))
-                {
-                    if (!previous.Completion.IsCompleted || !previous.RestartRequested || previous.HumanStopped)
-                    {
-                        continue;
-                    }
-                }
-                if (!selection.Contains(node, registry.Find(node.Type)!.Descriptor, operational, workflowId: plan.Definition.Id))
-                {
-                    continue;
-                }
-                RemoteExecutionRequest request = new(Guid.NewGuid(), Guid.NewGuid(), plan.Definition.Id, plan.Revision, node,
-                    node.Inputs ?? new Dictionary<string, NodeValue>(StringComparer.Ordinal), peers.LocalPeerId, peers.LocalInstanceId, clock.GetUtcNow() + AdmissionLifetime, Operational: operational);
-                _ = await StartAsync(request, cancellationToken).ConfigureAwait(false);
-            }
+            _ = await StartCoreAsync(request, true, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>同じノードの待受を重複させず、実際の待受開始状態を返します。</summary>
     /// <returns>一件の成功とは別の待受受付結果です。</returns>
+    public Task<NodeResult> StartAsync(RemoteExecutionRequest request, CancellationToken cancellationToken = default)
+        => StartCoreAsync(request, false, cancellationToken);
+
+    /// <summary>手動で開始したセッションには、再合流中の自動待ち受け用の継続許可を与えません。</summary>
+    /// <returns>実際に開始した待ち受けの状態です。</returns>
     // 抑制理由: 待ち受け処理が使う資源は、管理中のタスクの終了を確認してから解放します。
     [SuppressMessage("SourceQuality", "RAW141", Justification = "待受の寿命は呼出しを越えるため、所有権をsessionsへ移し終了後に解放します。")]
-    public async Task<NodeResult> StartAsync(RemoteExecutionRequest request, CancellationToken cancellationToken = default)
+    private async Task<NodeResult> StartCoreAsync(RemoteExecutionRequest request, bool automatic, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (registry.Find(request.Node.Type) is not ISourceNode source)
@@ -284,7 +279,12 @@ public sealed class SourceSupervisor : IAsyncDisposable
             {
                 Retire(existing);
             }
-            session = new SourceSession(request, clock.GetUtcNow(), source is IResettableSourceNode);
+            session = new SourceSession(request, clock.GetUtcNow(), source is IResettableSourceNode)
+            {
+                AutomaticChoiceRevision = automatic ? plan!.PcSelectionRevisions?.GetValueOrDefault(request.Node.Id)
+                                                    : null,
+            };
+
             sessions[key] = session;
             session.Completion = runner.RunAsync(session, source, plan!, CancellationToken.None);
         }

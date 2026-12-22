@@ -123,6 +123,7 @@ internal sealed class ServiceRuntime : IAsyncDisposable
         cluster.SetConflictReadinessCheck(Conflicts.PrepareAsync, Conflicts.TryIsolateImported);
         Executor.DependencyCheck = Conflicts.GetExecutionProblem;
         Sources.DependencyCheck = Conflicts.GetExecutionProblem;
+        Sources.Handoff.DependencyCheck = Conflicts.GetHandoffProblem;
         FileTransactions.Transactions.DependencyCheck = Conflicts.GetExecutionProblem;
         Snapshots = new SnapshotService(repository, cluster, Workflows);
         Snapshots.Events = Events;

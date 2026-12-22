@@ -30,7 +30,7 @@ internal sealed class FailoverProbe(FailoverCluster cluster) : IDisposable
 
     /// <summary>一台だけの UDP 入力と、候補全員に必要な待受を同じ選択から作ります。</summary>
     /// <returns>実 Core の設定保存と自動開始の反映結果です。</returns>
-    internal async Task InstallAsync(string candidates, string? executionPeer = null)
+    internal async Task InstallAsync(string candidates, string? executionPeer = null, bool waitForAssignment = true)
     {
         CorePeer first = cluster["a"];
         string[] hosts = candidates.Select(letter => "host-" + letter).ToArray();
@@ -44,7 +44,12 @@ internal sealed class FailoverProbe(FailoverCluster cluster) : IDisposable
             new(Input, "udp.receive", JsonSerializer.SerializeToElement(new { interfaceId = first.InterfaceId, localAddress = "127.0.0.1", localPort = 0 }), StartOnLoad: true),
             new(Output, "udp.send", JsonSerializer.SerializeToElement(new { interfaceId = first.InterfaceId, localAddress = "127.0.0.1", remoteAddress = "127.0.0.1", remotePort = port }), Target: destination),
             new(All, "scheduling.timer", JsonSerializer.SerializeToElement(new { mode = "once", at = "2099-01-01T00:00:00Z" }), StartOnLoad: true, PcExecution: EPcExecutionMode.All),
-        ], [new("pc", "value", Input, PcSelectionPorts.Execution), new("pc", "value", All, PcSelectionPorts.Execution), new(Input, "value", Output, "value")], Enabled: true);
+        ], [new("pc", "value", Input, PcSelectionPorts.Execution), new("pc", "value", All, PcSelectionPorts.Execution), new(Input, "value", Output, "value")], Enabled: true)
+        {
+            // 担当交代の試験では、合流後の確認中も待ち受けが一台以下であることを検証します。
+            WaitForListenerAssignmentOnRejoin = waitForAssignment,
+        };
+
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), definition, null)).ConfigureAwait(false);
         Assert.True(saved.Activation.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(saved));
     }

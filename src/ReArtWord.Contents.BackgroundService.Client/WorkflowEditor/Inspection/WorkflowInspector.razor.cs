@@ -29,6 +29,18 @@ public sealed partial class WorkflowInspector
         set;
     } = null!;
 
+    /// <summary>保存と反映を経て、選択中のワークフローにだけ適用します。</summary>
+    private string ListenerPolicy
+    {
+        get => Model.Draft.Document.WaitForListenerAssignmentOnRejoin ? "pause"
+                                                                      : "continue";
+        set
+        {
+            bool wait = string.Equals(value, "pause", StringComparison.Ordinal);
+            Model.Change(document => document with { WaitForListenerAssignmentOnRejoin = wait });
+        }
+    }
+
     /// <summary>ワークフローの詳細追跡の有効状態を変更します。</summary>
     private void Trace(Func<TraceSelection, TraceSelection> edit)
     {
