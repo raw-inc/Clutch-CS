@@ -74,8 +74,14 @@ public sealed class HistorySourceHandoffTests(ITestOutputHelper output)
                 await a.Repository.AbortPreparedAsync(Guid.NewGuid());
             }
             Assert.True(await b.Repository.ImportAsync(await a.Repository.ExportAsync()));
+            RecoveryRepository outgoing = RecoveryRepository.Create(a.Repository)!;
+            int deferred = (await outgoing.ReadAsync("a", clock.GetUtcNow())).DeferredHistory!.Count;
+            output.WriteLine("source=a deferred={0}", deferred);
+            Assert.True(0 < deferred);
             await target.StartAsync();
-            await WaitAsync(target, 2);
+
+            // Ready の通知と履歴の取得元は別の記録です。E が A の履歴を未取得として保存する前には A を止めません。
+            await WaitAsync(target, 2, incoming);
             Assert.Equal("a", target.CoordinatorId);
             Assert.Equal("a", (await incoming.PendingAsync()).Peer);
             Assert.True(0 < (await incoming.StatusAsync()).Pending);
@@ -122,10 +128,11 @@ public sealed class HistorySourceHandoffTests(ITestOutputHelper output)
 
     /// <summary>段階同期の試験と同じ確認期限内に、実際の参加者数と担当の選出を確認します。</summary>
     /// <returns>生存通知の時点と Ready の時点を区別した参加確認です。</returns>
-    private static async Task WaitAsync(PeerCluster peer, int count)
+    private static async Task WaitAsync(PeerCluster peer, int count, RecoveryRepository? incoming = null)
     {
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(40));
-        while (peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) != count || peer.CoordinatorId is null)
+        while (peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) != count || peer.CoordinatorId is null
+            || incoming is not null && (await incoming.StatusAsync(timeout.Token).ConfigureAwait(false)).Pending == 0)
         {
             await Task.Delay(20, timeout.Token).ConfigureAwait(false);
         }
