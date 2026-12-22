@@ -81,8 +81,8 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>Readyを維持したまま行う背景履歴の取得状態です。</summary>
     public HistorySynchronizationStatus? HistorySynchronization => repositorySync.HistoryStatus;
 
-    /// <summary>既存Importが検出した競合を通常参加へ戻しません。</summary>
-    internal void MarkSynchronizationConflict() => membership.SetLocal(EPeerStatus.Conflict);
+    /// <summary>取込み後に全候補を確認できた場合だけ、競合の影響範囲を判定します。</summary>
+    internal void MarkSynchronizationConflict(IReadOnlyList<DurableEntry>? candidates = null) => recovery.MarkSynchronizationConflict(candidates);
 
     /// <summary>専用管理受付を構成した場合だけ通常参加外の管理操作を許します。</summary>
     internal bool ManagementRequestsEnabled
@@ -222,8 +222,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>一時的な利用不能とは独立した、明示離脱の保持状態です。</summary>
     public bool IsDetached => recovery.Detached;
 
-    /// <summary>内容競合の依存範囲を隔離したことを通常参加前に確認します。</summary>
-    public void SetConflictReadinessCheck(Func<CancellationToken, ValueTask<bool>> check) => recovery.ConflictReadinessCheck = check;
+    /// <summary>参加前の競合検査と、稼働中に取り込んだ候補の依存範囲を判定する処理を登録します。</summary>
+    public void SetConflictReadinessCheck(Func<CancellationToken, ValueTask<bool>> check, Func<IReadOnlyList<DurableEntry>, bool>? isolate = null)
+        => (recovery.ConflictReadinessCheck, recovery.IsolateImportedConflicts) = (check, isolate);
 
     /// <summary>明示解消後も通常のローカル準備を確認して参加状態を再評価します。</summary>
     /// <returns>参加再確認です。</returns>

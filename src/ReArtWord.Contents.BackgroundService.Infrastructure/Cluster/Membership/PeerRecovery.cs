@@ -25,6 +25,30 @@ internal sealed class PeerRecovery : IDisposable
         get; set;
     }
 
+    /// <summary>取込み直後の全候補から、依存する処理だけを制限できるか確認します。</summary>
+    internal Func<IReadOnlyList<DurableEntry>, bool>? IsolateImportedConflicts
+    {
+        get; set;
+    }
+
+    /// <summary>参加中の Peer では、競合に依存しない待受を止めずに制限を反映します。</summary>
+    internal void MarkSynchronizationConflict(IReadOnlyList<DurableEntry>? candidates)
+    {
+        // 一度でも Conflict にすると、次の生存確認までに無関係な待受も停止します。
+        // 対象を特定できなかった場合や検査中の例外では、従来どおり全体を保留します。
+        bool isolated = false;
+        try
+        {
+            isolated = candidates is not null && 0 < candidates.Count && IsolateImportedConflicts is { } isolate
+                && membership.Snapshot().Any(peer => peer.InstanceId == membership.InstanceId && PeerStatusRules.CanParticipate(peer.Status))
+                && isolate(candidates);
+        }
+        finally
+        {
+            membership.SetContentConflict(isolated);
+        }
+    }
+
     /// <summary>参加状態と永続マーカーを接続します。</summary>
     public PeerRecovery(ClusterOptions options, IDurableRepository repository, PeerMembership membership, Func<CancellationToken, Task>? discoverIdentity = null)
     {

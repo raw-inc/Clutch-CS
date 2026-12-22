@@ -128,7 +128,7 @@ internal sealed class PeerMembership
             {
                 if (!string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal))
                 {
-                    peers.TryAdd(peer.PeerId, Retained(peer));
+                    peers.TryAdd(peer.PeerId, PeerKnownMembers.Retained(peer));
                 }
             }
             knownRevision++;
@@ -141,7 +141,7 @@ internal sealed class PeerMembership
     {
         using (gate.EnterScope())
         {
-            return (knownRevision, peers.Values.Where(peer => !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal)).OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(Retained).ToArray());
+            return (knownRevision, peers.Values.Where(peer => !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal)).OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(PeerKnownMembers.Retained).ToArray());
         }
     }
 
@@ -269,7 +269,7 @@ internal sealed class PeerMembership
             {
                 return false;
             }
-            if (known is null || Retained(known) != Retained(incoming))
+            if (known is null || PeerKnownMembers.Retained(known) != PeerKnownMembers.Retained(incoming))
             {
                 knownRevision++;
             }
@@ -342,15 +342,15 @@ internal sealed class PeerMembership
         }
     }
 
-    /// <summary>明示離脱だけを保ち、接続状態と時刻は再観測を必要とします。</summary>
-    /// <returns>ローカル保持用の情報です。</returns>
-    private static PeerInfo Retained(PeerInfo peer)
+    /// <summary>競合の隔離だけで同期中の Peer を昇格させたり、明示離脱や停止を取り消したりしません。</summary>
+    internal void SetContentConflict(bool isolated)
     {
-        EPeerStatus status = EPeerStatus.Unavailable;
-        if (peer.Status == EPeerStatus.Detached)
+        using Lock.Scope held = gate.EnterScope();
+        EPeerStatus current = peers[options.PeerId].Status;
+        if (current is not (EPeerStatus.Detached or EPeerStatus.Unavailable or EPeerStatus.RecoveryOnly))
         {
-            status = EPeerStatus.Detached;
+            SetLocal(isolated && PeerStatusRules.CanParticipate(current) ? EPeerStatus.Degraded
+                                                                         : EPeerStatus.Conflict);
         }
-        return peer with { Status = status, ReadySince = null, LastSeen = DateTimeOffset.MinValue, LogPort = null, PersistenceStatus = null, ObservationAge = null };
     }
 }

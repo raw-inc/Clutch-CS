@@ -120,7 +120,7 @@ internal sealed class ServiceRuntime : IAsyncDisposable
         };
 
         Conflicts = new ClusterConflictService(repository, cluster, Workflows, Operational, Registry);
-        cluster.SetConflictReadinessCheck(Conflicts.PrepareAsync);
+        cluster.SetConflictReadinessCheck(Conflicts.PrepareAsync, Conflicts.TryIsolateImported);
         Executor.DependencyCheck = Conflicts.GetExecutionProblem;
         Sources.DependencyCheck = Conflicts.GetExecutionProblem;
         FileTransactions.Transactions.DependencyCheck = Conflicts.GetExecutionProblem;

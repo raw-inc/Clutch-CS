@@ -14,6 +14,18 @@ internal sealed class PeerKnownMembers(ClusterOptions options, IDurableRepositor
     private long savedRevision = -1;
     private string Scope => "peer:" + options.PeerId + ":membership";
 
+    /// <summary>明示離脱だけを保ち、接続状態と時刻は再観測を必要とします。</summary>
+    /// <returns>ローカル保持用の情報です。</returns>
+    internal static PeerInfo Retained(PeerInfo peer)
+    {
+        EPeerStatus status = EPeerStatus.Unavailable;
+        if (peer.Status == EPeerStatus.Detached)
+        {
+            status = EPeerStatus.Detached;
+        }
+        return peer with { Status = status, ReadySince = null, LastSeen = DateTimeOffset.MinValue, LogPort = null, PersistenceStatus = null, ObservationAge = null };
+    }
+
     /// <summary>通常参加より前にローカルの既知集合を戻します。</summary>
     /// <returns>保存状態の確認完了です。</returns>
     public async Task InitializeAsync(bool previouslyInitialized, CancellationToken cancellationToken = default)

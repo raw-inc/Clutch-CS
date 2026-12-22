@@ -179,7 +179,7 @@ internal sealed class SyncDownload
             }
             if (!isolated || before.Count == 0 || !string.Equals(ConflictVersions(before), ConflictVersions(after), StringComparison.Ordinal))
             {
-                cluster.MarkSynchronizationConflict();
+                cluster.MarkSynchronizationConflict(after);
             }
         }
         return merged;
