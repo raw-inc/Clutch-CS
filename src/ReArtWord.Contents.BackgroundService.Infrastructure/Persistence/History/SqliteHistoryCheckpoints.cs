@@ -25,6 +25,11 @@ internal static class SqliteHistoryCheckpoints
     /// <summary>共有状態、競合、保持境界、確定件数を同じ読取り取引から取得します。</summary>
     /// <returns>この時点を復元できる基準点です。変更がなく取得不要なら null です。</returns>
     internal static Prepared? Prepare(SqliteSession session, DataRetentionSettings policy, DateTimeOffset now, CancellationToken cancellationToken = default)
+        => Plan(session, policy, now, cancellationToken)?.Invoke();
+
+    /// <summary>読取り取引を維持したまま、本文を展開せずに基準点の作成要否を判定します。</summary>
+    /// <returns>呼出元が取引を閉じる前に一度だけ実行する処理です。保守が不要なら null です。</returns>
+    internal static Func<Prepared?>? Plan(SqliteSession session, DataRetentionSettings policy, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string? request = RequestVersion(session);
@@ -44,6 +49,23 @@ internal static class SqliteHistoryCheckpoints
                 }
             }
         }
+        if (sequence == 0 && request is null)
+        {
+            // 取込みだけで初期化された保存先では、確定件数が 0 でも既に共有値がある場合があります。
+            command.CommandText = "SELECT 1 FROM records WHERE kind IN ('entry','conflict') AND " + SqliteSharedFingerprint.ScopeFilter + " LIMIT 1";
+            if (command.ExecuteScalar() is null)
+            {
+                return null;
+            }
+        }
+        return () => Build(session, policy, now, sequence, request, cancellationToken);
+    }
+
+    /// <summary>判定と同じ読取り時点から、単独で復旧できる基準点の本文を生成します。</summary>
+    /// <returns>保存対象の現在値がなければ null です。</returns>
+    private static Prepared? Build(SqliteSession session, DataRetentionSettings policy, DateTimeOffset now, long sequence, string? request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         DurableEntry[] current = session.List<DurableEntry>("entry", sharedOnly: true, cancellationToken: cancellationToken).Concat(session.List<DurableEntry>("conflict", sharedOnly: true, cancellationToken: cancellationToken))
             .Where(entry => HistoryRetentionPolicy.Category("entry", entry.Scope) is null).Distinct().ToArray();
         if (current.Length == 0)

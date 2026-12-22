@@ -79,9 +79,13 @@ public sealed class HistoryArchiveService : IDisposable
             int removed = await AccessAsync(() => SqliteHistoryRetirement.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
             removed += await AccessAsync(() => SqliteHistoryHotDeletion.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
             string? raw = await AccessAsync(() => SqliteHistoryCheckpoints.Retain(sqlite.HistoryPath, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
-            if (raw is not null && SqliteHistoryCheckpoints.Compress(sqlite.HistoryPath, raw, cancellationToken) is { } compressed)
+            if (raw is not null)
             {
-                await AccessAsync(() => SqliteHistoryCheckpoints.StoreCompressed(sqlite.HistoryPath, compressed, cancellationToken), cancellationToken).ConfigureAwait(false);
+                SqliteHistoryCheckpoints.Compressed? compressed = await RunCheckpointAsync(() => SqliteHistoryCheckpoints.Compress(sqlite.HistoryPath, raw, cancellationToken), cancellationToken).ConfigureAwait(false);
+                if (compressed is not null)
+                {
+                    await AccessAsync(() => SqliteHistoryCheckpoints.StoreCompressed(sqlite.HistoryPath, compressed, cancellationToken), cancellationToken).ConfigureAwait(false);
+                }
             }
             reclaimPending |= removed != 0;
             await ReclaimAsync(cancellationToken).ConfigureAwait(false);
@@ -104,9 +108,23 @@ public sealed class HistoryArchiveService : IDisposable
         SqliteHistoryCheckpoints.Prepared? prepared;
         using (SqliteSession reader = await AccessAsync(() => new SqliteSession(path, write: false), cancellationToken).ConfigureAwait(false))
         {
-            prepared = SqliteHistoryCheckpoints.Prepare(reader, retention, now, cancellationToken);
+            Func<SqliteHistoryCheckpoints.Prepared?>? prepare = SqliteHistoryCheckpoints.Plan(reader, retention, now, cancellationToken);
+            if (prepare is null)
+            {
+                return true;
+            }
+            prepared = await RunCheckpointAsync(prepare, cancellationToken).ConfigureAwait(false);
         }
         return prepared is null || await AccessAsync(() => SqliteHistoryCheckpoints.Publish(path, prepared, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>保存待ちを処理するスレッドを基準点の生成や圧縮で占有しないようにします。</summary>
+    /// <returns>保守の呼出元が完了まで待機する一件分の処理です。</returns>
+    private static Task<T> RunCheckpointAsync<T>(Func<T> operation, CancellationToken cancellationToken = default)
+    {
+        // 排他の取得を待った後は、実行結果の保存と保守が同じプールで再開します。
+        // ワーカーが少ないと排他を解いても保存が進まないため、基準点の処理が必要な回だけ分離します。
+        return Task.Factory.StartNew(operation, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>背景保守を保留した理由を保存本文や例外文字列を含めずに表示します。</summary>

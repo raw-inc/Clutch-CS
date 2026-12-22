@@ -71,6 +71,30 @@ public sealed class CheckpointConcurrencyTests
         Assert.Equal(1, effects);
     }
 
+    /// <summary>ローカル履歴しかなければ本文の準備を省き、確定履歴のない取込みでも共有値があれば初回の基準点を作ります。</summary>
+    /// <returns>変更のない周期に同じ基準点を追加しないことも確認します。</returns>
+    [Fact]
+    public async Task InitialCheckpointRequiresSharedContentButNotLocalEventsAsync()
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository store = new(path);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await store.WriteLocalSnapshotAsync("peer:p:test", "local", NodeValue.FromObject(1));
+        using (SqliteSession reader = new(path, write: false))
+        {
+            Assert.Null(SqliteHistoryCheckpoints.Plan(reader, new(), now));
+        }
+        DurableEntry value = new(Scope, "incoming", Guid.NewGuid().ToString("N"), NodeValue.FromObject(42));
+        Assert.True(await store.ImportAsync(new RepositorySnapshot([value], [])));
+        using HistoryArchiveService archive = new(store);
+        await archive.MaintainAsync(new(), new(), now);
+        Assert.Equal(0, Assert.Single(await archive.ReadCheckpointsAsync()).Sequence);
+        Assert.Equal(value.Version, Assert.Single(ReadLatest(path).Entries).Version);
+        using SqliteSession idle = new(path, write: false);
+        Assert.Null(SqliteHistoryCheckpoints.Plan(idle, new(), now.AddDays(10)));
+    }
+
     /// <summary>後から確定した通常の変更は、読取り中の基準点に混ぜず次回の確定件数に残します。</summary>
     /// <returns>読取り開始後の更新と、保存直前の更新の両方で、本文とイベント順序を照合します。</returns>
     [Theory]
