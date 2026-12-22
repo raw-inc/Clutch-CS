@@ -52,6 +52,22 @@ public sealed class AutomaticSourceAlertsTests
         Assert.Empty((await RenderAsync(legacy, language).ConfigureAwait(true)).Trim());
     }
 
+    /// <summary>再参加後の担当確認待ちは、保存先の障害や候補の競合とは別に表示します。</summary>
+    /// <returns>対象の入力と担当確認の理由を日英両方で確認します。</returns>
+    [Theory]
+    [InlineData("ja", "参加中の Peer で担当 PC を確認しています。")]
+    [InlineData("en", "Waiting for the current peers to confirm the listening PC.")]
+    public async Task DashboardExplainsWhyMembershipIsBeingCheckedAsync(string language, string message)
+    {
+        JsonObject status = Status("peer-a", Guid.NewGuid(), []);
+        status["automaticSourceProblems"] = JsonSerializer.SerializeToNode(new[] { new { workflowId = "show", nodeId = "receive", reasonCode = "source.assignmentMembership" } });
+        ServiceStatus current = ManagementApi.ReadResponse<ServiceStatus>(JsonSerializer.SerializeToElement(status))!;
+        string html = await RenderAsync(current, language);
+        Assert.Contains(message, html, StringComparison.Ordinal);
+        Assert.Contains("receive", html, StringComparison.Ordinal);
+        Assert.Contains("source.assignmentMembership", html, StringComparison.Ordinal);
+    }
+
     /// <summary>複数 Peer から同じ問題が届いたときも、正常終了の履歴で打ち消さず、回復後に解除します。</summary>
     /// <returns>Dashboard のキャッシュを経由して該当するクラスタ・ノードだけに反映した結果です。</returns>
     [Fact]
