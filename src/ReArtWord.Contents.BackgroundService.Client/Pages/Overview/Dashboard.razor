@@ -167,7 +167,11 @@
     <ChildContent>
         <p>@Ui.Format("Target: {0}",Connection.Current?.PeerId) · <span class="badge">@Ui[MembershipStatus == EPeerStatus.Ready ? "Participating in this cluster" : MembershipStatus?.ToString()??"Unconfirmed"]</span></p>
         @if(confirmDetach){<p class="notice warning"><UiIcon Name="warning" /><span>@Ui.Format("Do not process new work until rejoined: {0}", Connection.Current?.PeerId)</span></p>}
-        else{<p>@Ui["A detached peer stays outside normal cluster execution until explicitly rejoined."]</p>}
+        else
+        {
+            <p>@Ui["A detached peer stays outside normal cluster execution until explicitly rejoined."]</p>
+            <PeerRetirementPanel @key="(Api.SelectedClusterId, Api.SelectedPeerId)" />
+        }
     </ChildContent>
     <Actions>
         @if(MembershipStatus==EPeerStatus.Detached){<button class="primary" @onclick="RejoinAsync">@Ui["Rejoin"]</button>}

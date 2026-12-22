@@ -58,19 +58,24 @@ internal sealed class ClusterReplication : IDisposable
 
     /// <summary>全固定対象のprepareとコミットを確認します。</summary>
     /// <returns>確定または確認不能結果。</returns>
-    public ValueTask<DurableReceipt> ReplicateAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default) => ReplicateCoreAsync(operationId, mutations, null, cancellationToken);
+    public ValueTask<DurableReceipt> ReplicateAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default) => ReplicateCoreAsync(operationId, mutations, null, null, cancellationToken);
 
     /// <summary>上位操作開始時の固定確認集合を各保存段階へ引き継ぎます。</summary>
     /// <returns>全固定対象の永続確認です。</returns>
     public ValueTask<DurableReceipt> ReplicateFixedAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, IReadOnlyList<PeerInfo> members, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(members);
-        return ReplicateCoreAsync(operationId, mutations, members, cancellationToken);
+        return ReplicateCoreAsync(operationId, mutations, members, null, cancellationToken);
     }
+
+    /// <summary>退役時は全参加者の準備が済んだ後に、対象の復帰と代表交代をもう一度確認します。</summary>
+    /// <returns>確認が取れないときは、確定前の通常の中止手順で予約を解放します。</returns>
+    internal ValueTask<DurableReceipt> ReplicateGuardedAsync(Guid id, DurableMutation mutation, PeerInfo[] members, Func<CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken = default)
+        => ReplicateCoreAsync(id, [mutation], members, confirm, cancellationToken);
 
     /// <summary>指定済み確認集合を現在集合へ縮めず共有保存します。</summary>
     /// <returns>全対象の確定または確認不能結果。</returns>
-    private async ValueTask<DurableReceipt> ReplicateCoreAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, IReadOnlyList<PeerInfo>? members, CancellationToken cancellationToken = default)
+    private async ValueTask<DurableReceipt> ReplicateCoreAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, IReadOnlyList<PeerInfo>? members, Func<CancellationToken, Task<bool>>? confirm, CancellationToken cancellationToken = default)
     {
         string fingerprint = RepositoryCausality.Fingerprint(mutations);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -123,6 +128,16 @@ internal sealed class ClusterReplication : IDisposable
                 string commit = "commit";
                 if (string.Equals(phase, commit, StringComparison.Ordinal))
                 {
+                    if (confirm is not null && !await confirm(cancellationToken).ConfigureAwait(false))
+                    {
+                        await journal.SaveAsync(pending with { Reason = ReplicationJournal.AbortDecided }, cancellationToken).ConfigureAwait(false);
+                        bool released = await AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
+                        DurableReceipt stopped = pending with { Reason = "retire.changed", Outcome = released ? EOutcome.NotExecuted
+                                                                                                              : EOutcome.Unknown };
+
+                        await journal.SaveResultAsync(stopped, targets, cancellationToken).ConfigureAwait(false);
+                        return stopped;
+                    }
                     pending = pending with { Reason = ReplicationJournal.CommitDecided };
                     localResult = await journal.CommitAsync(pending, cancellationToken).ConfigureAwait(false);
                     if (localResult.Outcome != EOutcome.Succeeded)

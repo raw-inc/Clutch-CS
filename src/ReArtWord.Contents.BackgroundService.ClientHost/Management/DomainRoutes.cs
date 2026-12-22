@@ -54,6 +54,9 @@ internal static class DomainRoutes
         {
             ManagementFacade.MapRoute(app, "GET", "/api/" + name, name, readOnly: true);
         }
+        ManagementFacade.MapRoute(app, "POST", "/api/cluster/retire/preview", "cluster.retire.preview", readOnly: true, body: true);
+        ManagementFacade.MapRoute(app, "POST", "/api/cluster/retire", "cluster.retire", body: true);
+        ManagementFacade.MapRoute(app, "GET", "/api/cluster/retire/operations/{id:guid}", "cluster.retire.status", readOnly: true, id: "id");
         ManagementFacade.MapRoute(app, "POST", "/api/cluster/detach", "cluster.detach");
         ManagementFacade.MapRoute(app, "POST", "/api/cluster/rejoin", "cluster.rejoin");
         ManagementFacade.MapRoute(app, "GET", "/api/operations/{id:guid}", "operations.read", readOnly: true, id: "id");

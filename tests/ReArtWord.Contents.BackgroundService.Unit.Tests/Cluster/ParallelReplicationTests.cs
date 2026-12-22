@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Retirement;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
@@ -67,6 +68,68 @@ public sealed class ParallelReplicationTests
         {
             left.Release.TrySetResult();
             right.Release.TrySetResult();
+        }
+    }
+
+    /// <summary>全員の準備を待つ間に代表が変わるか、対象が復帰したら、合意前の退役を確定しません。</summary>
+    /// <returns>準備を取り消し、担当の交代や復帰を以前の確認値で上書きしないことの確認です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RetirementRevalidatesAfterTheLastPrepareAsync(bool changeCoordinator)
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        PausedRepository local = new(), other = new();
+        PeerInfo missing = new("lost", Guid.NewGuid(), "lost", "127.0.0.1", port, EPeerStatus.Unavailable, 1, null, DateTimeOffset.MinValue);
+        NodeValue known = NodeValue.FromObject(new { Format = 1, Peers = new[] { missing } });
+        Assert.Equal(EOutcome.Succeeded, await local.WriteLocalSnapshotAsync("peer:first:membership", "known", known));
+        await using PeerCluster owner = Create(local, cluster, "first", port, true);
+        await using PeerCluster member = Create(other, cluster, "second", port, false);
+        await using PeerCluster replacement = Create(new PausedRepository(), cluster, "lost", port, false);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+        await owner.StartAsync(timeout.Token);
+        await member.StartAsync(timeout.Token);
+        PeerRetirementTarget target = new(cluster, missing.PeerId, missing.HostId, missing.InstanceId);
+        PeerRetirementPreview plan;
+        do
+        {
+            await Task.Delay(25, timeout.Token);
+            plan = await owner.Retirements.PreviewAsync(target, timeout.Token);
+        }
+        while (plan.Confirmation is null || plan.Members.Count != 2);
+        PeerRetirementRequest request = new(Guid.NewGuid(), target, plan.Confirmation);
+        other.PausedOperation = request.OperationId;
+        Task<PeerRetirementResult> action = owner.Retirements.RetireAsync(request, timeout.Token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(action, timeout).ConfigureAwait(true);
+        try
+        {
+            await other.Entered.Task.WaitAsync(timeout.Token);
+            if (changeCoordinator)
+            {
+                await owner.DetachAsync(timeout.Token);
+            }
+            else
+            {
+                await replacement.StartAsync(timeout.Token);
+                while (!member.GetPeers().Any(item => item.InstanceId == replacement.LocalInstanceId))
+                {
+                    await Task.Delay(25, timeout.Token);
+                }
+            }
+        }
+        finally
+        {
+            other.Release.TrySetResult();
+        }
+        PeerRetirementResult result = await action.WaitAsync(timeout.Token);
+        Assert.NotEqual(EOutcome.Succeeded, result.Outcome);
+        Assert.False(owner.IsRetired(target.PeerId));
+        Assert.False(member.IsRetired(target.PeerId));
+        foreach (PausedRepository store in new[] { local, other })
+        {
+            Assert.Null(await store.ReadPreparationAsync(request.OperationId, timeout.Token));
+            Assert.Empty(await store.ListAsync("membership.retired:" + cluster, timeout.Token));
         }
     }
 
