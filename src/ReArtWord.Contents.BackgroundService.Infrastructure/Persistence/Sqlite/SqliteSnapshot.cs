@@ -91,7 +91,7 @@ internal static class SqliteSnapshot
         {
             (document.History ??= new()).RetiredKeys.Add(DurableRepository.GetAddress(key.Scope, key.Key));
         }
-        return document;
+        return session.TrackForUpdate(document);
     }
 
 }
