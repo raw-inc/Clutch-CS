@@ -7,12 +7,14 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
@@ -276,6 +278,20 @@ public sealed class ClusterConflictService : IDisposable
             {
                 return Rejected(request.OperationId, "Conflict.InvalidCandidate") with { Issues = issues };
             }
+            SourceAssignmentMembership? assignmentView = null;
+            if (value is not null && conflict.Scope.StartsWith(SourcePcAssignments.ScopePrefix, StringComparison.Ordinal))
+            {
+                assignmentView = new(cluster);
+                SourcePcAssignment selectedAssignment = value.Json.Deserialize<SourcePcAssignment>(ContractJson.Options)!;
+                if (assignmentView.Detached || !SourceAssignmentMembership.ContainsTargets(assignmentView.Members, selectedAssignment.Targets))
+                {
+                    return Rejected(request.OperationId, "Conflict.SourceMembershipChanged");
+                }
+
+                // 選択した担当は変えず、今回の解消操作で保存を確認する相手を記録します。
+                // 分断中の操作 ID を引き継ぐと、現在の参加者に対する確認になりません。
+                value = NodeValue.FromObject(selectedAssignment with { OperationId = request.OperationId, ConfirmedPeers = assignmentView.Members });
+            }
             IReadOnlyList<DurableMutation>? mutations = await ConflictResolutionChanges.CreateAsync(conflict, value, request.ExpectedVersions, repository, cluster, cancellationToken).ConfigureAwait(false);
             if (mutations is null)
             {
@@ -285,7 +301,13 @@ public sealed class ClusterConflictService : IDisposable
             {
                 return Rejected(request.OperationId, "Conflict.BeginUnconfirmed", EOutcome.Unknown);
             }
-            PeerInfo[] members = cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+            if (assignmentView is not null && !assignmentView.IsCurrent())
+            {
+                ConflictResolveResult changed = Rejected(request.OperationId, "Conflict.SourceMembershipChanged");
+                await journal.CompleteAsync(JournalKind, request.OperationId, changed, cancellationToken).ConfigureAwait(false);
+                return changed;
+            }
+            PeerInfo[] members = assignmentView?.Members ?? cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
             DurableReceipt receipt = await cluster.ReplicateFixedAsync(request.OperationId, mutations, members, cancellationToken).ConfigureAwait(false);
             ConfigurationPhaseResult saved = new(receipt.Outcome, receipt.Reason);
             ConfigurationPhaseResult applied = new(EOutcome.NotExecuted);
