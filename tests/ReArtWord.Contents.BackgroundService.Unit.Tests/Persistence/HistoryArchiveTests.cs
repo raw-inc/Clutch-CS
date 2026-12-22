@@ -94,6 +94,44 @@ public sealed class HistoryArchiveTests
         Assert.Equal(8, (await repository.ReadAsync("receipts:p", changed))!.Value!.Json.Deserialize<RequestReceipt>()!.Response!.Value!.Json.GetInt32());
     }
 
+    /// <summary>圧縮結果の検証後に更新・予約された行を、遅れて確定する保守が移動しないことを確認します。</summary>
+    /// <returns>通常保守と単発の圧縮のどちらでも、変更のない一件だけを移動します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VerifiedBlockRechecksReservationsAndContentAtCommitAsync(bool retained)
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository repository = new(path);
+        DateTimeOffset now = DateTimeOffset.UtcNow.AddDays(2);
+        string scope = "receipts:p";
+        string changed = Guid.NewGuid().ToString("N"), reserved = Guid.NewGuid().ToString("N"), stable = Guid.NewGuid().ToString("N");
+        RequestReceipt receipt = new("request", Guid.NewGuid(), now.AddDays(-2), new(EOutcome.Succeeded, NodeValue.FromObject(42)));
+        NodeValue value = NodeValue.FromObject(receipt);
+        DurableEntry first = (await RequestReceiptPersistence.WriteAsync(repository, scope, changed, null, value))!;
+        DurableEntry second = (await RequestReceiptPersistence.WriteAsync(repository, scope, reserved, null, value))!;
+        await RequestReceiptPersistence.WriteAsync(repository, scope, stable, null, value);
+        HistoryArchiveOptions options = new(KeepDays: 0);
+        HistoryRow[] rows = retained ? SqliteHistoryArchive.PrepareRetained(path, options, new(1, 30), now)
+                                     : SqliteHistoryArchive.Prepare(path, options, now);
+        Assert.Equal(3, rows.Length);
+        Func<int> commit = SqliteHistoryArchive.PrepareCommit(path, rows, now, retained);
+        NodeValue replacement = NodeValue.FromObject(receipt with { Response = new(EOutcome.Succeeded, NodeValue.FromObject(43)) });
+        await RequestReceiptPersistence.WriteAsync(repository, scope, changed, first.Version, replacement);
+        Guid reservation = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await repository.PrepareAsync(reservation, [new(scope, reserved, second.Version, replacement)])).Outcome);
+        Assert.Equal(1, commit());
+        Assert.True(await repository.HasPendingWriteAsync(scope, reserved));
+        Assert.Equal(EOutcome.Succeeded, (await repository.CommitAsync(reservation)).Outcome);
+        foreach (string key in new[] { changed, reserved, stable })
+        {
+            int expected = string.Equals(key, stable, StringComparison.Ordinal) ? 42
+                                                                                : 43;
+            Assert.Equal(expected, (await repository.ReadAsync(scope, key))!.Value!.Json.Deserialize<RequestReceipt>()!.Response!.Value!.Json.GetInt32());
+        }
+    }
+
     /// <summary>破損した圧縮結果で元の通常記録を削除しません。</summary>
     /// <returns>圧縮確認失敗後も元本文を読めることの確認です。</returns>
     [Fact]
