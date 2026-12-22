@@ -115,11 +115,11 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
     [Fact]
     public async Task NewOperationsUseLatestStateAndDuplicateKeepsOriginalResult()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         ManualSafetyChange stop = new(Guid.NewGuid(), "workflow", "node", true);
         DurableReceipt first = await fixture.ChangeAndConfirmAsync("b", stop);
         Assert.Equal(EOutcome.Succeeded, first.Outcome);

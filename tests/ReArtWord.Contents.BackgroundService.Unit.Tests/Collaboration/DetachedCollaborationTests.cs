@@ -22,15 +22,15 @@ public sealed class DetachedCollaborationTests
     [Fact]
     public async Task DetachedDraftStaysLocalAndCanStillBeConfirmed()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         CollaborationService first = Service(fixture, "a");
         CollaborationService second = Service(fixture, "b");
         await fixture.Peers["a"].DetachAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["b"].GetPeers().Any(peer => peer.Status == EPeerStatus.Detached));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached);
         WorkflowDefinition original = new("demo", "original", [], []);
         Guid ui = Guid.NewGuid();
         DraftChangeRequest change = new(Guid.NewGuid(), original.Id, ui, null, null, original, original with { Name = "local draft" }, new Dictionary<string, EEditResolution>(StringComparer.Ordinal));

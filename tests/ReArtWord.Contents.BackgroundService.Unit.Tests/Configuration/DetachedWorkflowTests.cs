@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Detached;
@@ -33,24 +34,33 @@ public sealed class DetachedWorkflowTests
     [InlineData(true)]
     public async Task ConfirmedUnstartedIntegrationAllowsNewExplicitDecision(bool discard)
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await StartAsync(fixture);
         WorkflowStore store = Store(fixture, "a", new(StringComparer.Ordinal));
         WorkflowDefinition original = new("demo", "original", [], []);
         WorkflowSaveResult initial = await store.SaveAsync(new(Guid.NewGuid(), original, null));
+        await AssertSharedAsync(fixture, initial, "demo");
         await fixture.Peers["a"].DetachAsync();
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached);
         WorkflowSaveResult local = await store.SaveAsync(new(Guid.NewGuid(), original with { Name = "local" }, initial.Revision));
+        Assert.True(local.LocalOnly);
+        Assert.Equal(EOutcome.Succeeded, local.Saved.Outcome);
         await fixture.Peers["a"].RejoinAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         store.IsRestoreLocked = id => true;
         DetachedWorkflowResolution request = new(Guid.NewGuid(), original.Id, local.Revision!, new Dictionary<string, EEditResolution>(StringComparer.Ordinal), ExpectedCurrentRevision: initial.Revision, CurrentRevisionConfirmed: true);
         WorkflowMergeResult rejected = await store.ResolveDetachedAsync(request);
-        Assert.Equal(EOutcome.NotExecuted, rejected.Save!.Saved.Outcome);
+        Assert.Equal(EOutcome.NotExecuted, Assert.IsType<WorkflowSaveResult>(rejected.Save).Saved.Outcome);
         Assert.True(Assert.Single(await store.GetDetachedAsync()).IntegrationRetryAllowed);
         store.IsRestoreLocked = null;
         WorkflowMergeResult next = await store.ResolveDetachedAsync(request with { OperationId = Guid.NewGuid(), Discard = discard });
-        Assert.Equal(EOutcome.Succeeded, next.Save!.Saved.Outcome);
+        WorkflowSaveResult decision = Assert.IsType<WorkflowSaveResult>(next.Save);
+        Assert.True(decision.Saved.Outcome == EOutcome.Succeeded, decision.Saved.ToString());
+        if (!discard)
+        {
+            await AssertSharedAsync(fixture, decision, original.Id).ConfigureAwait(true);
+        }
         Assert.Empty(await store.GetDetachedAsync());
         Assert.Equal(ContractJson.Hash(rejected), ContractJson.Hash(await store.ResolveDetachedAsync(request)));
     }
@@ -60,7 +70,7 @@ public sealed class DetachedWorkflowTests
     [Fact]
     public async Task LocalSaveRemainsIndependentThenMergesAfterExplicitRejoin()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await StartAsync(fixture);
         Dictionary<string, CompiledWorkflow> active = new(StringComparer.Ordinal);
@@ -68,8 +78,9 @@ public sealed class DetachedWorkflowTests
         WorkflowStore second = Store(fixture, "b", new(StringComparer.Ordinal));
         WorkflowDefinition definition = new("demo", "original", [], []);
         WorkflowSaveResult initial = await first.SaveAsync(new(Guid.NewGuid(), definition, null));
+        await AssertSharedAsync(fixture, initial, "demo");
         await fixture.Peers["a"].DetachAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["b"].GetPeers().Any(peer => string.Equals(peer.PeerId, "a", StringComparison.Ordinal) && peer.Status == EPeerStatus.Detached));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached);
         WorkflowSaveRequest request = new(Guid.NewGuid(), definition with { Name = "local" }, initial.Revision);
         WorkflowSaveResult local = await first.SaveAsync(request);
         Assert.Equal(EOutcome.Succeeded, local.Saved.Outcome);
@@ -83,7 +94,7 @@ public sealed class DetachedWorkflowTests
         Assert.Equal(EOutcome.NotExecuted, (await first.SaveAsync(request with { OperationId = Guid.NewGuid(), ExpectedRevision = local.Revision })).Saved.Outcome);
         first.CanEditDetached = () => true;
         await fixture.Peers["a"].RejoinAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         Assert.Single(await first.GetDetachedAsync());
 
         // 共有の確定応答が遅れた場合は、同じ統合操作を照会して完了を確認します。
@@ -116,20 +127,21 @@ public sealed class DetachedWorkflowTests
     [Fact]
     public async Task RejoinRetainsConflictAndDiscardHasStableOriginalResult()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await StartAsync(fixture);
         WorkflowStore first = Store(fixture, "a", new(StringComparer.Ordinal));
         WorkflowStore second = Store(fixture, "b", new(StringComparer.Ordinal));
         WorkflowDefinition definition = new("demo", "original", [], []);
         WorkflowSaveResult initial = await first.SaveAsync(new(Guid.NewGuid(), definition, null));
+        await AssertSharedAsync(fixture, initial, "demo");
         await fixture.Peers["a"].DetachAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["b"].GetPeers().Any(peer => string.Equals(peer.PeerId, "a", StringComparison.Ordinal) && peer.Status == EPeerStatus.Detached));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached);
         WorkflowSaveResult local = await first.SaveAsync(new(Guid.NewGuid(), definition with { Name = "local" }, initial.Revision));
         WorkflowSaveResult remote = await second.SaveAsync(new(Guid.NewGuid(), definition with { Name = "remote" }, initial.Revision));
         Assert.Equal(EOutcome.Succeeded, remote.Shared.Outcome);
         await fixture.Peers["a"].RejoinAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await first.ReconcileDetachedAsync();
         DetachedWorkflowState pending = Assert.Single(await first.GetDetachedAsync());
         Assert.NotEmpty(pending.Conflicts);
@@ -156,7 +168,7 @@ public sealed class DetachedWorkflowTests
     public async Task PendingIntegrationKeepsOriginalDecisionAsync(bool discard, bool json)
     {
         using MediaTestFiles files = new();
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         if (json)
         {
@@ -166,24 +178,35 @@ public sealed class DetachedWorkflowTests
         WorkflowStore store = Store(fixture, "a", new(StringComparer.Ordinal));
         WorkflowDefinition original = new("demo", "original", [], []);
         WorkflowSaveResult initial = await store.SaveAsync(new(Guid.NewGuid(), original, null)).ConfigureAwait(true);
+        await AssertSharedAsync(fixture, initial, "demo").ConfigureAwait(true);
         await fixture.Peers["a"].DetachAsync().ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached).ConfigureAwait(true);
         WorkflowSaveResult local = await store.SaveAsync(new(Guid.NewGuid(), original with { Name = "local" }, initial.Revision)).ConfigureAwait(true);
+        Assert.True(local.LocalOnly);
+        Assert.Equal(EOutcome.Succeeded, local.Saved.Outcome);
         await fixture.Peers["a"].RejoinAsync().ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2).ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(true);
         store.IsRestoreLocked = _ => true;
         DetachedWorkflowResolution request = new(Guid.NewGuid(), original.Id, local.Revision!, new Dictionary<string, EEditResolution>(StringComparer.Ordinal),
             ExpectedCurrentRevision: initial.Revision, CurrentRevisionConfirmed: true);
         WorkflowMergeResult rejected = await store.ResolveDetachedAsync(request).ConfigureAwait(true);
-        Assert.Equal(EOutcome.NotExecuted, rejected.Save!.Saved.Outcome);
+        Assert.Equal(EOutcome.NotExecuted, Assert.IsType<WorkflowSaveResult>(rejected.Save).Saved.Outcome);
         store.IsRestoreLocked = null;
         await RetireAsync(fixture.Repositories["a"]).ConfigureAwait(true);
         Assert.True(Assert.Single(await store.GetDetachedAsync().ConfigureAwait(true)).IntegrationRetryAllowed);
         Assert.Null(await store.GetSaveOperationAsync(initial.OperationId).ConfigureAwait(true));
-        Assert.Equal(EOutcome.Succeeded, (await store.SaveAsync(new(Guid.NewGuid(), new("other", "another", [], []), null)).ConfigureAwait(true)).Shared.Outcome);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(true);
+        WorkflowSaveResult other = await store.SaveAsync(new(Guid.NewGuid(), new("other", "another", [], []), null)).ConfigureAwait(true);
+        await AssertSharedAsync(fixture, other, "other").ConfigureAwait(true);
         DetachedWorkflowResolution changed = request with { OperationId = Guid.NewGuid(), ExpectedCurrentRevision = "stale" };
         Assert.NotEmpty((await store.ResolveDetachedAsync(changed).ConfigureAwait(true)).Validation);
         WorkflowMergeResult resolved = await store.ResolveDetachedAsync(request with { OperationId = Guid.NewGuid(), Discard = discard }).ConfigureAwait(true);
-        Assert.Equal(EOutcome.Succeeded, resolved.Save!.Saved.Outcome);
+        WorkflowSaveResult decision = Assert.IsType<WorkflowSaveResult>(resolved.Save);
+        Assert.True(decision.Saved.Outcome == EOutcome.Succeeded, decision.Saved.ToString());
+        if (!discard)
+        {
+            await AssertSharedAsync(fixture, decision, original.Id).ConfigureAwait(true);
+        }
         Assert.Empty(await store.GetDetachedAsync().ConfigureAwait(true));
         Assert.Equal(ContractJson.Hash(rejected), ContractJson.Hash(await store.ResolveDetachedAsync(request).ConfigureAwait(true)));
         Assert.Equal(discard ? "original"
@@ -199,14 +222,14 @@ public sealed class DetachedWorkflowTests
     [InlineData(true)]
     public async Task ReconcileRequiresTheExactSavedRequestAfterRetirementAsync(bool mismatch)
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await StartAsync(fixture).ConfigureAwait(true);
         WorkflowStore store = Store(fixture, "a", new(StringComparer.Ordinal));
         IDurableRepository repository = fixture.Repositories["a"];
         WorkflowDefinition definition = new("demo", "integrated", [], []);
         WorkflowSaveRequest save = new(Guid.NewGuid(), definition, null);
-        Assert.Equal(EOutcome.Succeeded, (await store.SaveAsync(save).ConfigureAwait(true)).Shared.Outcome);
+        await AssertSharedAsync(fixture, await store.SaveAsync(save).ConfigureAwait(true), definition.Id).ConfigureAwait(true);
         StoredWorkflow local = (await store.GetAsync(definition.Id).ConfigureAwait(true))!;
         if (mismatch)
         {
@@ -226,6 +249,23 @@ public sealed class DetachedWorkflowTests
         else
         {
             Assert.Empty(await store.GetDetachedAsync().ConfigureAwait(true));
+        }
+    }
+
+    /// <summary>片側だけの保存でも成功が返るため、元の保存に参加した実体と両方の共有版を照合します。</summary>
+    /// <returns>同じ操作が二つの保存先に反映されたことの確認です。</returns>
+    private static async Task AssertSharedAsync(ManualSafetyFixture fixture, WorkflowSaveResult result, string workflowId)
+    {
+        Assert.True(result.Shared.Outcome == EOutcome.Succeeded, result.Shared.ToString());
+        DurableEntry? members = await fixture.Repositories["a"].ReadAsync("cluster:replication-members", result.OperationId.ToString("N")).ConfigureAwait(false);
+        PeerInfo[] confirmed = Assert.IsType<DurableEntry>(members).Value!.Json.Deserialize<PeerInfo[]>()!;
+        Assert.Equal(fixture.Peers.Values.Select(peer => peer.LocalInstanceId).Order(), confirmed.Select(peer => peer.InstanceId).Order());
+        foreach (IDurableRepository repository in fixture.Repositories.Values)
+        {
+            DurableEntry? entry = await repository.ReadAsync("workflows", workflowId).ConfigureAwait(false);
+            StoredWorkflow saved = Assert.IsType<DurableEntry>(entry).Value!.Json.Deserialize<StoredWorkflow>()!;
+            Assert.Equal(result.Revision, saved.Revision);
+            Assert.Equal(EOutcome.Succeeded, (await repository.ReadReceiptAsync(result.OperationId).ConfigureAwait(false))?.Outcome);
         }
     }
 
@@ -251,7 +291,7 @@ public sealed class DetachedWorkflowTests
     {
         await fixture.StartAsync("a", true).ConfigureAwait(false);
         await fixture.StartAsync("b").ConfigureAwait(false);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2).ConfigureAwait(false);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(false);
     }
 
     /// <summary>有効版の実採用を観測できる通常storeを作ります。</summary>

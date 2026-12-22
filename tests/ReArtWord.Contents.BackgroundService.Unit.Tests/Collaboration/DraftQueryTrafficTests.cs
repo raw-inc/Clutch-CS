@@ -1,4 +1,3 @@
-using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Collaboration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Editing;
@@ -23,11 +22,11 @@ public sealed class DraftQueryTrafficTests
     [Fact]
     public async Task RepeatedReadsShareOneRecoveryQueryWithoutDelayingEdits()
     {
-        ManualSafetyFixture peers = new();
+        ManualSafetyFixture peers = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peers.ConfigureAwait(false);
         await peers.StartAsync("a", true);
         await peers.StartAsync("b", false);
-        await ManualSafetyFixture.WaitAsync(() => peers.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(peers.Peers["a"], peers.Peers["b"]);
         int queries = 0, changes = 0;
         peers.Peers["b"].RegisterTransientHandler("collaboration.query", (_, _, _, _) =>
         {
