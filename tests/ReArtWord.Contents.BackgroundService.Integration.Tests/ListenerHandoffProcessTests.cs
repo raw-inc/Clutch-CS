@@ -29,7 +29,7 @@ public sealed class ListenerHandoffProcessTests(ITestOutputHelper output)
         using FailoverProbe probe = new(cluster);
         await cluster.StartAsync("ab");
         await cluster.JoinAsync();
-        await probe.InstallAsync("ab");
+        await probe.InstallAsync("ab", waitForAssignment: false);
         await probe.OwnerAsync("a", "ab");
         await cluster.StopAsync("a");
         await cluster.JoinAsync();
@@ -72,9 +72,14 @@ public sealed class ListenerHandoffProcessTests(ITestOutputHelper output)
 
         await using ConfiguredAsyncDisposable lifetime = joining.ConfigureAwait(true);
         TaskCompletionSource<ClusterRequest> inspected = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> checks = [];
         joining.RegisterInspection("source.assignment.listening", (request, _) =>
         {
-            inspected.TrySetResult(request);
+            // 同じ要求の再配送ではなく、未受信の応答後にも旧担当が再照会したことを確認します。
+            if (checks.TryAdd(request.Id, 0) && 1 < checks.Count)
+            {
+                inspected.TrySetResult(request);
+            }
             return Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(false)));
         });
 

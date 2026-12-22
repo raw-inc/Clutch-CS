@@ -29,6 +29,35 @@ public sealed class WorkflowStoreTests : IDisposable
 {
     private readonly MediaTestFiles files = new();
 
+    /// <summary>受信方針は実行設定として扱い、保存しただけの方針で稼働中の入力を停止しません。</summary>
+    /// <returns>実行設定の反映方針と、保存・適用の境界を確認します。</returns>
+    [Fact]
+    public async Task ListenerPolicyFollowsExecutionActivationRulesAsync()
+    {
+        FailingRepository repository = CreateRepository();
+        await using PeerCluster cluster = CreateCluster(repository);
+        await cluster.StartAsync();
+        Dictionary<string, CompiledWorkflow> effective = new(StringComparer.Ordinal);
+        WorkflowStore store = CreateStore(repository, cluster, effective);
+        WorkflowDefinition original = SettingsWorkflow(1);
+        WorkflowSaveResult initial = await store.SaveAsync(new(Guid.NewGuid(), original, null));
+        WorkflowDefinition controlled = original with
+        {
+            ActivationRules = new Dictionary<EWorkflowChangeKind, EActivationPolicy> { [EWorkflowChangeKind.Execution] = EActivationPolicy.Explicit },
+        };
+
+        WorkflowSaveResult configured = await store.SaveAsync(new(Guid.NewGuid(), controlled, initial.Revision));
+        WorkflowDefinition pause = controlled with { WaitForListenerAssignmentOnRejoin = true };
+        Assert.Equal([EWorkflowChangeKind.Execution], WorkflowChangeInspection.Kinds(controlled, pause));
+        WorkflowSaveResult pending = await store.SaveAsync(new(Guid.NewGuid(), pause, configured.Revision));
+        Assert.Equal(EOutcome.NotExecuted, pending.Activation.Outcome);
+        Assert.True((await store.GetAsync(original.Id))!.Definition.WaitForListenerAssignmentOnRejoin);
+        Assert.False(effective[original.Id].Definition.WaitForListenerAssignmentOnRejoin);
+        ConfigurationPhaseResult result = await store.ActivateAsync(new(Guid.NewGuid(), original.Id, pending.Revision!, true));
+        Assert.Equal(EOutcome.Succeeded, result.Outcome);
+        Assert.True(effective[original.Id].Definition.WaitForListenerAssignmentOnRejoin);
+    }
+
     /// <summary>確認した候補が変われば拒否し、新しい比較だけを反映して再送は元結果を返します。</summary>
     /// <returns>差分と確認対象版の検証完了です。</returns>
     [Fact]

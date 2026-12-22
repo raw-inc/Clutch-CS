@@ -25,7 +25,8 @@ internal sealed class SourceListenerHandoff(PeerCluster cluster, SourceSuperviso
     /// <summary>全台に個別に割り当てる固定入力では、ほかの Host の参加に伴う引き継ぎは発生しません。</summary>
     /// <returns>担当を一つに絞る選択がある場合だけ true です。</returns>
     internal static bool Applicable(SourceAssignmentCheck check)
-        => check.Node.PcExecution == EPcExecutionMode.One || check.Plan.PcSelections![check.Node.Id].Any(SourceAssignmentMembership.UsesResource);
+        => !check.Plan.Definition.WaitForListenerAssignmentOnRejoin
+            && (check.Node.PcExecution == EPcExecutionMode.One || check.Plan.PcSelections![check.Node.Id].Any(SourceAssignmentMembership.UsesResource));
 
     /// <summary>自動入力がなくなったら照会の結果を破棄します。</summary>
     internal void Clear() => pending.Clear();

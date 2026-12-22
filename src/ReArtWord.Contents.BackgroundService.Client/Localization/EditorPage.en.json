@@ -1,4 +1,9 @@
 {
+  "Listener behavior on rejoin": "Automatic inputs on rejoin",
+  "Keep listening": "Keep listening",
+  "Pause until assignment is confirmed": "Pause until the listener is confirmed",
+  "Listener pause on rejoin": "Inputs are missed while their assignment is being confirmed. Separate groups keep listening during a partition.",
+  "Listener overlap on rejoin": "While the assignment is being confirmed, more than one PC may receive the same signal.",
   "Automatic workflow inputs": "Automatic workflow inputs",
   "Automatic inputs: ON": "Automatic inputs: ON",
   "Automatic inputs: OFF": "Automatic inputs: OFF",

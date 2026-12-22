@@ -54,7 +54,8 @@ public sealed class AutomaticSourceHandoff
     /// <summary>担当確認中の既存セッションに限り、次の一件を受け付けます。</summary>
     /// <returns>引き継ぎ中の受信を継続できるかどうかです。</returns>
     internal bool Continuing(SourceSession session, CompiledWorkflow plan, NodeDefinition node)
-        => IsCurrent(session, plan, node) && ContinueListening?.Invoke(plan.Definition.Id, node.Id, session.Request.Id) == true;
+        => !plan.Definition.WaitForListenerAssignmentOnRejoin && IsCurrent(session, plan, node)
+            && ContinueListening?.Invoke(plan.Definition.Id, node.Id, session.Request.Id) == true;
 
     /// <summary>手動開始・停止済み・選択変更前のセッションに継続許可を流用しません。</summary>
     /// <returns>有効な自動入力が現在も受信中なら true です。</returns>

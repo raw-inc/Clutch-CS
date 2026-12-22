@@ -535,7 +535,7 @@ public sealed class SourceAssignmentMembershipTests
 
         /// <summary>試験中に発火しないタイマーを使い、自動待ち受けの有効状態を切り替えます。</summary>
         /// <returns>ワークフローの反映完了です。</returns>
-        internal Task ApplyAsync(bool enabled, bool onlyB = false, EPcExecutionMode mode = EPcExecutionMode.One, bool includeThird = false)
+        internal Task ApplyAsync(bool enabled, bool onlyB = false, EPcExecutionMode mode = EPcExecutionMode.One, bool includeThird = false, bool waitForAssignment = false)
         {
             JsonElement settings = onlyB ? NodeSettings.Schema("""{"mode":"selected","hostIds":["host-b"]}""")
                                          : NodeSettings.Schema("""{"mode":"selected","hostIds":["host-a","host-b"]}""");
@@ -546,7 +546,7 @@ public sealed class SourceAssignmentMembershipTests
             WorkflowDefinition definition = new(Workflow, "Timer", [
                 new("pc", PcSelectionPorts.SelectNode, settings),
                 new(Timer, "scheduling.timer", NodeSettings.Schema("""{"mode":"once","at":"2099-01-01T00:00:00Z"}"""), StartOnLoad: true, PcExecution: mode),
-            ], [new("pc", "value", Timer, PcSelectionPorts.Execution)], Enabled: enabled);
+            ], [new("pc", "value", Timer, PcSelectionPorts.Execution)], Enabled: enabled) { WaitForListenerAssignmentOnRejoin = waitForAssignment };
             CompiledWorkflow plan = Assert.IsType<CompiledWorkflow>(new WorkflowCompiler(registry).Compile(definition).Workflow);
             return Sources.ApplyAsync(plan);
         }

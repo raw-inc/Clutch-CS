@@ -55,7 +55,12 @@ internal static class RestartFixtureData
             new("pc", "execution.pc.select", JsonSerializer.SerializeToElement(new { mode = "selected", hostIds = hosts })),
             new("receive", "osc.udp.receive", JsonSerializer.SerializeToElement(new { interfaceId = peer.InterfaceId, localAddress = "127.0.0.1", localPort = inputPort }), StartOnLoad: true),
             new("send", "osc.udp.send", SendSettings(peer.InterfaceId, outputPort), Target: sameReceiver),
-        ], [new("pc", "value", "receive", "$execution.pc"), new("receive", "value", "send", "value")], Enabled: true);
+        ], [new("pc", "value", "receive", "$execution.pc"), new("receive", "value", "send", "value")], Enabled: true)
+        {
+            // 同じ受信ポートを使う全台再起動試験は、重複を避ける設定で従来の検証を維持します。
+            WaitForListenerAssignmentOnRejoin = true,
+        };
+
         WorkflowDefinition manual = new("chaos-manual", "One manual side effect", [
             new("delay", "control.delay", JsonSerializer.SerializeToElement(new { milliseconds = 250 }), Target: new(EExecutionScope.One, ["p0"])),
             new("send", "udp.send", SendSettings(peer.InterfaceId, outputPort), Target: new(EExecutionScope.One, ["p0"])),

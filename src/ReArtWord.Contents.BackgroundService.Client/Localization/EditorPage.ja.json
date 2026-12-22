@@ -1,4 +1,9 @@
 {
+  "Listener behavior on rejoin": "再合流時の自動入力",
+  "Keep listening": "受信を続ける",
+  "Pause until assignment is confirmed": "担当が決まるまで受信を止める",
+  "Listener pause on rejoin": "担当を確認中の入力は受信できません。分断中は各グループで受信を続けます。",
+  "Listener overlap on rejoin": "担当を確認中も受信を続けるため、複数の PC が同じ信号を受け取ることがあります。",
   "Edit settings for {0}": "{0} の設定を開く",
   "Open settings": "設定を開く",
   "In {0} · Out {1}": "接続　入力 {0}　出力 {1}",
