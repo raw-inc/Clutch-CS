@@ -18,21 +18,26 @@ internal sealed record FailoverState(InternalDataTarget Target, string Version, 
 {
     /// <summary>実行中の Core に書き込み、離脱前にその時点の各参加者の確定結果を照合します。</summary>
     /// <returns>新しい参加者に置き換えずに再照会するための元操作の記録です。</returns>
-    internal static async Task<FailoverState> WriteAsync(FailoverCluster cluster, string origin, string key, int value)
+    internal static async Task<FailoverState> WriteAsync(FailoverCluster cluster, string origin, string key, int value, string? parent = null)
     {
         InternalDataTarget target = new(string.Empty, EInternalDataScope.Cluster, key);
-        InternalDataWriteRequest request = new(Guid.NewGuid(), target, null, NodeValue.FromObject(value));
+        InternalDataWriteRequest request = new(Guid.NewGuid(), target, parent, NodeValue.FromObject(value));
         InternalDataWriteResult saved = await cluster[origin].PostAsync<InternalDataWriteResult>("internal-data.write", request).ConfigureAwait(false);
         Assert.Equal(request.OperationId, saved.OperationId);
         Assert.True(saved.Result.Applied, JsonSerializer.Serialize(saved));
         Assert.Equal(EOutcome.Succeeded, saved.Result.PersistenceOutcome);
         string version = saved.Result.Current!.Revision!;
         Guid id = Guid.Parse(version);
-        IDurableRepository store = cluster.Store(origin);
+
+        // 共有 State の比較更新は、要求を受けた Peer から Coordinator へ転送されます。
+        string coordinator = (await cluster[origin].GetAsync<JsonElement>("status").ConfigureAwait(false)).GetProperty("coordinator").GetString()!;
+        IDurableRepository store = cluster.Store(coordinator);
         DurableReceipt receipt = Assert.IsType<DurableReceipt>(await store.ReadReceiptAsync(id).ConfigureAwait(false));
+        Assert.Equal(parent, Assert.Single(receipt.Entries).ParentVersion);
         DurableEntry? membership = await store.ReadAsync("cluster:replication-members", id.ToString("N")).ConfigureAwait(false);
-        PeerInfo[] confirmed = membership!.Value!.Json.Deserialize<PeerInfo[]>()!;
-        cluster.Trace(new { key, request.OperationId, version, receipt.Fingerprint, members = confirmed.Select(member => new { member.PeerId, member.InstanceId }) });
+        Assert.NotNull(membership);
+        PeerInfo[] confirmed = membership.Value!.Json.Deserialize<PeerInfo[]>()!;
+        cluster.Trace(new { origin, coordinator, key, request.OperationId, version, receipt.Fingerprint, members = confirmed.Select(member => new { member.PeerId, member.InstanceId }) });
         Assert.Equal(cluster.Live.Select(cluster.Instance).Order(), confirmed.Select(member => member.InstanceId).Order());
         foreach (string peer in cluster.Live)
         {

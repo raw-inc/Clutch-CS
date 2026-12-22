@@ -51,13 +51,13 @@ internal sealed class FailoverProbe(FailoverCluster cluster) : IDisposable
 
     /// <summary>単一担当と全対象の両方を各実体で照合し、参加情報だけが先に戻った段階と区別します。</summary>
     /// <returns>実際に UDP 入力を受け付けている実体とポートです。</returns>
-    internal async Task<SourceExecutionInfo> OwnerAsync(string owner, string candidates)
+    internal async Task<SourceExecutionInfo> OwnerAsync(string owner, string candidates, bool waitingForConfirmation = false)
     {
         SourceExecutionInfo? listener = null;
         await cluster.UntilAsync("listener " + owner, async token =>
         {
             FailoverCluster.Observation[] views = await cluster.ObserveAsync(token).ConfigureAwait(false);
-            if (!views.All(cluster.Ready) || views.Any(item => item.SourceProblems.GetArrayLength() != 0))
+            if (!views.All(view => cluster.Participating(view, waitingForConfirmation)) || views.Any(item => item.SourceProblems.GetArrayLength() != 0))
             {
                 return false;
             }

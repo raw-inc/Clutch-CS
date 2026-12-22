@@ -14,6 +14,7 @@ namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 /// <summary>同じ DB で起動し直す実 Core と、停止しても残る試験側の観測記録を管理します。</summary>
 internal sealed class FailoverCluster : IAsyncDisposable
 {
+    private const string Origin = "a";
     private readonly ITestOutputHelper output;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private readonly Dictionary<string, CorePeer> peers;
@@ -84,25 +85,22 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>通知・現在値・背景同期の完了を分けて観測し、古い実体の Ready を数えません。</summary>
     /// <returns>全員が同じ参加実体と Coordinator を確認したときの状態です。</returns>
-    internal async Task<Observation[]> JoinAsync(bool requireSharedVersion = true)
+    internal async Task<Observation[]> JoinAsync(bool waitingForConfirmation = false)
     {
         Observation[] observed = [];
         await UntilAsync("join " + string.Join(',', Live), async token =>
         {
             observed = await ObserveAsync(token).ConfigureAwait(false);
-            if (!observed.All(Ready))
+            if (!observed.All(view => Participating(view, waitingForConfirmation)))
             {
                 return false;
             }
-            if (requireSharedVersion)
+            string[] versions = await Task.WhenAll(Live.Select(id => stores[id].GetSharedVersionAsync(token).AsTask())).ConfigureAwait(false);
+            if (versions.Distinct(StringComparer.Ordinal).Count() != 1)
             {
-                string[] versions = await Task.WhenAll(Live.Select(id => stores[id].GetSharedVersionAsync(token).AsTask())).ConfigureAwait(false);
-                if (versions.Distinct(StringComparer.Ordinal).Count() != 1)
-                {
-                    return false;
-                }
-                Trace(new { shared = versions[0] });
+                return false;
             }
+            Trace(new { shared = versions[0] });
             return true;
         }).ConfigureAwait(false);
         return observed;
@@ -110,7 +108,13 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>同じ Peer ID の旧実体や、停止した相手をまだ参加中と見ている状態は除きます。</summary>
     /// <returns>全稼働実体の合意と背景補完の完了です。</returns>
-    internal bool Ready(Observation view) => view.State == EPeerStatus.Ready && view.Problem is null && view.Pending == 0
+    internal bool Ready(Observation view) => Participating(view, false);
+
+    /// <summary>元の参加者が欠けている区間だけ、複製元にその未確認理由があることを要求します。</summary>
+    /// <returns>今回の参加状況と、以前の操作の確認状況がともに期待どおりかです。</returns>
+    internal bool Participating(Observation view, bool waitingForConfirmation) => view.State == EPeerStatus.Ready && view.Pending == 0
+        && (waitingForConfirmation && view.Id is Origin ? view.Problem is "Replication.RequiredAcknowledgementMissing"
+                                                        : view.Problem is null)
         && string.Equals(view.Owner, Live.First(), StringComparison.Ordinal)
         && view.Peers.Count(peer => peer.Status == EPeerStatus.Ready) == live.Count
         && live.All(item => view.Peers.Any(peer => peer.InstanceId == item.Value && peer.Status == EPeerStatus.Ready && string.Equals(peer.PeerId, item.Key, StringComparison.Ordinal)));
