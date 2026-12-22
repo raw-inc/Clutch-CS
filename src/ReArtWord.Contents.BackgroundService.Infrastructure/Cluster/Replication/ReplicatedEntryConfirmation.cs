@@ -37,7 +37,7 @@ internal sealed class ReplicatedEntryConfirmation(PeerCluster cluster, IDurableR
                 receipt = await cluster.ConfirmReplicationAsync(operationId, members, cancellationToken).ConfigureAwait(false);
             }
         }
-        return receipt ?? await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+        return receipt ?? await ReplicationConfirmation.ReadStoredAsync(repository, operationId, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>操作の成功だけでなく、確認対象のキーと内容が保存時と一致するかを判定します。</summary>

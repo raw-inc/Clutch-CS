@@ -16,7 +16,7 @@ internal static class SqliteReplicationTransactions
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
-        RepositoryDocument document = session.Load(commit.OperationId, [commit.Decision]);
+        RepositoryDocument document = session.Load(commit.OperationId, [commit.Decision], cancellationToken);
         DurableReceipt result = commit.Apply(document);
         session.Save(document);
         cancellationToken.ThrowIfCancellationRequested();
@@ -30,7 +30,7 @@ internal static class SqliteReplicationTransactions
         RoutingOwner? preparationOwner = null, CancellationToken cancellationToken = default){
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
-        RepositoryDocument document = session.Load(start.OperationId, [.. start.Mutations, .. start.Initialization]);
+        RepositoryDocument document = session.Load(start.OperationId, [.. start.Mutations, .. start.Initialization], cancellationToken);
         DurableReceipt initialized = DurableRepository.Apply(document, start.InitializationId, start.Initialization, start.InitializationFingerprint);
         if (initializationOwner is not null)
         {

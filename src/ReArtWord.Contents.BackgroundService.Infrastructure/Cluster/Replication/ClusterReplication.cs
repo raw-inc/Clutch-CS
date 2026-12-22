@@ -287,7 +287,8 @@ internal sealed class ClusterReplication : IDisposable
         string query = "query";
         if (string.Equals(kind, query, StringComparison.Ordinal))
         {
-            return JsonSerializer.SerializeToElement(await repository.ReadReceiptAsync(request.Id, cancellationToken).ConfigureAwait(false) ?? new DurableReceipt(request.Id, string.Empty, EOutcome.Unknown, [], "Replication.ReceiptMissing"));
+            DurableReceipt? stored = await ReplicationConfirmation.ReadStoredAsync(repository, request.Id, cancellationToken).ConfigureAwait(false);
+            return JsonSerializer.SerializeToElement(stored ?? new DurableReceipt(request.Id, string.Empty, EOutcome.Unknown, [], "Replication.ReceiptMissing"));
         }
         DurableReceipt receipt = await ApplyPhaseAsync(kind, request, cancellationToken).ConfigureAwait(false);
 

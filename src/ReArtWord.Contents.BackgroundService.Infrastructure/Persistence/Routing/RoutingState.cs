@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Membership;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
@@ -87,6 +88,15 @@ internal sealed class RoutingState(IDurableRepository repository)
         return entries.Where(entry => keys.ContainsKey(entry.Key)).Select(entry => ReadOwner(entry, keys[entry.Key])).ToArray();
     }
 
+    /// <summary>段階同期では、現在版や操作記録を読む SQLite の取引内で所有先も確認します。</summary>
+    /// <returns>保存された操作の所有情報です。記録がなければ null を返します。</returns>
+    internal static RoutingOwner? ReadOwner(SqliteSession session, Guid id)
+    {
+        DurableEntry? entry = session.Read<DurableEntry>("entry", DurableRepository.GetAddress(Scope, "owner:" + id.ToString("N")));
+        return entry is null ? null
+                             : ReadOwner(entry, id);
+    }
+
     /// <summary>単項目と一括読取りで同じ所有情報の整合性を検証します。</summary>
     /// <returns>操作IDと保存先が一致する所有情報です。</returns>
     private static RoutingOwner ReadOwner(DurableEntry entry, Guid id)
@@ -133,19 +143,63 @@ internal sealed class RoutingState(IDurableRepository repository)
         }
     }
 
-    /// <summary>移行前の単一媒体操作記録も捨てず、重複した異内容は拒否します。</summary>
-    /// <returns>同じ元操作の結果です。</returns>
-    internal async Task<Receipts.DurableReceipt?> ReceiptAsync(Guid id, RepositoryRoutes routes, CancellationToken cancellationToken = default)
+    /// <summary>再起動後も、準備を受け付けた保存先で確定または取消を行います。</summary>
+    /// <returns>元操作の保存結果です。</returns>
+    internal async Task<DurableReceipt> CompleteAsync(Guid id, RepositoryRoutes routes, bool abort, CancellationToken cancellationToken = default)
     {
         RoutingOwner? owner = await OwnerAsync(id, cancellationToken).ConfigureAwait(false);
+        DurableReceipt? receipt = await ReceiptAsync(id, routes, owner, !abort, cancellationToken).ConfigureAwait(false);
+        if (receipt is not null)
+        {
+            return receipt;
+        }
+        if (owner is null && routes.Stores.Count != 1 && !abort)
+        {
+            return new(id, string.Empty, EOutcome.Unknown, [], "Persistence.PreparationMissing");
+        }
+        if (owner is null)
+        {
+            owner = new(new(id, string.Empty, []), routes.Default);
+            await SaveOwnerAsync(owner, cancellationToken).ConfigureAwait(false);
+        }
+        if (abort)
+        {
+            return await routes.Stores[owner.Backend].AbortPreparedAsync(id, cancellationToken).ConfigureAwait(false);
+        }
+        DurableReceipt committed = await routes.Stores[owner.Backend].CommitAsync(id, cancellationToken).ConfigureAwait(false);
+        if (owner.Operation.Scopes.Count == 0 && committed.Entries.Count != 0)
+        {
+            PersistenceOperationOwner migrated = new(id, committed.Fingerprint, committed.Entries.Select(entry => entry.Scope).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
+            await SaveOwnerAsync(new(migrated, owner.Backend), cancellationToken).ConfigureAwait(false);
+        }
+        return committed;
+    }
+
+    /// <summary>元の保存先で確定結果を照会し、所有情報がない旧形式の結果は読み取りに限ります。</summary>
+    /// <returns>元操作の保存結果です。未確定の予約だけがある場合は null を返します。</returns>
+    internal static async Task<DurableReceipt?> ReceiptAsync(Guid id, RepositoryRoutes routes, RoutingOwner? owner, bool confirmCommit, CancellationToken cancellationToken = default)
+    {
         if (owner is not null)
         {
-            return owner.Result ?? await routes.Stores[owner.Backend].ReadReceiptAsync(id, cancellationToken).ConfigureAwait(false);
+            if (owner.Result is not null)
+            {
+                return owner.Result;
+            }
+            IDurableRepository store = routes.Stores[owner.Backend];
+            DurableReceipt? receipt = await store.ReadReceiptAsync(id, cancellationToken).ConfigureAwait(false);
+
+            // 準備を消費済みの競合だけを再照合します。結果のない予約を照会だけで確定しないよう、
+            // 元結果の確認から再照合まで保存先の排他を解放しません。
+            if (confirmCommit && PreparedCommit.IsConflict(receipt) && owner.Owns(receipt, routes.Select(owner.Operation.Scopes)))
+            {
+                return await store.CommitAsync(id, cancellationToken).ConfigureAwait(false);
+            }
+            return receipt;
         }
-        Receipts.DurableReceipt? result = null;
+        DurableReceipt? result = null;
         foreach (IDurableRepository store in routes.Stores.Values)
         {
-            Receipts.DurableReceipt? candidate = await store.ReadReceiptAsync(id, cancellationToken).ConfigureAwait(false);
+            DurableReceipt? candidate = await store.ReadReceiptAsync(id, cancellationToken).ConfigureAwait(false);
             if (candidate is not null)
             {
                 if (result is not null && !string.Equals(ContractJson.Hash(result), ContractJson.Hash(candidate), StringComparison.Ordinal))

@@ -72,7 +72,7 @@ public sealed class SqliteRepository : DurableRepository, ILocalJsonSnapshots, I
     {
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
-        RepositoryDocument document = session.Load(Guid.Empty, mutations);
+        RepositoryDocument document = session.Load(Guid.Empty, mutations, cancellationToken);
         IReadOnlyList<DurableMutation> result = RepositoryCausality.Stamp(document, mutations);
         session.Save(document);
         session.Commit();
@@ -350,7 +350,7 @@ public sealed class SqliteRepository : DurableRepository, ILocalJsonSnapshots, I
             throw new ArgumentException("操作IDが必要です。", nameof(operationId));
         }
         using SqliteSession session = new(path);
-        RepositoryDocument document = session.Load(operationId, mutations);
+        RepositoryDocument document = session.Load(operationId, mutations, cancellationToken);
         DurableReceipt result = operation(document);
         session.Save(document);
         session.Commit();
