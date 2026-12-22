@@ -71,7 +71,8 @@ public sealed class SourcePcAssignments
     private SourceAssignmentCheck Confirmed(string workflow, string node)
     {
         AssignmentSnapshot current = Volatile.Read(ref snapshot);
-        if (Read(workflow, node) is not null && ReferenceEquals(current, Volatile.Read(ref snapshot)))
+        if (!cluster.IsDetached && Read(workflow, node) is { } confirmed
+            && confirmed.Peers.Any(peer => peer.InstanceId == cluster.LocalInstanceId) && ReferenceEquals(current, Volatile.Read(ref snapshot)))
         {
             return current.Entries.GetValueOrDefault((workflow, node));
         }

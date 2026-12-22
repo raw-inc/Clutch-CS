@@ -262,6 +262,15 @@ public sealed class ListenerHandoffTests
             Assert.False(await ConfirmAsync(instance, "previous", saved.ChoiceRevision, saved.OperationId));
             Assert.False(await ConfirmAsync(instance, revision, "changed", saved.OperationId));
             Assert.False(await ConfirmAsync(instance, revision, saved.ChoiceRevision, Guid.NewGuid()));
+
+            // 保守開始や競合の通知が先に届き、次の照合まで表示上は受信中のままでも、旧担当に停止を促しません。
+            a.Sources.AdmissionCheck = () => "maintenance";
+            Assert.False(await ConfirmAsync(instance, revision, saved.ChoiceRevision, saved.OperationId));
+            a.Sources.AdmissionCheck = null;
+            a.Sources.DependencyCheck = (_, _) => "configuration.conflict";
+            Assert.False(await ConfirmAsync(instance, revision, saved.ChoiceRevision, saved.OperationId));
+            a.Sources.DependencyCheck = null;
+            Assert.True(await ConfirmAsync(instance, revision, saved.ChoiceRevision, saved.OperationId));
             Assert.Equal(EOutcome.Succeeded, (await a.Sources.StopAsync(Workflow, Timer, sourceId: session)).Outcome);
             Assert.False(await ConfirmAsync(instance, revision, saved.ChoiceRevision, saved.OperationId));
         }

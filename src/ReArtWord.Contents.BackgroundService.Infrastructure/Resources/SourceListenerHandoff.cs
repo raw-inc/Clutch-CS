@@ -60,7 +60,7 @@ internal sealed class SourceListenerHandoff(PeerCluster cluster, SourceSuperviso
         => check.Assignment is { } assignment && assignment.OperationId == question.Operation
             && string.Equals(check.Plan.Revision, question.Revision, StringComparison.Ordinal)
             && string.Equals(assignment.ChoiceRevision, question.Choice, StringComparison.Ordinal)
-            && assignment.Targets.Any(target => target.InstanceId == cluster.LocalInstanceId)
+            && sources.AdmissionCheck?.Invoke() is null && sources.DependencyCheck?.Invoke(question.Workflow, check.Node) is null
             && sources.Handoff.ListeningSession(check.Plan, check.Node) is not null;
 
     /// <summary>再確認の対象は、同じ設定で実際に受信しているセッションだけです。待ち受けの新規開始には使いません。</summary>
