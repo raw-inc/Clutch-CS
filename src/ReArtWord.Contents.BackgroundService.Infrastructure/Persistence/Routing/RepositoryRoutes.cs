@@ -70,6 +70,38 @@ internal sealed class RepositoryRoutes
         return Stores[Backend(scope)];
     }
 
+    /// <summary>補正の監査記録は、既定の媒体ではなく元の操作と同じ取引に保存します。</summary>
+    /// <returns>共有データの保存先をまたいで確認する必要があるかどうかです。</returns>
+    internal bool IsSplitAudit(string scope)
+        => 1 < SharedStores.Count && string.Equals(scope, Receipts.ReceiptReconciliation.AuditScope, StringComparison.Ordinal);
+
+    /// <summary>履歴整理で所有情報がなくなった後も、操作 ID で補正記録を探せます。</summary>
+    /// <returns>元の保存先に残っている監査記録です。</returns>
+    internal async Task<DurableEntry?> ReadAuditAsync(string key, CancellationToken cancellationToken = default)
+    {
+        foreach (IDurableRepository store in SharedStores)
+        {
+            DurableEntry? entry = await store.ReadAsync(Receipts.ReceiptReconciliation.AuditScope, key, cancellationToken).ConfigureAwait(false);
+            if (entry is not null)
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>用途ごとの保存先にある監査記録をまとめて読みます。</summary>
+    /// <returns>補正した操作の一覧です。</returns>
+    internal async Task<IReadOnlyList<DurableEntry>> ListAuditsAsync(CancellationToken cancellationToken = default)
+    {
+        List<DurableEntry> entries = [];
+        foreach (IDurableRepository store in SharedStores)
+        {
+            entries.AddRange(await store.ListAsync(Receipts.ReceiptReconciliation.AuditScope, cancellationToken).ConfigureAwait(false));
+        }
+        return entries;
+    }
+
     /// <summary>一取引が一つの原子媒体で完了できるか確認します。</summary>
     /// <returns>単一媒体、または跨媒体のnullです。</returns>
     internal EStorageBackend? Select(IEnumerable<string> scopes)

@@ -239,7 +239,7 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
             {
                 throw new InvalidDataException("同期操作と局所で確定した拒否結果が異なります。");
             }
-            bool retiredReceipt = false;
+            bool keepLocalReceipt = false;
             foreach ((EStorageBackend backendKey, IDurableRepository store) in routes.Stores)
             {
                 if (ReferenceEquals(receipt, incoming) && matching[backendKey].Contains(receipt.OperationId))
@@ -252,7 +252,7 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
                                                                                                : await ReadExistingAsync(store, compared.GetValueOrDefault(backendKey), receipt.OperationId, cancellationToken).ConfigureAwait(false);
                 if (string.Equals(completed?.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal))
                 {
-                    retiredReceipt = true;
+                    keepLocalReceipt = true;
                     if (completed!.Fingerprint.Length != 0 && !string.Equals(completed.Fingerprint, receipt.Fingerprint, StringComparison.Ordinal))
                     {
                         throw new InvalidDataException("削除済み操作と同期元の指紋が一致しません。");
@@ -266,10 +266,19 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
                         // 単一SQLiteの取込取引内で、未取得の元検査値と本文を再照合して確定します。
                         continue;
                     }
+
+                    // 競合中の Peer にも解消に必要な版を渡します。相手の成功だけでは補正せず、
+                    // 取込み後の現在版と全候補を同じ取引で照合するまで、各 Peer の結果を維持します。
+                    if (metadata.ContainsKey(receipt.OperationId) && old?.Owns(receipt, backendKey) == true
+                        && ReceiptReconciliation.IsCommitPair(completed, receipt))
+                    {
+                        keepLocalReceipt |= completed.Outcome == EOutcome.Succeeded;
+                        continue;
+                    }
                     throw new InvalidDataException("同期操作と局所の確定結果が異なります。");
                 }
             }
-            if (retiredReceipt)
+            if (keepLocalReceipt)
             {
                 continue;
             }
