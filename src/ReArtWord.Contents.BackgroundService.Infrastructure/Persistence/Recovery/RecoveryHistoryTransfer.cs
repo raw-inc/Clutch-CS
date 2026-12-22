@@ -91,6 +91,11 @@ internal static class RecoveryHistoryTransfer
         IReadOnlyDictionary<Guid, DurableReceipt> existing = SqliteReceipts.ReadStored(session, bodies.Where(body => body.Reference.Entry is null).Select(body => body.Reference.OperationId).ToArray(), cancellationToken);
         Dictionary<string, DurableEntry> entries = session.List<DurableEntry>("entry", keys: bodies.Where(body => body.Reference.Entry is not null).Select(body => body.Reference.Key).ToArray(), cancellationToken: cancellationToken)
             .ToDictionary(entry => DurableRepository.GetAddress(entry.Scope, entry.Key), StringComparer.Ordinal);
+        HistoryRetentionBoundary? boundary = null;
+        if (bodies.Any(body => body.Reference.Entry is not null))
+        {
+            boundary = SqliteHistoryGuard.ReadBoundary(session);
+        }
         RepositoryDocument ancestry = session.CreateWithAncestry(cancellationToken);
         DurableReceipt[] corrections = validated.Values.OfType<DurableReceipt>().Where(receipt => ReceiptReconciliation.CanReconcile(existing.GetValueOrDefault(receipt.OperationId), receipt)).ToArray();
         foreach (DurableReceipt receipt in corrections)
@@ -128,8 +133,12 @@ internal static class RecoveryHistoryTransfer
                 continue;
             }
             DurableReceipt? previous = existing.GetValueOrDefault(reference.OperationId);
-            bool expired = reference.Entry is { } identity ? SqliteHistoryGuard.IsRetiredKey(session, identity.Scope, identity.Key)
-                                                           : string.Equals(previous?.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal);
+            bool expired = string.Equals(previous?.Reason, RepositoryHistoryGuard.ExpiredReason, StringComparison.Ordinal);
+            if (reference.Entry is { } identity)
+            {
+                expired = SqliteHistoryGuard.IsRetiredKey(session, identity.Scope, identity.Key)
+                    || !entries.ContainsKey(reference.Key) && SqliteHistoryGuard.OutsideConfigurationWindow(session, identity.Scope, identity.Key, reference.RecordedAt, boundary);
+            }
             if (!expired && (body.Problem is not null || body.Payload is null))
             {
                 SetProblem(command, body.Problem ?? "Sync.HistoryUnavailable");
