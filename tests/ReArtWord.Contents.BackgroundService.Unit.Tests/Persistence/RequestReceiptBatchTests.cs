@@ -1,5 +1,10 @@
+using Microsoft.Data.Sqlite;
+using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
@@ -10,6 +15,97 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Persistence;
 /// <summary>受付の合流でも個別CAS、耐久確認、取消と失敗の境界を維持します。</summary>
 public sealed class RequestReceiptBatchTests
 {
+    /// <summary>同一の追加文を使う一括保存でも、旧形式と期限付きの記録を区別し、圧縮済みの版も照合します。</summary>
+    /// <returns>同一キーの再送、保存先の再作成、圧縮前後の版と内容の確認です。</returns>
+    [Fact]
+    public async Task MixedReceiptScopesRemainDistinctAcrossArchivingAndReopenAsync()
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository store = new(path);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string key = Guid.CreateVersion7(now).ToString("N");
+        RequestReceipt complete = new("first", Guid.NewGuid(), now, new(EOutcome.Succeeded, NodeValue.FromObject(1)));
+        ReceiptWrite legacy = new("receipts:p", key, null, NodeValue.FromObject(complete));
+        ReceiptWrite bounded = new(BoundedRequestReceipts.Prefix + legacy.Scope, key, null, NodeValue.FromObject(complete with { Fingerprint = "second", SavedAt = now }));
+        IReadOnlyList<DurableEntry?> saved = store.CompareExchangeReceipts([legacy, bounded, legacy, bounded]);
+        Assert.NotNull(saved[0]);
+        Assert.NotNull(saved[1]);
+        Assert.Null(saved[2]);
+        Assert.Null(saved[3]);
+        using HistoryArchiveService history = new(store);
+        await history.MaintainAsync(new(), new(1, 30), now.AddDays(3));
+        Assert.Equal(2, (await history.ReadStatusAsync()).ArchivedRecords);
+        SqliteRepository reopened = new(path);
+        Assert.Equal(ContractJson.Hash(legacy.Value), ContractJson.Hash((await reopened.ReadAsync(legacy.Scope, key))!.Value));
+        Assert.Equal(ContractJson.Hash(bounded.Value), ContractJson.Hash((await reopened.ReadAsync(bounded.Scope, key))!.Value));
+        ReceiptWrite update = bounded with { ExpectedVersion = saved[1]!.Version, Value = NodeValue.FromObject(complete with { SavedAt = now }) };
+        IReadOnlyList<DurableEntry?> next = reopened.CompareExchangeReceipts([legacy, bounded, update, update]);
+        Assert.Null(next[0]);
+        Assert.Null(next[1]);
+        Assert.NotNull(next[2]);
+        Assert.Null(next[3]);
+        Assert.Equal(ContractJson.Hash(update.Value), ContractJson.Hash((await reopened.ReadAsync(bounded.Scope, key))!.Value));
+        Assert.Equal(ContractJson.Hash(legacy.Value), ContractJson.Hash((await reopened.ReadAsync(legacy.Scope, key))!.Value));
+    }
+
+    /// <summary>予約中や削除済みのキーは再作成せず、同じ取引の別の新規要求は保存します。</summary>
+    /// <returns>事前の受付条件と、準備済みの操作の確定結果です。</returns>
+    [Fact]
+    public async Task NewReceiptInsertsHonorReservationsAndRetiredKeysAsync()
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository store = new(path);
+        string scope = "receipts:p";
+        ReceiptWrite pending = new(scope, Guid.NewGuid().ToString("N"), null, NodeValue.FromObject(1));
+        ReceiptWrite retired = pending with { Key = Guid.NewGuid().ToString("N") };
+        ReceiptWrite allowed = pending with { Key = Guid.NewGuid().ToString("N") };
+        Guid operation = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await store.PrepareAsync(operation, [new(scope, pending.Key, null, NodeValue.FromObject(2))])).Outcome);
+        using (SqliteSession session = new(path))
+        using (SqliteCommand command = session.HistoryCommand())
+        {
+            command.CommandText = "INSERT INTO retired_keys(scope,key) VALUES($scope,$key)";
+            command.Parameters.AddWithValue("$scope", scope);
+            command.Parameters.AddWithValue("$key", retired.Key);
+            await command.ExecuteNonQueryAsync();
+            session.Commit();
+        }
+        IReadOnlyList<DurableEntry?> saved = store.CompareExchangeReceipts([pending, retired, allowed]);
+        Assert.Null(saved[0]);
+        Assert.Null(saved[1]);
+        Assert.NotNull(saved[2]);
+        Assert.Null(await store.ReadAsync(scope, retired.Key));
+        Assert.True(await store.HasPendingWriteAsync(scope, pending.Key));
+        Assert.Equal(EOutcome.Succeeded, (await store.CommitAsync(operation)).Outcome);
+        Assert.Equal(2, (await store.ReadAsync(scope, pending.Key))!.Value!.Json.GetInt32());
+    }
+
+    /// <summary>後の行を追加できない場合、先行する行と履歴の分類予約を両方取り消します。</summary>
+    [Fact]
+    public void FailedReceiptBatchRollsBackRowsAndHistoryCandidates()
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository store = new(path);
+        using SqliteConnection connection = new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        connection.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER reject_second BEFORE INSERT ON records WHEN NEW.scope='receipts:second'
+            BEGIN SELECT RAISE(ABORT,'test receipt rejection'); END
+            """;
+        command.ExecuteNonQuery();
+        ReceiptWrite first = new("receipts:first", Guid.NewGuid().ToString("N"), null, NodeValue.FromObject(1));
+        ReceiptWrite second = first with { Scope = "receipts:second" };
+        SqliteException failure = Assert.Throws<SqliteException>(() => store.CompareExchangeReceipts([first, second]));
+        Assert.Contains("test receipt rejection", failure.Message, StringComparison.Ordinal);
+        command.CommandText = "SELECT (SELECT count(*) FROM records WHERE scope='receipts:first')+(SELECT count(*) FROM history_candidates WHERE key=$key)";
+        command.Parameters.AddWithValue("$key", DurableRepository.GetAddress(first.Scope, first.Key));
+        Assert.Equal(0L, command.ExecuteScalar());
+    }
+
     /// <summary>保存枠の待機中に到着した独立した受付を一度で保存し、確定前には誰も成功しません。</summary>
     /// <returns>再読込みできる個別結果と、一取引内の重複キー拒否です。</returns>
     [Fact]

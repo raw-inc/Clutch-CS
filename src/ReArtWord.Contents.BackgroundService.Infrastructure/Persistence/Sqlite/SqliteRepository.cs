@@ -87,33 +87,7 @@ public sealed class SqliteRepository : DurableRepository, ILocalJsonSnapshots, I
     /// <summary>各キーの比較条件を保ち、同時受付の耐久flushだけを一取引へまとめます。</summary>
     /// <returns>全コミット後の個別結果。比較不一致はその項目だけnullです。</returns>
     internal IReadOnlyList<DurableEntry?> CompareExchangeReceipts(IReadOnlyList<ReceiptWrite> writes, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        foreach (ReceiptWrite write in writes)
-        {
-            RequestReceiptPersistence.Validate(write.Scope, write.Key, write.Value);
-        }
-        using SqliteSession session = new(path);
-        List<DurableEntry?> results = [];
-        foreach (ReceiptWrite write in writes)
-        {
-            string address = GetAddress(write.Scope, write.Key);
-            DurableEntry? previous = session.Read<DurableEntry>("entry", address);
-            if (!string.Equals(previous?.Version, write.ExpectedVersion, StringComparison.Ordinal) || session.HasPendingWrite(write.Scope, write.Key)
-                || previous is null && SqliteHistoryGuard.IsRetiredKey(session, write.Scope, write.Key))
-            {
-                results.Add(null);
-                continue;
-            }
-            DurableEntry entry = new(write.Scope, write.Key, Guid.NewGuid().ToString("N"), write.Value.Copy(), write.ExpectedVersion);
-            RepositoryDocument document = new();
-            document.Entries[address] = entry;
-            session.Save(document);
-            results.Add(entry);
-        }
-        session.Commit();
-        return results;
-    }
+        => SqliteRequestReceipts.CompareExchange(path, writes, cancellationToken);
 
     /// <summary>対象行だけを読みます。</summary>
     /// <returns>保存項目。</returns>
