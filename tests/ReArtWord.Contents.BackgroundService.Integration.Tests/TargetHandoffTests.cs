@@ -66,7 +66,9 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         using FailoverDispatch dispatch = new(cluster);
         await cluster.StartAsync(members);
         await cluster.JoinAsync();
-        await control.InstallAsync("b");
+        string independent = two ? "c"
+                                 : "b";
+        await control.InstallAsync("b", independent);
         SourceExecutionInfo listener = await control.OwnerAsync("b", "b");
         string? requireAvailable = null;
         if (!applied)
@@ -86,25 +88,33 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
             await dispatch.AcceptAsync("c", "partial");
             await dispatch.ReplyAsync("c", "partial");
         }
+        ExecutionReport? partial = null;
         if (applied)
         {
             await dispatch.AcceptAsync(affected, "partial");
-            await control.SendAsync(listener, "during-partial", "b");
+            await control.SendAsync(listener, "during-partial", independent);
             await cluster.StopAsync(affected);
             dispatch.Drop(affected);
+        }
+        else
+        {
+            // A の停止が配送の失敗原因にならないよう、交代前に未実行の確定まで確認します。
+            partial = await dispatch.CompleteAsync("partial");
+            AssertTarget(partial, affected, EOutcome.NotExecuted);
         }
         await cluster.StopAsync("a");
         await cluster.JoinAsync();
         Assert.Equal(listener.Id, (await control.OwnerAsync("b", "b")).Id);
-        await control.SendAsync(listener, "independent", "b");
-        ExecutionReport partial = await dispatch.CompleteAsync("partial");
+        await control.SendAsync(listener, "independent", independent);
+        if (partial is null)
+        {
+            partial = await dispatch.CompleteAsync("partial");
+            AssertTarget(partial, affected, EOutcome.Unknown);
+        }
         if (two)
         {
             AssertTarget(partial, "c", EOutcome.Succeeded);
         }
-        EOutcome expected = applied ? EOutcome.Unknown
-                                    : EOutcome.NotExecuted;
-        AssertTarget(partial, affected, expected);
         await cluster.StartAsync(ownerFirst ? "a"
                                             : affected);
         await cluster.JoinAsync();
