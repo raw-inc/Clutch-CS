@@ -96,7 +96,7 @@ public sealed class SourcePcAssignments
         CompiledWorkflow? plan = sources.GetEffective(workflowId);
         AssignmentSnapshot current = Volatile.Read(ref snapshot);
         SourcePcAssignment? assignment = current.Entries.GetValueOrDefault((workflowId, nodeId)).Assignment;
-        if (assignment is null || plan?.FindNode(nodeId) is not { } node || !string.Equals(assignment.ChoiceRevision, ChoiceRevision(plan, node), StringComparison.Ordinal))
+        if (assignment is null || plan?.Definition.Enabled != true || plan.FindNode(nodeId) is not { } node || !string.Equals(assignment.ChoiceRevision, ChoiceRevision(plan, node), StringComparison.Ordinal))
         {
             return null;
         }

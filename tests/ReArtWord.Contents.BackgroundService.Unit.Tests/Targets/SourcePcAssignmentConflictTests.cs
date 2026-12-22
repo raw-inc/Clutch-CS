@@ -8,6 +8,10 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterConflicts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
@@ -29,6 +33,65 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Targets;
 /// <summary>再起動で分岐した内部担当を、現在の設定・参加実体から再確定します。</summary>
 public sealed class SourcePcAssignmentConflictTests
 {
+    /// <summary>ユーザー設定の分岐や保存途中の版は、無効な入力の担当だけの競合とは区別します。</summary>
+    /// <returns>理由を表示し、元の二候補と未確定の保存を変更しないことの確認です。</returns>
+    [Theory]
+    [InlineData("selection", "source.inactiveSelection")]
+    [InlineData("evidence", "source.inactiveSelection")]
+    [InlineData("activation", "source.inactiveWorkflow")]
+    [InlineData("write", "source.inactivePending")]
+    public async Task InactiveAssignmentNeedsUnambiguousEvidenceAsync(string mode, string reason)
+    {
+        using MediaTestFiles files = new();
+        SqliteRepository repository = new(Path.Combine(files.Root, "local.db"));
+        PeerCluster peer = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "local", "host", "127.0.0.1", "127.255.255.255",
+            LargeSynchronizationTests.Port(), 100, true, files.Root), repository) { ReadinessCheck = _ => ValueTask.FromResult(true) };
+        await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        await peer.StartAsync();
+        NodeRegistry registry = new([new PcSelectionNode(), new ScheduleNode()]);
+        WorkflowDefinition definition = new("inactive", "Disabled", [
+            new("pc", PcSelectionPorts.SelectNode, NodeSettings.Schema("""{"mode":"selected","hostIds":["host"]}""")),
+            new("timer", "scheduling.timer", NodeSettings.Schema("""{"mode":"once","at":"2099-01-01T00:00:00Z"}"""), StartOnLoad: true),
+        ], [new("pc", "value", "timer", PcSelectionPorts.Execution)], Enabled: false);
+        WorkflowCompiler compiler = new(registry);
+        CompiledWorkflow plan = Assert.IsType<CompiledWorkflow>(compiler.Compile(definition).Workflow);
+        WorkflowStore workflows = new(repository, peer, compiler) { GetEffective = _ => plan };
+        using ClusterConfigurationStore operational = new(repository, peer);
+        using ClusterConflictService conflicts = new(repository, peer, workflows, operational, registry);
+        PeerInfo member = Assert.Single(peer.GetPeers());
+        string scope = SourcePcAssignments.ScopePrefix + definition.Id;
+        string selection = "selection", write = "write", evidence = "evidence";
+        for (int index = 0; index < 2; index++)
+        {
+            SqliteRepository fork = new(Path.Combine(files.Root, Guid.NewGuid().ToString("N") + ".db"));
+            string choice = plan.PcSelectionRevisions!["timer"];
+            if (index == 1 && string.Equals(mode, selection, StringComparison.Ordinal))
+            {
+                choice = ContractJson.Hash("different-condition");
+            }
+            SourcePcAssignment candidate = new(Guid.NewGuid(), definition.Id, "timer", choice, [member], new(member.LastSeen, ["host"], []), [member]);
+            if (string.Equals(mode, evidence, StringComparison.Ordinal))
+            {
+                candidate = candidate with { ConfirmedPeers = [] };
+            }
+            Assert.Equal(EOutcome.Succeeded, (await fork.ApplyBatchAsync(candidate.OperationId, [new(scope, "timer", null, NodeValue.FromObject(candidate))])).Outcome);
+            await repository.ImportAsync(await fork.ExportAsync());
+        }
+
+        NodeValue value = NodeValue.FromObject(ClusterConflictTests.Stored(definition with { Enabled = mode is "activation" }));
+        Assert.Equal(EOutcome.Succeeded, (await repository.ApplyBatchAsync(Guid.NewGuid(), [new("workflow.activation", definition.Id, null, value)])).Outcome);
+        if (string.Equals(mode, write, StringComparison.Ordinal))
+        {
+            await repository.PrepareAsync(Guid.NewGuid(), [new("workflows", definition.Id, null, value)]);
+        }
+        string[] versions = (await repository.GetConflictsAsync(scope)).Select(entry => entry.Version).Order().ToArray();
+        Assert.Equal(2, versions.Length);
+        await conflicts.ReconcileAsync();
+        Assert.Equal(reason, Assert.Single(await conflicts.GetAsync()).AssignmentHold);
+        Assert.Equal(versions, (await repository.GetConflictsAsync(scope)).Select(entry => entry.Version).Order());
+        Assert.Equal(mode is "write", await repository.HasPendingWriteAsync("workflows", definition.Id));
+    }
+
     /// <summary>旧実体同士の競合でも、Coordinatorが全候補を包含する新しい担当を保存します。</summary>
     /// <returns>競合の終了、現在実体の選択、再読での不要な再保存防止です。</returns>
     [Fact]

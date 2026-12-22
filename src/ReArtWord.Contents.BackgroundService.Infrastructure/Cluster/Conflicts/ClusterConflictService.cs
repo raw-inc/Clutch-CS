@@ -32,6 +32,7 @@ public sealed class ClusterConflictService : IDisposable
     private readonly ClusterConfigurationStore operational;
     private readonly NodeRegistry registry;
     private readonly WorkflowCompiler compiler;
+    private readonly InactiveSourceConflict inactive;
     private readonly ConfigurationOperationJournal journal;
     private readonly SemaphoreSlim changes = new(1, 1);
     private readonly Lock publication = new();
@@ -53,6 +54,7 @@ public sealed class ClusterConflictService : IDisposable
         this.operational = operational;
         this.registry = registry;
         compiler = new(registry);
+        inactive = new(repository, cluster, workflows, registry);
         journal = new(repository);
         operational.ConflictProjection = ProjectOperational;
     }
@@ -61,12 +63,12 @@ public sealed class ClusterConflictService : IDisposable
     /// <returns>現在の分岐一覧です。</returns>
     public Task<IReadOnlyList<StateConflict>> GetAsync(CancellationToken cancellationToken = default) => GetCoreAsync(cancellationToken);
 
-    /// <summary>確認後の一覧を所有コピーで返します。</summary>
+    /// <summary>読取り専用の診断に、無効な入力の保留理由を添えます。</summary>
     /// <returns>現在の候補です。</returns>
     private async Task<IReadOnlyList<StateConflict>> GetCoreAsync(CancellationToken cancellationToken = default)
     {
         await RefreshAsync(cancellationToken).ConfigureAwait(false);
-        return ContractJson.Copy(Volatile.Read(ref current).Items);
+        return await inactive.DescribeAsync(Volatile.Read(ref current).Items, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>通常候補になる前に隔離可能性を確認します。</summary>
@@ -89,7 +91,7 @@ public sealed class ClusterConflictService : IDisposable
         {
             return false;
         }
-        List<StateConflict> conflicts = Describe(entries);
+        List<StateConflict> conflicts = ConflictInspection.DescribeAll(entries);
         if (conflicts.Any(item => !item.Resolvable))
         {
             return false;
@@ -103,18 +105,13 @@ public sealed class ClusterConflictService : IDisposable
         return true;
     }
 
-    /// <summary>取込み直後と通常の再確認で、同じキーの全候補をまとめて検査します。</summary>
-    /// <returns>依存範囲を含む競合一覧です。</returns>
-    private static List<StateConflict> Describe(IReadOnlyList<DurableEntry> entries)
-        => entries.GroupBy(entry => (entry.Scope, entry.Key)).Select(group => ConflictInspection.Describe(group.ToArray())).ToList();
-
     /// <summary>読取りだけで全候補を更新し、途中状態を公開しません。</summary>
     /// <returns>候補確認の完了です。</returns>
     public async ValueTask RefreshAsync(CancellationToken cancellationToken = default)
     {
         long generation = Volatile.Read(ref importGeneration);
         IReadOnlyList<DurableEntry> entries = await repository.GetConflictsAsync(string.Empty, cancellationToken).ConfigureAwait(false);
-        List<StateConflict> conflicts = Describe(entries);
+        List<StateConflict> conflicts = ConflictInspection.DescribeAll(entries);
         DurableEntry[] operationalCandidates = entries.Where(entry => string.Equals(entry.Scope, OperationalActivation, StringComparison.Ordinal)).ToArray();
         ClusterOperationalSnapshot? projection = null;
         if (operationalCandidates.Length != 0)
@@ -162,6 +159,11 @@ public sealed class ClusterConflictService : IDisposable
             IReadOnlyList<DurableEntry> candidates = await FindCandidatesAsync(conflict.Id, cancellationToken).ConfigureAwait(false);
             if (candidates.Count == 0 || !conflict.Resolvable)
             {
+                continue;
+            }
+            if (inactive.Find(conflict) is { } plan)
+            {
+                await inactive.RetireAsync(candidates, plan, cancellationToken).ConfigureAwait(false);
                 continue;
             }
             (bool safe, NodeValue? value) = await ConflictAutoMerge.CreateAsync(candidates, repository, cancellationToken).ConfigureAwait(false);
