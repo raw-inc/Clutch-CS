@@ -40,6 +40,11 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
             }
             AutomaticSourceProblem? previous = pending.GetValueOrDefault(key);
             string? reason = check.ReasonCode;
+            if (check.ContinuingSessionId is { } active && session?.Request.Id == active
+                && session.IsListening(check.Plan.PcSelectionRevisions?.GetValueOrDefault(check.Node.Id)))
+            {
+                reason = AutomaticSourceProblem.HandoffListening;
+            }
             if (reason is null)
             {
                 if (previous is null || check.Assignment is null)
@@ -55,7 +60,9 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
                 }
                 if (session is { Info.Status.State: ESourceState.Listening, Stop.IsCancellationRequested: false, Completion.IsCompleted: false })
                 {
-                    await RecordAsync(previous, "source.listeningResumed", cancellationToken).ConfigureAwait(false);
+                    string resumed = previous.IsContinuing ? "source.assignmentReconfirmed"
+                                                           : "source.listeningResumed";
+                    await RecordAsync(previous, resumed, cancellationToken).ConfigureAwait(false);
                     continue;
                 }
                 reason = "source.awaitingListener";
@@ -82,6 +89,8 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
             "source.assignmentExpired" => "担当 PC の確定履歴が期限切れのため、自動待ち受けを開始できません。",
             "source.assignmentUnconfirmed" => "担当 PC の確定結果を確認できないため、自動待ち受けを保留しています。",
             "source.assignmentConflict" => "担当 PC の記録が競合しているため、自動待ち受けを保留しています。",
+            _ when string.Equals(reasonCode, AutomaticSourceProblem.HandoffListening, StringComparison.Ordinal) => "担当 PC の確認中も受信を続けています。一時的にほかの PC でも受信することがあります。",
+            "source.assignmentReconfirmed" => "この PC が引き続き受信を担当します。",
             "source.assignmentMembership" => "参加中の Peer で担当 PC を確認できないため、自動待ち受けを保留しています。",
             "source.assignmentStale" => "担当の記録が再起動前の Peer を指しているため、自動待ち受けを保留しています。",
             "source.assignmentPending" => "自動待ち受けを担当する PC がまだ決まっていません。",

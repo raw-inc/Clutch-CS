@@ -37,6 +37,18 @@ internal sealed class SourceSession : IDisposable
         get;
     }
 
+    /// <summary>PC 選択を使った自動開始時だけ記録します。別の設定での再開には使いません。</summary>
+    internal string? AutomaticChoiceRevision
+    {
+        get; init;
+    }
+
+    /// <summary>開始要求の受理だけではなく、今も同じ入力を受け付けているかを確認します。</summary>
+    /// <returns>自動開始時と同じ選択条件で稼働中なら true です。</returns>
+    internal bool IsListening(string? choiceRevision)
+        => AutomaticChoiceRevision is not null && string.Equals(AutomaticChoiceRevision, choiceRevision, StringComparison.Ordinal)
+            && Info.Status.State == ESourceState.Listening && !HumanStopped && !Stop.IsCancellationRequested && !Cancel.IsCancellationRequested && !Completion.IsCompleted;
+
     /// <summary>新規入力の受付を正常に終了させます。</summary>
     internal CancellationTokenSource Stop
     {

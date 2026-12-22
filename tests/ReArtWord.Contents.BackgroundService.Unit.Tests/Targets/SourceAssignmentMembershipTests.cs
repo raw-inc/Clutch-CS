@@ -37,7 +37,7 @@ public sealed class SourceAssignmentMembershipTests
 
     /// <summary>両側が単独運転で担当を確定した後、同期できない間はそれぞれの成功を開始許可に使いません。</summary>
     /// <returns>再開時と継続中の両方で、担当の分岐を診断できることを確認します。</returns>
-    [Theory]
+    [Theory(Skip = "旧仕様では再合流時に受信中の両側を停止しました。継続と再開を ListenerHandoffTests で分けて検証します。")]
     [InlineData(true)]
     [InlineData(false)]
     public async Task LocalSuccessDoesNotAuthorizeBothListenersAfterRejoinAsync(bool toggle)
@@ -243,7 +243,7 @@ public sealed class SourceAssignmentMembershipTests
 
     /// <summary>保存済み担当の再利用と、全候補を指定する解消にも、最初の担当決定と同じ参加条件を適用します。</summary>
     /// <returns>確認の途中で交代したとき、古い操作を公開せず、候補を削除しないことを確認します。</returns>
-    [Theory]
+    [Theory(Skip = "旧仕様では担当を決め直す間、既存の受信も停止しました。選出の交代と受信の継続は ListenerHandoffTests で検証します。")]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ReuseAndResolutionRecheckTheOwnerAsync(bool conflict)
@@ -466,7 +466,7 @@ public sealed class SourceAssignmentMembershipTests
     }
 
     /// <summary>通知だけを手動で渡し、通信の遅延や同期処理の偶然の順序に依存しない試験用 Peer です。</summary>
-    private sealed class ListenerPeer : IAsyncDisposable
+    internal sealed class ListenerPeer : IAsyncDisposable
     {
         private readonly NodeRegistry registry = new([new PcSelectionNode(), new ScheduleNode()]);
         private readonly PeerMembership membership;

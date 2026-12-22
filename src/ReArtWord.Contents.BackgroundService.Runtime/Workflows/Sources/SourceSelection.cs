@@ -1,6 +1,7 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Operational;
+using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Runtime.Cluster;
@@ -16,6 +17,34 @@ namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.Sources;
 internal sealed class SourceSelection(IPeerDirectory peers, Func<IClusterOperationalProvider?> provider, Func<string, CompiledWorkflow?> workflow, WorkflowTargetPlanner planner)
 {
     private readonly TargetResolver resolver = new(peers);
+
+    private static TimeSpan AdmissionLifetime => TimeSpan.FromMinutes(5);
+
+    /// <summary>手動停止済みの入力や、他の PC が担当する入力には開始要求を作りません。</summary>
+    /// <returns>この Peer で自動開始する待ち受けの要求です。</returns>
+    internal IEnumerable<RemoteExecutionRequest> AutomaticStarts(IEnumerable<CompiledWorkflow> workflows, NodeRegistry registry,
+        IReadOnlyDictionary<(string Workflow, string Node), SourceSession> sessions, ClusterOperationalSnapshot? operational, TimeProvider clock){
+        foreach (CompiledWorkflow plan in workflows.Where(CanStartAutomatically))
+        {
+            foreach (NodeDefinition node in plan.OrderedNodes.Where(node => Automatic(plan, node, registry.Find(node.Type))))
+            {
+                (string Workflow, string Node) key = (plan.Definition.Id, node.Id);
+                if (sessions.TryGetValue(key, out SourceSession? previous))
+                {
+                    if (!previous.Completion.IsCompleted || !previous.RestartRequested || previous.HumanStopped)
+                    {
+                        continue;
+                    }
+                }
+                if (!Contains(node, registry.Find(node.Type)!.Descriptor, operational, workflowId: plan.Definition.Id))
+                {
+                    continue;
+                }
+                yield return new RemoteExecutionRequest(Guid.NewGuid(), Guid.NewGuid(), plan.Definition.Id, plan.Revision, node,
+                    node.Inputs ?? new Dictionary<string, NodeValue>(StringComparer.Ordinal), peers.LocalPeerId, peers.LocalInstanceId, clock.GetUtcNow() + AdmissionLifetime, Operational: operational);
+            }
+        }
+    }
 
     /// <summary>単独で自動実行できるワークフローだけを、待ち受けの開始と診断の対象にします。</summary>
     /// <returns>有効で未解決の依存関係がない親ワークフローかどうかです。</returns>
@@ -52,7 +81,7 @@ internal sealed class SourceSelection(IPeerDirectory peers, Func<IClusterOperati
 
     /// <summary>ディレクトリの古いGroup キャッシュを使わず指定版の対象集合を確認します。</summary>
     /// <returns>この実体が対象集合に含まれるか。</returns>
-    public bool Contains(NodeDefinition node, NodeDescriptor descriptor, ClusterOperationalSnapshot? snapshot, PeerInfo? sourcePeer = null, string? workflowId = null)
+    public bool Contains(NodeDefinition node, NodeDescriptor descriptor, ClusterOperationalSnapshot? snapshot, PeerInfo? sourcePeer = null, string? workflowId = null, bool continuing = false)
     {
         PeerInfo? local = peers.GetPeers().FirstOrDefault(peer => peer.InstanceId == peers.LocalInstanceId);
         if (!Available(snapshot) || local is null || (!PeerStatusRules.CanParticipate(local.Status) && local.Status != EPeerStatus.Detached))
@@ -61,6 +90,10 @@ internal sealed class SourceSelection(IPeerDirectory peers, Func<IClusterOperati
         }
         if (workflowId is not null && workflow(workflowId)?.PcSelections?.ContainsKey(node.Id) == true)
         {
+            if (continuing && local.Status != EPeerStatus.Detached)
+            {
+                return true;
+            }
             TargetResolution? assigned = planner.SourceTargets?.Invoke(workflowId, node.Id);
             return assigned?.Error is null && assigned?.Peers.Any(peer => peer.InstanceId == local.InstanceId
                 && string.Equals(peer.PeerId, local.PeerId, StringComparison.Ordinal) && string.Equals(peer.HostId, local.HostId, StringComparison.Ordinal)) == true;

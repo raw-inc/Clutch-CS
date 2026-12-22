@@ -32,6 +32,7 @@ public sealed class SourcePcAssignments
     private readonly NodeRegistry registry;
     private readonly Func<IReadOnlyDictionary<string, ResourceSample>> observations;
     private readonly TimeProvider clock;
+    private readonly SourceListenerHandoff handoff;
     private readonly Dictionary<(string Workflow, string Node), FailedAttempt> attempts = [];
 
     private static readonly AssignmentSnapshot empty = new([], null);
@@ -56,6 +57,35 @@ public sealed class SourcePcAssignments
         this.registry = registry;
         this.observations = observations;
         clock = timeProvider ?? TimeProvider.System;
+        handoff = new(cluster, sources, clock);
+        sources.Handoff.ContinueListening = CanContinue;
+    }
+
+    /// <summary>後任の受信開始の照会を、担当の選定や保存とは独立して処理します。</summary>
+    /// <returns>サービス停止まで続く照会処理です。</returns>
+    public Task RunHandoffsAsync(CancellationToken cancellationToken = default)
+        => handoff.RunAsync(Confirmed, cancellationToken);
+
+    /// <summary>照会中に担当が切り替わったときは、異なる版の確認結果を組み合わせません。</summary>
+    /// <returns>現在の参加者で有効な、同じ巡回の担当記録です。</returns>
+    private SourceAssignmentCheck Confirmed(string workflow, string node)
+    {
+        AssignmentSnapshot current = Volatile.Read(ref snapshot);
+        if (Read(workflow, node) is not null && ReferenceEquals(current, Volatile.Read(ref snapshot)))
+        {
+            return current.Entries.GetValueOrDefault((workflow, node));
+        }
+        return default;
+    }
+
+    /// <summary>参加通知の直後は、次の照合より先に新しい信号が届く場合があります。</summary>
+    /// <returns>前回の担当が自分であったか、引き継ぎ中の同一セッションなら true です。</returns>
+    private bool CanContinue(string workflow, string node, Guid session)
+    {
+        AssignmentSnapshot current = Volatile.Read(ref snapshot);
+        return current.Membership is { Detached: false } && !cluster.IsDetached && current.Entries.TryGetValue((workflow, node), out SourceAssignmentCheck check)
+            && SourceListenerHandoff.Applicable(check) && (check.ContinuingSessionId == session
+            || check.Assignment?.Targets.Any(target => target.InstanceId == cluster.LocalInstanceId) == true);
     }
 
     /// <summary>現在の設定に対応する確認済み担当だけを返します。</summary>
@@ -88,6 +118,7 @@ public sealed class SourcePcAssignments
         if (plans.Length == 0)
         {
             attempts.Clear();
+            handoff.Clear();
             Volatile.Write(ref snapshot, empty);
             return;
         }
@@ -154,6 +185,7 @@ public sealed class SourcePcAssignments
                 }
             }
         }
+        handoff.Update(next, Volatile.Read(ref snapshot).Entries, view);
         Volatile.Write(ref snapshot, new(next, view));
     }
 

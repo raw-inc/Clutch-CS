@@ -33,6 +33,20 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterConflicts;
 /// <summary>実UDPで内容分岐だけを隔離し、独立した実処理を維持します。</summary>
 public sealed class ClusterConflictTests
 {
+    /// <summary>引き継ぎ中の担当競合が先頭にあっても、ほかの依存関係は見落としません。</summary>
+    [Fact]
+    public void HandoffExemptsOnlyTheCurrentListenerAssignment()
+    {
+        NodeRegistry registry = new([new WorkflowFixture.ActionNode((context, token) => ValueTask.FromResult(NodeResult.Success()))]);
+        NodeDefinition input = new("input", "test.action", JsonSerializer.SerializeToElement(new { }));
+        StateConflict assignment = new("pc", "execution:source-pcs:show", "input", [], ["show"], [], false, true);
+        StateConflict definition = new("wf", "workflows", "show", [], ["show"], [], false, true);
+        Assert.Equal("Conflict.SourceAssignment", ConflictInspectionDependencies.GetProblem([assignment], "show", input, registry));
+        Assert.Null(ConflictInspectionDependencies.GetProblem([assignment], "show", input, registry, true));
+        Assert.Equal("Conflict.WorkflowDependency", ConflictInspectionDependencies.GetProblem([assignment, definition], "show", input, registry, true));
+        Assert.Equal("Conflict.UnsupportedScopeOrCandidate", ConflictInspectionDependencies.GetProblem([assignment with { Resolvable = false }], "show", input, registry, true));
+    }
+
     /// <summary>取込み直前の一覧が遅れて届いても、競合した待受だけを保留し続けます。</summary>
     /// <returns>次の巡回を待たずに反映した制限と、遅延した照会が完了した後の判定です。</returns>
     [Fact]

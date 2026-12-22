@@ -30,9 +30,23 @@ internal sealed class FailoverCluster : IAsyncDisposable
         this.output = output;
         string cluster = Guid.NewGuid().ToString("N");
         int port = CorePeer.AvailablePort();
+        ClusterId = cluster;
+        ClusterPort = port;
         peers = members.Select(letter => letter.ToString()).ToDictionary(id => id,
             id => new CorePeer(cluster, id, port, id is "a", "host-" + id, 100 - id[0] + 'a'), StringComparer.Ordinal);
         Trace(new { cluster, members, seed });
+    }
+
+    /// <summary>試験中に照合先の起動を制御するための隔離クラスタです。</summary>
+    internal string ClusterId
+    {
+        get;
+    }
+
+    /// <summary>この試験専用のループバック通信に使用します。</summary>
+    internal int ClusterPort
+    {
+        get;
     }
 
     internal CorePeer this[string id] => peers[id];
@@ -176,7 +190,7 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>観測結果を取得したプロセスが試験の指定した実体であることも検査します。</summary>
     /// <returns>この Core から直接得た参加状態です。</returns>
-    private async Task<Observation> ReadAsync(string id, CancellationToken cancellationToken)
+    internal async Task<Observation> ReadAsync(string id, CancellationToken cancellationToken = default)
     {
         JsonElement state = await peers[id].GetAsync<JsonElement>("status", cancellationToken).ConfigureAwait(false);
         Assert.Equal(live[id], state.GetProperty("instanceId").GetGuid());
