@@ -20,16 +20,12 @@ public sealed class CurrentVersionProbeTests
     public async Task MatchingVersionBeforeLocalCommitAvoidsHistoryTransferAsync()
     {
         using MediaTestFiles files = new();
-        SyncRecoveryPeer peer = new(new([], []));
+        SyncRecoveryPeer peer = VersionPeer();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await peer.StartAsync(deadline.Token).ConfigureAwait(true);
         await peer.EstablishAsync(deadline.Token).ConfigureAwait(true);
-        PeerInfo local = Assert.Single(peer.Target.GetPeers(), item => item.InstanceId == peer.Target.LocalInstanceId);
-        PeerInfo remote = Assert.Single(peer.Target.GetPeers(), item => item.InstanceId != peer.Target.LocalInstanceId);
-        ClusterOptions options = new(peer.Target.LocalClusterId, local.PeerId, local.HostId, local.Address, "127.255.255.255", local.Port, 1, true, files.Root);
-        RepositorySynchronization inspector = new(peer.Target, peer.Repository, options, TimeProvider.System,
-            () => throw new InvalidOperationException("No export is expected."), CancellationToken.None);
+        RepositorySynchronization inspector = Inspector(peer, files.Root, out PeerInfo remote);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable inspectorLifetime = inspector.ConfigureAwait(true);
         peer.ReadVersion = async token =>
         {
@@ -54,6 +50,75 @@ public sealed class CurrentVersionProbeTests
         Assert.Equal(2, peer.Target.GetPeers().Count(item => item.Status == EPeerStatus.Ready));
     }
 
+    /// <summary>応答を待つ間に更新と UDP の再送が重なっても、一致点を失ったり、未確認の値を採用したりしません。</summary>
+    /// <returns>返信を遅らせた場合と、返信前に照会を取り消した場合の比較です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DelayedVersionReplyRequiresActualConfirmationAsync(bool cancel)
+    {
+        using MediaTestFiles files = new();
+        SyncRecoveryPeer peer = VersionPeer();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
+        await peer.StartAsync(deadline.Token);
+        await peer.EstablishAsync(deadline.Token);
+        RepositorySynchronization inspector = Inspector(peer, files.Root, out PeerInfo remote);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable inspectorLifetime = inspector.ConfigureAwait(true);
+        TaskCompletionSource<string> received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        peer.ReadVersion = async token =>
+        {
+            string version = await peer.Repository.GetSharedVersionAsync(token).ConfigureAwait(false);
+            received.TrySetResult(version);
+            await reply.Task.WaitAsync(token).ConfigureAwait(false);
+            return version;
+        };
+
+        using CancellationTokenSource request = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+        Task<SyncVersionComparison> comparison = inspector.CompareVersionAsync(remote, request.Token);
+        try
+        {
+            string before = await received.Task.WaitAsync(deadline.Token);
+            Assert.Equal(EOutcome.Succeeded, (await peer.Repository.ApplyBatchAsync(Guid.NewGuid(),
+                [new("workflow:progress", "delayed", null, NodeValue.FromObject(42))], deadline.Token)).Outcome);
+            Assert.NotEqual(before, await peer.Repository.GetSharedVersionAsync(deadline.Token));
+            if (cancel)
+            {
+                await request.CancelAsync();
+                Assert.True((await comparison.WaitAsync(deadline.Token)).RequiresSynchronization);
+            }
+            else
+            {
+                // UdpTransport が 250 ms ごとに再送するため、2 周期分だけ応答を保留します。
+                await Task.Delay(TimeSpan.FromMilliseconds(500), deadline.Token);
+                reply.SetResult();
+                Assert.Equal(new SyncVersionComparison(before), await comparison.WaitAsync(deadline.Token));
+            }
+            Assert.Equal(1, peer.VersionProbes);
+            Assert.Equal(1, peer.Opens);
+        }
+        finally
+        {
+            reply.TrySetResult();
+        }
+    }
+
+    /// <summary>版の比較に先立つ機能照会には、拡張機能なしと応答します。</summary>
+    /// <returns>機能照会のタイムアウトを待たず、通常のスナップショットで初回同期する相手です。</returns>
+    private static SyncRecoveryPeer VersionPeer() => new(new([], [])) { ReadCapabilities = static () => new() };
+
+    /// <summary>通常参加後の実通信を使い、版の照会だけでは履歴の書き出しを許しません。</summary>
+    /// <returns>共有版の比較に使う同期処理です。</returns>
+    private static RepositorySynchronization Inspector(SyncRecoveryPeer peer, string root, out PeerInfo remote)
+    {
+        PeerInfo local = Assert.Single(peer.Target.GetPeers(), item => item.InstanceId == peer.Target.LocalInstanceId);
+        remote = Assert.Single(peer.Target.GetPeers(), item => item.InstanceId != peer.Target.LocalInstanceId);
+        ClusterOptions options = new(peer.Target.LocalClusterId, local.PeerId, local.HostId, local.Address, "127.255.255.255", local.Port, 1, true, root);
+        return new RepositorySynchronization(peer.Target, peer.Repository, options, TimeProvider.System,
+            () => throw new InvalidOperationException("No export is expected."), CancellationToken.None);
+    }
+
     /// <summary>比較中のローカル変更と相手側の変更を、固定した内容分岐と取り違えません。</summary>
     /// <returns>実UDP上の再照合と、一致後に履歴を転送しない確認です。</returns>
     [Theory]
@@ -61,7 +126,7 @@ public sealed class CurrentVersionProbeTests
     [InlineData(true)]
     public async Task ChangingVersionsWaitForAComparableObservationAsync(bool localChanges)
     {
-        SyncRecoveryPeer peer = new(new([], []));
+        SyncRecoveryPeer peer = VersionPeer();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await peer.StartAsync(deadline.Token).ConfigureAwait(true);
@@ -110,7 +175,7 @@ public sealed class CurrentVersionProbeTests
     public async Task ReadyPeersRecheckTransientDifferencesBeforeTransferringHistory(bool persistent)
     {
         RepositorySnapshot snapshot = new([new("workflow:settle", "value", "changed", NodeValue.FromObject(42))], []);
-        SyncRecoveryPeer peer = new(new([], []));
+        SyncRecoveryPeer peer = VersionPeer();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(10));
         await peer.StartAsync(deadline.Token).ConfigureAwait(true);
@@ -181,7 +246,7 @@ public sealed class CurrentVersionProbeTests
     [Fact]
     public async Task ContinuousChangesCannotPostponeRealSynchronizationIndefinitelyAsync()
     {
-        SyncRecoveryPeer peer = new(new([], []));
+        SyncRecoveryPeer peer = VersionPeer();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(15));
         await peer.StartAsync(deadline.Token).ConfigureAwait(true);
