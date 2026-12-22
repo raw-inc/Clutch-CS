@@ -110,6 +110,28 @@ public sealed class AutomaticSourceDiagnosticsTests
         Assert.Equal("source.assignedElsewhere", Assert.Single(log.Entries, entry => entry.Level is "INFO").Data!.Json.GetProperty("reasonCode").GetString());
     }
 
+    /// <summary>同じ接続を維持したまま設定を反映した場合、旧版への照会と現在の受信を区別します。</summary>
+    /// <returns>セッションが同じでも、現在の有効版にだけ受信を確認できることの検証です。</returns>
+    [Fact]
+    public async Task PreviousWorkflowCannotConfirmTheCurrentListenerAsync()
+    {
+        NodeRegistry registry = new([new PcSelectionNode(), new ScheduleNode()]);
+        WorkflowFixture.TestPeers peers = new();
+        WorkflowEngine engine = new(registry, peers, new WorkflowFixture.TestDispatcher());
+        engine.Targets.SourceTargets = (_, _) => new(EExecutionScope.One, peers.GetPeers());
+        SourceSupervisor sources = new(registry, peers, engine, new(peers));
+        await using ConfiguredAsyncDisposable lifetime = sources.ConfigureAwait(true);
+        CompiledWorkflow first = Compile(registry, Assert.Single(peers.GetPeers()).HostId, true);
+        await sources.ApplyAsync(first);
+        Guid session = Assert.Single(sources.GetSources()).Id;
+        Assert.Equal(session, sources.Handoff.ListeningSession(first, first.FindNode("timer")!));
+        WorkflowDefinition changed = first.Definition with { WaitForListenerAssignmentOnRejoin = true };
+        CompiledWorkflow current = Assert.IsType<CompiledWorkflow>(new WorkflowCompiler(registry).Compile(changed).Workflow);
+        await sources.ApplyAsync(current);
+        Assert.Null(sources.Handoff.ListeningSession(first, first.FindNode("timer")!));
+        Assert.Equal(session, sources.Handoff.ListeningSession(current, current.FindNode("timer")!));
+    }
+
     /// <summary>無効化や削除の後に古い照合結果が届いても、警告を残さず復旧とも記録しません。</summary>
     /// <returns>ログの書き込みに失敗しても診断が更新され、再試行のたびに同じログを書かないことの確認です。</returns>
     [Theory]

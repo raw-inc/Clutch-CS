@@ -43,8 +43,7 @@ public sealed class AutomaticSourceHandoff
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(node);
-        if (sessions.TryGetValue((plan.Definition.Id, node.Id), out SourceSession? session)
-            && ReferenceEquals(supervisor.GetEffective(plan.Definition.Id), plan) && IsCurrent(session, plan, node))
+        if (sessions.TryGetValue((plan.Definition.Id, node.Id), out SourceSession? session) && IsCurrent(session, plan, node))
         {
             return session.Request.Id;
         }
@@ -61,6 +60,7 @@ public sealed class AutomaticSourceHandoff
     /// <returns>有効な自動入力が現在も受信中なら true です。</returns>
     private bool IsCurrent(SourceSession session, CompiledWorkflow plan, NodeDefinition node)
         => session.AutomaticChoiceRevision is not null && session.IsListening(plan.PcSelectionRevisions?.GetValueOrDefault(node.Id))
+            && ReferenceEquals(supervisor.GetEffective(plan.Definition.Id), plan)
             && SourceSelection.CanStartAutomatically(plan) && SourceSelection.Automatic(plan, node, registry.Find(node.Type));
 
     /// <summary>開始時は従来どおりすべての依存関係を確認します。</summary>
