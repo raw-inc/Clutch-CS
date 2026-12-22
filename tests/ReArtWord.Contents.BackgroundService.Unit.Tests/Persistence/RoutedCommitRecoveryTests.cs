@@ -214,6 +214,10 @@ public sealed class RoutedCommitRecoveryTests
         Assert.Equal(2, versions.Length);
         Assert.Contains(child.Version, versions);
         Assert.DoesNotContain(original.Version, versions);
+
+        // 必要な中間版を残す実装でも、無関係な確定結果まで残し続けていないことを検証します。
+        Guid finished = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await target.ApplyBatchAsync(finished, [new(scope, "completed", null, NodeValue.FromObject(3))])).Outcome);
         using (HistoryArchiveService archive = new(target))
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -223,19 +227,33 @@ public sealed class RoutedCommitRecoveryTests
                 {
                     await archive.MaintainAsync(new(), new(7, 30), now.AddDays(age));
                 }
+                if (age == 9)
+                {
+                    Assert.True(0 < (await archive.ReadStatusAsync()).ArchivedRecords);
+                }
             }
         }
         target = await OpenAsync(files.Root, "target", options);
         Assert.Equal(versions, (await target.GetConflictsAsync(scope)).Select(item => item.Version).Order(StringComparer.Ordinal));
         DurableReceipt? next = await target.ReadReceiptAsync(Guid.Parse(child.Version));
         Assert.NotNull(next);
+        DurableReceipt finishedReceipt = Assert.IsType<DurableReceipt>(await target.ReadReceiptAsync(finished));
         if (days == 32)
         {
-            Assert.Equal("Persistence.HistoryExpired", next.Reason);
+            Assert.Equal("Persistence.HistoryExpired", finishedReceipt.Reason);
         }
         else
         {
+            Assert.Equal(EOutcome.Succeeded, finishedReceipt.Outcome);
             Assert.Equal(EOutcome.Succeeded, next.Outcome);
+        }
+        if (next.Outcome == EOutcome.Succeeded)
+        {
+            Assert.Equal(ContractJson.Hash(child), ContractJson.Hash(Assert.Single(next.Entries)));
+        }
+        else
+        {
+            Assert.Equal("Persistence.HistoryExpired", next.Reason);
         }
         Assert.Equal(ContractJson.Hash(pending), ContractJson.Hash(await target.CommitAsync(success.OperationId)));
         DurableReceipt resolution = await target.ResolveConflictAsync(Guid.NewGuid(), scope, original.Key, versions, child.Value);
