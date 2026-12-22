@@ -82,6 +82,7 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
             "source.assignmentExpired" => "担当 PC の確定履歴が期限切れのため、自動待ち受けを開始できません。",
             "source.assignmentUnconfirmed" => "担当 PC の確定結果を確認できないため、自動待ち受けを保留しています。",
             "source.assignmentConflict" => "担当 PC の記録が競合しているため、自動待ち受けを保留しています。",
+            "source.assignmentMembership" => "参加中の Peer で担当 PC を確認できないため、自動待ち受けを保留しています。",
             "source.assignmentStale" => "担当の記録が再起動前の Peer を指しているため、自動待ち受けを保留しています。",
             "source.assignmentPending" => "自動待ち受けを担当する PC がまだ決まっていません。",
             "source.pcUnavailable" => "自動待ち受けの条件に合う PC が利用できません。",

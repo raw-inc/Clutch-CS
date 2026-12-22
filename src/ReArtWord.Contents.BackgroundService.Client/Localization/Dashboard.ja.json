@@ -6,6 +6,7 @@
   "source.assignmentExpired": "担当の確定履歴が期限切れです。担当 PC の再選択を待っています。",
   "source.assignmentUnconfirmed": "担当 PC の確定結果を確認できません。",
   "source.assignmentConflict": "担当 PC の記録が競合しています。",
+  "source.assignmentMembership": "参加中の Peer で担当 PC を確認しています。",
   "source.assignmentStale": "担当の記録がこの Peer の再起動前の状態を指しています。",
   "source.assignmentPending": "Coordinator が担当 PC を決めるのを待っています。",
   "source.pcUnavailable": "選択条件に合う PC が利用できません。",
