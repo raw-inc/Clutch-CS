@@ -22,7 +22,7 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
     internal async Task UpdateAsync(IReadOnlyCollection<SourceAssignmentCheck> checks, SourceSupervisor supervisor,
         IReadOnlyDictionary<(string Workflow, string Node), SourceSession> sessions, CancellationToken cancellationToken = default){
         Dictionary<(string Workflow, string Node), AutomaticSourceProblem> pending = Volatile.Read(ref snapshot).Pending;
-        if (pending.Count == 0 && !checks.Any(check => check.ReasonCode is not null))
+        if (pending.Count == 0 && !checks.Any(check => check.ReasonCode is not null || check.ContinuingSessionId.HasValue))
         {
             return;
         }
@@ -52,7 +52,7 @@ internal sealed class AutomaticSourceDiagnostics(IPeerDirectory peers, NodeRegis
                     continue;
                 }
 
-                // 別の PC での受信開始は、この Peer からは確認できません。担当の確定だけを記録します。
+                // 受信を保留する設定では後任の起動を照会しないため、共通のログには担当の確定だけを記録します。
                 if (!check.Assignment.Targets.Any(peer => peer.InstanceId == peers.LocalInstanceId))
                 {
                     await RecordAsync(previous, "source.assignedElsewhere", cancellationToken).ConfigureAwait(false);
