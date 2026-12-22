@@ -2,8 +2,10 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Conflicts;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.InternalData;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -87,7 +89,7 @@ internal sealed class RestartCluster : IAsyncDisposable
         observations.Add(new { phase, milliseconds = elapsed.Elapsed.TotalMilliseconds, samples = processes.Values.Select(ProcessResourceSample.Capture).ToArray() });
     }
 
-    /// <summary>全員のReady、背景補完完了、同期異常なしを有限時間で待ちます。</summary>
+    /// <summary>全員の Ready、背景補完、単一の入力担当が実際に受信できる状態を確認します。</summary>
     /// <returns>連続して確認した全Peerの状態です。</returns>
     internal async Task WaitReadyAsync(CancellationToken cancellationToken = default)
     {
@@ -112,11 +114,56 @@ internal sealed class RestartCluster : IAsyncDisposable
                 }
             }
             observations.Add(new { phase = "readiness", milliseconds = elapsed.Elapsed.TotalMilliseconds, health });
+
+            // Ready は共有処理への参加状態であり、担当の確定やソケットの開始より先に成立します。
+            // 一度しか送らない試験入力をそれ以前に送ると、後から待受が復旧しても受信できません。
+            if (ready)
+            {
+                ready = await ListenerReadyAsync(health, token).ConfigureAwait(false);
+            }
             consecutive = ready ? consecutive + 1
                                 : 0;
             await Task.Delay(350, token).ConfigureAwait(false);
             return consecutive == 3;
         }, TimeSpan.FromSeconds(150), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>古い実体の通知や終了済みセッションを除き、選出と実際の待受を全員に照会します。</summary>
+    /// <returns>全 Core が現在の参加者と担当を認識し、入力ポートが一つだけ開いていることの確認です。</returns>
+    private async Task<bool> ListenerReadyAsync(List<JsonElement> health, CancellationToken cancellationToken)
+    {
+        Guid[] instances = health.Select(item => item.GetProperty("instanceId").GetGuid()).Order().ToArray();
+        List<SourceExecutionInfo> listening = [];
+        HashSet<string> owners = new(StringComparer.Ordinal);
+        foreach (CorePeer peer in Peers)
+        {
+            JsonElement status;
+            try
+            {
+                status = await peer.GetAsync<JsonElement>("status", cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException error)
+            {
+                observations.Add(new { phase = "listener", milliseconds = elapsed.Elapsed.TotalMilliseconds, peer.DirectoryPath, problem = error.Message });
+                return false;
+            }
+            PeerInfo[] members = status.GetProperty("peers").Deserialize<PeerInfo[]>(ContractJson.Options)!;
+            SourceExecutionInfo[] active = status.GetProperty("sources").Deserialize<SourceExecutionInfo[]>(ContractJson.Options)!.Where(source =>
+                source.WorkflowId is "chaos-source" && source.NodeId is "receive" && source.Status.State == ESourceState.Listening).ToArray();
+            string? owner = status.GetProperty("coordinator").GetString();
+            JsonElement problems = status.GetProperty("automaticSourceProblems");
+            observations.Add(new { phase = "listener", milliseconds = elapsed.Elapsed.TotalMilliseconds, peer = status.GetProperty("peerId"),
+                instance = status.GetProperty("instanceId"), owner, active, problems });
+
+            if (owner is null || !instances.SequenceEqual(members.Where(member => member.Status == EPeerStatus.Ready).Select(member => member.InstanceId).Order()))
+            {
+                return false;
+            }
+            owners.Add(owner);
+            listening.AddRange(active);
+        }
+        Assert.InRange(listening.Count, 0, 1);
+        return owners.Count == 1 && listening.Count == 1;
     }
 
     /// <summary>表示だけでなく、7DBの共有版・予約・競合集合を確認します。</summary>
