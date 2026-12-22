@@ -41,7 +41,7 @@ public sealed class DetachedSubmissionTests
             await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
             await cluster.StartAsync();
             await second.StartAsync();
-            await ManualSafetyFixture.WaitAsync(() => cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+            await ManualSafetyFixture.WaitForPairAsync(cluster, second);
             NodeStateStore states = new(repository, "a");
             using StateReplication replication = new(cluster, repository, states);
             using StateReplication secondReplication = new(second, secondRepository, new(secondRepository, "b"));
@@ -49,10 +49,11 @@ public sealed class DetachedSubmissionTests
             StateWriteResult initial = await states.CompareExchangeAsync(scope, "key", null, NodeValue.FromObject(1));
             Assert.True(initial.Applied);
             await cluster.DetachAsync();
+            await ManualSafetyFixture.WaitForPairAsync(cluster, second, EPeerStatus.Detached);
             StateWriteResult local = await states.CompareExchangeAsync(scope, "key", initial.Current!.Version, NodeValue.FromObject(2));
             Assert.True(local.Applied);
             await cluster.RejoinAsync();
-            await ManualSafetyFixture.WaitAsync(() => cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+            await ManualSafetyFixture.WaitForPairAsync(cluster, second);
             if (interrupted)
             {
                 repository.AfterSubmission = _ => throw new OperationCanceledException("Interrupted after persisting intent.");
@@ -63,8 +64,9 @@ public sealed class DetachedSubmissionTests
                 repository.AfterSubmission = token => cluster.DetachAsync(token);
                 await states.ReconcileDetachedAsync();
                 Assert.True(cluster.IsDetached);
+                await ManualSafetyFixture.WaitForPairAsync(cluster, second, EPeerStatus.Detached);
                 await cluster.RejoinAsync();
-                await ManualSafetyFixture.WaitAsync(() => cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+                await ManualSafetyFixture.WaitForPairAsync(cluster, second);
             }
             await states.ReconcileDetachedAsync();
             await states.ReconcileDetachedAsync();
