@@ -116,6 +116,73 @@ public sealed class SourceAssignmentMembershipTests
         Assert.Equal("source.assignmentMembership", Assert.Single(a.Sources.AutomaticSourceProblems).ReasonCode);
     }
 
+    /// <summary>参加者一覧の取得後と準備受理後に C を入れ替え、遅着した旧実体には担当を戻しません。</summary>
+    /// <returns>担当保存の有無、確認対象、再有効化した待受の保留を照合します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ThirdPeerReplacementCannotActivateAnEarlierSelectionAsync(bool prepared)
+    {
+        using MediaTestFiles files = new();
+        int port = LargeSynchronizationTests.Port();
+        CommitObserver store = new();
+        ListenerPeer a = new(files.Root, "a", port, 100, store);
+        ListenerPeer b = new(files.Root, "b", port, 90);
+        ListenerPeer old = new(files.Root, "c", port, 80);
+        ListenerPeer current = new(files.Root, "c", port, 110);
+        await using ConfiguredAsyncDisposable first = a.ConfigureAwait(true);
+        await using ConfiguredAsyncDisposable second = b.ConfigureAwait(true);
+        await using ConfiguredAsyncDisposable previous = old.ConfigureAwait(true);
+        await using ConfiguredAsyncDisposable replacement = current.ConfigureAwait(true);
+        await b.ApplyAsync(true, includeThird: true);
+        await b.RefreshAsync();
+        Assert.Single(b.Listening);
+        await b.ApplyAsync(false, includeThird: true);
+        await b.WaitForStopAsync();
+        a.Observe(b, "a", EPeerStatus.Detached);
+        a.Observe(old, "a", EPeerStatus.Detached);
+        await a.ApplyAsync(true, includeThird: true);
+        int changes = 0;
+        void Replace()
+        {
+            changes++;
+            a.Observe(current, "c");
+            b.Observe(current, "c");
+            Assert.False(a.TryObserve(old, "a", EPeerStatus.Ready, 2));
+        }
+        if (prepared)
+        {
+            store.BeforeCommit = Replace;
+        }
+        else
+        {
+            a.DuringObservation = Replace;
+        }
+        await a.RefreshAsync();
+        Assert.Equal(1, changes);
+        Assert.Equal("c", a.Cluster.CoordinatorId);
+        Assert.Equal(current.Cluster.LocalInstanceId, Assert.Single(a.Cluster.GetPeers(), peer => peer.PeerId is "c").InstanceId);
+        Assert.Empty(a.Listening);
+        Assert.Null(a.Assignments.Read(Workflow, Timer));
+        if (prepared)
+        {
+            SourcePcAssignment saved = await a.StoredAsync();
+            Assert.Equal(a.Cluster.LocalInstanceId, Assert.Single(saved.ConfirmedPeers).InstanceId);
+            Assert.Equal(a.Cluster.LocalInstanceId, Assert.Single(saved.Targets).InstanceId);
+            Assert.Equal(EOutcome.Succeeded, (await store.ReadReceiptAsync(saved.OperationId))?.Outcome);
+            Assert.Null(await current.Store.ReadReceiptAsync(saved.OperationId));
+        }
+        else
+        {
+            Assert.Null(await store.ReadAsync(Scope, Timer));
+        }
+        await b.ApplyAsync(true, includeThird: true);
+        await b.RefreshAsync();
+        Assert.Null(b.Assignments.Read(Workflow, Timer));
+        Assert.Empty(b.Listening);
+        Assert.Equal("source.assignmentMembership", Assert.Single(b.Sources.AutomaticSourceProblems).ReasonCode);
+    }
+
     /// <summary>担当権を失い、同じ実体が再選出されても、前の世代で始めた選択は使いません。</summary>
     /// <returns>次の巡回でのみ、新しい世代の担当を保存できることを確認します。</returns>
     [Fact]
@@ -373,15 +440,21 @@ public sealed class SourceAssignmentMembershipTests
     {
         private readonly RepositoryDocument document = new();
 
+        internal Action? BeforeCommit
+        {
+            get; set;
+        }
+
         internal Action? AfterCommit
         {
             get; set;
         }
 
-        /// <summary>保存規則は変更せず、確定後にだけ通知を受け付けます。</summary>
+        /// <summary>予約の確定直前または確定後に通知を受け付け、元の保存規則は維持します。</summary>
         /// <returns>元操作の確定結果です。</returns>
         public override async ValueTask<DurableReceipt> CommitAsync(Guid operationId, CancellationToken cancellationToken = default)
         {
+            BeforeCommit?.Invoke();
             DurableReceipt result = await base.CommitAsync(operationId, cancellationToken).ConfigureAwait(false);
             AfterCommit?.Invoke();
             return result;
@@ -450,17 +523,26 @@ public sealed class SourceAssignmentMembershipTests
 
         /// <summary>他方の実体と Coordinator の通知を反映します。</summary>
         internal void Observe(ListenerPeer other, string owner, EPeerStatus status = EPeerStatus.Ready, long sequence = 1)
+            => Assert.True(TryObserve(other, owner, status, sequence));
+
+        /// <summary>再起動前の通知が遅れて届いた場合は、受理されなかったことも検査します。</summary>
+        /// <returns>参加情報を更新したかどうかです。</returns>
+        internal bool TryObserve(ListenerPeer other, string owner, EPeerStatus status, long sequence)
         {
             PeerInfo peer = other.Cluster.GetPeers().Single(item => item.InstanceId == other.Cluster.LocalInstanceId);
-            Assert.True(membership.Observe(new(peer with { Status = status }, "different", owner, null, sequence), peer.Address));
+            return membership.Observe(new(peer with { Status = status }, "different", owner, null, sequence), peer.Address);
         }
 
         /// <summary>試験中に発火しないタイマーを使い、自動待ち受けの有効状態を切り替えます。</summary>
         /// <returns>ワークフローの反映完了です。</returns>
-        internal Task ApplyAsync(bool enabled, bool onlyB = false, EPcExecutionMode mode = EPcExecutionMode.One)
+        internal Task ApplyAsync(bool enabled, bool onlyB = false, EPcExecutionMode mode = EPcExecutionMode.One, bool includeThird = false)
         {
             JsonElement settings = onlyB ? NodeSettings.Schema("""{"mode":"selected","hostIds":["host-b"]}""")
                                          : NodeSettings.Schema("""{"mode":"selected","hostIds":["host-a","host-b"]}""");
+            if (includeThird)
+            {
+                settings = NodeSettings.Schema("""{"mode":"selected","hostIds":["host-a","host-b","host-c"]}""");
+            }
             WorkflowDefinition definition = new(Workflow, "Timer", [
                 new("pc", PcSelectionPorts.SelectNode, settings),
                 new(Timer, "scheduling.timer", NodeSettings.Schema("""{"mode":"once","at":"2099-01-01T00:00:00Z"}"""), StartOnLoad: true, PcExecution: mode),

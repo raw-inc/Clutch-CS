@@ -21,6 +21,8 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Persistence;
 /// <summary>準備後の分岐を双方に残し、明示解消後に保存済みの元操作を照合します。</summary>
 public sealed class RoutedCommitRecoveryTests
 {
+    private static readonly int[] maintenanceDays = [0, 9, 32];
+
     /// <summary>実行担当、設定、共有状態、スケジュール、定義、ファイル予約で同じ手順を試します。</summary>
     /// <returns>保存媒体と対象の共有範囲です。</returns>
     public static IEnumerable<object[]> Cases()
@@ -257,6 +259,78 @@ public sealed class RoutedCommitRecoveryTests
         await VerifyAsync(target, pending, success, later);
     }
 
+    /// <summary>未確認操作の子が競合候補になり、その履歴を整理してから孫の版で解消する順序を比較します。</summary>
+    /// <returns>元操作を適用し直さず、後続版から成功を照合できることの確認です。</returns>
+    [Theory]
+    [InlineData(EStorageBackend.Sqlite, 0)]
+    [InlineData(EStorageBackend.Sqlite, 9)]
+    [InlineData(EStorageBackend.Sqlite, 32)]
+    [InlineData(EStorageBackend.Json, 0)]
+    [InlineData(EStorageBackend.Json, 9)]
+    [InlineData(EStorageBackend.Json, 32)]
+    public async Task SettlementCanProveAnAncestorAcrossIntermediateHistoryRetirementAsync(EStorageBackend backend, int days)
+    {
+        using MediaTestFiles files = new();
+        const string scope = "state:cluster";
+        PersistenceOptions options = new(backend);
+        (IDurableRepository source, IDurableRepository target, DurableReceipt success, DurableReceipt pending) =
+            await DivergeAsync(files.Root, options, scope, hold: true);
+        DurableEntry original = Assert.Single(success.Entries);
+        DurableEntry child = Assert.Single((await source.ApplyBatchAsync(Guid.NewGuid(), [new(scope, original.Key, original.Version, NodeValue.FromObject(77))])).Entries);
+        Assert.False(await target.ImportAsync(await source.ExportAsync()));
+        string[] versions = (await target.GetConflictsAsync(scope)).Select(item => item.Version).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(2, versions.Length);
+        Assert.Contains(child.Version, versions);
+        Assert.DoesNotContain(original.Version, versions);
+
+        // 必要な中間版を残す実装でも、無関係な確定結果まで残し続けていないことを検証します。
+        Guid finished = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await target.ApplyBatchAsync(finished, [new(scope, "completed", null, NodeValue.FromObject(3))])).Outcome);
+        using (HistoryArchiveService archive = new(target))
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            foreach (int age in maintenanceDays.Where(value => value <= days))
+            {
+                for (int pass = 0; pass < 10; pass++)
+                {
+                    await archive.MaintainAsync(new(), new(7, 30), now.AddDays(age));
+                }
+                if (age == 9)
+                {
+                    Assert.True(0 < (await archive.ReadStatusAsync()).ArchivedRecords);
+                }
+            }
+        }
+        target = await OpenAsync(files.Root, "target", options);
+        Assert.Equal(versions, (await target.GetConflictsAsync(scope)).Select(item => item.Version).Order(StringComparer.Ordinal));
+        DurableReceipt? next = await target.ReadReceiptAsync(Guid.Parse(child.Version));
+        Assert.NotNull(next);
+        DurableReceipt finishedReceipt = Assert.IsType<DurableReceipt>(await target.ReadReceiptAsync(finished));
+        if (days == 32)
+        {
+            Assert.Equal("Persistence.HistoryExpired", finishedReceipt.Reason);
+        }
+        else
+        {
+            Assert.Equal(EOutcome.Succeeded, finishedReceipt.Outcome);
+            Assert.Equal(EOutcome.Succeeded, next.Outcome);
+        }
+        if (next.Outcome == EOutcome.Succeeded)
+        {
+            Assert.Equal(ContractJson.Hash(child), ContractJson.Hash(Assert.Single(next.Entries)));
+        }
+        else
+        {
+            Assert.Equal("Persistence.HistoryExpired", next.Reason);
+        }
+        Assert.Equal(ContractJson.Hash(pending), ContractJson.Hash(await target.CommitAsync(success.OperationId)));
+        DurableReceipt resolution = await target.ResolveConflictAsync(Guid.NewGuid(), scope, original.Key, versions, child.Value);
+        Assert.Equal(EOutcome.Succeeded, resolution.Outcome);
+        Assert.Equal(versions, Assert.Single(resolution.Entries).MergedVersions!.Order(StringComparer.Ordinal));
+        Assert.Equal(EOutcome.Succeeded, (await ReplicationConfirmation.ReadStoredAsync(target, success.OperationId))?.Outcome);
+        await VerifyAsync(target, pending, success, Assert.Single(resolution.Entries));
+    }
+
     /// <summary>保存先の記録がない既存 DB では、背景取得も含めて元操作の所有先を推測しません。</summary>
     /// <returns>現在値だけが一致しても、元の結果と保留が残ることを確認します。</returns>
     [Fact]
@@ -369,7 +443,7 @@ public sealed class RoutedCommitRecoveryTests
 
     /// <summary>実際の保存先を分離し、準備と確定の間に別の現在版を受信します。</summary>
     /// <returns>同じ変更を確定した複製元と、競合を保持した参加者です。</returns>
-    private static async Task<(IDurableRepository Source, IDurableRepository Target, DurableReceipt Success, DurableReceipt Pending)> DivergeAsync(string root, PersistenceOptions options, string scope, bool multiple = false)
+    private static async Task<(IDurableRepository Source, IDurableRepository Target, DurableReceipt Success, DurableReceipt Pending)> DivergeAsync(string root, PersistenceOptions options, string scope, bool multiple = false, bool hold = false)
     {
         IDurableRepository competing = await OpenAsync(root, "competing", options).ConfigureAwait(false);
         IDurableRepository source = await OpenAsync(root, "source", options).ConfigureAwait(false);
@@ -377,7 +451,7 @@ public sealed class RoutedCommitRecoveryTests
         Assert.Equal(EOutcome.Succeeded, (await competing.ApplyBatchAsync(Guid.NewGuid(), [new(scope, "item", null, NodeValue.FromObject(-1))]).ConfigureAwait(false)).Outcome);
         DurableEntry parent = Assert.Single((await source.ApplyBatchAsync(Guid.NewGuid(), [new(scope, "item", null, NodeValue.FromObject(0))]).ConfigureAwait(false)).Entries);
         Assert.True(await target.ImportAsync(await source.ExportAsync().ConfigureAwait(false)).ConfigureAwait(false));
-        List<DurableMutation> mutations = [new(scope, "item", parent.Version, NodeValue.FromObject(1))];
+        List<DurableMutation> mutations = [new(scope, "item", parent.Version, NodeValue.FromObject(1)) { AwaitAcknowledgement = hold }];
         if (multiple)
         {
             mutations.Add(new(scope, "other", null, NodeValue.FromObject(2)));
