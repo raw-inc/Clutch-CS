@@ -40,4 +40,11 @@ public sealed record WorkflowDefinition(
     {
         get; init;
     }
+
+    /// <summary>再合流後に担当を確認し直す間、受信中の自動入力も保留します。分断中の独立運転には影響しません。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WaitForListenerAssignmentOnRejoin
+    {
+        get; init;
+    }
 }

@@ -180,14 +180,18 @@ public sealed class ClusterConflictService : IDisposable
     /// <summary>独立ノードは許し、競合へ依存する新しい実行だけを拒否します。</summary>
     /// <returns>利用不能理由、確認済み独立ならnullです。</returns>
     public string? GetExecutionProblem(string workflowId, NodeDefinition node)
-    {
-        if (!Volatile.Read(ref loaded))
-        {
-            return "Conflict.StateUnconfirmed";
-        }
-        IReadOnlyList<StateConflict> conflicts = ExecutionConflicts(workflowId);
-        return ConflictInspection.GetExecutionProblem(conflicts, workflowId, node, registry);
-    }
+        => GetProblem(workflowId, node, false);
+
+    /// <summary>担当の競合と同時に起きた設定やスケジュールの競合も確認します。</summary>
+    /// <returns>引き継ぎ中も受信を止める理由です。</returns>
+    public string? GetHandoffProblem(string workflowId, NodeDefinition node)
+        => GetProblem(workflowId, node, true);
+
+    /// <summary>未確認の競合は新規開始と受信継続の両方を制限します。</summary>
+    /// <returns>現在の入力に影響する競合の理由です。</returns>
+    private string? GetProblem(string workflowId, NodeDefinition node, bool continuing)
+        => Volatile.Read(ref loaded) ? ConflictInspectionDependencies.GetProblem(ExecutionConflicts(workflowId), workflowId, node, registry, continuing)
+                                     : "Conflict.StateUnconfirmed";
 
     /// <summary>保存候補だけの分岐は、確認済み旧有効版の実行を停止させません。</summary>
     /// <returns>新規実行が依存する内容だけです。</returns>

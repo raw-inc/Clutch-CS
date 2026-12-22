@@ -13,6 +13,26 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
 /// <summary>YAMLへの書き出しと再読み込みで、ワークフローの内容が変わらないことを検証します。</summary>
 public sealed class WorkflowYamlExportTests
 {
+    /// <summary>既定値は既存の定義に項目を追加せず、明示した方針は JSON と YAML の両方に残します。</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejoinPolicyRoundTripsWithoutChangingLegacyDefinitions(bool wait)
+    {
+        WorkflowDefinition original = new("show", "Show", [], []);
+        WorkflowDefinition definition = original with { WaitForListenerAssignmentOnRejoin = wait };
+        JsonElement json = JsonSerializer.SerializeToElement(definition, ContractJson.Options);
+        Assert.Equal(wait, json.TryGetProperty("waitForListenerAssignmentOnRejoin", out _));
+        Assert.Equal(wait, json.Deserialize<WorkflowDefinition>(ContractJson.Options)!.WaitForListenerAssignmentOnRejoin);
+        WorkflowDefinition restored = WorkflowYamlReader.Read(WorkflowYamlWriter.Write(definition));
+        Assert.Equal(wait, restored.WaitForListenerAssignmentOnRejoin);
+        Assert.Equal(ContractJson.Hash(definition), ContractJson.Hash(restored));
+        if (!wait)
+        {
+            Assert.Equal(ContractJson.Hash(original), ContractJson.Hash(restored));
+        }
+    }
+
     /// <summary>負号や数字で始まる数値は表記を保ち、引用した値と数値でない文字列を区別します。</summary>
     [Theory]
     [InlineData("-0.2500")]

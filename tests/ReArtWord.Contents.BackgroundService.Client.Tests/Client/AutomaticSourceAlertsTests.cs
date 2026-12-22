@@ -68,6 +68,20 @@ public sealed class AutomaticSourceAlertsTests
         Assert.Contains("source.assignmentMembership", html, StringComparison.Ordinal);
     }
 
+    /// <summary>担当の再確認中に受信を続けている入力を、未受信と表示しません。</summary>
+    /// <returns>停止と重複の可能性を区別できる日英の表示です。</returns>
+    [Theory]
+    [InlineData("ja", "受信を続けています", "待ち受け未確認")]
+    [InlineData("en", "Still listening", "Listening not confirmed")]
+    public async Task DistinguishesOverlapFromMissingListenerAsync(string language, string message, string missing)
+    {
+        JsonObject status = Status("a", Guid.NewGuid(), []);
+        status["automaticSourceProblems"] = JsonSerializer.SerializeToNode(new[] { new { workflowId = "show", nodeId = "input", reasonCode = "source.handoffListening" } });
+        string html = await RenderAsync(ManagementApi.ReadResponse<ServiceStatus>(JsonSerializer.SerializeToElement(status))!, language);
+        Assert.Contains(message, html, StringComparison.Ordinal);
+        Assert.DoesNotContain(missing, html, StringComparison.Ordinal);
+    }
+
     /// <summary>複数 Peer から同じ問題が届いたときも、正常終了の履歴で打ち消さず、回復後に解除します。</summary>
     /// <returns>Dashboard のキャッシュを経由して該当するクラスタ・ノードだけに反映した結果です。</returns>
     [Fact]

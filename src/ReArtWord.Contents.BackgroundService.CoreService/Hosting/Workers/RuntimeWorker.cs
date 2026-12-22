@@ -95,6 +95,7 @@ internal sealed class RuntimeWorker : Microsoft.Extensions.Hosting.BackgroundSer
         using CancellationTokenSource workers = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         Task resources = runtime.Resources.RunAsync(workers.Token);
         Task selections = resourceSelections.RunAsync(workers.Token);
+        Task handoffs = sourcePcs.RunHandoffsAsync(workers.Token);
         Task updates = runtime.Updater?.Stream.RunAsync(workers.Token) ?? Task.CompletedTask;
         Task schedules = runtime.Updater?.Scheduler.RunAsync(workers.Token) ?? Task.CompletedTask;
         Task events = eventExchange.RunAsync(workers.Token);
@@ -118,7 +119,7 @@ internal sealed class RuntimeWorker : Microsoft.Extensions.Hosting.BackgroundSer
             await workers.CancelAsync().ConfigureAwait(false);
             try
             {
-                await Task.WhenAll(resources, selections, updates, schedules, events, network, history, applications, applicationGroups).ConfigureAwait(false);
+                await Task.WhenAll(resources, selections, handoffs, updates, schedules, events, network, history, applications, applicationGroups).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (workers.IsCancellationRequested)
             {

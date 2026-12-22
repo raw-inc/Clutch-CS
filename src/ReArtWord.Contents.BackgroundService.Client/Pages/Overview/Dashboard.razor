@@ -25,7 +25,7 @@
         }
         @if(view != MatchExecutionProcesses && ListenerProblems.Count > 0)
         {
-            <button class="badge warn" @onclick="()=>ChangeSection(MatchExecutionProcesses)"><UiIcon Name="warning" />@Ui.Format("Pending listeners: {0}", ListenerProblems.Count)</button>
+            <button class="badge warn" @onclick="()=>ChangeSection(MatchExecutionProcesses)"><UiIcon Name="warning" />@ListenerAlertLabel</button>
         }
         <div class="toolbar"><button class="quiet" @onclick="RefreshAsync"><UiIcon Name="refresh" /><span class="control-label">@Ui["Refresh"]</span></button><button @onclick="()=>membershipOpen=true" disabled="@(!HasSelection)"><UiIcon Name="user" /><span class="control-label">@Ui["Peer membership"]</span></button></div></div>
     @if(fleetUpdates is not null){<FleetUpdateBanner Updates="@fleetUpdates.Activities" OwnedOperations="@(fleetUpdates.Updates.Select(update=>update.OperationId).ToArray())" StaleOperations="@fleetUpdates.StaleOperations" Unavailable="@fleetUpdates.Unavailable" ShowDetails='()=>{settingsTopic=UpdateTopic;ChangeSection("Settings & maintenance");return Task.CompletedTask;}' />}
@@ -40,7 +40,7 @@
                     <UiIcon Name="@item.Icon" /><span class="control-label">@Ui[item.Name]</span>
                     @if (item.Name == MatchExecutionProcesses && ListenerProblems.Count > 0)
                     {
-                        <span class="badge warn" title='@Ui.Format("Pending listeners: {0}", ListenerProblems.Count)'>@ListenerProblems.Count</span>
+                        <span class="badge warn" title='@ListenerAlertLabel'>@ListenerProblems.Count</span>
                     }
                     @if(item.Name=="Resolve conflicts" && conflictCount>0 && conflictTarget==Connection.Current?.InstanceId)
                     {

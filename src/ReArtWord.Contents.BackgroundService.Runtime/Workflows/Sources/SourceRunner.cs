@@ -32,7 +32,7 @@ internal sealed class SourceRunner
     private readonly WorkflowTargetPlanner targets;
     private readonly Func<ITracePolicyProvider?> tracePolicyProvider;
     private readonly Func<INodeTrace?> trace;
-    private readonly Func<string, NodeDefinition, NodeDescriptor, string?> admission;
+    private readonly AutomaticSourceHandoff handoff;
 
     /// <summary>実際に確認した待受状態の通知先。</summary>
     internal IWorkflowEvents? Events
@@ -55,7 +55,7 @@ internal sealed class SourceRunner
     /// <summary>所有者の設定参照と、独立した下流受付を指定します。</summary>
     internal SourceRunner(IPeerDirectory peers, TimeProvider clock, TimeZoneInfo timeZone,
         Func<string, CompiledWorkflow?> getEffective, Func<Guid, NodeEmission, CancellationToken, ValueTask> emit, SourceSelection selection,
-        Func<ITracePolicyProvider?> tracePolicyProvider, Func<INodeTrace?> trace, Func<string, NodeDefinition, NodeDescriptor, string?> admission, IWorkflowLog? log, WorkflowTargetPlanner targets, CancellationToken stoppingToken)
+        Func<ITracePolicyProvider?> tracePolicyProvider, Func<INodeTrace?> trace, AutomaticSourceHandoff handoff, IWorkflowLog? log, WorkflowTargetPlanner targets, CancellationToken stoppingToken)
     {
         this.peers = peers;
         this.clock = clock;
@@ -68,7 +68,7 @@ internal sealed class SourceRunner
         this.targets = targets;
         this.tracePolicyProvider = tracePolicyProvider;
         this.trace = trace;
-        this.admission = admission;
+        this.handoff = handoff;
     }
 
     /// <summary>元要求とローカル選択版のどちらの未解消項目も開始前に確認します。</summary>
@@ -77,7 +77,7 @@ internal sealed class SourceRunner
     {
         return OperationalDependencyPolicy.GetProblem(request.Operational, request.Node, source.Descriptor, source is IFileFootprintNode)
             ?? OperationalDependencyPolicy.GetProblem(operational, request.Node, source.Descriptor, source is IFileFootprintNode)
-            ?? admission(request.WorkflowId, request.Node, source.Descriptor);
+            ?? handoff.AdmissionProblem(request.WorkflowId, request.Node, source.Descriptor, false);
     }
 
     /// <summary>開始受付の同じ変更境界で、現在の定義・運用版・実行先を再確認します。</summary>
@@ -261,8 +261,9 @@ internal sealed class SourceRunner
         }
         NodeDescriptor descriptor = source.Descriptor;
         ClusterOperationalSnapshot? operational = selection.Capture(session.Request.Operational);
+        bool continuing = handoff.Continuing(session, plan, node);
         string? problem = OperationalDependencyPolicy.GetProblem(operational, node, descriptor, source is IFileFootprintNode)
-            ?? admission(session.Request.WorkflowId, node, descriptor);
+            ?? handoff.AdmissionProblem(session.Request.WorkflowId, node, descriptor, continuing);
         if (problem is not null)
         {
             captured.Rejection = NodeResult.Failure("source.operationDenied", problem, EOutcome.NotExecuted);
@@ -271,7 +272,7 @@ internal sealed class SourceRunner
             session.Stop.Cancel();
             throw new OperationCanceledException("Sourceの次入力は現在の許可条件を満たしません。", session.Stop.Token);
         }
-        bool selected = selection.Contains(node, descriptor, operational, peers.GetPeers().FirstOrDefault(peer => peer.InstanceId == peers.LocalInstanceId), session.Request.WorkflowId);
+        bool selected = selection.Contains(node, descriptor, operational, peers.GetPeers().FirstOrDefault(peer => peer.InstanceId == peers.LocalInstanceId), session.Request.WorkflowId, continuing);
         if (session.Stop.IsCancellationRequested || !selected)
         {
             captured.Ended = true;

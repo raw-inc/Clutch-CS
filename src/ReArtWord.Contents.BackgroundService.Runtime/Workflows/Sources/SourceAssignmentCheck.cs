@@ -9,4 +9,11 @@ namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.Sources;
 /// <param name="Node">PC 選択を使う待ち受けノード。</param>
 /// <param name="Assignment">確認済みの担当。確認できなければ null。</param>
 /// <param name="ReasonCode">未確定の理由。担当が再起動前の Peer を指す場合も含みます。</param>
-public readonly record struct SourceAssignmentCheck(CompiledWorkflow Plan, NodeDefinition Node, SourcePcAssignment? Assignment, string? ReasonCode);
+public readonly record struct SourceAssignmentCheck(CompiledWorkflow Plan, NodeDefinition Node, SourcePcAssignment? Assignment, string? ReasonCode)
+{
+    /// <summary>担当の確定とは別に、この Peer で引き継ぎを待っている稼働中の待ち受けです。</summary>
+    public Guid? ContinuingSessionId
+    {
+        get; init;
+    }
+}
