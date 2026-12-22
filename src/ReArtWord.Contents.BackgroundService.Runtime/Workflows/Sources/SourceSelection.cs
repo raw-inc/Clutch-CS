@@ -62,7 +62,8 @@ internal sealed class SourceSelection(IPeerDirectory peers, Func<IClusterOperati
         if (workflowId is not null && workflow(workflowId)?.PcSelections?.ContainsKey(node.Id) == true)
         {
             TargetResolution? assigned = planner.SourceTargets?.Invoke(workflowId, node.Id);
-            return assigned?.Error is null && assigned?.Peers.Any(peer => peer.InstanceId == local.InstanceId) == true;
+            return assigned?.Error is null && assigned?.Peers.Any(peer => peer.InstanceId == local.InstanceId
+                && string.Equals(peer.PeerId, local.PeerId, StringComparison.Ordinal) && string.Equals(peer.HostId, local.HostId, StringComparison.Ordinal)) == true;
         }
         if (node.Target is { Scope: EExecutionScope.All, Groups: not null } target)
         {
