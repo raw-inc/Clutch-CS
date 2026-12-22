@@ -13,7 +13,12 @@ internal static class RepositoryCheckpointRequest
     internal static void Set(RepositoryDocument document, bool required)
     {
         NodeValue value = NodeValue.FromObject(required);
-        document.Entries[DurableRepository.GetAddress(RepositoryHistoryGuard.Scope, Key)] = new(RepositoryHistoryGuard.Scope, Key, ContractJson.Hash(value), value);
+
+        // 作成中に別の取込みがあっても、要求値は true のままです。取込みごとに版を変え、
+        // 古い読取り時点の基準点で後から届いた要求まで解除しないようにします。
+        string version = required ? Guid.NewGuid().ToString("N")
+                                  : ContractJson.Hash(value);
+        document.Entries[DurableRepository.GetAddress(RepositoryHistoryGuard.Scope, Key)] = new(RepositoryHistoryGuard.Scope, Key, version, value);
     }
 
     /// <summary>直近の取込みで基準点が必要になったか確認します。</summary>

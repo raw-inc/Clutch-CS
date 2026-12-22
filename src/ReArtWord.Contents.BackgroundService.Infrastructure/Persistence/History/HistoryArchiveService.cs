@@ -65,21 +65,24 @@ public sealed class HistoryArchiveService : IDisposable
                 Volatile.Write(ref problem, null);
                 return jsonRemoved;
             }
-            await AccessAsync(() => SqliteHistoryCheckpoints.Capture(sqlite.HistoryPath, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (!await CaptureCheckpointAsync(sqlite.HistoryPath, retention, now, cancellationToken).ConfigureAwait(false))
+            {
+                // 作成中に取込みが進んだ場合、次の巡回で新しい基準点を確認してから履歴を整理します。
+                return jsonRemoved;
+            }
             HistoryRow[] rows = await AccessAsync(() => SqliteHistoryArchive.PrepareRetained(sqlite.HistoryPath, options, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
             if (rows.Length != 0)
             {
-                (byte[] data, int length, string hash) = await Task.Run(() => HistoryBlockCodec.Encode(rows), cancellationToken).ConfigureAwait(false);
-                int moved = await AccessAsync(() => SqliteHistoryArchive.CommitRetained(sqlite.HistoryPath, rows, data, length, hash, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+                int moved = await ArchiveRowsAsync(sqlite.HistoryPath, rows, now, true, cancellationToken).ConfigureAwait(false);
                 reclaimPending |= moved != 0;
             }
             int removed = await AccessAsync(() => SqliteHistoryRetirement.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
             removed += await AccessAsync(() => SqliteHistoryHotDeletion.DeleteOne(sqlite.HistoryPath, retention, now, routed?.FileTransactionStore as JsonFileRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
-            await AccessAsync(() =>
+            string? raw = await AccessAsync(() => SqliteHistoryCheckpoints.Retain(sqlite.HistoryPath, retention, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (raw is not null && SqliteHistoryCheckpoints.Compress(sqlite.HistoryPath, raw, cancellationToken) is { } compressed)
             {
-                SqliteHistoryCheckpoints.Maintain(sqlite.HistoryPath, retention, now);
-                return true;
-            }, cancellationToken).ConfigureAwait(false);
+                await AccessAsync(() => SqliteHistoryCheckpoints.StoreCompressed(sqlite.HistoryPath, compressed, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
             reclaimPending |= removed != 0;
             await ReclaimAsync(cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref problem, null);
@@ -89,6 +92,21 @@ public sealed class HistoryArchiveService : IDisposable
         {
             working.Release();
         }
+    }
+
+    /// <summary>取込み途中の状態を読まず、かつ基準点の準備中も実行結果を保存できるようにします。</summary>
+    /// <returns>基準点の作成が不要か、読取り時の要求を確定できた場合に true を返します。</returns>
+    private async Task<bool> CaptureCheckpointAsync(string path, DataRetentionSettings retention, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        // SqliteSession は開始時に保存形式を読み、SQLite の読取り時点を固定します。
+        // 保存先をまたぐ取込みとの排他はここまでで十分です。列挙やハッシュ計算まで
+        // 排他を続けると、完了した遠隔実行の記録も保存できず、受付枠を使い切ります。
+        SqliteHistoryCheckpoints.Prepared? prepared;
+        using (SqliteSession reader = await AccessAsync(() => new SqliteSession(path, write: false), cancellationToken).ConfigureAwait(false))
+        {
+            prepared = SqliteHistoryCheckpoints.Prepare(reader, retention, now, cancellationToken);
+        }
+        return prepared is null || await AccessAsync(() => SqliteHistoryCheckpoints.Publish(path, prepared, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>背景保守を保留した理由を保存本文や例外文字列を含めずに表示します。</summary>
@@ -125,8 +143,7 @@ public sealed class HistoryArchiveService : IDisposable
                 Volatile.Write(ref problem, null);
                 return 0;
             }
-            (byte[] data, int length, string hash) = await Task.Run(() => HistoryBlockCodec.Encode(rows), cancellationToken).ConfigureAwait(false);
-            int moved = await AccessAsync(() => SqliteHistoryArchive.Commit(sqlite.HistoryPath, rows, data, length, hash, now, cancellationToken), cancellationToken).ConfigureAwait(false);
+            int moved = await ArchiveRowsAsync(sqlite.HistoryPath, rows, now, false, cancellationToken).ConfigureAwait(false);
             reclaimPending |= moved != 0;
             await ReclaimAsync(cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref problem, null);
@@ -136,6 +153,14 @@ public sealed class HistoryArchiveService : IDisposable
         {
             working.Release();
         }
+    }
+
+    /// <summary>通常の履歴保守と単発の圧縮で、元の行を置き換える取引だけを排他の対象にします。</summary>
+    /// <returns>検証後も内容が一致し、予約や未確定の操作に使われていない行の移動件数です。</returns>
+    private async Task<int> ArchiveRowsAsync(string path, HistoryRow[] rows, DateTimeOffset now, bool retained, CancellationToken cancellationToken = default)
+    {
+        Func<int> commit = await Task.Run(() => SqliteHistoryArchive.PrepareCommit(path, rows, now, retained, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return await AccessAsync(commit, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>一回ごとの失敗を診断へ残し、次の周期にも所有された処理だけを試みます。</summary>

@@ -148,28 +148,46 @@ internal static class SqliteHistoryArchive
         }
     }
 
+    /// <summary>圧縮時だけでなく、元の行と比較するための展開時にも、遠隔実行の記録を待たせないようにします。</summary>
+    /// <returns>保存先の排他を取得した後に実行する、候補の再照合と移動の処理です。</returns>
+    internal static Func<int> PrepareCommit(string path, IReadOnlyList<HistoryRow> rows, DateTimeOffset now, bool retained, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        (byte[] data, int length, string hash) = HistoryBlockCodec.Encode(rows);
+        HistoryRow[] verified = Verify(rows, data, length, hash, cancellationToken);
+        return () => CommitCore(path, verified, data, length, hash, now, retained, cancellationToken);
+    }
+
     /// <summary>検証済みブロック・索引・通常行の除去を一取引にし、旧読取実装には形式不一致として停止させます。</summary>
     /// <returns>圧縮中も変わらず、移動を確定できた件数です。</returns>
     internal static int Commit(string path, IReadOnlyList<HistoryRow> rows, byte[] data, int length, string hash,
         DateTimeOffset now, CancellationToken cancellationToken = default)
-        => CommitCore(path, rows, data, length, hash, now, false, cancellationToken);
+        => CommitCore(path, Verify(rows, data, length, hash, cancellationToken), data, length, hash, now, false, cancellationToken);
 
     /// <summary>祖先と保持境界を先に記録してから共有履歴も圧縮へ移します。</summary>
     /// <returns>確認済みの移動件数です。</returns>
     internal static int CommitRetained(string path, IReadOnlyList<HistoryRow> rows, byte[] data, int length, string hash,
         DateTimeOffset now, CancellationToken cancellationToken = default)
-        => CommitCore(path, rows, data, length, hash, now, true, cancellationToken);
+        => CommitCore(path, Verify(rows, data, length, hash, cancellationToken), data, length, hash, now, true, cancellationToken);
 
-    /// <summary>圧縮計算中の変更を再照合し、同じ取引で索引と元行を切り替えます。</summary>
-    /// <returns>実際に確定した件数です。</returns>
-    private static int CommitCore(string path, IReadOnlyList<HistoryRow> rows, byte[] data, int length, string hash,
-        DateTimeOffset now, bool retained, CancellationToken cancellationToken = default){
+    /// <summary>保存する圧縮データから復元した行を、選別時の順序と内容に照らして確認します。</summary>
+    /// <returns>呼出側の配列とは独立した、検証済みの行です。</returns>
+    private static HistoryRow[] Verify(IReadOnlyList<HistoryRow> rows, byte[] data, int length, string hash, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         HistoryRow[] verified = HistoryBlockCodec.Decode(data, length, hash);
         if (!verified.SequenceEqual(rows))
         {
             throw new InvalidDataException("圧縮確認後の履歴内容が元の選別と一致しません。");
         }
+        return verified;
+    }
+
+    /// <summary>圧縮計算中の変更を再照合し、同じ取引で索引と元行を切り替えます。</summary>
+    /// <returns>実際に確定した件数です。</returns>
+    private static int CommitCore(string path, HistoryRow[] rows, byte[] data, int length, string hash,
+        DateTimeOffset now, bool retained, CancellationToken cancellationToken = default){
+        cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
         string id = Guid.NewGuid().ToString("N");
         using SqliteCommand command = session.HistoryCommand();
@@ -178,7 +196,7 @@ internal static class SqliteHistoryArchive
         command.Parameters.AddWithValue("$data", data);
         command.Parameters.AddWithValue("$length", length);
         command.Parameters.AddWithValue("$hash", hash);
-        command.Parameters.AddWithValue("$count", rows.Count);
+        command.Parameters.AddWithValue("$count", rows.Length);
         command.ExecuteNonQuery();
         command.CommandText = """
             INSERT INTO history_index(kind,key,scope,hash,block_id,ordinal,value_scopes,recorded_at)
