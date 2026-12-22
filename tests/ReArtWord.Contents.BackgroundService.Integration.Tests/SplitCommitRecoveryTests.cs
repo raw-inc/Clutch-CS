@@ -76,7 +76,9 @@ public sealed class SplitCommitRecoveryTests(ITestOutputHelper output)
         await operation.AssertUnconfirmedAsync().ConfigureAwait(true);
         await RejoinAsync(cluster, operation, evidenceFirst).ConfigureAwait(true);
         await operation.AssertUnconfirmedAsync().ConfigureAwait(true);
+        await operation.RecordAsync("rejoined").ConfigureAwait(true);
         await PreserveForkAsync(cluster, operation, retire).ConfigureAwait(true);
+        await operation.RecordAsync("maintained").ConfigureAwait(true);
         string version = await ResolveAsync(cluster, operation, required).ConfigureAwait(true);
         if (required)
         {
@@ -101,7 +103,7 @@ public sealed class SplitCommitRecoveryTests(ITestOutputHelper output)
         await FailoverState.CheckMaintenanceAsync(cluster).ConfigureAwait(true);
         await probe.SendAsync(await probe.OwnerAsync("b", "b").ConfigureAwait(true), "final", "b").ConfigureAwait(true);
         await probe.VerifyAsync().ConfigureAwait(true);
-        cluster.Trace(new { evidenceFirst, required, resources = cluster.Live.Select(cluster.Sample).ToArray() });
+        await operation.RecordAsync("settled").ConfigureAwait(true);
     }
 
     /// <summary>F を先に戻すときは、その分岐の転送前に E へ元の成功だけを渡す順序を作ります。</summary>
@@ -172,7 +174,16 @@ public sealed class SplitCommitRecoveryTests(ITestOutputHelper output)
         ConflictResolveRequest request = new(Guid.NewGuid(), fork.Id, fork.CandidateVersions, operation.Successor);
         ConflictResolveResult resolved = await cluster["a"].PostAsync<ConflictResolveResult>("conflicts.resolve", request).ConfigureAwait(false);
         Assert.Equal(EOutcome.Succeeded, resolved.Shared.Outcome);
-        await cluster.JoinAsync(waitingForConfirmation: required).ConfigureAwait(false);
+
+        // 現在の競合が消えても、元操作だけが未確認で残る場合があります。時間切れでも両者を区別します。
+        try
+        {
+            await cluster.JoinAsync(waitingForConfirmation: required).ConfigureAwait(false);
+        }
+        finally
+        {
+            await operation.RecordAsync("resolved").ConfigureAwait(false);
+        }
         DurableEntry current = (await cluster.Store("a").ReadAsync(SplitCommit.Scope, SplitCommit.Key).ConfigureAwait(false))!;
         Assert.Equal(fork.CandidateVersions.Order(StringComparer.Ordinal), current.MergedVersions!.Order(StringComparer.Ordinal));
         return current.Version;

@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
 using Xunit;
@@ -160,6 +161,26 @@ internal sealed class SplitCommit(FailoverCluster cluster, PeerInfo[] participan
             Assert.Equal(77, current.Value!.Json.GetInt32());
             Assert.NotEqual(Version, current.Version);
             cluster.Trace(new { peer.PeerId, current.Version, current.ParentVersion, confirmed = Version });
+        }
+    }
+
+    /// <summary>後続版の同期と元の操作の確認は別々に進むため、各段階で同じ操作を全員に照会します。</summary>
+    /// <returns>保存結果と実体別の累積 I/O、基準点数の記録です。</returns>
+    internal async Task RecordAsync(string phase)
+    {
+        foreach (string id in cluster.Live)
+        {
+            IDurableRepository store = cluster.Store(id);
+            using HistoryArchiveService history = new(store);
+            DurableReceipt? receipt = await store.ReadReceiptAsync(Operation).ConfigureAwait(false);
+            DurableEntry? current = await store.ReadAsync(Scope, Key).ConfigureAwait(false);
+            cluster.Trace(new
+            {
+                phase, id, instance = cluster.Instance(id), Operation, outcome = receipt?.Outcome, reason = receipt?.Reason,
+                version = current?.Version, parent = current?.ParentVersion, merged = current?.MergedVersions,
+                checkpoints = (await history.ReadCheckpointsAsync().ConfigureAwait(false)).Count,
+                resources = cluster.Sample(id),
+            });
         }
     }
 
