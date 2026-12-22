@@ -25,12 +25,12 @@
     "file": "Tomlyn.txt"
   },
   {
-    "url": "https://raw.githubusercontent.com/aaubry/YamlDotNet/748334a8fa7c227740018b284b71ad95cc6b7fc7/LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/YamlDotNet/YamlDotNet/96e95091cd4f554fe0e6b5adfdd78032aed87272/LICENSE.txt",
     "sha256": "DAEA8B7F1B2BAB48EA12AD50B0CE91634669D99D7DD0CB64AED8DFFEEEF69ED3",
     "file": "YamlDotNet.txt"
   },
   {
-    "url": "https://raw.githubusercontent.com/aaubry/YamlDotNet/748334a8fa7c227740018b284b71ad95cc6b7fc7/LICENSE-libyaml",
+    "url": "https://raw.githubusercontent.com/YamlDotNet/YamlDotNet/96e95091cd4f554fe0e6b5adfdd78032aed87272/LICENSE-libyaml",
     "sha256": "CB65F46DF0D9125BA60862117200EC6631FEF3A8169CD0B4513FFCAD4EF5CB9B",
     "file": "libyaml.txt"
   },

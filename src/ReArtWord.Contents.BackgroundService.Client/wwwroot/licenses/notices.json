@@ -1166,7 +1166,7 @@
   },
   {
     "name": "YamlDotNet",
-    "version": "18.1.0",
+    "version": "18.1.2",
     "license": "MIT",
     "authors": "Antoine Aubry",
     "project": "https://github.com/aaubry/YamlDotNet/wiki",
