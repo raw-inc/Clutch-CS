@@ -10,4 +10,12 @@ namespace ReArtWord.Contents.BackgroundService.Contracts.Cluster.Conflicts;
 /// <param name="ValuesHidden">秘密値等を公開していないか。</param>
 /// <param name="Resolvable">既存の型検証で明示解消できるか。</param>
 public sealed record StateConflict(string Id, string Scope, string Key, IReadOnlyList<StateConflictCandidate> Candidates,
-    IReadOnlyList<string> WorkflowIds, IReadOnlyList<string> OperationalFields, bool ValuesHidden, bool Resolvable);
+    IReadOnlyList<string> WorkflowIds, IReadOnlyList<string> OperationalFields, bool ValuesHidden, bool Resolvable)
+{
+    /// <summary>無効な入力の担当を自動解消できない理由です。ワークフローの起動を促す警告には含めません。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? AssignmentHold
+    {
+        get; init;
+    }
+}

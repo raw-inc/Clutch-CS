@@ -18,6 +18,11 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
 /// <summary>永続分岐の公開可能な候補と依存範囲を検査します。</summary>
 internal static class ConflictInspection
 {
+    /// <summary>取込み直後と通常の再確認で、同じキーの全候補をまとめて検査します。</summary>
+    /// <returns>依存範囲を含む競合一覧です。</returns>
+    internal static List<StateConflict> DescribeAll(IReadOnlyList<DurableEntry> entries)
+        => entries.GroupBy(entry => (entry.Scope, entry.Key)).Select(group => Describe(group.ToArray())).ToList();
+
     internal static string StatePrefix => "workflow:";
     internal static string HistoryPrefix => "workflow.history:";
     internal static string SecretScope => "secrets";
