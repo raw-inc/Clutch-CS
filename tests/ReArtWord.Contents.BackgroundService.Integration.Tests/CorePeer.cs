@@ -86,15 +86,12 @@ internal sealed class CorePeer : IAsyncDisposable
         get;
     } = [];
 
-    /// <summary>管理APIが実際に応答するまで待ちます。</summary>
-    /// <returns>起動したプロセスのPIDと照合済みのhealth応答です。</returns>
-    // 抑制理由: 起動した子プロセスの標準error読み出しをフィールドで所有し、停止時に必ずawaitして保存します。
-    [SuppressMessage("SourceQuality", "RAW511", Justification = "子processのstderrは起動確認またはStopAsyncでawaitし、所有processと同じ寿命で管理します。")]
-    [SuppressMessage("SourceQuality", "RAW330", Justification = "期限切れの診断を保存した後、元の中断理由とスタックを失わず試験へ返します。")]
-    internal async Task<JsonElement> StartAsync(CancellationToken cancellationToken = default)
+    /// <summary>通常参加させない試験でも、所有するプロセスとログを同じ手順で後始末します。</summary>
+    // 抑制理由: 起動した子プロセスの標準エラーは StopAsync で回収します。
+    [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(process))]
+    [SuppressMessage("SourceQuality", "RAW511", Justification = "標準エラーの読取りは StopAsync で完了を待ちます。")]
+    internal void StartProcess()
     {
-        Guid? previousInstance = FindLatestPeer()?.InstanceId;
-        await observer.StartAsync(cancellationToken).ConfigureAwait(false);
         ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = redirectErrors };
         foreach (KeyValuePair<string, string> item in StartEnvironment)
         {
@@ -107,6 +104,16 @@ internal sealed class CorePeer : IAsyncDisposable
         {
             errors = process.StandardError.ReadToEndAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>管理APIが実際に応答するまで待ちます。</summary>
+    /// <returns>起動したプロセスのPIDと照合済みのhealth応答です。</returns>
+    [SuppressMessage("SourceQuality", "RAW330", Justification = "期限切れの診断を保存した後、元の中断理由とスタックを失わず試験へ返します。")]
+    internal async Task<JsonElement> StartAsync(CancellationToken cancellationToken = default)
+    {
+        Guid? previousInstance = FindLatestPeer()?.InstanceId;
+        await observer.StartAsync(cancellationToken).ConfigureAwait(false);
+        StartProcess();
         JsonElement? lastHealth = null;
         string? lastProblem = null;
         try
