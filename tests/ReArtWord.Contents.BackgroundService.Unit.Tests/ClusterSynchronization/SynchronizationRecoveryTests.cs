@@ -15,6 +15,10 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization
 /// <summary>版一致だけで未転送historyを見逃さず、完全同期の確認後に警告を解除します。</summary>
 public sealed class SynchronizationRecoveryTests
 {
+    // 断片を失わせる試験では、250 ms 後の同一配送の再送と、その要求の失効後に行う
+    // 新しい断片照会の両方を、試験全体の制限時間内に観測します。
+    private static TimeSpan LostReplyTimeout => TimeSpan.FromMilliseconds(400);
+
     /// <summary>別実体の時計応答を未対応とみなして旧形式へ切り替えず、当該同期の確認不能として保持します。</summary>
     /// <returns>実UDPでの時計照合失敗と、書出し未開始の確認です。</returns>
     [Fact]
@@ -69,7 +73,7 @@ public sealed class SynchronizationRecoveryTests
     public async Task LegacySenderSynchronizesWhenLargeReplyBurstsLoseTheirTailAsync()
     {
         RepositorySnapshot snapshot = Snapshot();
-        SyncRecoveryPeer peer = new(snapshot) { MaximumReplyFragments = 16 };
+        SyncRecoveryPeer peer = new(snapshot, requestTimeout: LostReplyTimeout) { MaximumReplyFragments = 16 };
         await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.StartAsync().ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -92,7 +96,7 @@ public sealed class SynchronizationRecoveryTests
     {
         RepositorySnapshot snapshot = Snapshot();
         Collaboration.CollaborationClock clock = new();
-        SyncRecoveryPeer peer = new(snapshot, clock: clock) { DropReads = true };
+        SyncRecoveryPeer peer = new(snapshot, requestTimeout: LostReplyTimeout, clock: clock) { DropReads = true };
         await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.StartAsync().ConfigureAwait(true);
         Assert.True(await peer.Repository.ImportAsync(snapshot with { Receipts = [] }).ConfigureAwait(true));
@@ -129,7 +133,7 @@ public sealed class SynchronizationRecoveryTests
     public async Task LostChunkRequestRetriesTheSameSnapshotWithoutAnotherExport()
     {
         RepositorySnapshot snapshot = Snapshot();
-        SyncRecoveryPeer peer = new(snapshot) { DropFirstReadRequest = true };
+        SyncRecoveryPeer peer = new(snapshot, requestTimeout: LostReplyTimeout) { DropFirstReadRequest = true };
         await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.StartAsync().ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
@@ -151,7 +155,7 @@ public sealed class SynchronizationRecoveryTests
     [InlineData("wrong-export", false)]
     public async Task IncomingSynchronizationRequiresMatchingCompletionBeforeClearingFailure(string mode, bool cleared)
     {
-        SyncRecoveryPeer peer = new(Snapshot()) { DropReads = true };
+        SyncRecoveryPeer peer = new(Snapshot(), requestTimeout: LostReplyTimeout) { DropReads = true };
         await using ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         await peer.StartAsync().ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
