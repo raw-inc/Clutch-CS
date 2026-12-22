@@ -76,7 +76,7 @@ internal sealed class RecoveryRepository(SqliteRepository store, RoutedRepositor
     /// <summary>元の存在証明に一致した本文だけを、一バッチの原子的な取引で補完します。</summary>
     /// <returns>確定した履歴件数です。</returns>
     internal Task<int> FillAsync(IReadOnlyList<RecoveryRecordBody> receipts, CancellationToken cancellationToken = default)
-        => AccessAsync(() => RecoveryHistoryTransfer.Fill(store.HistoryPath, receipts, cancellationToken), cancellationToken);
+        => AccessAsync(() => RecoveryHistoryTransfer.Fill(store.HistoryPath, receipts, routed is not null, cancellationToken), cancellationToken);
 
     /// <summary>用途振分けがある保存先でも通常の短い排他へ参加します。</summary>
     /// <returns>この一回の保存確認です。</returns>

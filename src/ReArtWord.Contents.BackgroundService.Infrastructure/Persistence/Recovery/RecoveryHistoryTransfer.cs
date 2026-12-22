@@ -2,10 +2,12 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 
@@ -76,7 +78,7 @@ internal static class RecoveryHistoryTransfer
 
     /// <summary>存在証明と本文の一致を検証し、現在版を巻き戻さず因果関係のある履歴を補完します。</summary>
     /// <returns>取込みまたは既存結果との照合が完了した件数です。</returns>
-    internal static int Fill(string path, IReadOnlyList<RecoveryRecordBody> bodies, CancellationToken cancellationToken)
+    internal static int Fill(string path, IReadOnlyList<RecoveryRecordBody> bodies, bool routed, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(bodies.Count, 32);
         if (16777216 < bodies.Sum(body => (long)Encoding.UTF8.GetByteCount(body.Payload ?? string.Empty)))
@@ -89,7 +91,7 @@ internal static class RecoveryHistoryTransfer
         IReadOnlyDictionary<Guid, DurableReceipt> existing = SqliteReceipts.ReadStored(session, bodies.Where(body => body.Reference.Entry is null).Select(body => body.Reference.OperationId).ToArray(), cancellationToken);
         Dictionary<string, DurableEntry> entries = session.List<DurableEntry>("entry", keys: bodies.Where(body => body.Reference.Entry is not null).Select(body => body.Reference.Key).ToArray(), cancellationToken: cancellationToken)
             .ToDictionary(entry => DurableRepository.GetAddress(entry.Scope, entry.Key), StringComparer.Ordinal);
-        RepositoryDocument ancestry = new() { ReadAncestors = (scope, key, versions) => session.ReadAncestors(scope, key, versions, cancellationToken) };
+        RepositoryDocument ancestry = session.CreateWithAncestry(cancellationToken);
         DurableReceipt[] corrections = validated.Values.OfType<DurableReceipt>().Where(receipt => ReceiptReconciliation.CanReconcile(existing.GetValueOrDefault(receipt.OperationId), receipt)).ToArray();
         foreach (DurableReceipt receipt in corrections)
         {
@@ -172,7 +174,10 @@ internal static class RecoveryHistoryTransfer
                     bool missing = previous is null || string.Equals(previous.Reason, RecoveryRecordLedger.PendingReason, StringComparison.Ordinal);
                     if (!missing && !Equivalent(previous!, receipt))
                     {
-                        if (!ReceiptReconciliation.TryReconcile(changes, receipt))
+                        // 背景取得の本文は通常の取込みと違い、保存先の振り分けを通りません。
+                        // 元の所有情報がないときは、現在値が一致しても確定結果を補正できません。
+                        if (routed && PreparedCommit.IsConflict(previous) && RoutingState.ReadOwner(session, receipt.OperationId)?.Owns(receipt, EStorageBackend.Sqlite) != true
+                            || !ReceiptReconciliation.TryReconcile(changes, receipt))
                         {
                             SetProblem(command, "Sync.HistoryConflict");
                             continue;

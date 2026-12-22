@@ -55,7 +55,7 @@ internal static class SqliteSnapshot
     /// <returns>取込みで参照・変更する行です。</returns>
     internal static RepositoryDocument Import(SqliteSession session, RepositorySnapshot snapshot, CancellationToken cancellationToken = default)
     {
-        RepositoryDocument document = new() { ReadAncestors = (scope, key, versions) => session.ReadAncestors(scope, key, versions, cancellationToken) };
+        RepositoryDocument document = session.CreateWithAncestry(cancellationToken);
         document.Conflicts.AddRange(session.List<DurableEntry>("conflict", cancellationToken: cancellationToken));
         session.LoadPrepared(document);
         string[] addresses = snapshot.Entries.Where(entry => DurableRepository.IsShared(entry.Scope)).Select(entry => DurableRepository.GetAddress(entry.Scope, entry.Key))

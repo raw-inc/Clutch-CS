@@ -16,7 +16,7 @@ internal static class SqliteRoutingOwnership
         cancellationToken.ThrowIfCancellationRequested();
         using SqliteSession session = new(path);
         Guid id = owner.Operation.OperationId;
-        RepositoryDocument document = session.Load(id, mutations);
+        RepositoryDocument document = session.Load(id, mutations, cancellationToken);
         DurableReceipt result = prepare ? DurableRepository.Prepare(document, id, mutations, owner.Operation.Fingerprint)
                                         : DurableRepository.Apply(document, id, mutations, owner.Operation.Fingerprint);
         Record(session, document, owner);

@@ -108,10 +108,10 @@ internal sealed class SqliteSession : IDisposable
     /// <returns>指定行、未存在ならnull。</returns>
     public T? Read<T>(string kind, string key, bool remember = true) => records.Read<T>(kind, key, remember);
 
-    /// <summary>実際に比較が必要な親版だけを読み、元の取引以外へ本文を保持しません。</summary>
-    /// <returns>同じキーの、内容を検証済みの親候補です。</returns>
-    internal IReadOnlyList<DurableEntry> ReadAncestors(string scope, string key, IReadOnlyCollection<string> versions, CancellationToken cancellationToken)
-        => records.ReadAncestors(scope, key, versions, cancellationToken);
+    /// <summary>現在版と元操作の間に別の変更があれば、同じ取引内で必要な親版だけを読みます。</summary>
+    /// <returns>祖先の照合に使う保存文書です。</returns>
+    internal RepositoryDocument CreateWithAncestry(CancellationToken cancellationToken)
+        => new() { ReadAncestors = (scope, key, versions) => records.ReadAncestors(scope, key, versions, cancellationToken) };
 
     /// <summary>同じ読取り取引に属する共有履歴の索引を作り、本文を取引外へ持ち出しません。</summary>
     /// <returns>一件ごとの固定参照です。</returns>
@@ -137,11 +137,12 @@ internal sealed class SqliteSession : IDisposable
 
     /// <summary>対象項目・同操作記録・競合予約だけを読みます。</summary>
     /// <returns>最小比較文書。</returns>
-    public RepositoryDocument Load(Guid operationId, IReadOnlyList<DurableMutation> mutations)
+    public RepositoryDocument Load(Guid operationId, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
     {
-        RepositoryDocument document = new();
         string id = operationId.ToString("N");
         DurableReceipt? receipt = Read<DurableReceipt>("receipt", id);
+        RepositoryDocument document = PreparedCommit.IsConflict(receipt) ? CreateWithAncestry(cancellationToken)
+                                                                         : new();
         if (receipt is not null)
         {
             document.Receipts.Add(operationId, receipt);
@@ -179,7 +180,7 @@ internal sealed class SqliteSession : IDisposable
         }
         foreach (string scope in targets.Select(mutation => mutation.Scope).Distinct(StringComparer.Ordinal))
         {
-            document.Conflicts.AddRange(List<DurableEntry>("conflict", scope));
+            document.Conflicts.AddRange(List<DurableEntry>("conflict", scope, cancellationToken: cancellationToken));
         }
         SqliteCausality.Load(this, document, targets.Select(mutation => (mutation.Scope, mutation.Key)));
         return TrackForUpdate(document);
