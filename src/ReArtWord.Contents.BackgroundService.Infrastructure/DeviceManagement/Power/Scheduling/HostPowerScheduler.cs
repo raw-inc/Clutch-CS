@@ -92,6 +92,10 @@ public sealed class HostPowerScheduler
         List<(HostPowerScheduleRecord Host, HostPowerSchedule Schedule, DateTimeOffset Due)> pending = [];
         foreach (HostPowerScheduleRecord host in settings)
         {
+            if (cluster.Retirements.RetiredHost(host.HostId))
+            {
+                continue;
+            }
             foreach (HostPowerSchedule schedule in host.Schedules)
             {
                 SchedulePlan plan = plans[(host.HostId, schedule.Id)].Plan;

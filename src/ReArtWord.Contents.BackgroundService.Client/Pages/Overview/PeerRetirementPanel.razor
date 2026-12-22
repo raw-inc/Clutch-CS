@@ -1,0 +1,82 @@
+@using ReArtWord.Contents.BackgroundService.Contracts.Cluster
+@using ReArtWord.Contents.BackgroundService.Contracts.Execution
+@using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Retirement
+<details class="secondary-details retirement">
+    <summary>@Ui["Retire an unreachable peer"]</summary>
+    <p class="small muted">@Ui["Use only for a permanently lost PC. A replacement must join with new IDs."]</p>
+    @if (Available.Length == 0)
+    {
+        <p class="small">@Ui["No unreachable peers in this cluster."]</p>
+    }
+    else
+    {
+        <div class="retirement-target">
+            <label>@Ui["Peer / Host"]
+                <select value="@selected" @onchange="Choose" disabled="@busy">
+                    <option value="">@Ui["Choose an unreachable peer"]</option>
+                    @foreach (PeerInfo peer in Available)
+                    {
+                        <option value="@peer.InstanceId">@peer.PeerId / @peer.HostId</option>
+                    }
+                </select>
+            </label>
+            <button disabled="@(busy || Target is null || Owner is null)" @onclick="()=>PreviewAsync(UiCancellation)">@Ui["Review impact"]</button>
+        </div>
+        @if (Owner is null)
+        {
+            <p class="notice">@Ui["retire.coordinator"]</p>
+        }
+    }
+    @if (preview is { } plan && plan.Target == Target)
+    {
+        <dl class="retirement-review">
+            <dt>Cluster</dt><dd>@plan.Target.ClusterId</dd>
+            <dt>Peer / Host</dt><dd>@plan.Target.PeerId / @plan.Target.HostId</dd>
+            <dt>@Ui["Last seen by coordinator"]</dt><dd>@(FormatTime(plan.LastSeen) ?? Ui["Unconfirmed"])</dd>
+            <dt>@Ui["Confirming peers"]</dt><dd>@string.Join(", ", plan.Members)</dd>
+        </dl>
+        @if (plan.Reason is { } reason)
+        {
+            <p role="alert" class="notice warning">@Ui[reason]</p>
+        }
+        else if (plan.Confirmation is not null)
+        {
+            <p class="small">@Ui["References are not reassigned or removed. Existing operations still require their original participants."]</p>
+            @if (plan.Impacts.Count > 0)
+            {
+                <ul class="retirement-impact">
+                    @foreach (PeerRetirementImpact item in plan.Impacts)
+                    {
+                        <li><strong>@Ui["retire." + item.Kind]</strong> · @item.PeerId<br /><code>@item.Key</code></li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="small">@Ui["No references found on the confirming peers."]</p>
+            }
+            <p class="notice warning">@Ui["Retirement is permanent. Disconnected peers apply this decision when they reconnect."]</p>
+            <div class="retirement-target">
+                <label>@Ui.Format("Type {0} to confirm", plan.Target.PeerId)
+                    <input @bind="typed" @bind:event="oninput" autocomplete="off" disabled="@busy" />
+                </label>
+                <button class="danger" disabled="@(!CanRetire)" @onclick="()=>SubmitAsync(UiCancellation)">@Ui["Retire peer"]</button>
+            </div>
+        }
+    }
+    @if (notice is not null)
+    {
+        <p class="notice" role="status">@Ui[notice]</p>
+    }
+    <div class="retirement-target">
+        <label>@Ui["Retirement operation ID"]<input @bind="operation" @bind:event="oninput" disabled="@busy" autocomplete="off" /></label>
+        <button disabled="@(busy || !Guid.TryParse(operation, out _))" @onclick="()=>QueryAsync(UiCancellation)">@Ui["Query original result"]</button>
+    </div>
+    @if (result is { } receipt && Guid.TryParse(operation, out Guid current) && current == receipt.OperationId)
+    {
+        <p role="status" class="lookup-status">
+            <strong>@receipt.Target?.PeerId</strong> @Ui[receipt.Outcome.ToString()]
+            @if (receipt.Reason is { } detail){<span>@Ui[detail]</span>}
+        </p>
+    }
+</details>

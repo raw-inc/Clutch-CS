@@ -17,7 +17,8 @@ internal static class RepositoryMerge
         DurableEntry[] candidates = document.Conflicts.Where(entry => string.Equals(entry.Scope, mutation.Scope, StringComparison.Ordinal) && string.Equals(entry.Key, mutation.Key, StringComparison.Ordinal)).ToArray();
         if (mutation.ResolveVersions is null)
         {
-            return candidates.Length == 0 && string.Equals(current?.Version, mutation.ExpectedVersion, StringComparison.Ordinal);
+            return candidates.Length == 0 && (string.Equals(current?.Version, mutation.ExpectedVersion, StringComparison.Ordinal)
+                || ConfigurationHistoryRenewal.Matches(mutation, current));
         }
         HashSet<string> versions = candidates.Select(entry => entry.Version).ToHashSet(StringComparer.Ordinal);
         if (current is not null)

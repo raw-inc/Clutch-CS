@@ -41,6 +41,7 @@
     @if(selected is { } current)
     {
         <p>@current.Scope / @current.Key</p>
+        @if(current.AssignmentHold is { } hold){<p class="notice">@Ui[hold]</p>}
         <details class="secondary-details"><summary>@Ui["Conflict ID"]</summary><code>@current.Id</code></details>
         @if(!current.Resolvable){<p class="notice error">@Ui["This purpose is unsupported or the candidate is invalid. Check diagnostics and stored artifacts instead of resolving here."]</p>}
         @if(current.ValuesHidden){<p>@Ui["Secret values are not displayed or saved on this device. Select a reviewed candidate revision."]</p>}

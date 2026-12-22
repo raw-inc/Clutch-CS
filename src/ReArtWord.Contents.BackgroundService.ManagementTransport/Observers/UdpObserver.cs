@@ -236,6 +236,11 @@ public sealed class UdpObserver : IAsyncDisposable
     private Task ReceiveAsync(WireMessage message, string address, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (RetirementNotice.Read(message) is { } retired)
+        {
+            catalog.ObserveRetirements(message, address, retired);
+            return Task.CompletedTask;
+        }
         string hello = "hello";
         if (string.Equals(message.Kind, hello, StringComparison.Ordinal)
             || (options.IncludeDiscoveryAnnouncements && string.Equals(message.Kind, DiscoveryProtocol.AnnouncementKind, StringComparison.Ordinal)))

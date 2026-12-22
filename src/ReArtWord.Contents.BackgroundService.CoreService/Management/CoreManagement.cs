@@ -1,6 +1,7 @@
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Retirement;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Overview;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
@@ -33,6 +34,9 @@ internal static class CoreManagement
             item.Id, item.Name, item.Description, status = item.OperationalStatus.ToString(),
             addresses = item.GetIPProperties().UnicastAddresses.Where(address => address.Address.AddressFamily == AddressFamily.InterNetwork).Select(address => address.Address.ToString()),
         }).ToArray());
+        registry.Read("cluster.retire.preview", async (value, cancellation) => await service.Cluster.Retirements.PreviewAsync(ManagementRegistry.Body<PeerRetirementTarget>(value), cancellation).ConfigureAwait(false));
+        registry.Write("cluster.retire", async (value, cancellation) => await service.Cluster.Retirements.RetireAsync(ManagementRegistry.Body<PeerRetirementRequest>(value), cancellation).ConfigureAwait(false));
+        registry.Read("cluster.retire.status", async (value, cancellation) => await service.Cluster.Retirements.ReadAsync(ManagementRegistry.OperationId(value), cancellation).ConfigureAwait(false));
         registry.Write("cluster.detach", async (_, cancellation) =>
         {
             await service.Cluster.DetachAsync(cancellation).ConfigureAwait(false);

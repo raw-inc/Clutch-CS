@@ -9,7 +9,7 @@ internal sealed class PeerMembership
     private readonly Lock gate = new();
     private readonly Dictionary<string, PeerInfo> peers = new(StringComparer.Ordinal);
     private readonly PeerCoordinatorClaims claims = new();
-    private readonly Dictionary<string, IReadOnlyList<string>> groups = new(StringComparer.Ordinal);
+    private readonly HashSet<string> retired = new(StringComparer.Ordinal);
     private readonly ClusterOptions options;
     private readonly TimeProvider clock;
     private readonly Guid instance;
@@ -92,10 +92,8 @@ internal sealed class PeerMembership
     /// <returns>現在観測できるPeer。</returns>
     public IReadOnlyList<PeerInfo> Snapshot()
     {
-        using (gate.EnterScope())
-        {
-            return peers.Values.ToArray();
-        }
+        using Lock.Scope held = gate.EnterScope();
+        return peers.Values.ToArray();
     }
 
     /// <summary>状態と通知番号を同じローカルlock内で固定します。</summary>
@@ -112,10 +110,27 @@ internal sealed class PeerMembership
     /// <returns>現在も受理済み状態と一致するかです。</returns>
     internal bool IsCurrent(PeerAnnouncement announcement)
     {
-        using (gate.EnterScope())
+        using Lock.Scope held = gate.EnterScope();
+        return peers.TryGetValue(announcement.Peer.PeerId, out PeerInfo? peer) && peer.InstanceId == announcement.Peer.InstanceId
+            && peer.Status == announcement.Peer.Status && claims.IsCurrent(announcement);
+    }
+
+    /// <summary>再起動しても同じ ID では再参加させません。自分が退役済みなら単独運転にも移りません。</summary>
+    internal void Retire(string id)
+    {
+        using Lock.Scope held = gate.EnterScope();
+        if (!retired.Add(id))
         {
-            return peers.TryGetValue(announcement.Peer.PeerId, out PeerInfo? peer) && peer.InstanceId == announcement.Peer.InstanceId
-                && peer.Status == announcement.Peer.Status && claims.IsCurrent(announcement);
+            return;
+        }
+        if (string.Equals(id, options.PeerId, StringComparison.Ordinal))
+        {
+            SetLocal(EPeerStatus.RecoveryOnly);
+        }
+        else if (peers.Remove(id))
+        {
+            knownRevision++;
+            Elect();
         }
     }
 
@@ -126,7 +141,7 @@ internal sealed class PeerMembership
         {
             foreach (PeerInfo peer in saved)
             {
-                if (!string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal))
+                if (!retired.Contains(peer.PeerId) && !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal))
                 {
                     peers.TryAdd(peer.PeerId, PeerKnownMembers.Retained(peer));
                 }
@@ -145,30 +160,6 @@ internal sealed class PeerMembership
         }
     }
 
-    /// <summary>共有設定のGroup集合を更新します。</summary>
-    public void UpdateHostGroups(IReadOnlyDictionary<string, IReadOnlyList<string>> values)
-    {
-        ArgumentNullException.ThrowIfNull(values);
-        using (gate.EnterScope())
-        {
-            groups.Clear();
-            foreach (KeyValuePair<string, IReadOnlyList<string>> value in values)
-            {
-                groups[value.Key] = value.Value.Distinct(StringComparer.Ordinal).ToArray();
-            }
-        }
-    }
-
-    /// <summary>呼出元から変更できないGroup集合を返します。</summary>
-    /// <returns>現在の所属。</returns>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetHostGroups()
-    {
-        using (gate.EnterScope())
-        {
-            return groups.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.ToArray(), StringComparer.Ordinal);
-        }
-    }
-
     /// <summary>必要条件の確認結果をローカル状態へ反映します。</summary>
     /// <param name="status">反映する参加状態です。</param>
     /// <param name="preserveConflict">背景同期は、別方向のImportで検出済みの競合を上書きしません。</param>
@@ -184,6 +175,10 @@ internal sealed class PeerMembership
             if (IdentityConflict && status is not (EPeerStatus.Unavailable or EPeerStatus.Detached))
             {
                 status = EPeerStatus.Conflict;
+            }
+            if (retired.Contains(options.PeerId))
+            {
+                status = EPeerStatus.RecoveryOnly;
             }
             DateTimeOffset? ready = null;
             if (PeerStatusRules.CanParticipate(status))
@@ -246,6 +241,10 @@ internal sealed class PeerMembership
         }
         using (gate.EnterScope())
         {
+            if (retired.Contains(incoming.PeerId) || retired.Contains(options.PeerId))
+            {
+                return false;
+            }
             if (peers.TryGetValue(incoming.PeerId, out PeerInfo? known) && known.InstanceId != incoming.InstanceId && known.Status is not (EPeerStatus.Unavailable or EPeerStatus.Detached))
             {
                 // 参加前に既存の同名実体を観測した側は譲ります。既に双方が参加中なら、

@@ -39,7 +39,19 @@ internal sealed class ObserverCatalog(TimeProvider clock, TimeSpan lifetime)
             }
             DateTimeOffset received = clock.GetUtcNow();
             ObservationAge age = new(clock);
-            peers[key] = new(message.ClusterId, announcement with { Peer = announcement.Peer with { Address = address, LastSeen = received, ObservationAge = age } }, received, age);
+            peers[key] = new(message.ClusterId, announcement with { Peer = announcement.Peer with { Address = address, LastSeen = received, ObservationAge = age } }, received, age, current?.Retired);
+        }
+    }
+
+    /// <summary>発見中の同一実体から届いた通知だけを、そのクラスタの更新対象の絞り込みに使います。</summary>
+    internal void ObserveRetirements(WireMessage message, string address, IReadOnlyList<string> retired)
+    {
+        using Lock.Scope held = gate.EnterScope();
+        string key = string.Concat(message.ClusterId, "\0", message.SenderId, "\0", message.InstanceId.ToString("N"));
+        if (peers.TryGetValue(key, out Observation? current) && current.Age.Elapsed < lifetime
+            && string.Equals(current.Announcement.Peer.Address, address, StringComparison.Ordinal))
+        {
+            peers[key] = current with { Retired = retired.ToHashSet(StringComparer.Ordinal) };
         }
     }
 
@@ -49,9 +61,18 @@ internal sealed class ObserverCatalog(TimeProvider clock, TimeSpan lifetime)
     {
         using (gate.EnterScope())
         {
-            return peers.Values.Where(item => item.Age.Elapsed < lifetime).GroupBy(item => item.ClusterId, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+            Observation[] recent = peers.Values.Where(item => item.Age.Elapsed < lifetime).ToArray();
+            HashSet<(string Cluster, string Peer)> retired = [];
+            foreach (Observation source in recent)
+            {
+                if (source.Retired is { } excluded)
+                {
+                    retired.UnionWith(excluded.Select(peer => (source.ClusterId, peer)));
+                }
+            }
+            return recent.Where(item => !retired.Contains((item.ClusterId, item.Announcement.Peer.PeerId))).GroupBy(item => item.ClusterId, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => new DiscoveredCluster(group.Key, group.Select(item => item.Announcement.Peer).OrderBy(peer => peer.PeerId, StringComparer.Ordinal).ToArray(),
-                    group.Select(item => item.Announcement.Coordinator).Where(id => id is not null).Select(id => id!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
+                    group.Select(item => item.Announcement.Coordinator).Where(id => id is not null && !retired.Contains((group.Key, id))).Select(id => id!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                     group.MinBy(item => item.Age.Elapsed)!.Received)).ToArray();
         }
     }
@@ -66,5 +87,5 @@ internal sealed class ObserverCatalog(TimeProvider clock, TimeSpan lifetime)
     }
 
     /// <summary>表示用の受信日時と、有効期間を測る単調時計を分けて保持します。</summary>
-    private sealed record Observation(string ClusterId, PeerAnnouncement Announcement, DateTimeOffset Received, ObservationAge Age);
+    private sealed record Observation(string ClusterId, PeerAnnouncement Announcement, DateTimeOffset Received, ObservationAge Age, IReadOnlySet<string>? Retired);
 }

@@ -1,6 +1,7 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Runtime.Cluster;
 using ReArtWord.Contents.BackgroundService.Runtime.Observability;
 
@@ -34,6 +35,12 @@ public sealed class PeerEventObservations(IPeerDirectory peers, IWorkflowEvents 
         {
             PeerObservation before = previous[key];
             previous.Remove(key);
+
+            // 通信断はすでに通知済みです。管理者が既知一覧を整理しただけで演出を再実行させません。
+            if (peers is PeerCluster cluster && cluster.IsRetired(key.Peer))
+            {
+                continue;
+            }
             await PublishAsync("peer.changed", new { previous = before, current = (PeerObservation?)null }, cancellationToken).ConfigureAwait(false);
         }
         string? next = peers.CoordinatorId;
