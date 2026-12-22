@@ -10,6 +10,51 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
 /// <summary>準備待ちと人のローカル遷移が永続マーカーを逆順に上書きしないことを確認します。</summary>
 public sealed class PeerRecoveryTransitionTests
 {
+    /// <summary>競合を隔離できても、参加前の実体を昇格させず、離脱や利用不能を取り消しません。</summary>
+    [Theory]
+    [InlineData(EPeerStatus.Ready, true, EPeerStatus.Degraded)]
+    [InlineData(EPeerStatus.Degraded, true, EPeerStatus.Degraded)]
+    [InlineData(EPeerStatus.Ready, false, EPeerStatus.Conflict)]
+    [InlineData(EPeerStatus.Degraded, false, EPeerStatus.Conflict)]
+    [InlineData(EPeerStatus.Syncing, true, EPeerStatus.Conflict)]
+    [InlineData(EPeerStatus.Conflict, true, EPeerStatus.Conflict)]
+    [InlineData(EPeerStatus.Detached, true, EPeerStatus.Detached)]
+    [InlineData(EPeerStatus.Unavailable, true, EPeerStatus.Unavailable)]
+    [InlineData(EPeerStatus.RecoveryOnly, true, EPeerStatus.RecoveryOnly)]
+    public void ContentIsolationPreservesParticipationBoundaries(EPeerStatus initial, bool isolated, EPeerStatus expected)
+    {
+        ClusterOptions options = new("cluster", "one", "host", "127.0.0.1", "127.255.255.255", 12345, 1, true, Path.GetTempPath());
+        PeerMembership membership = new(options, Guid.NewGuid(), TimeProvider.System);
+        membership.SetLocal(initial);
+        DateTimeOffset? readySince = Assert.Single(membership.Snapshot()).ReadySince;
+        membership.SetContentConflict(isolated);
+        PeerInfo current = Assert.Single(membership.Snapshot());
+        Assert.Equal(expected, current.Status);
+        if (expected == EPeerStatus.Degraded)
+        {
+            Assert.NotNull(readySince);
+            Assert.Equal(readySince, current.ReadySince);
+        }
+    }
+
+    /// <summary>取込み後の検査に失敗した場合、競合を確認できないまま通常実行を続けません。</summary>
+    [Fact]
+    public void FailedIsolationHoldsParticipation()
+    {
+        using Media.MediaTestFiles files = new();
+        ClusterOptions options = new("cluster", "one", "host", "127.0.0.1", "127.255.255.255", 12345, 1, true, files.Root);
+        PeerMembership membership = new(options, Guid.NewGuid(), TimeProvider.System);
+        membership.SetLocal(EPeerStatus.Ready);
+        using PeerRecovery recovery = new(options, new SqliteRepository(Path.Combine(files.Root, "state.db")), membership)
+        {
+            IsolateImportedConflicts = _ => throw new InvalidDataException("Test: invalid candidates"),
+        };
+
+        DurableEntry[] entries = [new("state:cluster", "cue", "a", null), new("state:cluster", "cue", "b", null)];
+        Assert.Throws<InvalidDataException>(() => recovery.MarkSynchronizationConflict(entries));
+        Assert.Equal(EPeerStatus.Conflict, Assert.Single(membership.Snapshot()).Status);
+    }
+
     /// <summary>準備確認中に試験が失敗しても、初期化の終了を待ってから資源を破棄します。</summary>
     /// <returns>元の例外と、準備確認・保存処理の終了です。</returns>
     [Fact]

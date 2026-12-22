@@ -9,11 +9,15 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Preview;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
+using ReArtWord.Contents.BackgroundService.Contracts.Retention;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using Xunit;
 using Xunit.Abstractions;
@@ -189,6 +193,59 @@ public sealed class SourcePcAssignmentProcessTests(ITestOutputHelper output)
         Assert.Equal(replacement.OperationId, (await ReadAsync(origin).ConfigureAwait(true)).OperationId);
         Assert.NotEqual(original.OperationId, replacement.OperationId);
         Assert.Equal(resumed[1].GetProperty("instanceId").GetGuid(), Assert.Single(replacement.Targets).InstanceId);
+        await ReceiveAsync(second, ports).ConfigureAwait(true);
+    }
+
+    /// <summary>担当の競合を基準点に記録した Peer が戻ったとき、無関係な待受を止めずに担当を決め直します。</summary>
+    /// <returns>両方の版を親に持つ新しい担当、実際の待受先と OSC 入力の確認です。</returns>
+    [Fact]
+    public async Task RejoiningCoordinatorResolvesBothCheckpointedAssignmentsAsync()
+    {
+        int[] ports = CorePeer.AvailableUdpPorts(3);
+        string cluster = Guid.NewGuid().ToString("N");
+        CorePeer first = new(cluster, "a", ports[0], true, "host-a", 100);
+        CorePeer second = new(cluster, "b", ports[0], false, "host-b", 90);
+        await using ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
+        await using ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
+        output.WriteLine(first.DirectoryPath);
+        IDurableRepository origin = await OpenAsync(first, "a").ConfigureAwait(true);
+        IDurableRepository receiver = await OpenAsync(second, "b").ConfigureAwait(true);
+        await first.StartAsync().ConfigureAwait(true);
+        JsonElement health = await second.StartAsync().ConfigureAwait(true);
+        await WaitForClusterAsync(first, second, "a").ConfigureAwait(true);
+        await SaveAsync(first, ports, "b").ConfigureAwait(true);
+        (Guid Selected, Guid Direct) sessions = await WaitForListenersAsync(second).ConfigureAwait(true);
+        SourcePcAssignment original = await ReadAsync(origin).ConfigureAwait(true);
+        await WaitForSettlementAsync(origin, receiver, original.OperationId).ConfigureAwait(true);
+        await first.StopAsync().ConfigureAwait(true);
+        await CorePeer.WaitAsync(async token =>
+            (await second.GetAsync<JsonElement>("status", token).ConfigureAwait(false)).GetProperty("coordinator").GetString() is "b").ConfigureAwait(true);
+
+        // 停止した A の DB で分岐の取込みと保守を終え、担当の自動再選択が先に走らないようにします。
+        string scope = SourcePcAssignments.ScopePrefix + Workflow;
+        SqliteRepository isolated = new(Path.Combine(first.DirectoryPath, "fork.db"));
+        SourcePcAssignment other = original with { OperationId = Guid.NewGuid(), ConfirmedPeers = original.Targets };
+        Assert.Equal(EOutcome.Succeeded, (await isolated.ApplyBatchAsync(other.OperationId, [new(scope, Selected, null, NodeValue.FromObject(other))]).ConfigureAwait(true)).Outcome);
+        RepositorySnapshot fork = await isolated.ExportAsync().ConfigureAwait(true);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        HistoryRetentionBoundary boundary = new(new Dictionary<ERetentionCategory, DateTimeOffset>(), new Dictionary<ERetentionCategory, DateTimeOffset>(), default, now, RetirementFormat: 1);
+        Assert.False(await origin.ImportAsync(fork with { HistoryBoundary = boundary }).ConfigureAwait(true));
+        using HistoryArchiveService history = new(origin);
+        int checkpoints = (await history.ReadCheckpointsAsync().ConfigureAwait(true)).Count;
+        await history.MaintainAsync(new(), new(), now).ConfigureAwait(true);
+        Assert.Equal(checkpoints + 1, (await history.ReadCheckpointsAsync().ConfigureAwait(true)).Count);
+        string[] versions = [original.OperationId.ToString("N"), other.OperationId.ToString("N")];
+        Assert.Equal(versions.Order(StringComparer.Ordinal), (await origin.GetConflictsAsync(scope).ConfigureAwait(true)).Select(entry => entry.Version).Order(StringComparer.Ordinal));
+        Assert.Equal(sessions, await WaitForListenersAsync(second).ConfigureAwait(true));
+
+        await first.StartAsync().ConfigureAwait(true);
+        await WaitForClusterAsync(first, second, "a").ConfigureAwait(true);
+        Assert.Equal(sessions.Direct, (await WaitForListenersAsync(second).ConfigureAwait(true)).Direct);
+        Assert.Empty(Listening(await first.GetAsync<JsonElement>("status").ConfigureAwait(true)));
+        DurableEntry resolved = Assert.IsType<DurableEntry>(await origin.ReadAsync(scope, Selected).ConfigureAwait(true));
+        Assert.Equal(versions.Order(StringComparer.Ordinal), resolved.MergedVersions);
+        Assert.Equal(resolved.Version, (await receiver.ReadAsync(scope, Selected).ConfigureAwait(true))!.Version);
+        Assert.Equal(health.GetProperty("instanceId").GetGuid(), Assert.Single((await ReadAsync(receiver).ConfigureAwait(true)).Targets).InstanceId);
         await ReceiveAsync(second, ports).ConfigureAwait(true);
     }
 

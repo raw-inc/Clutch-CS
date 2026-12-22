@@ -100,7 +100,7 @@ public sealed class DetachedStateTests(ITestOutputHelper output)
         NodeRegistry registry = new(StateNodeRegistration.Create(states));
         WorkflowStore workflows = new(fixture.Repositories[id], fixture.Peers[id], new WorkflowCompiler(registry));
         ClusterConflictService conflicts = new(fixture.Repositories[id], fixture.Peers[id], workflows, common, registry);
-        fixture.Peers[id].SetConflictReadinessCheck(conflicts.PrepareAsync);
+        fixture.Peers[id].SetConflictReadinessCheck(conflicts.PrepareAsync, conflicts.TryIsolateImported);
         return conflicts;
     }
 }
