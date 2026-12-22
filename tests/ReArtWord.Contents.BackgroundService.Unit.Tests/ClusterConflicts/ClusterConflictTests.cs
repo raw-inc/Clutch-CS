@@ -107,7 +107,7 @@ public sealed class ClusterConflictTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         WorkflowDefinition original = new("changed", "base", [], []);
         StoredWorkflow initial = Stored(original);
         DurableReceipt saved = await fixture.Peers["a"].ReplicateAsync(Guid.NewGuid(), [new("workflows", original.Id, null, NodeValue.FromObject(initial))]);

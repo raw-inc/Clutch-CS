@@ -21,11 +21,11 @@ public sealed class ClusterStateTests
     [Fact]
     public async Task SharedFiniteDedupeUsesTheOwnerClock()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         NodeStateStore first = new(fixture.Repositories["a"], "a"), second = new(fixture.Repositories["b"], "b");
         using StateReplication a = new(fixture.Peers["a"], fixture.Repositories["a"], first);
         using StateReplication b = new(fixture.Peers["b"], fixture.Repositories["b"], second);
@@ -94,7 +94,7 @@ public sealed class ClusterStateTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await fixture.StopAsync("b");
         using System.Net.Sockets.UdpClient port = new(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
         int partition = ((System.Net.IPEndPoint)port.Client.LocalEndPoint!).Port;
@@ -148,7 +148,7 @@ public sealed class ClusterStateTests
     [Fact]
     public async Task ClusterStateReplicatesAndSurvivesStoreRecreationAsync()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
         NodeStateStore first = new(fixture.Repositories["a"], "a");
@@ -156,7 +156,7 @@ public sealed class ClusterStateTests
         StateWriteResult seeded = await first.CompareExchangeAsync(NodeStateScope.Cluster, "cue", null, NodeValue.FromObject(12)).ConfigureAwait(true);
         Assert.True(seeded.Applied);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2).ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(true);
         NodeStateStore second = new(fixture.Repositories["b"], "b");
         using StateReplication secondReplication = new(fixture.Peers["b"], fixture.Repositories["b"], second);
         Assert.Equal(12, (await second.ReadAsync(NodeStateScope.Cluster, "cue").ConfigureAwait(true))!.Value.Json.GetInt32());
