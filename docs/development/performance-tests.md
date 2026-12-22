@@ -177,3 +177,7 @@ TCP 接続の再利用は、3 CoreService に疑似 HTTP 応答を配送して�
 子CoreServiceもこの制約を引き継ぐため、CPU・GC構成が異なる本番と使用量を直接比較しません。
 
 停止境界の `RuntimeRequestExecutorTests` では、空の受付枠・実処理中・保存停止による512件の上限到達を分けます。停止中の新規要求は `Execution.Stopping`、実際の有限枠不足は `Execution.BufferedReceiptCapacity` とし、どちらも副作用開始前の未実行です。開始済みの一件は完了・保存まで待ち、再照会を副作用の再実行へ変えません。
+
+`CheckpointReceiptPerformanceTests` では、SQLite に約29 MBの共有状態を用意し、基準点の作成あり・なしで各650件の要求を投入します。基準点の圧縮中、連続した差分の取込み中、保存先の排他を保持した場合、停止開始時も別々に計測します。比較するときは `DOTNET_PROCESSOR_COUNT` を揃え、`offsetMs`（要求投入の開始）と `backgroundMs`（保守・取込みの完了）から処理が重なったかを確認してください。
+
+`p95Us`・`p99Us` は受付から応答までの時間です。`drainedMs` は試行開始から未保存の結果をすべて保存するまでの時間、`pending` は65件ごとに観測した保存待ちの最大件数です。メモリ割当とプロセスの書込み量は、保守と保存待ちの処理が終わるまでを含みます。
