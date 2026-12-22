@@ -62,7 +62,9 @@ internal static class PureValueInputs
             if (!received || missing)
             {
                 NodeResult reason = MissingResult(node, workflow, inputs, frames, false, received);
-                if (!received || string.Equals(reason.ReasonCode, ExecutionResultReasons.BranchNotSelected, StringComparison.Ordinal))
+
+                // データの一部が先に届いても、分岐が選択されていない場合や合流待ちの間は配送しません。
+                if (!received || ExecutionResultReasons.IsExpectedSkip(reason.ReasonCode))
                 {
                     return reason;
                 }

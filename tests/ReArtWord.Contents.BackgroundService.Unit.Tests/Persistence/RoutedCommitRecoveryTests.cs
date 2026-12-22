@@ -36,6 +36,74 @@ public sealed class RoutedCommitRecoveryTests
         }
     }
 
+    /// <summary>確認待ちの変更から複数の版が進んでも、現在版と元操作を結ぶ履歴だけを保護します。</summary>
+    /// <returns>別のキーの整理、元操作の確認、不要になった中間版の回収を順に検証します。</returns>
+    [Theory]
+    [InlineData(EStorageBackend.Sqlite)]
+    [InlineData(EStorageBackend.Json)]
+    public async Task IntermediateHistoryIsReleasedOnlyAfterTheOriginalCommitIsConfirmedAsync(EStorageBackend backend)
+    {
+        using MediaTestFiles files = new();
+        const string scope = "state:cluster";
+        PersistenceOptions options = new(backend);
+        (IDurableRepository source, IDurableRepository target, DurableReceipt success, DurableReceipt pending) =
+            await DivergeAsync(files.Root, options, scope);
+        DurableEntry current = Assert.Single(success.Entries);
+        List<Guid> intermediate = [];
+        foreach (int value in new[] { 21, 42, 84 })
+        {
+            Guid id = Guid.NewGuid();
+            DurableReceipt next = await source.ApplyBatchAsync(id, [new(scope, current.Key, current.Version, NodeValue.FromObject(value))]);
+            Assert.Equal(EOutcome.Succeeded, next.Outcome);
+            current = Assert.Single(next.Entries);
+            intermediate.Add(id);
+        }
+        Assert.False(await target.ImportAsync(await source.ExportAsync()));
+        Guid unrelated = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await target.ApplyBatchAsync(unrelated, [new(scope, "other", null, NodeValue.FromObject(1))])).Outcome);
+        string[] versions = (await target.GetConflictsAsync(scope)).Select(entry => entry.Version).ToArray();
+        Assert.Equal(2, versions.Length);
+        Assert.Contains(current.Version, versions);
+        DateTimeOffset start = DateTimeOffset.UtcNow;
+        await MaintainAsync(target, start, [0, 9, 32]);
+        target = await OpenAsync(files.Root, "target", options);
+        Assert.Equal("Persistence.HistoryExpired", (await target.ReadReceiptAsync(unrelated))!.Reason);
+        foreach (Guid id in intermediate)
+        {
+            Assert.Equal(EOutcome.Succeeded, (await target.ReadReceiptAsync(id))!.Outcome);
+        }
+        Assert.Equal(ContractJson.Hash(pending), ContractJson.Hash(await target.CommitAsync(success.OperationId)));
+        DurableReceipt resolution = await target.ResolveConflictAsync(Guid.NewGuid(), scope, current.Key, versions, current.Value);
+        Assert.Equal(EOutcome.Succeeded, resolution.Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await target.CommitAsync(success.OperationId)).Outcome);
+        DurableEntry resolved = Assert.Single(resolution.Entries);
+        await VerifyAsync(target, pending, success, resolved);
+
+        // 保護のために履歴の期限そのものを延ばすと、次の保守でも不要な版を回収できません。
+        await MaintainAsync(target, start, [35, 38]);
+        target = await OpenAsync(files.Root, "target", options);
+        foreach (Guid id in intermediate)
+        {
+            Assert.Equal("Persistence.HistoryExpired", (await target.ReadReceiptAsync(id))!.Reason);
+        }
+        Assert.Equal(ContractJson.Hash(resolved), ContractJson.Hash(await target.ReadAsync(scope, current.Key)));
+        Assert.Empty(await target.GetConflictsAsync(scope));
+    }
+
+    /// <summary>実際の時計は変えず、索引の更新・圧縮・削除を保守の基準日ごとに実行します。</summary>
+    /// <returns>少量ずつ処理する保守を複数回通した状態です。</returns>
+    private static async Task MaintainAsync(IDurableRepository store, DateTimeOffset start, int[] days)
+    {
+        using HistoryArchiveService archive = new(store);
+        foreach (int day in days)
+        {
+            for (int pass = 0; pass < 10; pass++)
+            {
+                await archive.MaintainAsync(new(), new(7, 30), start.AddDays(day)).ConfigureAwait(false);
+            }
+        }
+    }
+
     /// <summary>実際に競合している間も、解消に必要な版を双方向に交換できます。</summary>
     /// <returns>両候補の保持と、明示解消後の元結果の一致を確認します。</returns>
     [Theory]

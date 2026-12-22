@@ -54,7 +54,8 @@ internal sealed class WorkflowNodeEvaluation(NodeRegistry registry, IPeerDirecto
         {
             NodeResult error = entry ? target.Error
                                      : PureValueInputs.CheckActivation(registry, node, workflow, frames) ?? target.Error;
-            return new ExecutionFrame(node.Id, error.Outcome, [new TargetNodeResult(string.Empty, error)], PcSelection: target.Selection);
+            return new ExecutionFrame(node.Id, error.Outcome, [new TargetNodeResult(string.Empty, error)], PcSelection: target.Selection,
+                AwaitingEvent: error.ReasonCode is "input.eventPending");
         }
         if (!entry && upstream.Length == 0)
         {
