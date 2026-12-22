@@ -54,10 +54,17 @@ internal static class RepositoryCausality
         string[] clocks = parents.Select(entry => Find(document, entry) ?? CausalClock.Legacy(entry)).ToArray();
 
         // 旧版の確定位置は親として保持し、今回新しく作る版にだけID生成方式の世代を付けます。
-        // 元要求に確定済みの因果情報がある場合は、回復・再送でもその情報を変更しません。
+        // 回復・再送時も、元要求で採番した書込み位置を使います。
         string stamped = mutation.CausalVersion ?? CausalClock.Advance(clocks, DerivedRootIdentity.Origin(position!.Origin), position.Sequence);
         _ = CausalClock.Read(stamped);
         string[] verifiedParents = parents.Select(entry => Find(document, entry)).OfType<string>().ToArray();
+
+        // 同じ内容の履歴でも、期限が過ぎた送信元は受信側に残る旧版の因果位置を持ちません。
+        // 受信側で確認できた親も残し、旧版が後で届いても別の変更として扱わないようにします。
+        if (parents.Count == 1 && ConfigurationHistoryRenewal.Matches(mutation, current))
+        {
+            stamped = JsonSerializer.Serialize(CausalClock.Merge([stamped, .. clocks]));
+        }
         if (verifiedParents.Any(clock => !CausalClock.Includes(stamped, clock)))
         {
             throw new InvalidDataException("今回の変更が確認済みの親版を包含していません。");
