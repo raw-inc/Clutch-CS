@@ -11,6 +11,7 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 /// <summary>固定した起動実体内で一度だけ実行し、完了記録を非同期で永続保存します。</summary>
 internal sealed class RuntimeRequestExecutor(IDurableRepository repository, string scope, TimeProvider clock)
 {
+    private static int KnownRequestLimit => 1048576;
     private readonly Lock gate = new();
     private readonly long replayStartedAt = clock.GetTimestamp();
     private readonly DateTimeOffset replayEpoch = clock.GetUtcNow();
@@ -20,6 +21,9 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
     private readonly RuntimeRequestWindow seen = new();
     private readonly Lazy<RuntimeReceiptWriter> writer = new(() => new(repository));
     private int reserved;
+    private int peakPending;
+    private long slotLimitRejections;
+    private long knownRequestLimitRejections;
     private long bytes;
     private bool stopping;
 
@@ -38,7 +42,11 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
                 {
                     problem = writer.Value.Problem;
                 }
-                return new { running = running.Count, pending = reserved - running.Count, retainedBytes = bytes, knownRequests = seen.Count, stopping, problem };
+                return new
+                {
+                    running = running.Count, pending = completed.Count, peakPending, retainedBytes = bytes, knownRequests = seen.Count,
+                    slotLimitRejections, knownRequestLimitRejections, stopping, problem,
+                };
             }
         }
     }
@@ -55,7 +63,7 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
         using (gate.EnterScope())
         {
             seen.Expire(ReplayNow);
-            if (running.ContainsKey(request.Id) || completed.ContainsKey(request.Id) || seen.Contains(request.Id) || 1048576 <= seen.Count)
+            if (running.ContainsKey(request.Id) || completed.ContainsKey(request.Id) || seen.Contains(request.Id) || KnownRequestLimit <= seen.Count)
             {
                 return false;
             }
@@ -113,8 +121,17 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
                 {
                     return new(EOutcome.NotExecuted, Reason: "Execution.Stopping");
                 }
-                if (512 <= reserved || 1048576 <= seen.Count)
+
+                // 保存待ちと重複実行防止用の ID は解放の時点が異なります。呼出元には
+                // 従来の理由を返し、実際に新規受付を拒否した箇所で原因別に数えます。
+                if (RuntimeReceiptWriter.Capacity <= reserved)
                 {
+                    slotLimitRejections++;
+                    return new(EOutcome.NotExecuted, Reason: "Execution.BufferedReceiptCapacity");
+                }
+                if (KnownRequestLimit <= seen.Count)
+                {
+                    knownRequestLimitRejections++;
                     return new(EOutcome.NotExecuted, Reason: "Execution.BufferedReceiptCapacity");
                 }
                 reserved++;
@@ -233,6 +250,7 @@ internal sealed class RuntimeRequestExecutor(IDurableRepository repository, stri
                                                                                                  : null;
             RequestReceipt receipt = new(fingerprint, request.TargetInstanceId, request.ExpiresAt, recorded, savedAt);
             completed.Add(request.Id, receipt);
+            peakPending = Math.Max(peakPending, completed.Count);
             running.Remove(request.Id);
             if (!writer.Value.TryWrite(receiptScope, request.Id, receipt, saved => Release(request.Id, size, saved)))
             {
