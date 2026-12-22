@@ -114,6 +114,28 @@ TCP 接続の再利用は、3 CoreService に疑似 HTTP 応答を配送して�
 
 現在のワークフロー定義が片側だけ圧縮領域にある場合も、共有版が一致することと、完了後に全同期を繰り返さないことを確認します。
 
+## Coordinator の交代と再参加
+
+Coordinator の交代をまたぐ処理は、通常の結合試験と性能試験に分けて検証します。両方をまとめて実行するには、`Category=Performance` の代わりに次のようにクラス名を指定してください。
+
+```powershell
+$filter = @(
+    'FullyQualifiedName~ListenerHandoffProcessTests'
+    'FullyQualifiedName~ListenerAssignmentRejoinTests'
+    'FullyQualifiedName~CoordinatorHandoffTests'
+    'FullyQualifiedName~BridgeHandoffTests'
+    'FullyQualifiedName~TargetHandoffTests'
+    'FullyQualifiedName~FailoverBurstTests'
+    'FullyQualifiedName~SplitCommitRecoveryTests'
+) -join '|'
+dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --settings eng/testing/ci.runsettings --filter $filter --logger "console;verbosity=detailed"
+```
+
+- `ListenerHandoffProcessTests` では、既定の **受信を続ける** で後任の受信開始を遅らせます。担当の変更を保存した後も旧担当から UDP の出力が届き、交代後は新担当だけが処理することを確認します。`ListenerAssignmentRejoinTests` では、UDP・OSC の担当が 1 台に戻り、全台指定や個別指定の待ち受けも動作することを確認します。
+- `CoordinatorHandoffTests` と `TargetHandoffTests` では、**担当が決まるまで受信を止める** を指定した自動入力を使います。引き継ぎ先も停止した場合に、復帰後の担当と待ち受けを確認します。一部の PC にだけ処理が届いた場合は、未実行と応答の消失を区別し、実行済みの処理が繰り返されないことを確認します。
+- `BridgeHandoffTests` では別の Peer が古い状態を持ち込んでも、解消した競合が再発しないことを確認します。
+- 性能試験では、`FailoverBurstTests` で連続入力と基準点の作成を重ね、出力の重複・欠落と受付拒否の有無を調べます。`SplitCommitRecoveryTests` では、6 台または 7 台の構成で、履歴の整理や再参加後も元の保存結果を確認できるか、どの Peer の確認が必要かを検証します。
+
 ## 全台停止と保存競合からの回復
 
 `WholeClusterRestartRecoveryTests` は隔離した実CoreServiceを3プロセス起動し、全停止後に準備途中・コミット判断直後・局所コミット後の状態を用意して再起動します。旧保存結果の不一致、同値のファイル予約分岐、待受PC割当の分岐も含め、全ピアのReady、競合・残存準備・背景同期の残件ゼロ、ループバックOSCからPreviewまでを確認します。外部APIや本番ワークフローは起動しません。
