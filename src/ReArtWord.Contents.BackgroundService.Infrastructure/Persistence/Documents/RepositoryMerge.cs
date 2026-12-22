@@ -255,9 +255,11 @@ internal static class RepositoryMerge
                 && string.Equals(entry.Key, ancestor.Key, StringComparison.Ordinal) && parents.Contains(entry.Version, StringComparer.Ordinal)).ToArray();
             string[] missing = parents.Except(known.Select(entry => entry.Version), StringComparer.Ordinal).ToArray();
             IEnumerable<DurableEntry> restored = [];
-            if (missing.Length != 0 && document.ReadAncestors is not null)
+            if (missing.Length != 0)
             {
-                restored = document.ReadAncestors(ancestor.Scope, ancestor.Key, missing);
+                // SQLite は取引中の索引を、JSON は同じ文書に残る圧縮履歴を参照します。
+                restored = document.ReadAncestors?.Invoke(ancestor.Scope, ancestor.Key, missing)
+                    ?? JsonHistoryAccess.ReadAncestors(document, ancestor.Scope, ancestor.Key, missing);
             }
             foreach (DurableEntry parent in known.Concat(restored))
             {
