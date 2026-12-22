@@ -35,7 +35,14 @@ public sealed class PeerRetirementHttpTests
         {
             binding.EnsureSuccessStatusCode();
         }
-        await CorePeer.WaitAsync(async token => (await DiscoverAsync(client, cluster, token).ConfigureAwait(false)).Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await CorePeer.WaitAsync(async token =>
+        {
+            JsonElement status = await first.GetAsync<JsonElement>("status", token).ConfigureAwait(false);
+            PeerInfo[] members = status.GetProperty("peers").Deserialize<PeerInfo[]>(ContractJson.Options)!;
+            return members.Count(peer => peer.Status == EPeerStatus.Ready) == 2
+                && (await DiscoverAsync(client, cluster, token).ConfigureAwait(false)).Count(peer => peer.Status == EPeerStatus.Ready) == 2;
+        });
+
         await old.StopAsync();
         PeerInfo? observed = null;
         await CorePeer.WaitAsync(async token =>

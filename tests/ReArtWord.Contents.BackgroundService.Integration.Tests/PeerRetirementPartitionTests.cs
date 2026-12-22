@@ -30,7 +30,10 @@ public sealed class PeerRetirementPartitionTests
         await b.StartAsync();
         await c.StartAsync();
         await d.StartAsync();
-        await CorePeer.WaitAsync(async token => (await PeersAsync(a, token).ConfigureAwait(false)).Count(peer => peer.Status == EPeerStatus.Ready) == 4);
+        foreach (CorePeer member in new[] { a, b, c, d })
+        {
+            await CorePeer.WaitAsync(async token => (await PeersAsync(member, token).ConfigureAwait(false)).Count(peer => peer.Status == EPeerStatus.Ready) == 4);
+        }
         await c.StopAsync();
         await d.StopAsync();
 
@@ -41,9 +44,18 @@ public sealed class PeerRetirementPartitionTests
         await using ConfiguredAsyncDisposable splitD = isolatedD.ConfigureAwait(true);
         await isolatedC.StartAsync();
         await isolatedD.StartAsync();
-        await CorePeer.WaitAsync(async token =>
-            (await PeersAsync(isolatedD, token).ConfigureAwait(false)).Count(item => item.Status == EPeerStatus.Ready) == 2
-            && (await PeersAsync(b, token).ConfigureAwait(false)).Count(item => item.Status == EPeerStatus.Unavailable) == 2);
+
+        // 片側の通信断判定が先に済んでも、もう一台の観測結果で退役を拒否することがあります。
+        // 両方のグループで分断前の参加情報が更新されてから、確定できるケースを検証します。
+        foreach (CorePeer member in new[] { a, b, isolatedC, isolatedD })
+        {
+            await CorePeer.WaitAsync(async token =>
+            {
+                PeerInfo[] observed = await PeersAsync(member, token).ConfigureAwait(false);
+                return observed.Count(item => item.Status == EPeerStatus.Ready) == 2
+                    && observed.Count(item => item.Status == EPeerStatus.Unavailable) == 2;
+            });
+        }
         PeerInfo previous = (await PeersAsync(a)).Single(item => item.PeerId is "c");
         PeerRetirementTarget target = new(cluster, "c", "host-c", previous.InstanceId);
         PeerRetirementPreview preview = await a.GetAsync<PeerRetirementPreview>("cluster.retire.preview", target);
