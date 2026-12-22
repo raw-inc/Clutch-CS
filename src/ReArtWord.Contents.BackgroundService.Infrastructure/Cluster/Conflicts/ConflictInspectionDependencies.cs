@@ -15,7 +15,7 @@ internal static class ConflictInspectionDependencies
 {
     /// <summary>未知・壊れた用途は全体を保留し、既知用途は利用ノードだけを保留します。</summary>
     /// <returns>実開始不可理由またはnullです。</returns>
-    internal static string? GetProblem(IReadOnlyList<StateConflict> conflicts, string workflowId, NodeDefinition node, NodeRegistry registry)
+    internal static string? GetProblem(IReadOnlyList<StateConflict> conflicts, string workflowId, NodeDefinition node, NodeRegistry registry, bool continuing = false)
     {
         ArgumentNullException.ThrowIfNull(conflicts);
         ArgumentNullException.ThrowIfNull(node);
@@ -58,7 +58,8 @@ internal static class ConflictInspectionDependencies
             {
                 if (conflict.Scope.StartsWith(SourcePcAssignments.ScopePrefix, StringComparison.Ordinal))
                 {
-                    if (string.Equals(conflict.Key, node.Id, StringComparison.Ordinal))
+                    if (string.Equals(conflict.Key, node.Id, StringComparison.Ordinal)
+                        && !(continuing && string.Equals(conflict.Scope, SourcePcAssignments.ScopePrefix + workflowId, StringComparison.Ordinal)))
                     {
                         return "Conflict.SourceAssignment";
                     }

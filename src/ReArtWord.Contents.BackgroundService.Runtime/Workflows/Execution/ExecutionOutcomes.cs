@@ -6,16 +6,30 @@ namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.Execution;
 /// <summary>実対象とグラフ全体で同じ結果の優先順を使います。</summary>
 internal static class ExecutionOutcomes
 {
-    /// <summary>開始された経路の必須入力不足を、入口ボタンだけの成功で隠しません。</summary>
+    /// <summary>開始した経路で実行できなかった処理を、入口や別の枝の成功で隠しません。</summary>
     /// <returns>各処理の未実行を維持し、要求したワークフロー全体の未達を失敗として示します。</returns>
     internal static EOutcome AggregateWorkflow(IReadOnlyList<ExecutionFrame> frames)
     {
         EOutcome outcome = Aggregate(frames.Select(static frame => frame.Outcome));
-        string unavailable = "input.unavailable";
-        if (outcome is EOutcome.Succeeded or EOutcome.NotExecuted
-            && frames.Any(frame => frame.Targets.Any(target => string.Equals(target.Result.ReasonCode, unavailable, StringComparison.Ordinal))))
+        if (outcome is not (EOutcome.Succeeded or EOutcome.NotExecuted))
         {
-            return EOutcome.Failed;
+            return outcome;
+        }
+
+        // 未選択の枝や事象待ちは未達ではありません。開始前の取消は、呼出元の取消状態と合わせて判定します。
+        // 一件も開始しなかった場合は、明示的な開始に必要な入力が欠けた場合を除き、未実行のまま返します。
+        string unavailable = "input.unavailable";
+        foreach (ExecutionFrame frame in frames)
+        {
+            foreach (TargetNodeResult target in frame.Targets)
+            {
+                NodeResult result = target.Result;
+                if (string.Equals(result.ReasonCode, unavailable, StringComparison.Ordinal) || outcome == EOutcome.Succeeded && result.Outcome == EOutcome.NotExecuted
+                    && !ExecutionResultReasons.IsExpectedSkip(result.ReasonCode) && !CancelledBeforeStart(result))
+                {
+                    return EOutcome.Failed;
+                }
+            }
         }
         return outcome;
     }

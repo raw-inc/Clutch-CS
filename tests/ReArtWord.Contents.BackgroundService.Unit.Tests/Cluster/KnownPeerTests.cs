@@ -72,11 +72,11 @@ public sealed class KnownPeerTests
     [Fact]
     public async Task DetachedPeerSurvivesObserverAndOwnRestartUntilExplicitRejoin()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await fixture.Peers["b"].DetachAsync();
         await WaitKnownAsync(fixture.Repositories["a"], "a", peers => peers.Any(peer => peer.Status == EPeerStatus.Detached));
         await fixture.StopAsync("b");
@@ -87,7 +87,7 @@ public sealed class KnownPeerTests
         Assert.Equal(EPeerStatus.Detached, fixture.Peers["b"].GetPeers().Single(peer => string.Equals(peer.PeerId, "b", StringComparison.Ordinal)).Status);
         await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Any(peer => peer.InstanceId == fixture.Peers["b"].LocalInstanceId && peer.Status == EPeerStatus.Detached));
         await fixture.Peers["b"].RejoinAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
     }
 
     /// <summary>ローカル集合保存不能をUnavailableにし、保存回復後だけReadyへ進みます。</summary>

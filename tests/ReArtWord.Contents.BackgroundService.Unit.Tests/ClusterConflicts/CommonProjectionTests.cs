@@ -77,8 +77,8 @@ public sealed class CommonProjectionTests
         NodeRegistry registry = new([new ConditionNode(), .. FileSystemNodeRegistration.Create(new FileSystemOptions([root]))]);
         using ClusterConflictService conflicts = new(fixture.Repositories["a"], fixture.Peers["a"], new WorkflowStore(fixture.Repositories["a"], fixture.Peers["a"], new WorkflowCompiler(registry)), first, registry);
         using ClusterConflictService remote = new(fixture.Repositories["b"], fixture.Peers["b"], new WorkflowStore(fixture.Repositories["b"], fixture.Peers["b"], new WorkflowCompiler(registry)), returned, registry);
-        fixture.Peers["a"].SetConflictReadinessCheck(conflicts.PrepareAsync);
-        fixture.Peers["b"].SetConflictReadinessCheck(remote.PrepareAsync);
+        fixture.Peers["a"].SetConflictReadinessCheck(conflicts.PrepareAsync, conflicts.TryIsolateImported);
+        fixture.Peers["b"].SetConflictReadinessCheck(remote.PrepareAsync, remote.TryIsolateImported);
         await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Degraded) == 2)).ConfigureAwait(true);
         await conflicts.RefreshAsync().ConfigureAwait(true);
         Assert.Equal(ELocalPreparationState.Prepared, (await first.PrepareLocalAsync().ConfigureAwait(true)).State);

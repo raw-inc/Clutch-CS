@@ -43,7 +43,7 @@ public sealed class ManualSafetyPartitionTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await fixture.StopAsync("b");
         using UdpClient portProbe = new(new IPEndPoint(IPAddress.Loopback, 0));
         int partitionPort = ((IPEndPoint)portProbe.Client.LocalEndPoint!).Port;

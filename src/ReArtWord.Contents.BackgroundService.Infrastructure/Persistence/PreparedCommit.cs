@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
@@ -12,11 +13,16 @@ internal static class PreparedCommit
     /// <summary>受理済み本文は保持したが、並行する現在値を確定できていない状態です。</summary>
     internal static string ConflictReason => "Persistence.CommitConflict";
 
+    /// <summary>準備した変更は保存済みで、並行する版が残ったため結果だけが未確定の操作を識別します。</summary>
+    /// <returns>予約の欠落や取得待ちとは異なり、元の変更を照合できる場合に true を返します。</returns>
+    internal static bool IsConflict([NotNullWhen(true)] DurableReceipt? receipt)
+        => receipt?.Outcome == EOutcome.Unknown && receipt.Entries.Count != 0 && string.Equals(receipt.Reason, ConflictReason, StringComparison.Ordinal);
+
     /// <summary>元準備と結果不明の証拠だけを読取り対象へ足し、通常の保存では配列を作り直しません。</summary>
     /// <returns>一取引で必要な現在値の対象です。</returns>
     internal static IReadOnlyList<DurableMutation> RequiredTargets(IReadOnlyList<DurableMutation> mutations, PreparedBatch? prepared, DurableReceipt? receipt)
     {
-        bool proving = receipt?.Outcome == EOutcome.Unknown && string.Equals(receipt.Reason, ConflictReason, StringComparison.Ordinal);
+        bool proving = IsConflict(receipt);
         if (!proving)
         {
             if (prepared is null)
@@ -43,7 +49,7 @@ internal static class PreparedCommit
         JsonHistoryAccess.Hydrate(document, operationId, []);
         if (document.Receipts.TryGetValue(operationId, out DurableReceipt? completed))
         {
-            if (completed.Outcome == EOutcome.Unknown && string.Equals(completed.Reason, ConflictReason, StringComparison.Ordinal)
+            if (IsConflict(completed)
                 && ReceiptReconciliation.TryReconcile(document, completed with { Outcome = EOutcome.Succeeded, Reason = null }))
             {
                 completed = document.Receipts[operationId];

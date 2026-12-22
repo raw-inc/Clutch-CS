@@ -50,6 +50,16 @@ else
     <label>
 <input type="checkbox" checked="@Model.Draft.Document.Enabled" @onchange="e=>Model.Change(document=>document with{Enabled=(bool)e.Value!})" />@Ui["Enable automatic inputs"]</label>
     <p class="small muted">@Ui["Edit automatic workflow inputs. Save and activate to apply. OFF stops automatic inputs after activation; manual runs remain available."]</p>
+    @if (!Model.Draft.Document.IsDashboard && !SubworkflowInterface.IsSubworkflow(Model.Draft.Document))
+    {
+        <label>@Ui["Listener behavior on rejoin"]
+            <select @bind="ListenerPolicy">
+                <option value="continue">@Ui["Keep listening"]</option>
+                <option value="pause">@Ui["Pause until assignment is confirmed"]</option>
+            </select>
+        </label>
+        <p class="small muted">@Ui[Model.Draft.Document.WaitForListenerAssignmentOnRejoin ? "Listener pause on rejoin" : "Listener overlap on rejoin"]</p>
+    }
     <label>
 <input type="checkbox" checked="@Model.Draft.Document.Trace" @onchange="e=>Model.Change(document=>document with{Trace=(bool)e.Value!})" />@Ui["Keep detailed tracing enabled"]</label>
     <label>

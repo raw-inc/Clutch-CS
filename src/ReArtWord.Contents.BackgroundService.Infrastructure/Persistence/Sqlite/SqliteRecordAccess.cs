@@ -7,7 +7,7 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite
 
 /// <summary>通常行と圧縮履歴を同じ内容・整合性・変更検出の規則で扱います。</summary>
 internal sealed class SqliteRecordAccess(SqliteConnection connection, SqliteTransaction transaction,
-    Dictionary<string, string> loaded, HashSet<string> conflictKeys, bool archived, bool trackChanges = true, bool recovering = false)
+    Dictionary<string, string> loaded, bool archived, bool trackChanges = true, bool recovering = false)
 {
     private readonly SqliteHistoryReader history = new(connection, transaction, archived);
     private readonly Dictionary<Guid, DurableReceipt> verifiedReceipts = [];
@@ -233,18 +233,12 @@ internal sealed class SqliteRecordAccess(SqliteConnection connection, SqliteTran
         return true;
     }
 
-    /// <summary>圧縮前後で同じ変更検出の比較元を記録します。</summary>
+    /// <summary>同じ本文の再書込みを省くため、読み取った行を圧縮の有無にかかわらず記録します。</summary>
     private void Remember(string kind, string key, string payload)
     {
-        if (!trackChanges)
+        if (trackChanges)
         {
-            return;
-        }
-        loaded[kind + key] = payload;
-        string conflict = "conflict";
-        if (string.Equals(kind, conflict, StringComparison.Ordinal))
-        {
-            conflictKeys.Add(key);
+            loaded[kind + key] = payload;
         }
     }
 

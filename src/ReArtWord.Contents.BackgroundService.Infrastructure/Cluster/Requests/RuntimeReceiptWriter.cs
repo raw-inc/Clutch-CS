@@ -8,7 +8,9 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 /// <summary>実行結果の記録を実行経路から分離し、終了時には所有workerの完了を待ちます。</summary>
 internal sealed class RuntimeReceiptWriter
 {
-    private readonly Channel<Entry> queue = Channel.CreateBounded<Entry>(512);
+    /// <summary>実行開始前に予約する枠の数と、保存待ちの上限を一致させます。</summary>
+    internal static int Capacity => 512;
+    private readonly Channel<Entry> queue = Channel.CreateBounded<Entry>(Capacity);
     private readonly IDurableRepository repository;
     private readonly Task worker;
     private string? problem;

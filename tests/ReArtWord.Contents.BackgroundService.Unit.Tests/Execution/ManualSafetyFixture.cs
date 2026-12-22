@@ -18,7 +18,7 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 
 /// <summary>実UDPと独立保存を持つPeerの停止・再起動を検証します。</summary>
-internal sealed class ManualSafetyFixture : IAsyncDisposable
+internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncDisposable
 {
     private readonly List<(PeerCluster Cluster, ManualSafetyService Safety)> owned = [];
     private readonly List<RepositoryRuntime> repositories = [];
@@ -59,12 +59,19 @@ internal sealed class ManualSafetyFixture : IAsyncDisposable
             repository = runtime.Repository;
             Repositories[id] = repository;
         }
-        ClusterOptions options = new(clusterId, id, id, "127.0.0.1", "127.255.255.255", networkPort ?? port, 1, fresh, root)
+        ClusterOptions options = new(clusterId, id, id, "127.0.0.1", "127.255.255.255", networkPort ?? port, 1, fresh, root);
+
+        // 通信途絶の試験用に短縮した周期では、履歴整理などで通知が遅れただけでも相手が脱落します。
+        // 明示的な離脱と再参加を検証するときは、死活判定も要求の期限も Core の既定値を使います。
+        if (!useCoreTimings)
         {
-            HeartbeatInterval = TimeSpan.FromMilliseconds(80),
-            PeerTimeout = TimeSpan.FromMilliseconds(450),
-            RequestTimeout = TimeSpan.FromSeconds(3),
-        };
+            options = options with
+            {
+                HeartbeatInterval = TimeSpan.FromMilliseconds(80),
+                PeerTimeout = TimeSpan.FromMilliseconds(450),
+                RequestTimeout = TimeSpan.FromSeconds(3),
+            };
+        }
 
         PeerCluster peer = new(options, repository) { ReadinessCheck = token => ValueTask.FromResult(true), LocalDetachedExecutionAllowed = command => string.Equals(command.Kind, "safety.change", StringComparison.Ordinal) };
         ManualSafetyService service = new(peer, repository);
@@ -119,6 +126,25 @@ internal sealed class ManualSafetyFixture : IAsyncDisposable
         Assert.True(result.Outcome != EOutcome.Unknown, JsonSerializer.Serialize(result));
         await Safety[peer].RefreshAsync(timeout.Token).ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>片側にだけ残った参加記録や、再起動前の同名 Peer を数えて次の操作に進まないようにします。</summary>
+    /// <returns>双方が現在の起動実体と参加状態を確認するまでの待機です。</returns>
+    internal static Task WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)
+    {
+        // 履歴整理や離脱の前に届いた Ready ではなく、待機を始めてから双方が受け取った通知を使います。
+        System.Diagnostics.Stopwatch waiting = System.Diagnostics.Stopwatch.StartNew();
+        return WaitAsync(() => Matches(first) && Matches(second), cancellationToken);
+
+        bool Matches(PeerCluster observer)
+        {
+            IReadOnlyList<PeerInfo> peers = observer.GetPeers();
+            return peers.Count == 2 && Current(first, firstStatus) && Current(second, EPeerStatus.Ready);
+
+            bool Current(PeerCluster member, EPeerStatus status)
+                => peers.Any(peer => peer.InstanceId == member.LocalInstanceId && string.Equals(peer.PeerId, member.LocalPeerId, StringComparison.Ordinal)
+                    && peer.Status == status && (peer.InstanceId == observer.LocalInstanceId || peer.ObservationAge is { } age && age.Elapsed <= waiting.Elapsed));
+        }
     }
 
     /// <summary>件数だけで他Peerの同期中状態を目的の停止と取り違えません。</summary>

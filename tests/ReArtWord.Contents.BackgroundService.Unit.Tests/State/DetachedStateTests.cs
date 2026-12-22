@@ -34,11 +34,11 @@ public sealed class DetachedStateTests(ITestOutputHelper output)
     [InlineData(true)]
     public async Task DetachedWorkflowStateIsLocalUntilRejoin(bool concurrent)
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         NodeStateStore first = new(fixture.Repositories["a"], "a");
         NodeStateStore second = new(fixture.Repositories["b"], "b");
         using StateReplication firstReplication = new(fixture.Peers["a"], fixture.Repositories["a"], first);
@@ -51,7 +51,7 @@ public sealed class DetachedStateTests(ITestOutputHelper output)
         StateWriteResult initial = await first.CompareExchangeAsync(scope, "key", null, NodeValue.FromObject(1));
         Assert.True(initial.Applied);
         await fixture.Peers["a"].DetachAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["b"].GetPeers().Any(peer => peer.Status == EPeerStatus.Detached));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], EPeerStatus.Detached);
         StateWriteResult local = await first.CompareExchangeAsync(scope, "key", initial.Current!.Version, NodeValue.FromObject(2));
         Assert.True(local.Applied);
         Assert.True(local.LocalOnly);
@@ -63,7 +63,7 @@ public sealed class DetachedStateTests(ITestOutputHelper output)
             Assert.True((await second.CompareExchangeAsync(scope, "key", initial.Current.Version, NodeValue.FromObject(3))).Applied);
         }
         await fixture.Peers["a"].RejoinAsync();
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await first.ReconcileDetachedAsync();
         if (concurrent)
         {
@@ -100,7 +100,7 @@ public sealed class DetachedStateTests(ITestOutputHelper output)
         NodeRegistry registry = new(StateNodeRegistration.Create(states));
         WorkflowStore workflows = new(fixture.Repositories[id], fixture.Peers[id], new WorkflowCompiler(registry));
         ClusterConflictService conflicts = new(fixture.Repositories[id], fixture.Peers[id], workflows, common, registry);
-        fixture.Peers[id].SetConflictReadinessCheck(conflicts.PrepareAsync);
+        fixture.Peers[id].SetConflictReadinessCheck(conflicts.PrepareAsync, conflicts.TryIsolateImported);
         return conflicts;
     }
 }

@@ -15,8 +15,7 @@ internal sealed class SqliteSession : IDisposable
     private readonly SqliteRecordAccess records;
     private readonly SqliteHistoryHeads historyHeads;
     private readonly Dictionary<string, string> loaded = new(StringComparer.Ordinal);
-    private readonly HashSet<Guid> preparedIds = [];
-    private readonly HashSet<string> conflictKeys = new(StringComparer.Ordinal);
+    private readonly SqliteRemovalTracker? removals;
     private readonly bool trackChanges;
     private readonly string path;
 
@@ -88,7 +87,11 @@ internal sealed class SqliteSession : IDisposable
                     marker.Flush(true);
                 }
             }
-            records = new(connection, transaction, loaded, conflictKeys, version is long archiveVersion && 2 <= archiveVersion, write, version is 4L or 6L);
+            records = new(connection, transaction, loaded, version is long archiveVersion && 2 <= archiveVersion, write, version is 4L or 6L);
+            if (write)
+            {
+                removals = new(connection, transaction);
+            }
             historyHeads = new(connection, transaction, address => Read<DurableEntry>("entry", address));
             completed = true;
         }
@@ -105,10 +108,10 @@ internal sealed class SqliteSession : IDisposable
     /// <returns>指定行、未存在ならnull。</returns>
     public T? Read<T>(string kind, string key, bool remember = true) => records.Read<T>(kind, key, remember);
 
-    /// <summary>実際に比較が必要な親版だけを読み、元の取引以外へ本文を保持しません。</summary>
-    /// <returns>同じキーの、内容を検証済みの親候補です。</returns>
-    internal IReadOnlyList<DurableEntry> ReadAncestors(string scope, string key, IReadOnlyCollection<string> versions, CancellationToken cancellationToken)
-        => records.ReadAncestors(scope, key, versions, cancellationToken);
+    /// <summary>現在版と元操作の間に別の変更があれば、同じ取引内で必要な親版だけを読みます。</summary>
+    /// <returns>祖先の照合に使う保存文書です。</returns>
+    internal RepositoryDocument CreateWithAncestry(CancellationToken cancellationToken)
+        => new() { ReadAncestors = (scope, key, versions) => records.ReadAncestors(scope, key, versions, cancellationToken) };
 
     /// <summary>同じ読取り取引に属する共有履歴の索引を作り、本文を取引外へ持ち出しません。</summary>
     /// <returns>一件ごとの固定参照です。</returns>
@@ -134,11 +137,12 @@ internal sealed class SqliteSession : IDisposable
 
     /// <summary>対象項目・同操作記録・競合予約だけを読みます。</summary>
     /// <returns>最小比較文書。</returns>
-    public RepositoryDocument Load(Guid operationId, IReadOnlyList<DurableMutation> mutations)
+    public RepositoryDocument Load(Guid operationId, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
     {
-        RepositoryDocument document = new();
         string id = operationId.ToString("N");
         DurableReceipt? receipt = Read<DurableReceipt>("receipt", id);
+        RepositoryDocument document = PreparedCommit.IsConflict(receipt) ? CreateWithAncestry(cancellationToken)
+                                                                         : new();
         if (receipt is not null)
         {
             document.Receipts.Add(operationId, receipt);
@@ -147,7 +151,6 @@ internal sealed class SqliteSession : IDisposable
         if (own is not null)
         {
             document.Prepared.Add(operationId, own);
-            preparedIds.Add(operationId);
         }
         IReadOnlyList<DurableMutation> targets = PreparedCommit.RequiredTargets(mutations, own, receipt);
         foreach (DurableMutation mutation in targets)
@@ -172,16 +175,15 @@ internal sealed class SqliteSession : IDisposable
                 if (pending is not null)
                 {
                     document.Prepared[other] = pending;
-                    preparedIds.Add(other);
                 }
             }
         }
         foreach (string scope in targets.Select(mutation => mutation.Scope).Distinct(StringComparer.Ordinal))
         {
-            document.Conflicts.AddRange(List<DurableEntry>("conflict", scope));
+            document.Conflicts.AddRange(List<DurableEntry>("conflict", scope, cancellationToken: cancellationToken));
         }
         SqliteCausality.Load(this, document, targets.Select(mutation => (mutation.Scope, mutation.Key)));
-        return document;
+        return TrackForUpdate(document);
     }
 
     /// <summary>全体同期に使う保存状態を読みます。</summary>
@@ -199,7 +201,7 @@ internal sealed class SqliteSession : IDisposable
         }
         document.Conflicts.AddRange(List<DurableEntry>("conflict"));
         LoadPrepared(document);
-        return document;
+        return TrackForUpdate(document);
     }
 
     /// <summary>同期でも予約の照合・解放を省略しません。</summary>
@@ -208,8 +210,15 @@ internal sealed class SqliteSession : IDisposable
         foreach (PreparedBatch batch in List<PreparedBatch>("prepared"))
         {
             document.Prepared[batch.OperationId] = batch;
-            preparedIds.Add(batch.OperationId);
         }
+    }
+
+    /// <summary>更新する文書ごとに、解放できる予約と解消できる競合の範囲を記録します。</summary>
+    /// <returns>変更を加える前の文書です。</returns>
+    internal RepositoryDocument TrackForUpdate(RepositoryDocument document)
+    {
+        removals?.Track(document);
+        return document;
     }
 
     /// <summary>共有に必要な履歴だけを読み、既存行の変更検出を維持します。</summary>
@@ -253,13 +262,7 @@ internal sealed class SqliteSession : IDisposable
                 Write("receipt", receipt.OperationId.ToString("N"), SqliteReceipts.Scope(receipt), receipt);
             }
         }
-        foreach (Guid removed in preparedIds.Except(document.Prepared.Keys))
-        {
-            using SqliteCommand command = Create();
-            command.CommandText = "DELETE FROM records WHERE kind='prepared' AND key=$id; DELETE FROM reservations WHERE operation=$id;";
-            command.Parameters.AddWithValue("$id", removed.ToString("N"));
-            command.ExecuteNonQuery();
-        }
+        removals?.Apply(document);
         foreach (KeyValuePair<Guid, PreparedBatch> pair in document.Prepared)
         {
             string id = pair.Key.ToString("N");
@@ -276,13 +279,6 @@ internal sealed class SqliteSession : IDisposable
         foreach (DurableEntry entry in document.Conflicts)
         {
             Write("conflict", DurableRepository.GetAddress(entry.Scope, entry.Key) + entry.Version, entry.Scope, entry);
-        }
-        foreach (string removed in conflictKeys.Except(document.Conflicts.Select(entry => DurableRepository.GetAddress(entry.Scope, entry.Key) + entry.Version)))
-        {
-            using SqliteCommand command = Create();
-            command.CommandText = "DELETE FROM records WHERE kind='conflict' AND key=$key";
-            command.Parameters.AddWithValue("$key", removed);
-            command.ExecuteNonQuery();
         }
     }
 

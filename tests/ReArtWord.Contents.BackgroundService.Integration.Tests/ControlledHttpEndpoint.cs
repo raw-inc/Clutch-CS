@@ -79,10 +79,17 @@ internal sealed class ControlledHttpEndpoint : IDisposable
         }
     }
 
+    /// <summary>応答だけを失わせ、再参加後の二重送信を同じポートで検出できるようにします。</summary>
+    internal void Disconnect()
+    {
+        connection?.Dispose();
+        connection = null;
+    }
+
     /// <summary>失敗時も保留中の接続と待受を閉じます。</summary>
     public void Dispose()
     {
-        connection?.Dispose();
+        Disconnect();
         listener.Dispose();
     }
 }

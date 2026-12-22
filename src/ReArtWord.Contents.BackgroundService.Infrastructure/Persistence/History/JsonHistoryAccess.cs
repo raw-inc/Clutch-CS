@@ -35,6 +35,41 @@ internal static class JsonHistoryAccess
         => document.Receipts.GetValueOrDefault(operationId) ?? Read<DurableReceipt>(document, "receipt", operationId.ToString("N"))
             ?? Expired(document, operationId);
 
+    /// <summary>親版に対応する操作だけを圧縮履歴から読みます。照合のために通常の履歴へ書き戻しません。</summary>
+    /// <returns>同じ操作で更新した別のキーを除いた、指定された親版の変更です。</returns>
+    internal static IEnumerable<DurableEntry> ReadAncestors(RepositoryDocument document, string scope, string key, IReadOnlyCollection<string> versions)
+    {
+        if (document.History is null)
+        {
+            yield break;
+        }
+        string format = "N", kind = "receipt";
+        foreach (string version in versions)
+        {
+            if (!Guid.TryParseExact(version, format, out Guid id) || document.Receipts.ContainsKey(id)
+                || Read<DurableReceipt>(document, kind, id.ToString(format)) is not { } receipt)
+            {
+                continue;
+            }
+            if (receipt.OperationId != id)
+            {
+                throw new InvalidDataException("圧縮履歴の操作 ID が親版と一致しません。");
+            }
+            if (receipt.Outcome != Contracts.Execution.EOutcome.Succeeded)
+            {
+                continue;
+            }
+            foreach (DurableEntry entry in receipt.Entries)
+            {
+                if (string.Equals(entry.Scope, scope, StringComparison.Ordinal) && string.Equals(entry.Key, key, StringComparison.Ordinal)
+                    && string.Equals(entry.Version, version, StringComparison.Ordinal))
+                {
+                    yield return entry;
+                }
+            }
+        }
+    }
+
     /// <summary>未完了の予約を時間だけで切り捨てません。</summary>
     /// <returns>再実行を拒否する確認不能です。</returns>
     private static DurableReceipt? Expired(RepositoryDocument document, Guid operationId)

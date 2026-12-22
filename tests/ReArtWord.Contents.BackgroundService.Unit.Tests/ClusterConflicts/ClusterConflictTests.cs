@@ -8,12 +8,15 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
@@ -30,6 +33,71 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterConflicts;
 /// <summary>実UDPで内容分岐だけを隔離し、独立した実処理を維持します。</summary>
 public sealed class ClusterConflictTests
 {
+    /// <summary>引き継ぎ中の担当競合が先頭にあっても、ほかの依存関係は見落としません。</summary>
+    [Fact]
+    public void HandoffExemptsOnlyTheCurrentListenerAssignment()
+    {
+        NodeRegistry registry = new([new WorkflowFixture.ActionNode((context, token) => ValueTask.FromResult(NodeResult.Success()))]);
+        NodeDefinition input = new("input", "test.action", JsonSerializer.SerializeToElement(new { }));
+        StateConflict assignment = new("pc", "execution:source-pcs:show", "input", [], ["show"], [], false, true);
+        StateConflict definition = new("wf", "workflows", "show", [], ["show"], [], false, true);
+        Assert.Equal("Conflict.SourceAssignment", ConflictInspectionDependencies.GetProblem([assignment], "show", input, registry));
+        Assert.Null(ConflictInspectionDependencies.GetProblem([assignment], "show", input, registry, true));
+        Assert.Equal("Conflict.WorkflowDependency", ConflictInspectionDependencies.GetProblem([assignment, definition], "show", input, registry, true));
+        Assert.Equal("Conflict.UnsupportedScopeOrCandidate", ConflictInspectionDependencies.GetProblem([assignment with { Resolvable = false }], "show", input, registry, true));
+    }
+
+    /// <summary>取込み直前の一覧が遅れて届いても、競合した待受だけを保留し続けます。</summary>
+    /// <returns>次の巡回を待たずに反映した制限と、遅延した照会が完了した後の判定です。</returns>
+    [Fact]
+    public async Task OlderRefreshCannotClearImportedAssignmentConflictAsync()
+    {
+        DelayedConflicts store = new();
+        PeerCluster peer = new(new ClusterOptions("cluster", "one", "host", "127.0.0.1", "127.255.255.255", 12345, 1, true, Path.GetTempPath()), store);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
+        NodeRegistry registry = new([new WorkflowFixture.ActionNode((context, token) => ValueTask.FromResult(NodeResult.Success()))]);
+        WorkflowStore workflows = new(store, peer, new WorkflowCompiler(registry));
+        using ClusterConfigurationStore settings = new(store, peer);
+        using ClusterConflictService conflicts = new(store, peer, workflows, settings, registry);
+        PeerInfo target = Assert.Single(peer.GetPeers());
+        SourcePcAssignment assignment = new(Guid.NewGuid(), "show", "input", ContractJson.Hash("settings"), [target], new(target.LastSeen, [target.HostId], []), [target]);
+        DurableEntry left = new("execution:source-pcs:show", "input", "left", NodeValue.FromObject(assignment));
+        DurableEntry right = left with { Version = "right", Value = NodeValue.FromObject(assignment with { OperationId = Guid.NewGuid() }) };
+        NodeDefinition input = new("input", "test.action", JsonSerializer.SerializeToElement(new { }));
+        Assert.False(conflicts.TryIsolateImported([left, right, left with { Scope = "unsupported" }]));
+        Assert.False(conflicts.TryIsolateImported([left, right, left with { Scope = "cluster.operational.activation" }]));
+
+        ValueTask refresh = conflicts.RefreshAsync();
+        Assert.False(refresh.IsCompleted);
+        bool isolated = conflicts.TryIsolateImported([left, right]);
+        string? immediate = conflicts.GetExecutionProblem("show", input);
+        store.Previous.SetResult([]);
+        await refresh.ConfigureAwait(true);
+        Assert.True(isolated);
+        Assert.Equal("Conflict.SourceAssignment", immediate);
+        Assert.Equal(immediate, conflicts.GetExecutionProblem("show", input));
+        Assert.Null(conflicts.GetExecutionProblem("show", input with { Id = "direct" }));
+        Assert.Null(conflicts.GetExecutionProblem("other", input));
+    }
+
+    /// <summary>競合の照会だけを止め、取込み前の結果を任意の順序で返します。</summary>
+    private sealed class DelayedConflicts : DurableRepository
+    {
+        internal TaskCompletionSource<IReadOnlyList<DurableEntry>> Previous
+        {
+            get;
+        } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>取込み前に取得した一覧の返却を待ちます。</summary>
+        /// <returns>取込み前の候補です。</returns>
+        public override ValueTask<IReadOnlyList<DurableEntry>> GetConflictsAsync(string scope, CancellationToken cancellationToken = default)
+            => new(Previous.Task.WaitAsync(cancellationToken));
+
+        /// <summary>この試験では競合一覧以外の読書きは行いません。</summary>
+        /// <returns>他の操作には対応しません。</returns>
+        private protected override T Access<T>(Func<RepositoryDocument, T> operation, bool write) => throw new NotSupportedException();
+    }
+
     /// <summary>両側が異なる定義を保存した後、Aを止めBを続け、全候補確認で復旧します。</summary>
     /// <returns>分断・両候補共有・範囲隔離・明示解消の確認です。</returns>
     [Fact]
@@ -39,7 +107,7 @@ public sealed class ClusterConflictTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["a"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         WorkflowDefinition original = new("changed", "base", [], []);
         StoredWorkflow initial = Stored(original);
         DurableReceipt saved = await fixture.Peers["a"].ReplicateAsync(Guid.NewGuid(), [new("workflows", original.Id, null, NodeValue.FromObject(initial))]);
@@ -138,7 +206,7 @@ public sealed class ClusterConflictTests
             Conflicts = new(fixture.Repositories[id], fixture.Peers[id], workflows, operational, registry);
             NodeExecutor executor = new(registry, fixture.Peers[id], sources, safety) { DependencyCheck = Conflicts.GetExecutionProblem };
             fixture.Peers[id].RemoteExecutionHandler = executor.ExecuteAsync;
-            fixture.Peers[id].SetConflictReadinessCheck(Conflicts.PrepareAsync);
+            fixture.Peers[id].SetConflictReadinessCheck(Conflicts.PrepareAsync, Conflicts.TryIsolateImported);
         }
 
         /// <summary>試験する内容競合サービスです。</summary>

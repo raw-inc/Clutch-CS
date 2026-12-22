@@ -2,7 +2,6 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence;
-using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
@@ -93,7 +92,7 @@ internal static class RecoverySnapshotRead
                 if (recent || CurrentOperationHistory.Required(active, ReadCurrent))
                 {
                     DurableReceipt receipt = active ?? session.Read<DurableReceipt>("receipt", id.ToString("N")) ?? throw new InvalidDataException("固定した保存結果がありません。");
-                    RoutingOwner? owner = session.Read<DurableEntry>("entry", DurableRepository.GetAddress("peer:persistence-routing", "owner:" + id.ToString("N")))?.Value?.Json.Deserialize<RoutingOwner>(ContractJson.Options);
+                    RoutingOwner? owner = RoutingState.ReadOwner(session, id);
                     PersistenceOperationOwner operation = owner?.Operation ?? new(id, receipt.Fingerprint, receipt.Entries.Select(entry => entry.Scope).Distinct(StringComparer.Ordinal).ToArray());
                     if (operation.Scopes.All(DurableRepository.IsShared))
                     {

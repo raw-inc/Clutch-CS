@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Updates.Scheduling;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Scheduling;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
@@ -14,6 +15,7 @@ internal sealed class HistoryDeletionProtection
     private static string Save => "cluster:configuration-operations:save";
     private static string Resolve => "cluster:configuration-operations:detached.resolve";
     private readonly FileRequestHistory files;
+    private readonly PendingCommitHistory commits;
     private readonly Lazy<HashSet<string>> integrations;
     private readonly Lazy<string[]> scheduleScopes;
     private readonly Func<string, DurableEntry?> read;
@@ -22,6 +24,7 @@ internal sealed class HistoryDeletionProtection
     internal HistoryDeletionProtection(SqliteSession session, JsonFileRepository? runtime)
     {
         files = new(session, runtime);
+        commits = new(id => session.Read<DurableReceipt>("receipt", id.ToString("N"), remember: false));
         integrations = new(() => References(LocalScopes(session, ":detached-workflows").SelectMany(scope => session.List<DurableEntry>("entry", scope))));
         scheduleScopes = new(() => LocalScopes(session, UpdateScheduleStore.ScopeSuffix));
         read = address => session.Read<DurableEntry>("entry", address);
@@ -31,6 +34,7 @@ internal sealed class HistoryDeletionProtection
     internal HistoryDeletionProtection(RepositoryDocument document, SqliteRepository? runtime)
     {
         files = new(document, runtime);
+        commits = new(id => JsonHistoryAccess.Receipt(document, id));
         integrations = new(() => References(document.Entries.Values));
         scheduleScopes = new(() => document.Entries.Values.Select(entry => entry.Scope)
             .Where(scope => scope.StartsWith("peer:", StringComparison.Ordinal) && scope.EndsWith(UpdateScheduleStore.ScopeSuffix, StringComparison.Ordinal))
@@ -42,6 +46,13 @@ internal sealed class HistoryDeletionProtection
     /// <returns>保留中の処理が参照している行かどうかです。</returns>
     internal bool Required(HistoryRow row)
     {
+        // 圧縮後も親版は照合できますが、本文を削除すると操作 ID だけでは祖先関係を復元できません。
+        string receipt = "receipt", local = "local";
+        if (string.Equals(row.Kind, receipt, StringComparison.Ordinal) && !string.Equals(row.Scope, local, StringComparison.Ordinal)
+            && commits.Required(JsonSerializer.Deserialize<DurableReceipt>(row.Payload)!))
+        {
+            return true;
+        }
         if (string.Equals(row.Scope, Save, StringComparison.Ordinal) || string.Equals(row.Scope, Resolve, StringComparison.Ordinal))
         {
             return integrations.Value.Contains(row.Key);

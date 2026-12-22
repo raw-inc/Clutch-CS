@@ -64,6 +64,9 @@ public sealed partial class Dashboard : IAsyncDisposable
     private IReadOnlyList<AutomaticSourceProblem> ListenerProblems => Connection.Connected ? Connection.Current?.AutomaticSourceProblems ?? []
                                                                                            : [];
 
+    private string ListenerAlertLabel => Ui.Format(ListenerProblems.Any(item => item.IsContinuing) ? "Listener alerts: {0}"
+                                                                                                   : "Pending listeners: {0}", ListenerProblems.Count);
+
     private EPeerStatus? MembershipStatus => Connection.Connected ? Connection.Current?.Status
                                                                   : null;
     private static readonly (string Name, string Icon)[] views =

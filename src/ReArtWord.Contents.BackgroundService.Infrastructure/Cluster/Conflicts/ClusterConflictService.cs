@@ -7,12 +7,14 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
@@ -23,6 +25,7 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
 public sealed class ClusterConflictService : IDisposable
 {
     private static string JournalKind => "conflict.resolve";
+    private static string OperationalActivation => "cluster.operational.activation";
     private readonly IDurableRepository repository;
     private readonly PeerCluster cluster;
     private readonly WorkflowStore workflows;
@@ -31,6 +34,8 @@ public sealed class ClusterConflictService : IDisposable
     private readonly WorkflowCompiler compiler;
     private readonly ConfigurationOperationJournal journal;
     private readonly SemaphoreSlim changes = new(1, 1);
+    private readonly Lock publication = new();
+    private long importGeneration;
     private ConflictSnapshot current = new([]);
     private bool loaded;
 
@@ -72,14 +77,45 @@ public sealed class ClusterConflictService : IDisposable
         return loaded && Volatile.Read(ref current).Items.All(item => item.Resolvable);
     }
 
+    /// <summary>同期で検査した候補を使って、参加状態を切り替える前に実行制限を反映します。</summary>
+    /// <returns>追加の読取りなしで、すべての競合の影響範囲を特定できたかどうかです。</returns>
+    public bool TryIsolateImported(IReadOnlyList<DurableEntry> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+
+        // 有効な共通設定の分岐は、共通祖先と照合しなければ利用可能な項目が分かりません。
+        // その場合は、通常の参加確認で設定を検証するまで全体の保留を続けます。
+        if (entries.Count == 0 || entries.Any(entry => string.Equals(entry.Scope, OperationalActivation, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+        List<StateConflict> conflicts = Describe(entries);
+        if (conflicts.Any(item => !item.Resolvable))
+        {
+            return false;
+        }
+        using (publication.EnterScope())
+        {
+            importGeneration++;
+            Volatile.Write(ref current, new ConflictSnapshot(conflicts));
+            Volatile.Write(ref loaded, true);
+        }
+        return true;
+    }
+
+    /// <summary>取込み直後と通常の再確認で、同じキーの全候補をまとめて検査します。</summary>
+    /// <returns>依存範囲を含む競合一覧です。</returns>
+    private static List<StateConflict> Describe(IReadOnlyList<DurableEntry> entries)
+        => entries.GroupBy(entry => (entry.Scope, entry.Key)).Select(group => ConflictInspection.Describe(group.ToArray())).ToList();
+
     /// <summary>読取りだけで全候補を更新し、途中状態を公開しません。</summary>
     /// <returns>候補確認の完了です。</returns>
     public async ValueTask RefreshAsync(CancellationToken cancellationToken = default)
     {
+        long generation = Volatile.Read(ref importGeneration);
         IReadOnlyList<DurableEntry> entries = await repository.GetConflictsAsync(string.Empty, cancellationToken).ConfigureAwait(false);
-        List<StateConflict> conflicts = entries.GroupBy(entry => (entry.Scope, entry.Key)).Select(group => ConflictInspection.Describe(group.ToArray())).ToList();
-        string activation = "cluster.operational.activation";
-        DurableEntry[] operationalCandidates = entries.Where(entry => string.Equals(entry.Scope, activation, StringComparison.Ordinal)).ToArray();
+        List<StateConflict> conflicts = Describe(entries);
+        DurableEntry[] operationalCandidates = entries.Where(entry => string.Equals(entry.Scope, OperationalActivation, StringComparison.Ordinal)).ToArray();
         ClusterOperationalSnapshot? projection = null;
         if (operationalCandidates.Length != 0)
         {
@@ -92,7 +128,7 @@ public sealed class ClusterConflictService : IDisposable
                 {
                     for (int index = 0; index < conflicts.Count; index++)
                     {
-                        if (string.Equals(conflicts[index].Scope, activation, StringComparison.Ordinal))
+                        if (string.Equals(conflicts[index].Scope, OperationalActivation, StringComparison.Ordinal))
                         {
                             conflicts[index] = conflicts[index] with { OperationalFields = projection.UnresolvedFields ?? [] };
                         }
@@ -100,8 +136,16 @@ public sealed class ClusterConflictService : IDisposable
                 }
             }
         }
-        Volatile.Write(ref current, new ConflictSnapshot(conflicts, projection, operationalCandidates.Length != 0));
-        Volatile.Write(ref loaded, true);
+
+        // 取込み前に始まった照会が遅れて完了しても、新たに反映した実行制限を解除しません。
+        using (publication.EnterScope())
+        {
+            if (generation == importGeneration)
+            {
+                Volatile.Write(ref current, new ConflictSnapshot(conflicts, projection, operationalCandidates.Length != 0));
+                Volatile.Write(ref loaded, true);
+            }
+        }
     }
 
     /// <summary>確認済み共通祖先の非競合編集だけを、現担当が同じ共有解消経路へ渡します。</summary>
@@ -136,14 +180,18 @@ public sealed class ClusterConflictService : IDisposable
     /// <summary>独立ノードは許し、競合へ依存する新しい実行だけを拒否します。</summary>
     /// <returns>利用不能理由、確認済み独立ならnullです。</returns>
     public string? GetExecutionProblem(string workflowId, NodeDefinition node)
-    {
-        if (!Volatile.Read(ref loaded))
-        {
-            return "Conflict.StateUnconfirmed";
-        }
-        IReadOnlyList<StateConflict> conflicts = ExecutionConflicts(workflowId);
-        return ConflictInspection.GetExecutionProblem(conflicts, workflowId, node, registry);
-    }
+        => GetProblem(workflowId, node, false);
+
+    /// <summary>担当の競合と同時に起きた設定やスケジュールの競合も確認します。</summary>
+    /// <returns>引き継ぎ中も受信を止める理由です。</returns>
+    public string? GetHandoffProblem(string workflowId, NodeDefinition node)
+        => GetProblem(workflowId, node, true);
+
+    /// <summary>未確認の競合は新規開始と受信継続の両方を制限します。</summary>
+    /// <returns>現在の入力に影響する競合の理由です。</returns>
+    private string? GetProblem(string workflowId, NodeDefinition node, bool continuing)
+        => Volatile.Read(ref loaded) ? ConflictInspectionDependencies.GetProblem(ExecutionConflicts(workflowId), workflowId, node, registry, continuing)
+                                     : "Conflict.StateUnconfirmed";
 
     /// <summary>保存候補だけの分岐は、確認済み旧有効版の実行を停止させません。</summary>
     /// <returns>新規実行が依存する内容だけです。</returns>
@@ -164,7 +212,7 @@ public sealed class ClusterConflictService : IDisposable
         }
         if (active?.UnresolvedFields is not null && active.UnresolvedFields.Count != 0)
         {
-            result.Add(new("effective-projection", "cluster.operational.activation", ClusterConfigurationStore.Id, [], [], active.UnresolvedFields, false, true));
+            result.Add(new("effective-projection", OperationalActivation, ClusterConfigurationStore.Id, [], [], active.UnresolvedFields, false, true));
         }
         return result;
     }
@@ -234,6 +282,20 @@ public sealed class ClusterConflictService : IDisposable
             {
                 return Rejected(request.OperationId, "Conflict.InvalidCandidate") with { Issues = issues };
             }
+            SourceAssignmentMembership? assignmentView = null;
+            if (value is not null && conflict.Scope.StartsWith(SourcePcAssignments.ScopePrefix, StringComparison.Ordinal))
+            {
+                assignmentView = new(cluster);
+                SourcePcAssignment selectedAssignment = value.Json.Deserialize<SourcePcAssignment>(ContractJson.Options)!;
+                if (assignmentView.Detached || !SourceAssignmentMembership.ContainsTargets(assignmentView.Members, selectedAssignment.Targets))
+                {
+                    return Rejected(request.OperationId, "Conflict.SourceMembershipChanged");
+                }
+
+                // 選択した担当は変えず、今回の解消操作で保存を確認する相手を記録します。
+                // 分断中の操作 ID を引き継ぐと、現在の参加者に対する確認になりません。
+                value = NodeValue.FromObject(selectedAssignment with { OperationId = request.OperationId, ConfirmedPeers = assignmentView.Members });
+            }
             IReadOnlyList<DurableMutation>? mutations = await ConflictResolutionChanges.CreateAsync(conflict, value, request.ExpectedVersions, repository, cluster, cancellationToken).ConfigureAwait(false);
             if (mutations is null)
             {
@@ -243,7 +305,13 @@ public sealed class ClusterConflictService : IDisposable
             {
                 return Rejected(request.OperationId, "Conflict.BeginUnconfirmed", EOutcome.Unknown);
             }
-            PeerInfo[] members = cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+            if (assignmentView is not null && !assignmentView.IsCurrent())
+            {
+                ConflictResolveResult changed = Rejected(request.OperationId, "Conflict.SourceMembershipChanged");
+                await journal.CompleteAsync(JournalKind, request.OperationId, changed, cancellationToken).ConfigureAwait(false);
+                return changed;
+            }
+            PeerInfo[] members = assignmentView?.Members ?? cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
             DurableReceipt receipt = await cluster.ReplicateFixedAsync(request.OperationId, mutations, members, cancellationToken).ConfigureAwait(false);
             ConfigurationPhaseResult saved = new(receipt.Outcome, receipt.Reason);
             ConfigurationPhaseResult applied = new(EOutcome.NotExecuted);

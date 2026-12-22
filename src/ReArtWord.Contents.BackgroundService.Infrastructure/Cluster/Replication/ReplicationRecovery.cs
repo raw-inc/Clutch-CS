@@ -158,7 +158,7 @@ internal sealed class ReplicationRecovery(PeerCluster cluster, IDurableRepositor
             operation = operation with { Reason = ReplicationJournal.AbortDecided };
             await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
         }
-        DurableReceipt? stored = await repository.ReadReceiptAsync(id, cancellationToken).ConfigureAwait(false);
+        DurableReceipt? stored = await ReplicationConfirmation.ReadStoredAsync(repository, id, cancellationToken).ConfigureAwait(false);
         if (stored is not null)
         {
             stored = stored with { Entries = [] };

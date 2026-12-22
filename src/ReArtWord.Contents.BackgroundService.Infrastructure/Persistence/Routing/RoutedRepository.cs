@@ -108,12 +108,15 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
 
     /// <summary>指定スコープの実保存先から読みます。</summary>
     /// <returns>元の版と値です。</returns>
-    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.ReadStore(scope, key).ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+    public ValueTask<DurableEntry?> ReadAsync(string scope, string key, CancellationToken cancellationToken = default)
+        => new(AccessAsync(() => routes.IsSplitAudit(scope) ? routes.ReadAuditAsync(key, cancellationToken)
+                                                            : routes.ReadStore(scope, key).ReadAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>取込み途中の確認と排他を一回だけ行い、同じ媒体の値と競合を取得します。</summary>
     /// <returns>用途に対応する保存先の項目と競合です。</returns>
     public ValueTask<(DurableEntry? Entry, IReadOnlyList<DurableEntry> Conflicts)> ReadWithConflictsAsync(string scope, string key, CancellationToken cancellationToken = default)
-        => new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ReadWithConflictsAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+        => routes.IsSplitAudit(scope) ? RepositoryObservations.ReadWithConflictsAsync(this, scope, key, cancellationToken)
+                                      : new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ReadWithConflictsAsync(scope, key, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>指定用途の保存先で、対象項目を保持する未完了予約を確認します。</summary>
     /// <returns>保存準備が残っているかです。</returns>
@@ -122,13 +125,16 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
 
     /// <summary>同じスコープの保存値を列挙します。</summary>
     /// <returns>削除履歴を含む項目です。</returns>
-    public ValueTask<IReadOnlyList<DurableEntry>> ListAsync(string scope, CancellationToken cancellationToken = default) => new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ListAsync(scope, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+    public ValueTask<IReadOnlyList<DurableEntry>> ListAsync(string scope, CancellationToken cancellationToken = default)
+        => new(AccessAsync(() => routes.IsSplitAudit(scope) ? routes.ListAuditsAsync(cancellationToken)
+                                                            : routes.Stores[routes.Backend(scope)].ListAsync(scope, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>用途の実保存先で整合性を検査し、取込みの途中値を観測しません。</summary>
     /// <returns>対象集合と変更本文です。</returns>
     public ValueTask<IReadOnlyList<DurableObservation>> ObserveAsync(string scope, IReadOnlyDictionary<string, string> known,
         IReadOnlySet<string>? keys = null, CancellationToken cancellationToken = default)
-        => new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ObserveAsync(scope, known, keys, cancellationToken).AsTask(), cancellationToken: cancellationToken));
+        => routes.IsSplitAudit(scope) ? RepositoryObservations.ReadAsync(this, scope, known, keys, cancellationToken)
+                                      : new(AccessAsync(() => routes.Stores[routes.Backend(scope)].ObserveAsync(scope, known, keys, cancellationToken).AsTask(), cancellationToken: cancellationToken));
 
     /// <summary>跨媒体の変更を一つの取引と偽らず、開始前に拒否します。</summary>
     /// <returns>元操作の確定結果です。</returns>
@@ -140,15 +146,25 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
 
     /// <summary>元の媒体だけへコミットを渡します。</summary>
     /// <returns>元の保存操作結果です。</returns>
-    public ValueTask<DurableReceipt> CommitAsync(Guid operationId, CancellationToken cancellationToken = default) => new(AccessAsync(() => CompleteAsync(operationId, false, cancellationToken), cancellationToken: cancellationToken));
+    public ValueTask<DurableReceipt> CommitAsync(Guid operationId, CancellationToken cancellationToken = default) => new(AccessAsync(() => state.CompleteAsync(operationId, routes, false, cancellationToken), cancellationToken: cancellationToken));
 
     /// <summary>元の媒体だけへ予約中止を渡します。</summary>
     /// <returns>確定済みなら元の確定結果です。</returns>
-    public ValueTask<DurableReceipt> AbortPreparedAsync(Guid operationId, CancellationToken cancellationToken = default) => new(AccessAsync(() => CompleteAsync(operationId, true, cancellationToken), cancellationToken: cancellationToken));
+    public ValueTask<DurableReceipt> AbortPreparedAsync(Guid operationId, CancellationToken cancellationToken = default) => new(AccessAsync(() => state.CompleteAsync(operationId, routes, true, cancellationToken), cancellationToken: cancellationToken));
 
     /// <summary>空結果であっても元の媒体から操作記録を返します。</summary>
     /// <returns>元操作の保存結果です。</returns>
-    public ValueTask<DurableReceipt?> ReadReceiptAsync(Guid operationId, CancellationToken cancellationToken = default) => new(AccessAsync(() => state.ReceiptAsync(operationId, routes, cancellationToken), cancellationToken: cancellationToken));
+    public ValueTask<DurableReceipt?> ReadReceiptAsync(Guid operationId, CancellationToken cancellationToken = default)
+        => ReadReceiptAsync(operationId, false, cancellationToken);
+
+    /// <summary>複製結果の確認時だけ、解消済みの競合について保存結果の補正を試みます。</summary>
+    /// <returns>元の保存先で照合した結果です。</returns>
+    internal ValueTask<DurableReceipt?> ReadReceiptAsync(Guid operationId, bool confirmCommit, CancellationToken cancellationToken = default)
+        => new(AccessAsync(async () =>
+        {
+            RoutingOwner? owner = await state.OwnerAsync(operationId, cancellationToken).ConfigureAwait(false);
+            return await RoutingState.ReceiptAsync(operationId, routes, owner, confirmCommit, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken: cancellationToken));
 
     /// <summary>準備を受け付けた元の媒体だけを照会し、別媒体へ作り直しません。</summary>
     /// <returns>確定済みや中止済みを含めず、準備中だけの指紋です。</returns>
@@ -286,7 +302,7 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
             }
             return old;
         }
-        DurableReceipt? receipt = await state.ReceiptAsync(id, routes, cancellationToken).ConfigureAwait(false);
+        DurableReceipt? receipt = await RoutingState.ReceiptAsync(id, routes, old, false, cancellationToken).ConfigureAwait(false);
         if (receipt is not null)
         {
             if (!RepositoryHistoryGuard.HasUnknownContent(receipt) && !string.Equals(receipt.Fingerprint, fingerprint, StringComparison.Ordinal))
@@ -307,38 +323,6 @@ internal sealed class RoutedRepository(string directory, RepositoryRoutes routes
             await state.SaveOwnerAsync(owner, cancellationToken).ConfigureAwait(false);
         }
         return owner;
-    }
-
-    /// <summary>prepareの元保存先を起動し直しても追跡します。</summary>
-    /// <returns>未確認操作を別媒体へ差し替えない結果です。</returns>
-    private async Task<DurableReceipt> CompleteAsync(Guid id, bool abort, CancellationToken cancellationToken = default)
-    {
-        RoutingOwner? owner = await state.OwnerAsync(id, cancellationToken).ConfigureAwait(false);
-        DurableReceipt? receipt = await state.ReceiptAsync(id, routes, cancellationToken).ConfigureAwait(false);
-        if (receipt is not null)
-        {
-            return receipt;
-        }
-        if (owner is null && routes.Stores.Count != 1 && !abort)
-        {
-            return new(id, string.Empty, EOutcome.Unknown, [], "Persistence.PreparationMissing");
-        }
-        if (owner is null)
-        {
-            owner = new(new(id, string.Empty, []), routes.Default);
-            await state.SaveOwnerAsync(owner, cancellationToken).ConfigureAwait(false);
-        }
-        if (abort)
-        {
-            return await routes.Stores[owner.Backend].AbortPreparedAsync(id, cancellationToken).ConfigureAwait(false);
-        }
-        DurableReceipt committed = await routes.Stores[owner.Backend].CommitAsync(id, cancellationToken).ConfigureAwait(false);
-        if (owner.Operation.Scopes.Count == 0 && committed.Entries.Count != 0)
-        {
-            PersistenceOperationOwner migrated = new(id, committed.Fingerprint, committed.Entries.Select(entry => entry.Scope).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
-            await state.SaveOwnerAsync(new(migrated, owner.Backend), cancellationToken).ConfigureAwait(false);
-        }
-        return committed;
     }
 
     /// <summary>全取込み完了前の保存値を別処理へ公開しません。</summary>
