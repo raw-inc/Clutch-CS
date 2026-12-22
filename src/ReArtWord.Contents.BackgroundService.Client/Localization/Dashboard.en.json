@@ -1,4 +1,8 @@
 {
+  "source.inactiveSelection": "Assignment settings do not match. Check the input and PC selection in the applied workflow.",
+  "source.inactivePending": "A write is pending. Check the original save result before resolving the assignment.",
+  "source.inactiveWorkflow": "Confirm the saved and applied workflow revisions before resolving the assignment.",
+  "source.inactiveReconciliation": "Waiting for the coordinator to retire the assignment. Leave the workflow disabled.",
   "Pending listeners: {0}": "Pending listeners: {0}",
   "Auto-start on · Listening not confirmed": "Auto-start on · Listening not confirmed",
   "Current and recent listener sessions": "Current and recent listener sessions",

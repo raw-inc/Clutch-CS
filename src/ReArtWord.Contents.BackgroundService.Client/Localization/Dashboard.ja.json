@@ -1,4 +1,8 @@
 {
+  "source.inactiveSelection": "入力の設定または PC の選択条件が一致しません。反映済みの定義と各候補を確認してください。",
+  "source.inactivePending": "保存処理が完了していません。先に元の操作の結果を確認してください。",
+  "source.inactiveWorkflow": "保存版と反映版を確認できません。ワークフローの競合を先に解消してください。",
+  "source.inactiveReconciliation": "Coordinator が古い担当を整理するまでお待ちください。ワークフローを有効にする必要はありません。",
   "Pending listeners: {0}": "待ち受け未確認：{0} 件",
   "Auto-start on · Listening not confirmed": "自動開始 ON・待ち受け未確認",
   "Current and recent listener sessions": "現在の待ち受けと直近の終了履歴",
