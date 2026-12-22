@@ -52,6 +52,11 @@ internal sealed class HostPowerScheduleOperations(PeerCluster cluster, IDurableR
     /// <returns>パケットまたはOS要求の受付結果です。</returns>
     internal async Task<NodeResult> DispatchAsync(string hostId, HostPowerSchedule schedule, HostPowerScheduleOccurrence occurrence, RequestAdmission admission, CancellationToken cancellationToken = default)
     {
+        // 送信権の保存中に退役した場合も、旧機に対する WoL を送信しません。
+        if (cluster.Retirements.RetiredHost(hostId))
+        {
+            return NodeResult.Failure("powerSchedule.retired", "The host has been retired.", EOutcome.NotExecuted);
+        }
         DateTimeOffset expires = occurrence.DueAt.AddMinutes(1);
         DateTimeOffset now = clock.GetUtcNow();
         if (admission.IsExpired || admission.SourceNow < occurrence.DueAt)

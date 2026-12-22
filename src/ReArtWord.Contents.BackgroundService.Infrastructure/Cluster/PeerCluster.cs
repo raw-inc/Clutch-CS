@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Membership;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Replication;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Retirement;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Synchronization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Streams;
@@ -22,6 +23,8 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     private readonly IDurableRepository repository;
     private readonly TimeProvider clock;
     private readonly PeerMembership membership;
+    private readonly PeerHostGroups hostGroups = new();
+    private readonly PeerRetirementLedger retirement;
     private readonly RequestExecutor executor;
     private readonly PeerRuntimeCapabilities runtimeCapabilities;
     private readonly UdpTransport transport;
@@ -34,10 +37,10 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     private readonly PeerRecovery recovery;
     private readonly RepositorySynchronization repositorySync;
     private readonly PeerRequestStream requestStream;
-    private readonly AsyncLocal<string?> requestAddress = new();
+    private readonly PeerInbox inbox;
 
     /// <summary>現在処理している管理要求を実際に受信した送信元です。</summary>
-    public string? ManagementSourceAddress => requestAddress.Value;
+    public string? ManagementSourceAddress => inbox.Address;
 
     /// <summary>必要な通信設定と実保存先を接続します。</summary>
     public PeerCluster(ClusterOptions options, IDurableRepository repository, TimeProvider? timeProvider = null)
@@ -56,18 +59,31 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
         runtimeCapabilities = new(this);
         transport = new UdpTransport(new DatagramTransportOptions(options.PeerId, options.BindAddress, options.BroadcastAddress, options.Port, options.Id)
         { RequestTimeout = options.RequestTimeout, MaximumMessageBytes = options.MaximumMessageBytes }, LocalInstanceId, clock);
+        retirement = new(this, membership, repository, options.RequestTimeout);
         recovery = new PeerRecovery(options, repository, membership, token => PeerStartupDiscovery.ListenAsync(options, membership, transport, token));
         replication = ClusterReplication.Create(this, repository, options.MaximumMessageBytes, clock);
+        Retirements = new(this, repository, retirement, replication, options);
         transient = new TransientChannel(LocalPeerId, LocalInstanceId, (body, token) => transport.SendAsync(CreateMessage("transient", null, body), token), () => recovery.Detached);
         retention = new(this, clock, options.PeerTimeout);
         heartbeat = new Lazy<Task>(() => Task.WhenAll(HeartbeatAsync(stopping.Token), replication.Settlements.RunAsync(stopping.Token)));
         repositorySync = new(this, repository, options, clock, () => new(transport.InterfaceId, options.BindAddress), stopping.Token);
         participation = new(this, membership, recovery, repositorySync, repository);
+        inbox = new(this, membership, recovery, retirement, runtimeCapabilities, transient, participation, transport, ReceiveRequestAsync, stopping.Token);
         requestStream = new(this, () => new(transport.InterfaceId, options.BindAddress), options,
             (message, token) => IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
                 (request, inner) => ExecuteLocalAsync(request, false, inner), replication, token),
             (message, token) => transport.RequestAsync(message, message.TargetInstanceId!.Value, token));
     }
+
+    /// <summary>明示的な退役の影響確認、確定、結果照会です。</summary>
+    public PeerRetirementService Retirements
+    {
+        get;
+    }
+
+    /// <summary>現在のクラスタで明示的に退役した ID です。未通信期間からは推定しません。</summary>
+    /// <returns>このクラスタで退役済みなら true です。</returns>
+    public bool IsRetired(string peerId) => retirement.Contains(peerId);
 
     /// <summary>ローカルPeer識別子です。</summary>
     public string LocalPeerId => options.PeerId;
@@ -76,7 +92,8 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     public string LocalClusterId => options.Id;
 
     /// <summary>共有状態の同期を確認できない最新の理由コードです。</summary>
-    public string? SynchronizationProblem => replication.RecoveryProblem ?? repositorySync.Problem;
+    public string? SynchronizationProblem => retirement.Contains(LocalPeerId) ? "Membership.Retired"
+                                                                              : replication.RecoveryProblem ?? repositorySync.Problem;
 
     /// <summary>Readyを維持したまま行う背景履歴の取得状態です。</summary>
     public HistorySynchronizationStatus? HistorySynchronization => repositorySync.HistoryStatus;
@@ -167,10 +184,10 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
 
     /// <summary>共有設定から反映した平らなGroupを取得します。</summary>
     /// <returns>所属対応。</returns>
-    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetHostGroups() => membership.GetHostGroups();
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetHostGroups() => hostGroups.GetHostGroups();
 
     /// <summary>共有済み設定のGroupを反映します。</summary>
-    public void UpdateHostGroups(IReadOnlyDictionary<string, IReadOnlyList<string>> groups) => membership.UpdateHostGroups(groups);
+    public void UpdateHostGroups(IReadOnlyDictionary<string, IReadOnlyList<string>> groups) => hostGroups.UpdateHostGroups(groups);
 
     /// <summary>ローカル接続先を更新し、次のハートビートから通知します。</summary>
     public void SetLocalLogPort(int? logPort) => membership.SetLocalLogPort(logPort);
@@ -199,9 +216,10 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
         await PeerStorageIdentity.InitializeAsync(repository, options, transport, cancellationToken).ConfigureAwait(false);
+        await retirement.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await recovery.InitializeAsync(cancellationToken).ConfigureAwait(false);
         participation.Digest = await repository.GetSharedVersionAsync(cancellationToken).ConfigureAwait(false);
-        transport.Received = ReceiveAsync;
+        transport.Received = inbox.ReceiveAsync;
         transport.Start();
         requestStream.Start();
         repositorySync.Start();
@@ -220,7 +238,7 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     public Task RejoinAsync(CancellationToken cancellationToken = default) => recovery.RejoinAsync(cancellationToken);
 
     /// <summary>一時的な利用不能とは独立した、明示離脱の保持状態です。</summary>
-    public bool IsDetached => recovery.Detached;
+    public bool IsDetached => recovery.Detached && !retirement.Contains(LocalPeerId);
 
     /// <summary>参加前の競合検査と、稼働中に取り込んだ候補の依存範囲を判定する処理を登録します。</summary>
     public void SetConflictReadinessCheck(Func<CancellationToken, ValueTask<bool>> check, Func<IReadOnlyList<DurableEntry>, bool>? isolate = null)
@@ -275,40 +293,17 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     private Task<ClusterResponse> ExecuteLocalAsync(ClusterRequest request, bool localCaller, CancellationToken cancellationToken = default) => executor.ExecutePeerAsync(request, GetPeers().Single(peer => peer.InstanceId == LocalInstanceId).Status, LocalInstanceId, localCaller,
             LocalDetachedExecutionAllowed, ManagementRequestsEnabled, cancellationToken);
 
-    /// <summary>発見と実同期・実要求の配送を処理します。</summary>
-    /// <returns>受信処理の完了。</returns>
-    private async Task ReceiveAsync(WireMessage message, string address, CancellationToken cancellationToken = default)
+    /// <summary>参加確認を通過したメッセージを同期・通常要求に振り分けます。</summary>
+    /// <returns>要求に対応する応答本文です。</returns>
+    private Task<JsonElement> ReceiveRequestAsync(WireMessage message, CancellationToken cancellationToken = default)
     {
-        string helloKind = "hello", syncKind = "sync.", transientKind = "transient";
-        if (string.Equals(message.Kind, transientKind, StringComparison.Ordinal))
+        string sync = "sync.";
+        if (message.Kind.StartsWith(sync, StringComparison.Ordinal))
         {
-            await transient.DispatchAsync(message.SenderId, message.InstanceId, message.Body, cancellationToken).ConfigureAwait(false);
-            return;
+            return repositorySync.ReceiveAsync(message, cancellationToken);
         }
-        if (string.Equals(message.Kind, helloKind, StringComparison.Ordinal))
-        {
-            PeerInfo? previous = GetPeers().FirstOrDefault(peer => string.Equals(peer.PeerId, message.SenderId, StringComparison.Ordinal));
-            PeerAnnouncement? announcement = await runtimeCapabilities.ResolveAsync(message, stopping.Token).ConfigureAwait(false);
-            if (announcement is null || !membership.Observe(announcement, address)
-                || !await recovery.PersistKnownAsync(cancellationToken).ConfigureAwait(false) || !membership.IsCurrent(announcement))
-            {
-                return;
-            }
-            await participation.ObserveReadyAsync(announcement, previous, stopping.Token).ConfigureAwait(false);
-            return;
-        }
-        requestAddress.Value = address;
-        try
-        {
-            JsonElement result = message.Kind.StartsWith(syncKind, StringComparison.Ordinal) ? await repositorySync.ReceiveAsync(message, stopping.Token).ConfigureAwait(false)
-                                                                                             : await IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
-                                                                                                (request, token) => ExecuteLocalAsync(request, false, token), replication, stopping.Token).ConfigureAwait(false);
-            await transport.SendAsync(WireMessage.Reply(message, LocalPeerId, LocalInstanceId, result), stopping.Token).ConfigureAwait(false);
-        }
-        finally
-        {
-            requestAddress.Value = null;
-        }
+        return IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
+            (request, token) => ExecuteLocalAsync(request, false, token), replication, cancellationToken);
     }
 
     /// <summary>期限検査と実状態の通知を続けます。参加者の発見猶予は日時補正で満了させず、起動後の経過時間で測ります。</summary>
@@ -317,7 +312,7 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     {
         long started = clock.GetTimestamp();
         return PeerHeartbeat.RunAsync(options.HeartbeatInterval, clock, token => Task.WhenAll(RefreshHeartbeatAsync(started, token), Retention.PublishAsync(token)),
-            token => DiscoveryProtocol.AnnounceAsync(transport, CreateMessage("hello", null, JsonSerializer.SerializeToElement(membership.CreateAnnouncement(participation.Digest))), options.Port, token),
+            token => retirement.AnnounceAsync(transport, CreateMessage("hello", null, JsonSerializer.SerializeToElement(membership.CreateAnnouncement(participation.Digest))), options.Port, token),
             () => membership.SetLocal(EPeerStatus.Unavailable), cancellationToken);
     }
 
@@ -326,6 +321,11 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     private async Task RefreshHeartbeatAsync(long started, CancellationToken cancellationToken = default)
     {
         transport.ValidateBinding();
+        await retirement.RefreshAsync(cancellationToken).ConfigureAwait(false);
+        if (retirement.Contains(LocalPeerId))
+        {
+            return;
+        }
         membership.Expire();
         await replication.RecoverAsync(cancellationToken).ConfigureAwait(false);
         await repositorySync.CleanupAsync(cancellationToken).ConfigureAwait(false);
