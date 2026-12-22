@@ -8,10 +8,11 @@ namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 /// <summary>引継ぎ後の変更を元の担当へ渡す前に、引継ぎ先も停止する順序を固定します。</summary>
 public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
 {
-    /// <summary>全停止後に古い A だけを戻す場合と、最新の変更を持つ C が生き残る場合を比較します。</summary>
+    /// <summary>全停止後に古い A を戻す場合と、B の変更を知る C が生き残る場合を比較します。</summary>
     /// <returns>再参加した全員が同じ変更を確認し、次の交代でも新しい入力だけを処理できることを検証します。</returns>
     [Theory]
     [InlineData("ab", "b", "a")]
+    [InlineData("abc", "b", "a")]
     [InlineData("abc", "bc", "c")]
     public async Task SuccessorStopsBeforeTheOriginalCoordinatorReturnsAsync(string members, string survivors, string writer)
     {
@@ -26,6 +27,11 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         FailoverState baseline = await FailoverState.WriteAsync(cluster, "a", "baseline", 0);
         await probe.SendAsync(initial, "initial", "a");
 
+        bool absentWitness = members.Contains('c', StringComparison.Ordinal) && survivors is "b";
+        if (absentWitness)
+        {
+            await cluster.StopAsync("c");
+        }
         await cluster.StopAsync("a");
         await cluster.JoinAsync();
         SourceExecutionInfo second = await probe.OwnerAsync("b", survivors);
@@ -36,7 +42,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         Assert.Null(await cluster.Store("a").ReadAsync("state:cluster", during.Target.Key));
         await cluster.StopAsync("b");
 
-        bool outage = members.Length == 2;
+        bool outage = survivors is "b";
         if (outage)
         {
             Assert.Empty(cluster.Live);
@@ -55,7 +61,21 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         await probe.SendAsync(alone, "alone", writer);
         FailoverState independent = await FailoverState.WriteAsync(cluster, writer, "independent", 2);
         Assert.Null(await cluster.Store("b").ReadAsync("state:cluster", independent.Target.Key));
-        if (!outage)
+        if (absentWitness)
+        {
+            // C は B の変更前から停止していました。A・C だけの合意を B の操作の確認には使えません。
+            await cluster.StartAsync("c");
+            await cluster.JoinAsync();
+            await independent.CheckAsync(cluster);
+            foreach (string id in cluster.Live)
+            {
+                Assert.Null(await cluster.Store(id).ReadReceiptAsync(Guid.Parse(during.Version)));
+                Assert.Null(await cluster.Store(id).ReadAsync("cluster:operations", during.Version));
+                Assert.Null(await cluster.Store(id).ReadAsync("state:cluster", during.Target.Key));
+            }
+            await probe.SendAsync(await probe.OwnerAsync("a", "ac"), "without-proof", "a");
+        }
+        else if (!outage)
         {
             await cluster.StartAsync("a");
             await cluster.JoinAsync();
@@ -77,7 +97,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
 
         await cluster.StopAsync("a");
         await cluster.JoinAsync();
-        await probe.SendAsync(await probe.OwnerAsync("b", survivors), "next-handoff", "b");
+        await probe.SendAsync(await probe.OwnerAsync("b", members[1..]), "next-handoff", "b");
         await cluster.StartAsync("a");
         await cluster.JoinAsync();
         await during.CheckAsync(cluster);
