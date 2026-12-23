@@ -186,6 +186,19 @@ test('an unconfirmed merge result is not reported as success or retried', async 
     assert.equal(fixture.writes().length, 1);
 });
 
+test('the publication recovery policy does not repeat an unconfirmed merge, ref or PR creation', async () => {
+    const interruption = Object.assign(new Error('Disconnected'), { unconfirmed: true });
+    for (const [options, expected] of [
+        [{ failure: interruption }, ['/merges']],
+        [{ failure: conflict(), branchFailure: interruption }, ['/merges', '/git/refs']],
+        [{ failure: conflict(), pullFailure: interruption }, ['/merges', '/git/refs', '/pulls']],
+    ]) {
+        const fixture = githubFixture(options);
+        await assert.rejects(syncDevelop(fixture.api, repository, plan), error => error === interruption);
+        assert.deepEqual(fixture.writes().map(call => call.path), expected.map(path => `/repos/${repository}${path}`));
+    }
+});
+
 // CLIとHTTPの境界も検証し、空の204応答とGitHubのエラーを区別する。
 async function commandFixture(context, mergeStatus, pullStatus = 201) {
     const directory = await mkdtemp(join(tmpdir(), 'clutch-release-sync-'));
