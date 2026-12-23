@@ -19,6 +19,7 @@ using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
 
@@ -234,12 +235,14 @@ public sealed class PeerClusterTests : IDisposable
         Assert.Equal(EOutcome.Unknown, lost.Outcome);
         Assert.Equal(EOutcome.Unknown, (await first.GetOperationAsync(failedId))!.Outcome);
         Assert.Null(await firstStore.ReadAsync("configuration", "value"));
-        Assert.Equal(EOutcome.Succeeded, (await first.ReplicateAsync(Guid.NewGuid(), [new("configuration", "value", null, NodeValue.FromObject(2))])).Outcome);
+        DurableReceipt saved = await first.ReplicateAsync(Guid.NewGuid(), [new("configuration", "value", null, NodeValue.FromObject(2))]);
+        Assert.Equal(EOutcome.Succeeded, saved.Outcome);
         Assert.Equal("Persistence.Aborted", (await firstStore.CommitAsync(failedId)).Reason);
         await using PeerCluster restarted = Create(id, "second", port, false, secondStore);
         await restarted.StartAsync();
         Assert.Equal(EPeerStatus.Syncing, restarted.GetPeers().Single(peer => peer.InstanceId == restarted.LocalInstanceId).Status);
-        await WaitAsync(() => restarted.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+        DurableEntry entry = Assert.Single(saved.Entries);
+        await ManualSafetyFixture.WaitForTransferAsync(first, restarted, secondStore, (entry.Scope, entry.Key, entry.Version), TimeSpan.FromSeconds(12));
         Assert.Equal(2, (await secondStore.ReadAsync("configuration", "value"))!.Value!.Json.GetInt32());
     }
 
