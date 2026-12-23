@@ -30,17 +30,8 @@ internal sealed class ArchiveWorkspace(string root)
 
     /// <summary>保存された操作記録を読み取ります。</summary>
     /// <returns>読み取った記録。ファイルがなければnull。</returns>
-    internal async Task<T?> ReadAsync<T>(Guid id, string name, CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            return await UpdateProgressFile.ReadAsync<T>(FileFor(id, name), cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return default;
-        }
-    }
+    internal Task<T?> ReadAsync<T>(Guid id, string name, CancellationToken cancellationToken = default)
+        => UpdateProgressFile.ReadOptionalAsync<T>(FileFor(id, name), cancellationToken);
 
     /// <summary>開始済みを示すファイルを作成し、同じ操作の二重実行を防ぎます。</summary>
     internal void Claim(Guid id)
