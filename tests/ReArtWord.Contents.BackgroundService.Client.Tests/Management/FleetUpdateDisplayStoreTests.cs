@@ -19,7 +19,7 @@ public sealed class FleetUpdateDisplayStoreTests
         string directory = Path.Combine(Path.GetTempPath(), "contents-fleet-display-" + Guid.NewGuid().ToString("N"));
         try
         {
-            FleetUpdateStore writer = new(directory), reader = new(directory);
+            using FleetUpdateStore writer = new(directory), reader = new(directory);
             FleetUpdateTarget target = new("cluster", new("peer", Guid.NewGuid(), "host", "127.0.0.1", 1234, EPeerStatus.Ready, 0, null, DateTimeOffset.UtcNow),
                 new("loopback", "127.0.0.1", "127.255.255.255", 1234));
             ReleaseManifest manifest = new("new", RuntimeInformation.RuntimeIdentifier, "app", [new("app", 0, new string('0', 64))], ["old"], "new");
