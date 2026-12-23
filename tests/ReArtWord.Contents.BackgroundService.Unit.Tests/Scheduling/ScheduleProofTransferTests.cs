@@ -28,7 +28,19 @@ public sealed class ScheduleProofTransferTests
     [InlineData(0)]
     [InlineData(9)]
     [InlineData(32)]
-    public async Task NewOwnerCanAdvanceBeforeOriginalOwnerReturnsAsync(int days)
+    public Task NewOwnerCanAdvanceBeforeOriginalOwnerReturnsAsync(int days) => VerifyHandoffAsync(days, false);
+
+    /// <summary>元の担当が古い位置で単独復旧した後に、次の回を確定済みの担当が戻ります。</summary>
+    /// <returns>通信再開後に新しい位置を引き継ぎ、確定済みの回を受け付けないことの確認です。</returns>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    [InlineData(32)]
+    public Task OriginalOwnerRecoversAloneBeforeRejoiningAsync(int days) => VerifyHandoffAsync(days, true);
+
+    /// <summary>初回の引継ぎと元の担当への引継ぎを、同じ受付位置と入力で検証します。</summary>
+    /// <returns>通常の復帰と単独復旧後の再参加の検証です。</returns>
+    private static async Task VerifyHandoffAsync(int days, bool recoverAlone)
     {
         ManualSafetyFixture fixture = new();
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
@@ -36,13 +48,15 @@ public sealed class ScheduleProofTransferTests
         ScheduleCursor advanced = await CompleteFirstAsync(fixture.Peers["a"], fixture.Repositories["a"]).ConfigureAwait(true);
         await MaintainAsync(fixture.Repositories["a"], days).ConfigureAwait(true);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await JoinedAsync(fixture).ConfigureAwait(true);
+        RemoteExecutionRequest source = Source(fixture.Peers["b"]);
+        string scope = ScheduleCursorStore.ScopePrefix + source.WorkflowId;
+        await ManualSafetyFixture.WaitForTransferAsync(fixture.Peers["a"], fixture.Peers["b"], fixture.Repositories["b"],
+            (scope, advanced.Key, Assert.IsType<string>(advanced.Version))).ConfigureAwait(true);
         await fixture.StopAsync("a").ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers["b"].GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 1).ConfigureAwait(true);
+        await fixture.WaitForStatesAsync("b", [("a", EPeerStatus.Unavailable), ("b", EPeerStatus.Ready)]).ConfigureAwait(true);
 
         ScheduleCursorStore owner = new(fixture.Peers["b"], fixture.Repositories["b"]);
         using ScheduledInputStore inputs = owner.Inputs;
-        RemoteExecutionRequest source = Source(fixture.Peers["b"]);
         ScheduleCursor previous = await owner.ReadAsync(source, "interval", DateTimeOffset.UtcNow).ConfigureAwait(true);
         Assert.Equal(advanced, previous);
         ScheduleInputSnapshot next = Input(source, previous.Key);
@@ -52,8 +66,21 @@ public sealed class ScheduleProofTransferTests
         Assert.Equal(2, current.Count);
         Assert.Equal(advanced.Anchor, current.Anchor);
 
+        if (recoverAlone)
+        {
+            await fixture.StopAsync("b").ConfigureAwait(true);
+        }
         await fixture.StartAsync("a").ConfigureAwait(true);
-        await JoinedAsync(fixture).ConfigureAwait(true);
+        if (recoverAlone)
+        {
+            await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Unavailable)]).ConfigureAwait(true);
+            Assert.Equal(advanced.Version, (await fixture.Repositories["a"].ReadAsync(scope, advanced.Key).ConfigureAwait(true))?.Version);
+            await fixture.StartAsync("b").ConfigureAwait(true);
+        }
+
+        // 受付位置の ReadAsync 自体が期限切れの記録を更新するため、同期を待つ間は呼びません。
+        await ManualSafetyFixture.WaitForTransferAsync(fixture.Peers["b"], fixture.Peers["a"], fixture.Repositories["a"],
+            (scope, current.Key, Assert.IsType<string>(current.Version))).ConfigureAwait(true);
         ScheduleCursorStore returned = new(fixture.Peers["a"], fixture.Repositories["a"]);
         using ScheduledInputStore restored = returned.Inputs;
         RemoteExecutionRequest original = Source(fixture.Peers["a"]);
@@ -167,9 +194,4 @@ public sealed class ScheduleProofTransferTests
         Assert.NotNull(await inputs.ChangeAsync(input.Id, false, current => current with { Outcome = EOutcome.Succeeded }).ConfigureAwait(true));
         return advanced;
     }
-
-    /// <summary>両方向で参加を確認し、停止した送信元に後から履歴を取りに行かない状態にします。</summary>
-    /// <returns>担当切り替え前の同期完了です。</returns>
-    private static Task JoinedAsync(ManualSafetyFixture fixture) => ManualSafetyFixture.WaitAsync(() =>
-        fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2 && peer.HistorySynchronization?.Pending is null or 0));
 }
