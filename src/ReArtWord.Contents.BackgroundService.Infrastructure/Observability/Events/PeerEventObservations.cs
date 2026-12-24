@@ -55,7 +55,7 @@ public sealed class PeerEventObservations(IPeerDirectory peers, IWorkflowEvents 
     /// <summary>観測対象と観測元を区別した事象を作ります。</summary>
     /// <returns>発行試行の完了。</returns>
     private ValueTask PublishAsync<T>(string name, T data, CancellationToken cancellationToken = default)
-        => WorkflowEventBoundary.PublishAsync(events, new WorkflowEvent(Guid.NewGuid(), name, DateTimeOffset.UtcNow, peers.LocalPeerId,
+        => WorkflowEventBoundary.PublishAsync(events, () => new WorkflowEvent(Guid.NewGuid(), name, DateTimeOffset.UtcNow, peers.LocalPeerId,
             Contracts.Serialization.ContractJson.ToValue(data), PeerInstanceId: peers.LocalInstanceId), cancellationToken);
 
     /// <summary>変化の通知に使用する観測項目。ハートビート時刻や容量統計は含めません。</summary>

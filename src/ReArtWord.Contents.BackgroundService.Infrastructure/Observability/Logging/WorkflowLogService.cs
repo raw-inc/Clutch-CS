@@ -285,7 +285,7 @@ public sealed class WorkflowLogService : IWorkflowLog, IAsyncDisposable
             bool accepted = queue.TryEnqueue(new(bytes, forward, receipt));
             if (accepted && forward)
             {
-                await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(safe.Id, "log.written", safe.Time, safe.PeerId,
+                await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(safe.Id, "log.written", safe.Time, safe.PeerId,
                     Contracts.Serialization.ContractJson.ToValue(safe), safe.WorkflowId, safe.NodeId, safe.CausationId, Hooks: safe.Hooks), CancellationToken.None).ConfigureAwait(false);
             }
             return accepted;

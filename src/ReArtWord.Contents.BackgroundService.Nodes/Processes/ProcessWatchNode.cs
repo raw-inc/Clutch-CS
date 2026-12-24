@@ -76,8 +76,11 @@ internal sealed class ProcessWatchNode : ISourceNode
                     NodeResult emission = ProcessActionNode.Result(observed);
                     Dictionary<string, NodeValue> outputs = new(emission.Outputs, StringComparer.Ordinal) { ["recovery"] = NodeValue.FromJson(JsonSerializer.SerializeToElement(recovery, ContractJson.Options)) };
                     await context.EmitAsync(item, emission with { Outputs = outputs }, linked.Token).ConfigureAwait(false);
-                    NodeValue data = NodeValue.FromJson(JsonSerializer.SerializeToElement(new { observed, recovery }, ContractJson.Options));
-                    await events.PublishAsync(new WorkflowEvent(Guid.NewGuid(), "process.changed", item.TimeProvider.GetUtcNow(), item.PeerId, data, item.WorkflowId, item.NodeId, item.CausationId, Hooks: item.Hooks), linked.Token).ConfigureAwait(false);
+                    if (!events.TrySkipUnobserved())
+                    {
+                        NodeValue data = NodeValue.FromJson(JsonSerializer.SerializeToElement(new { observed, recovery }, ContractJson.Options));
+                        await events.PublishAsync(new WorkflowEvent(Guid.NewGuid(), "process.changed", item.TimeProvider.GetUtcNow(), item.PeerId, data, item.WorkflowId, item.NodeId, item.CausationId, Hooks: item.Hooks), linked.Token).ConfigureAwait(false);
+                    }
                     previous = current;
                 }
                 await Task.Delay(settings.ReadInt32("intervalMs", service.Options.PollMilliseconds), linked.Token).ConfigureAwait(false);

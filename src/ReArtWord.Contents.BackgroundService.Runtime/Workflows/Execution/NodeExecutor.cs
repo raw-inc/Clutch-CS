@@ -214,7 +214,7 @@ public sealed class NodeExecutor
             {
                 ValueObservations.Complete(request, result, clock.GetUtcNow());
             }
-            await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "node.completed", clock.GetUtcNow(), peers.LocalPeerId,
+            await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "node.completed", clock.GetUtcNow(), peers.LocalPeerId,
                 ContractJson.ToValue(new { request.Id, request.Revision, result }), request.WorkflowId, request.Node.Id, request.CausationId, peers.LocalInstanceId, request.Hooks), CancellationToken.None).ConfigureAwait(false);
             return result;
         }
@@ -322,7 +322,7 @@ public sealed class NodeExecutor
                 {
                     ValueObservations.Begin(request, clock.GetUtcNow());
                 }
-                await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "node.started", clock.GetUtcNow(), peers.LocalPeerId,
+                await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "node.started", clock.GetUtcNow(), peers.LocalPeerId,
                     ContractJson.ToValue(new { request.Id, request.Revision }), request.WorkflowId, request.Node.Id, request.CausationId, peers.LocalInstanceId, request.Hooks), CancellationToken.None).ConfigureAwait(false);
                 if (node is IFileFootprintNode)
                 {
