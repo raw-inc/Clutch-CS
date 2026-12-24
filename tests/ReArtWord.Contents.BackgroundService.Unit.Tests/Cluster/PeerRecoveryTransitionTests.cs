@@ -199,6 +199,70 @@ public sealed class PeerRecoveryTransitionTests
         Assert.Equal(EPeerStatus.Detached, Assert.Single(restartedMembership.Snapshot()).Status);
     }
 
+    /// <summary>参加記録の読み書きと同名の通知が重なっても、未参加の実体に単独復旧を許可しません。</summary>
+    /// <returns>再起動後も、過去に通常参加を完了した場合に限り単独復旧できることを確認します。</returns>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public async Task IdentityConflictDuringMarkerAccessPreservesOnlyPriorTrustAsync(bool rejoin, bool writing, bool wasTrusted)
+    {
+        using Media.MediaTestFiles files = new();
+        ClusterOptions options = new("cluster", "one", "host", "127.0.0.1", "127.255.255.255", 12345, 1, true, files.Root);
+        SqliteRepository store = new(Path.Combine(files.Root, "state.db"));
+        Configuration.FailingRepository repository = new(store);
+        PeerMembership membership = new(options, Guid.NewGuid(), TimeProvider.System);
+        using PeerRecovery recovery = new(options, repository, membership) { ReadinessCheck = _ => ValueTask.FromResult(wasTrusted || rejoin) };
+        await recovery.InitializeAsync();
+        if (rejoin)
+        {
+            await recovery.DetachAsync();
+            await recovery.RejoinAsync();
+        }
+
+        const string scope = "cluster:cluster";
+        DurableEntry? before = await store.ReadAsync(scope, options.PeerId);
+        void ObserveDuplicate(string observedScope, string key)
+        {
+            if (string.Equals(observedScope, scope, StringComparison.Ordinal)
+                && string.Equals(key, options.PeerId, StringComparison.Ordinal) && !membership.IdentityConflict)
+            {
+                PeerInfo duplicate = Assert.Single(membership.Snapshot()) with { InstanceId = Guid.NewGuid(), Status = EPeerStatus.Ready };
+                Assert.False(membership.Observe(new(duplicate, "different", null, null, 1), duplicate.Address));
+            }
+        }
+
+        if (writing)
+        {
+            repository.Applying = ObserveDuplicate;
+        }
+        else
+        {
+            repository.Reading = ObserveDuplicate;
+        }
+        recovery.ReadinessCheck = _ => ValueTask.FromResult(true);
+        await recovery.BecomeReadyAsync();
+        Assert.Equal(EPeerStatus.Conflict, Assert.Single(membership.Snapshot()).Status);
+        ClusterOptions restart = options with { NewCluster = false };
+        PeerMembership restarted = new(restart, Guid.NewGuid(), TimeProvider.System);
+        using PeerRecovery next = new(restart, store, restarted) { ReadinessCheck = _ => ValueTask.FromResult(true) };
+        await next.InitializeAsync();
+        await next.RecoverAloneAsync();
+        Assert.Equal(wasTrusted ? EPeerStatus.Ready
+                                : EPeerStatus.Syncing, Assert.Single(restarted.Snapshot()).Status);
+        DurableEntry? after = await store.ReadAsync(scope, options.PeerId);
+        if (!writing)
+        {
+            Assert.Equal(before?.Version, after?.Version);
+        }
+        if (rejoin)
+        {
+            Assert.Equal("rejoining", after?.Value?.GetString());
+        }
+    }
+
     /// <summary>複数の同時準備要求を一つの初回マーカー保存へ直列化します。</summary>
     /// <returns>CAS敗退と同値操作記録増加がないことです。</returns>
     [Fact]

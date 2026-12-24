@@ -251,7 +251,7 @@ public sealed class MultiPortListenerTests
 
     /// <summary>試験対象と同じプロトコルのソケットを作成します。</summary>
     /// <returns>呼出側が破棄する実ソケットです。</returns>
-    private static Socket Socket(bool tcp)
+    internal static Socket Socket(bool tcp)
     {
         if (tcp)
         {

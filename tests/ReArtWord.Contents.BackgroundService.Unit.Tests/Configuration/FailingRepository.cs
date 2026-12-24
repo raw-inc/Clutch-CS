@@ -37,9 +37,22 @@ internal sealed class FailingRepository(IDurableRepository inner) : IDurableRepo
     /// <returns>項目一覧。</returns>
     public ValueTask<IReadOnlyList<DurableEntry>> ListAsync(string scope, CancellationToken cancellationToken = default) => inner.ListAsync(scope, cancellationToken);
 
+    /// <summary>保存中に起きる外部の状態変化を再現します。</summary>
+    internal Action<string, string>? Applying
+    {
+        get; set;
+    }
+
     /// <summary>原子保存します。</summary>
     /// <returns>保存結果。</returns>
-    public ValueTask<DurableReceipt> ApplyBatchAsync(Guid id, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default) => inner.ApplyBatchAsync(id, mutations, cancellationToken);
+    public ValueTask<DurableReceipt> ApplyBatchAsync(Guid id, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
+    {
+        foreach (DurableMutation mutation in mutations)
+        {
+            Applying?.Invoke(mutation.Scope, mutation.Key);
+        }
+        return inner.ApplyBatchAsync(id, mutations, cancellationToken);
+    }
 
     /// <summary>操作結果を読みます。</summary>
     /// <returns>既知結果。</returns>

@@ -13,6 +13,7 @@ internal sealed class PeerMembership
     private readonly ClusterOptions options;
     private readonly TimeProvider clock;
     private readonly Guid instance;
+    private volatile bool identityConflict;
     private string? coordinator;
     private string? previousCoordinator;
     private long knownRevision;
@@ -48,10 +49,7 @@ internal sealed class PeerMembership
     internal Guid InstanceId => instance;
 
     /// <summary>内容分岐の確認で識別衝突を解除しません。</summary>
-    internal bool IdentityConflict
-    {
-        get; private set;
-    }
+    internal bool IdentityConflict => identityConflict;
 
     /// <summary>時刻や一時的Ready状態を除く既知集合の変更番号です。</summary>
     public long KnownRevision => Volatile.Read(ref knownRevision);
@@ -163,14 +161,15 @@ internal sealed class PeerMembership
     /// <summary>必要条件の確認結果をローカル状態へ反映します。</summary>
     /// <param name="status">反映する参加状態です。</param>
     /// <param name="preserveConflict">背景同期は、別方向のImportで検出済みの競合を上書きしません。</param>
-    public void SetLocal(EPeerStatus status, bool preserveConflict = false)
+    /// <returns>同名の通知や退役を反映した、この時点での参加状態です。</returns>
+    public EPeerStatus SetLocal(EPeerStatus status, bool preserveConflict = false)
     {
         using (gate.EnterScope())
         {
             PeerInfo current = peers[options.PeerId];
             if (preserveConflict && current.Status == EPeerStatus.Conflict)
             {
-                return;
+                return current.Status;
             }
             if (IdentityConflict && status is not (EPeerStatus.Unavailable or EPeerStatus.Detached))
             {
@@ -187,6 +186,7 @@ internal sealed class PeerMembership
             }
             peers[options.PeerId] = current with { Status = status, ReadySince = ready, LastSeen = clock.GetUtcNow() };
             Elect();
+            return status;
         }
     }
 
@@ -250,7 +250,7 @@ internal sealed class PeerMembership
                     peers[incoming.PeerId] = known with { Status = EPeerStatus.Conflict, ReadySince = null };
                     if (string.Equals(incoming.PeerId, options.PeerId, StringComparison.Ordinal))
                     {
-                        IdentityConflict = true;
+                        identityConflict = true;
                     }
                     Elect();
                 }
