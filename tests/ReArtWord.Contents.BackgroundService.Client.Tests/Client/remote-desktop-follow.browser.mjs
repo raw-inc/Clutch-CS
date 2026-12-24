@@ -267,7 +267,7 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
             await renderedAsync(page);
             assert.equal((await geometryAsync(page)).scrollLeft, stopped.scrollLeft);
             await (await desktopControlAsync(page, 'Follow pointer')).click();
-            await (await desktopControlAsync(page, 'Fullscreen')).click();
+            await (await desktopControlAsync(page, 'Full screen (with controls)')).click();
             await page.waitForFunction(() => document.fullscreenElement?.id === 'desktop');
             const fullscreen = await geometryAsync(page);
             await page.mouse.move(fullscreen.left + fullscreen.width * 0.5, fullscreen.top + fullscreen.height * 0.5);
