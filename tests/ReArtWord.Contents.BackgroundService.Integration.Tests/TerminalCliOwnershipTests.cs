@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Terminal;
-using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -14,10 +13,12 @@ public sealed class TerminalCliOwnershipTests
 {
     /// <summary>Web で作った端末の引継ぎ、他の CLI からの接続解除、Web への返却を検証します。</summary>
     /// <returns>古い所有者や確認トークンでは新しい端末を操作できないことの確認です。</returns>
-    [Fact]
-    public async Task WebAndCliExchangeTheSameLiveSessionAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebAndCliExchangeTheSameLiveSessionAsync(bool viaClientHost)
     {
-        TerminalCliEnvironment env = new();
+        TerminalCliEnvironment env = new(viaClientHost);
         await using ConfiguredAsyncDisposable lifetime = env.ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(2));
         await env.StartAsync(cancellationToken: timeout.Token).ConfigureAwait(true);
@@ -29,17 +30,16 @@ public sealed class TerminalCliOwnershipTests
         string[] attach = [.. env.Prefix, "attach", "--session-id", id, .. env.Rights];
         string[] close = [.. env.Prefix, "close", "--session-id", id, .. env.Rights];
         string[] detach = [.. env.Prefix, "detach", "--session-id", id];
-        string url = env.Client.Address.AbsoluteUri;
         JsonElement targets = await env.JsonAsync(0, [.. env.Prefix, "targets"], timeout.Token).ConfigureAwait(true);
         Guid instance = targets.GetProperty("targets")[0].GetProperty("instanceId").GetGuid();
         using ClientWebSocket web = await TerminalStreamProcessTests.ConnectAsync(env.Client.Address, env.Cluster, instance, request, timeout.Token).ConfigureAwait(true);
         _ = await TerminalStreamProcessTests.UntilReadyAsync(web, timeout.Token).ConfigureAwait(true);
-        string stale = await ConfirmAsync(url, ["--json", .. close], timeout.Token).ConfigureAwait(true);
-        string confirm = await ConfirmAsync(url, attach, timeout.Token).ConfigureAwait(true);
+        string stale = await ConfirmAsync(env, ["--json", .. close], timeout.Token).ConfigureAwait(true);
+        string confirm = await ConfirmAsync(env, attach, timeout.Token).ConfigureAwait(true);
         TerminalSessionState unchanged = Assert.Single(await env.Core.GetAsync<TerminalSessionState[]>("terminal.sessions", timeout.Token).ConfigureAwait(true));
         Assert.Equal(request.Owner, unchanged.Session.Owner);
         Assert.NotNull(unchanged.ConnectionId);
-        Task<(int Code, string Output, string Error)> first = ManagementCliProcess.RunWithInputAsync(url, [.. attach, "--confirm", confirm], "", timeout.Token);
+        Task<(int Code, string Output, string Error)> first = env.RunAsync([.. attach, "--confirm", confirm], "", timeout.Token);
         try
         {
             await WaitForConnectionAsync(env, request.Owner, timeout.Token).ConfigureAwait(true);
@@ -61,7 +61,7 @@ public sealed class TerminalCliOwnershipTests
         Assert.Null(detached.ConnectionId);
         Assert.Equal(original.StartedAt, detached.Session.StartedAt);
         TerminalRequest takeover = request with { Owner = Guid.NewGuid() };
-        Task<(int Code, string Output, string Error)> second = ManagementCliProcess.RunWithInputAsync(url, attach, "", timeout.Token);
+        Task<(int Code, string Output, string Error)> second = env.RunAsync(attach, "", timeout.Token);
         try
         {
             await WaitForConnectionAsync(env, detached.Session.Owner, timeout.Token).ConfigureAwait(true);
@@ -80,7 +80,7 @@ public sealed class TerminalCliOwnershipTests
         using ClientWebSocket returned = await TerminalStreamProcessTests.ConnectAsync(env.Client.Address, env.Cluster, instance, takeover, timeout.Token).ConfigureAwait(true);
         _ = await TerminalStreamProcessTests.UntilReadyAsync(returned, timeout.Token).ConfigureAwait(true);
         _ = await env.JsonAsync(4, detach, timeout.Token).ConfigureAwait(true);
-        string current = await ConfirmAsync(url, ["--json", .. close], timeout.Token).ConfigureAwait(true);
+        string current = await ConfirmAsync(env, ["--json", .. close], timeout.Token).ConfigureAwait(true);
         Assert.NotEqual(stale, current);
         _ = await env.JsonAsync(0, [.. close, "--confirm", current], timeout.Token).ConfigureAwait(true);
         Assert.Empty(await env.Core.GetAsync<TerminalView[]>("terminal.list", timeout.Token).ConfigureAwait(true));
@@ -145,9 +145,9 @@ public sealed class TerminalCliOwnershipTests
 
     /// <summary>接続先とセッションが表示された後にだけ確認します。</summary>
     /// <returns>表示された対象に限定した確認用の値です。</returns>
-    private static async Task<string> ConfirmAsync(string address, string[] args, CancellationToken cancellationToken = default)
+    private static async Task<string> ConfirmAsync(TerminalCliEnvironment env, string[] args, CancellationToken cancellationToken = default)
     {
-        (int code, string output, string error) = await ManagementCliProcess.RunWithInputAsync(address, args, "", cancellationToken).ConfigureAwait(true);
+        (int code, string output, string error) = await env.RunAsync(args, "", cancellationToken).ConfigureAwait(true);
         Assert.Equal(4, code);
         JsonElement reply = JsonSerializer.Deserialize<JsonElement>(output);
         Assert.True(reply.GetProperty("session").TryGetProperty("application", out _));

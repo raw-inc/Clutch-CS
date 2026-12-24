@@ -13,12 +13,14 @@ internal sealed class TerminalCliEnvironment : IAsyncDisposable
 {
     private readonly int port = CorePeer.AvailablePort();
     private readonly string cluster = Guid.NewGuid().ToString("N");
+    private readonly bool viaClientHost;
     private string privilege = "user";
     private CorePeer? second;
 
     /// <summary>本番の設定や待受を使わず、独立したクラスターを準備します。</summary>
-    internal TerminalCliEnvironment()
+    internal TerminalCliEnvironment(bool viaClientHost = false)
     {
+        this.viaClientHost = viaClientHost;
         Core = new(cluster, "terminal", port, true, "monitor");
         Client = new(Path.Combine(Core.DirectoryPath, "client"));
         Working = Directory.CreateDirectory(Path.Combine(Core.DirectoryPath, "展示 設定")).FullName;
@@ -40,8 +42,10 @@ internal sealed class TerminalCliEnvironment : IAsyncDisposable
     }
 
     internal string Cluster => cluster;
-    internal string[] Prefix => ["--cluster", cluster, "--peer", "terminal", "terminal"];
-    internal string[] Scope => ["--cluster", cluster, "terminal"];
+    internal string[] Prefix => ["--cluster", cluster, "--peer", "terminal", .. Command];
+    internal string[] Scope => ["--cluster", cluster, .. Command];
+    private string[] Command => viaClientHost ? []
+                                              : ["terminal"];
     internal string[] Rights => ["--privilege", privilege];
 
     /// <summary>引数ごとの区切りを保って試験アプリを指定します。</summary>
@@ -104,11 +108,23 @@ internal sealed class TerminalCliEnvironment : IAsyncDisposable
         }, cancellationToken).ConfigureAwait(true);
     }
 
+    /// <summary>ClientHost では必ず先頭に terminal を置き、管理 CLI では接続先の後に置きます。</summary>
+    /// <returns>実際に起動したプロセスの終了コードと出力です。</returns>
+    internal Task<(int Code, string Output, string Error)> RunAsync(string[] args, string input, CancellationToken cancellationToken = default)
+    {
+        string url = Client.Address.AbsoluteUri;
+        if (viaClientHost)
+        {
+            return ManagementCliProcess.RunExecutableAsync(Client.Executable, ["terminal", "--url", url, .. args], input, cancellationToken);
+        }
+        return ManagementCliProcess.RunWithInputAsync(url, args, input, cancellationToken);
+    }
+
     /// <summary>実行ファイルを通して JSON の終了コードと OS の終了コードを照合します。</summary>
     /// <returns>指定した終了コードの応答です。</returns>
     internal async Task<JsonElement> JsonAsync(int expected, string[] args, CancellationToken cancellationToken = default)
     {
-        (int code, string output, string error) = await ManagementCliProcess.RunWithInputAsync(Client.Address.AbsoluteUri, ["--json", .. args], "", cancellationToken).ConfigureAwait(true);
+        (int code, string output, string error) = await RunAsync(["--json", .. args], "", cancellationToken).ConfigureAwait(true);
         Assert.True(code == expected, $"{code} != {expected}: {error} {output[..Math.Min(output.Length, 300)]}");
         JsonElement value = JsonSerializer.Deserialize<JsonElement>(output);
         string field = "exitCode";
