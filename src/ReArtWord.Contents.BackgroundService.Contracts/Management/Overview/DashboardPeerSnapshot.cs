@@ -27,7 +27,14 @@ public sealed record DashboardPeerSnapshot(string ClusterId, PeerInfo Peer, Date
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NodeExecutionObservation>? NodeExecutions = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<DashboardSampleSeries>? SampleSeries = null)
 {
-    /// <summary>ClientHost内で稼働確認の古さを測ります。別プロセスにはこの時計を持ち出しません。</summary>
+    /// <summary>ClientHost が応答用に取り出した時点での、確認からの経過時間です。旧形式では省略されます。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? ConfirmationAgeTicks
+    {
+        get; init;
+    }
+
+    /// <summary>各プロセス内で、送受信した経過時間を起点に単調時計で計測します。</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public ObservationAge? ConfirmationAge
     {

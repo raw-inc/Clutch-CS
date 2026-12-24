@@ -93,7 +93,14 @@ internal static class DashboardMetrics
 
     /// <summary>過去値や時計の不一致を現在の実測と表示しません。</summary>
     /// <returns>新鮮な観測として使えないかです。</returns>
-    internal static bool IsStale(ResourceSample? sample, DateTimeOffset now) => sample is null || TimeSpan.FromSeconds(15) < now - sample.ObservedAt || TimeSpan.FromSeconds(5) < sample.ObservedAt - now;
+    internal static bool IsStale(ResourceSample? sample, DateTimeOffset now)
+    {
+        if (sample?.Age is { } age)
+        {
+            return TimeSpan.FromSeconds(15) < age.Elapsed;
+        }
+        return sample is null || TimeSpan.FromSeconds(15) < now - sample.ObservedAt || TimeSpan.FromSeconds(5) < sample.ObservedAt - now;
+    }
 
     /// <summary>実測点だけを時間軸に配置し、欠測区間を接続しません。</summary>
     /// <returns>SVGのパス。二点未満なら空です。</returns>

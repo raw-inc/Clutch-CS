@@ -53,23 +53,25 @@ internal sealed class ServerClock(TimeProvider? provider = null)
     }
 
     /// <summary>古いキャッシュ応答では時計を巻き戻さず、通信待ち時間も最終受信からの経過時間へ含めます。</summary>
-    internal void Observe(HttpResponseHeaders headers, long started, Guid requestId = default, long requestOrder = 0)
+    /// <returns>この応答に対応する観測日時です。照合できなければ null を返します。</returns>
+    internal DateTimeOffset? Observe(HttpResponseHeaders headers, long started, Guid requestId = default, long requestOrder = 0)
     {
         string format = "O";
         if (!headers.TryGetValues(ObservationHeaders.ObservedAt, out IEnumerable<string>? times)
             || !headers.TryGetValues(ObservationHeaders.Instance, out IEnumerable<string>? identities)
             || !DateTimeOffset.TryParseExact(times.FirstOrDefault(), format, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset time)
-            || !Guid.TryParse(identities.FirstOrDefault(), out Guid host))
+            || !Guid.TryParse(identities.FirstOrDefault(), out Guid host) || host == Guid.Empty)
         {
-            return;
+            return null;
         }
         long incomingSequence = 0;
-        if (headers.TryGetValues(ObservationHeaders.Sequence, out IEnumerable<string>? numbers)
-            && (!long.TryParse(numbers.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out incomingSequence) || incomingSequence <= 0
-                || requestId == Guid.Empty || !headers.TryGetValues(ObservationHeaders.Request, out IEnumerable<string>? requests)
-                || !Guid.TryParse(requests.FirstOrDefault(), out Guid echoed) || echoed != requestId))
+        bool sequenced = headers.TryGetValues(ObservationHeaders.Sequence, out IEnumerable<string>? numbers);
+        bool identified = headers.TryGetValues(ObservationHeaders.Request, out IEnumerable<string>? requests);
+        if (sequenced && (!long.TryParse(numbers!.FirstOrDefault(), NumberStyles.None, CultureInfo.InvariantCulture, out incomingSequence) || incomingSequence <= 0)
+            || (sequenced || identified) && (requestId == Guid.Empty || !identified
+                || !Guid.TryParse(requests!.FirstOrDefault(), out Guid echoed) || echoed != requestId))
         {
-            return;
+            return null;
         }
         using (gate.EnterScope())
         {
@@ -82,7 +84,9 @@ internal sealed class ServerClock(TimeProvider? provider = null)
                 || host == instance && (0 < sequence && incomingSequence <= sequence
                     || sequence == 0 && incomingSequence == 0 && time <= latest.Value)))
             {
-                return;
+                // 別のバッチが先に届いても、この応答内の二つの日時は同じ時計で記録されています。
+                // 共有時計を戻さず、この応答を読むためだけに観測日時を返します。
+                return time;
             }
             long now = clock.GetTimestamp();
             anchor = time + clock.GetElapsedTime(started, now);
@@ -95,6 +99,7 @@ internal sealed class ServerClock(TimeProvider? provider = null)
             }
             instance = host;
             sequence = incomingSequence;
+            return time;
         }
     }
 }

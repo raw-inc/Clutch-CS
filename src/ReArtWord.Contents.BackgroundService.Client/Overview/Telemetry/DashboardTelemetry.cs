@@ -208,7 +208,7 @@ internal sealed class DashboardTelemetry(ManagementApi api)
             Contracts.Cluster.EPeerStatus? verified = null;
             Contracts.Cluster.HistorySynchronizationStatus? history = null;
             DateTimeOffset now = api.UtcNow;
-            if (snapshot.Health is { } status && snapshot.CheckedAt is { } time && time <= now && now - time <= TimeSpan.FromSeconds(15))
+            if (snapshot.Health is { } status && snapshot.ConfirmationAge?.Elapsed <= TimeSpan.FromSeconds(15))
             {
                 PeerHealth? health = status.Deserialize<PeerHealth>(Contracts.Serialization.ContractJson.Options);
                 if (health is not null && health.InstanceId == peer.InstanceId && string.Equals(health.PeerId, peer.PeerId, StringComparison.Ordinal)
@@ -218,15 +218,10 @@ internal sealed class DashboardTelemetry(ManagementApi api)
                     history = health.HistorySynchronization;
                 }
             }
-            IReadOnlyList<ResourceSample> incoming = snapshot.Samples;
-            if (snapshot.SampleSeries is { } series)
-            {
-                incoming = DashboardSampleSeries.Decode(series);
-            }
-            ResourceSample[] samples = DashboardSampleHistory.Merge(previous?.Samples ?? [], incoming, peer.InstanceId, now);
+            ResourceSample[] samples = DashboardSampleHistory.Merge(previous?.Samples ?? [], snapshot.Samples, peer.InstanceId, now);
 
             // Core自身のLastSeenは受信通知で更新されないため、ClientHostが確認した同じ実体の観測時刻を使います。
-            return (new(snapshot.Peer, samples, snapshot.Problem, verified, snapshot.CheckedAt, history), snapshot);
+            return (new(snapshot.Peer, samples, snapshot.Problem, verified, snapshot.CheckedAt, history) { ConfirmationAge = snapshot.ConfirmationAge }, snapshot);
         }
         catch (Exception exception) when (exception is HttpRequestException or JsonException or OperationCanceledException)
         {
