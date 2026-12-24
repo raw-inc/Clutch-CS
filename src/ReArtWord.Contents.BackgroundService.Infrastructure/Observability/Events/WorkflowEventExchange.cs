@@ -16,6 +16,7 @@ public sealed class WorkflowEventExchange
     private static string BatchTopic => "workflow.events.batch";
     private readonly PeerCluster cluster;
     private readonly WorkflowEventHub events;
+    private readonly WorkflowEventDemand demand;
     private readonly Channel<(WorkflowEvent Item, int Size)> outgoing = Channel.CreateBounded<(WorkflowEvent, int)>(new BoundedChannelOptions(512) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true });
 
     /// <summary>既存の一時通知経路と、ローカルの購読先へ接続します。</summary>
@@ -25,13 +26,20 @@ public sealed class WorkflowEventExchange
         ArgumentNullException.ThrowIfNull(events);
         this.cluster = cluster;
         this.events = events;
+        demand = new(cluster, events);
+        events.Demand = demand;
         cluster.RegisterTransientHandler(Topic, ReceiveAsync);
         cluster.RegisterTransientHandler(BatchTopic, ReceiveBatchAsync);
     }
 
     /// <summary>通常処理から独立して転送し、Host終了時に購読を解除します。</summary>
     /// <returns>転送ループの終了。</returns>
-    public async Task RunAsync(CancellationToken cancellationToken = default)
+    public Task RunAsync(CancellationToken cancellationToken = default)
+        => Task.WhenAll(demand.RunAsync(cancellationToken), ForwardAsync(cancellationToken));
+
+    /// <summary>転送が必要な事象だけを送信キューから取り出します。</summary>
+    /// <returns>転送処理の終了です。</returns>
+    private async Task ForwardAsync(CancellationToken cancellationToken = default)
     {
         events.LocalPublished += Enqueue;
         try

@@ -15,14 +15,39 @@ public sealed class WorkflowEventHub(string? localPeerId = null, Guid? localInst
     private readonly Lock seenGate = new();
     private readonly HashSet<Guid> seen = [];
     private readonly Queue<Guid> order = new();
-    private long published, dropped, omitted;
+    private long published, dropped, omitted, suppressed;
     private string? lastProblem;
+
+    /// <summary>同じ Hub を持つクラスタの転送先確認です。</summary>
+    internal WorkflowEventDemand? Demand
+    {
+        get; set;
+    }
+
+    internal bool HasSubscribers => !subscribers.IsEmpty;
+
+    /// <summary>ローカルにも遠隔にも購読者がいない場合だけ通知を省略します。</summary>
+    /// <returns>省略した通知は欠落と区別して記録します。</returns>
+    public bool TrySkipUnobserved()
+    {
+        if (Demand?.NeedsRemote != false || HasSubscribers)
+        {
+            return false;
+        }
+        Interlocked.Increment(ref suppressed);
+        return true;
+    }
+
+    /// <summary>購読開始を通知する前に、他の Peer の送信抑制を解除します。</summary>
+    /// <returns>遠隔通知を受信できる状態です。</returns>
+    public ValueTask ConfirmSubscriptionAsync(CancellationToken cancellationToken = default)
+        => Demand?.ConfirmAsync(cancellationToken) ?? ValueTask.CompletedTask;
 
     /// <summary>このPeerで発行した事象だけを、Peer間転送のキューへ渡します。</summary>
     internal event Action<WorkflowEvent, int>? LocalPublished;
 
     /// <summary>欠落を配信成功と区別する統計です。</summary>
-    public WorkflowEventStatistics Statistics => new(subscribers.Count, Interlocked.Read(ref published), Interlocked.Read(ref dropped), Interlocked.Read(ref omitted), Volatile.Read(ref lastProblem));
+    public WorkflowEventStatistics Statistics => new(subscribers.Count, Interlocked.Read(ref published), Interlocked.Read(ref dropped), Interlocked.Read(ref omitted), Volatile.Read(ref lastProblem)) { Suppressed = Interlocked.Read(ref suppressed) };
 
     /// <summary>値を固定して購読先へ渡します。遅い購読先の処理完了は待ちません。</summary>
     /// <returns>今回の配信試行の完了。</returns>
@@ -30,8 +55,12 @@ public sealed class WorkflowEventHub(string? localPeerId = null, Guid? localInst
     {
         ArgumentNullException.ThrowIfNull(item);
         cancellationToken.ThrowIfCancellationRequested();
+        if (TrySkipUnobserved())
+        {
+            return ValueTask.CompletedTask;
+        }
         (WorkflowEvent copy, int bytes) = Bound(item with { PeerId = localPeerId ?? item.PeerId, PeerInstanceId = localInstanceId ?? item.PeerInstanceId });
-        if (Deliver(copy))
+        if (Deliver(copy) && Demand?.NeedsRemote != false)
         {
             LocalPublished?.Invoke(copy, bytes);
         }

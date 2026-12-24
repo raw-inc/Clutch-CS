@@ -206,8 +206,11 @@ internal sealed class RuntimeWorker : Microsoft.Extensions.Hosting.BackgroundSer
                 EPeerStatus current = runtime.Status;
                 if (current != previous)
                 {
-                    await runtime.Events.PublishAsync(new WorkflowEvent(Guid.NewGuid(), "peer.status", DateTimeOffset.UtcNow, runtime.Cluster.LocalPeerId,
-                        NodeValue.FromObject(new { previous, current })), cancellationToken).ConfigureAwait(false);
+                    if (!runtime.Events.TrySkipUnobserved())
+                    {
+                        await runtime.Events.PublishAsync(new WorkflowEvent(Guid.NewGuid(), "peer.status", DateTimeOffset.UtcNow, runtime.Cluster.LocalPeerId,
+                            NodeValue.FromObject(new { previous, current })), cancellationToken).ConfigureAwait(false);
+                    }
                     previous = current;
                 }
                 if (string.Equals(runtime.StartupProblem, ReconciliationFailure, StringComparison.Ordinal))

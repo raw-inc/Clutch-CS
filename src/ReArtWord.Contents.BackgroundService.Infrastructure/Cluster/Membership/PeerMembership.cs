@@ -16,10 +16,14 @@ internal sealed class PeerMembership
     private string? coordinator;
     private string? previousCoordinator;
     private long knownRevision;
+    private long remotePresenceRevision;
     private long announcementSequence;
     private long coordinatorRevision;
     private string? revisionCoordinator;
     private Guid revisionInstance;
+
+    /// <summary>実体の参加と復帰を、永続的な既知一覧の変更とは区別して検出します。</summary>
+    internal long RemotePresenceRevision => Volatile.Read(ref remotePresenceRevision);
 
     /// <summary>観測した担当交代を保持し、以前の担当のメモリ値を復活させません。</summary>
     internal long CoordinatorRevision => Volatile.Read(ref coordinatorRevision);
@@ -36,10 +40,8 @@ internal sealed class PeerMembership
     /// <summary>Core構成完了時に新しい実行値共有への対応を通知します。</summary>
     internal void EnableBufferedRuntime()
     {
-        using (gate.EnterScope())
-        {
-            peers[options.PeerId] = peers[options.PeerId] with { BufferedRuntime = true };
-        }
+        using Lock.Scope held = gate.EnterScope();
+        peers[options.PeerId] = peers[options.PeerId] with { BufferedRuntime = true };
     }
 
     /// <summary>この参加実体の固定識別子です。</summary>
@@ -100,10 +102,8 @@ internal sealed class PeerMembership
     /// <returns>送信実体内で単調増加する通知です。</returns>
     internal PeerAnnouncement CreateAnnouncement(string digest)
     {
-        using (gate.EnterScope())
-        {
-            return new(peers[options.PeerId], digest, coordinator, previousCoordinator, checked(++announcementSequence));
-        }
+        using Lock.Scope held = gate.EnterScope();
+        return new(peers[options.PeerId], digest, coordinator, previousCoordinator, checked(++announcementSequence));
     }
 
     /// <summary>保存待機中に後続通知や無通信へ進んだ古い宣言を使用しません。</summary>
@@ -198,10 +198,8 @@ internal sealed class PeerMembership
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(port);
             ArgumentOutOfRangeException.ThrowIfGreaterThan(port, ushort.MaxValue);
         }
-        using (gate.EnterScope())
-        {
-            peers[options.PeerId] = peers[options.PeerId] with { LogPort = logPort };
-        }
+        using Lock.Scope held = gate.EnterScope();
+        peers[options.PeerId] = peers[options.PeerId] with { LogPort = logPort };
     }
 
     /// <summary>既知集合の永続変更を増やさず、現在の保存状態を通知します。</summary>
@@ -211,10 +209,8 @@ internal sealed class PeerMembership
         ArgumentOutOfRangeException.ThrowIfNegative(status.UnsavedActive);
         ArgumentOutOfRangeException.ThrowIfNegative(status.UnsavedCandidates);
         ArgumentOutOfRangeException.ThrowIfNegative(status.LocalUnconfirmed);
-        using (gate.EnterScope())
-        {
-            peers[options.PeerId] = peers[options.PeerId] with { PersistenceStatus = status };
-        }
+        using Lock.Scope held = gate.EnterScope();
+        peers[options.PeerId] = peers[options.PeerId] with { PersistenceStatus = status };
     }
 
     /// <summary>同じ既知実体の有効な要求・応答も生存として数え、参加状態そのものは昇格しません。</summary>
@@ -271,6 +267,10 @@ internal sealed class PeerMembership
             if (known is null || PeerKnownMembers.Retained(known) != PeerKnownMembers.Retained(incoming))
             {
                 knownRevision++;
+            }
+            if (known is null || known.InstanceId != incoming.InstanceId || known.Status != incoming.Status)
+            {
+                Interlocked.Increment(ref remotePresenceRevision);
             }
             peers[incoming.PeerId] = incoming with { LastSeen = clock.GetUtcNow(), ObservationAge = new(clock) };
             Elect();

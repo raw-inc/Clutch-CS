@@ -58,6 +58,7 @@
   "Event hooks": "Event hooks",
   "Subscriptions": "Subscriptions",
   "Published events": "Published events",
+  "Skipped without subscribers": "Skipped without subscribers",
   "Dropped deliveries": "Dropped deliveries",
   "Omitted values": "Omitted values",
   "Measurement": "Measurement",
