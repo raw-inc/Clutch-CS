@@ -15,13 +15,20 @@ namespace ReArtWord.Contents.BackgroundService.ClientHost;
 /// <summary>Coreとは独立して終了できるBlazorクライアント配信Hostです。</summary>
 internal static class Program
 {
-    /// <summary>GUIとAPI中継だけを起動します。</summary>
-    /// <returns>正常終了は0、起動・稼働・停止時の異常は1です。</returns>
+    /// <summary>先頭が terminal の場合は起動中の ClientHost へ接続し、それ以外は Web 画面と管理 API を提供します。</summary>
+    /// <returns>Terminal は管理 CLI と同じ終了コード、常駐時は正常終了なら 0、異常終了なら 1 です。</returns>
     // 抑制理由: Main でホストの非同期終了を待ち、起動時と稼働中の例外を終了コードに変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期contextのないentrypointでawait usingによるHost終了を確認します。"),
      SuppressMessage("Design", "CA1031", Justification = "起動前後の障害を区別し、秘密を含み得る例外本文は表示しません。")]
     private static async Task<int> Main(string[] args)
     {
+        // 操作側は設定や host.lock を開きません。--state terminal のような保存先の指定とは区別します。
+        bool terminal = args is ["terminal", ..];
+        if (terminal)
+        {
+            return await ManagementTransport.Terminal.Commands.TerminalCli.RunAsync(args).ConfigureAwait(false);
+        }
+
         bool started = false;
         try
         {

@@ -11,7 +11,13 @@ public static class TerminalCli
 {
     private static readonly JsonSerializerOptions display = new() { WriteIndented = true };
     private static string Help => """
-        Usage: --url http://127.0.0.1:5081/ --cluster NAME --peer ID terminal ACTION [OPTIONS]
+        Connect to a running local ClientHost. Choose one of these forms:
+          ReArtWord.Contents.BackgroundService.CommandLine --url URL --cluster NAME --peer ID terminal ACTION [OPTIONS]
+          Clutch-CS.ClientHost terminal ACTION --url URL --cluster NAME --peer ID [OPTIONS]
+        On Windows, add .exe. URL is the configured loopback address, e.g. http://127.0.0.1:5081/.
+        ClientHost requires terminal as its first argument. Without it, --listen and --state configure the server.
+
+        Actions:
           terminal targets | list                          --peer ID ... or --all-peers [--exclude-peer ID ...]
           terminal shells | capabilities                   one peer; show paths or available users and privileges
           terminal open [--shell PATH]                     shared shell
@@ -48,7 +54,7 @@ public static class TerminalCli
         }
         catch (Exception error) when (error is ArgumentException or KeyNotFoundException or FormatException or OverflowException)
         {
-            await Console.Error.WriteLineAsync("Invalid terminal arguments. Use --url http://127.0.0.1:5081/ --peer cluster/peer terminal shells or terminal --help. Use -- before an application and specify each peer once. Do not combine --json with PTY, open or attach.", cancellationToken).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("Invalid terminal arguments. Use terminal shells --url http://127.0.0.1:5081/ --peer cluster/peer or terminal --help. Use -- before an application and specify each peer once. Do not combine --json with PTY, open or attach.", cancellationToken).ConfigureAwait(false);
             return 2;
         }
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
