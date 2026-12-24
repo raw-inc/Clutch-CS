@@ -34,6 +34,13 @@ class Element
         }
     }
 
+    /** 接続バーから操作欄の先頭へボタンを戻す動作を再現します。 */
+    prepend(item)
+    {
+        this.append(item);
+        this.children.unshift(this.children.pop());
+    }
+
     /** 現在の子要素を指定された内容へ置き換えます。 */
     replaceChildren(...items)
     {
@@ -1042,7 +1049,7 @@ test('view-only can be selected before connecting and fullscreen does not captur
         /** 試験用キーボードの捕捉状態を解除します。 */
         unlock()
         {} };
-    await f.click('Fullscreen');
+    await f.click('Full screen (with controls)');
     assert.equal(captures, 0);
     assert.equal(f.socket.sent.some(item => [1, 2, 3, 4, 5, 10].includes(item[0])), false);
     assert.ok(f.socket.sent.some(item => item[0] === 6));
@@ -1433,9 +1440,9 @@ test('view-only follows locally before publishing annotations and never queues r
 test('video-only fullscreen is single-monitor only and exits on disconnect or all-screen selection', async t =>
 {
     const f = await fixtureAsync(t), viewport = descendants(f.root).find(item => item.className === 'desktop-viewport');
-    const button = descendants(f.root).find(item => item.getAttribute('aria-label') === 'Video fullscreen');
+    const button = descendants(f.root).find(item => item.getAttribute('aria-label') === 'Full screen (video only)');
     assert.equal(button.disabled, false);
-    await f.click('Video fullscreen');
+    await f.click('Full screen (video only)');
     assert.equal(document.fullscreenElement, viewport);
     let handled = 0;
     f.documentEvents.keydown({ key: 'Escape',
@@ -1483,13 +1490,13 @@ test('video-only fullscreen is single-monitor only and exits on disconnect or al
             handled++;
         } });
     assert.equal(handled, 6);
-    await f.click('Video fullscreen');
+    await f.click('Full screen (video only)');
     await f.click('All screens side by side');
     assert.equal(document.fullscreenElement, null);
     assert.equal(button.disabled, true);
     await f.click('Display 1: Screen A');
     assert.equal(button.disabled, false);
-    await f.click('Video fullscreen');
+    await f.click('Full screen (video only)');
     await f.click('Disconnect');
     assert.equal(document.fullscreenElement, null);
     assert.equal(button.disabled, true);
@@ -1511,7 +1518,7 @@ test('workspace fullscreen survives starting and stopping a connection without c
         /** 捕捉終了の呼出しを受け付けます。 */
         unlock()
         {} };
-    await f.click('Fullscreen');
+    await f.click('Full screen (with controls)');
     assert.equal(document.fullscreenElement, f.root);
     assert.equal(locks, 0);
     assert.equal(f.sockets.length, 0);
@@ -1520,7 +1527,7 @@ test('workspace fullscreen survives starting and stopping a connection without c
     assert.equal(locks, 1);
     await f.click('Disconnect');
     assert.equal(document.fullscreenElement, f.root);
-    await f.click('Exit fullscreen');
+    await f.click('Exit full screen');
     assert.equal(document.fullscreenElement, null);
 });
 
@@ -1536,7 +1543,7 @@ test('disposed views cannot enter fullscreen after an outstanding browser reques
             resolve();
         };
     });
-    const entering = f.click('Fullscreen');
+    const entering = f.click('Full screen (with controls)');
     await f.view.dispose();
     finish();
     await entering;
@@ -1561,7 +1568,7 @@ test('fullscreen keyboard capture forwards Windows keys and releases capture on 
         {
             unlocks++;
         } };
-    await f.click('Fullscreen');
+    await f.click('Full screen (with controls)');
     assert.equal(locks, 1);
     const viewport = descendants(f.root).find(item => item.className === 'desktop-viewport');
     viewport.onkeydown({ code: 'MetaLeft',
@@ -1575,7 +1582,7 @@ test('fullscreen keyboard capture forwards Windows keys and releases capture on 
         preventDefault()
         {} });
     assert.deepEqual(f.socket.sent.slice(-2).map(message => Array.from(message)), [[4, 0, 0, 0, 0x5b, 1], [4, 0, 0, 0, 0x5b, 0]]);
-    await f.click('Exit fullscreen');
+    await f.click('Exit full screen');
     assert.equal(unlocks, 1);
     assert.equal(f.socket.sent.at(-1)[0], 5);
 });
@@ -1598,7 +1605,7 @@ test('denied keyboard capture preserves the connection and the Win toggle remain
         {
             unlocks++;
         } };
-    await f.click('Fullscreen');
+    await f.click('Full screen (with controls)');
     assert.equal(f.socket.readyState, 1);
     assert.equal(unlocks, 1);
     assert.match(f.notices.at(-1), /not allowed/);
@@ -1621,7 +1628,7 @@ test('late keyboard permission completion cannot retain capture after disconnect
     {
         unlocks++;
     } };
-    const entering = f.click('Video fullscreen');
+    const entering = f.click('Full screen (video only)');
     await Promise.resolve();
     assert.equal(typeof complete, 'function');
     await f.click('Disconnect');
@@ -1923,7 +1930,42 @@ test('connection actions stay with the host while display controls reflect the c
 test('connected quick controls reflect mute state and keep the host action separate',
     { skip: 'The wide toolbar now shows labels next to the audio icon.' }, t => verifyAudioActionsAsync(t, false, false));
 
-test('the audio button changes its wide-toolbar label with mute state', t => verifyAudioActionsAsync(t, false, true));
+test('the audio button changes its wide-toolbar label with mute state',
+    { skip: '旧配置では映像のみの全画面操作が「表示・入力」内にありました。現在の配置とミュートの連動は次の試験で確認します。' }, t => verifyAudioActionsAsync(t, false, true));
+
+test('three adjacent display modes stay beside mute without moving disconnect', async t =>
+{
+    const f = await fixtureAsync(t), all = descendants(f.root);
+    const group = all.find(item => item.className === 'desktop-display-modes');
+    const quick = group.parentElement;
+    assert.equal(quick.className, 'desktop-quick-controls');
+    assert.equal(quick.parentElement.className, 'desktop-rail');
+    assert.deepEqual(group.children.map(button => button.title), ['Full screen (video only)', 'Full screen (with controls)', 'Maximize video in window']);
+    for (const button of group.children)
+    {
+        assert.equal(button.getAttribute('aria-label'), button.title);
+        assert.equal(button.getAttribute('aria-pressed'), 'false');
+        assert.ok(!button.disabled);
+    }
+    const disconnect = all.find(item => item.getAttribute('aria-label') === 'Disconnect');
+    assert.equal(disconnect.parentElement.className, 'desktop-targets');
+    assert.equal(disconnect.textContent, 'Disconnect');
+    assert.match(disconnect.className, /desktop-labeled/);
+    const sound = quick.children[0];
+    assert.equal(sound.textContent, 'Mute');
+    assert.equal(sound.getAttribute('aria-pressed'), 'false');
+    await f.click('Mute audio');
+    assert.equal(sound.textContent, 'Unmute');
+    assert.equal(sound.getAttribute('aria-pressed'), 'true');
+    assert.equal(sound.dataset.muted, 'true');
+    assert.equal(f.contexts[0].gains.at(-1), 0);
+    await f.click('Unmute audio');
+    assert.equal(sound.textContent, 'Mute');
+    assert.equal(sound.getAttribute('aria-pressed'), 'false');
+    assert.equal(sound.dataset.muted, 'false');
+    assert.equal(f.contexts[0].gains.at(-1), 1);
+    assert.equal(f.socket.readyState, 1);
+});
 
 /** ミュート操作が表示と音声出力に反映されることを確認します。
  * @returns ミュート切替と接続状態の検証です。
@@ -3622,6 +3664,153 @@ test('old Cores reject punctuation locally without sending ambiguous volume or S
     assert.equal(f.socket.readyState, 1);
 });
 
+test('windowed video keeps the session, playback and input settings', async t =>
+{
+    const f = await fixtureAsync(t, null, { viewOnly: true, viewOnlySupported: true });
+    const all = descendants(f.root), viewport = all.find(item => item.className === 'desktop-viewport');
+    const maximize = all.find(item => item.title === 'Maximize video in window');
+    const restore = all.find(item => item.getAttribute('aria-label') === 'Restore normal view');
+    const canvas = descendants(viewport).find(item => item.tag === 'canvas');
+    await f.click('Dot by dot (1:1)');
+    await f.click('Mute audio');
+    const before = f.socket.sent.length;
+    assert.ok(restore.hidden);
+    await maximize.onclick();
+    assert.equal(document.fullscreenElement ?? null, null);
+    assert.equal(document.activeElement, viewport);
+    assert.equal(maximize.getAttribute('aria-pressed'), 'true');
+    assert.equal(restore.hidden, false);
+    assert.equal(viewport.dataset.scale, 'native');
+    assert.ok(!viewport.contains(restore));
+    await restore.onclick();
+    assert.ok(restore.hidden);
+    assert.equal(document.activeElement, maximize);
+    assert.equal(maximize.getAttribute('aria-pressed'), 'false');
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+    assert.equal(viewport.dataset.scale, 'native');
+    assert.ok(canvas && descendants(viewport).includes(canvas));
+    assert.equal(f.sockets.length, 1);
+    assert.equal(f.socket.readyState, 1);
+    assert.equal(f.socket.sent.length, before);
+    assert.equal(all.find(item => item.getAttribute('aria-label') === 'View-only mode').getAttribute('aria-pressed'), 'true');
+    assert.equal(all.find(item => item.getAttribute('aria-label') === 'Unmute audio').getAttribute('aria-pressed'), 'true');
+});
+
+test('the Enter used on a display button is never sent, but a new Enter in the video repeats normally', async t =>
+{
+    const f = await fixtureAsync(t);
+    const viewport = descendants(f.root).find(item => item.className === 'desktop-viewport');
+    const enter = { code: 'Enter', keyCode: 13,
+
+        preventDefault: () =>
+        {} };
+
+    await f.click('Maximize video in window');
+    const before = f.socket.sent.length;
+    viewport.onkeydown({ ...enter, repeat: true });
+    viewport.onkeyup(enter);
+    assert.equal(f.socket.sent.length, before);
+    viewport.onkeydown(enter);
+    viewport.onkeydown({ ...enter, repeat: true });
+    viewport.onkeyup(enter);
+    assert.deepEqual(f.socket.sent.slice(before).map(message => Array.from(message).slice(4)), [[13, 1], [13, 1], [13, 0]]);
+});
+
+test('windowed video exits on Escape and consumes the repeat and keyup locally', async t =>
+{
+    const f = await fixtureAsync(t);
+    await f.click('Maximize video in window');
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    const before = f.socket.sent.length;
+    let prevented = 0, stopped = 0;
+    const escape = { key: 'Escape',
+
+        preventDefault: () => prevented++,
+
+        stopPropagation: () => stopped++ };
+    f.documentEvents.keydown(escape);
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+    f.documentEvents.keydown({ ...escape, repeat: true });
+    f.documentEvents.keyup(escape);
+    assert.equal(prevented, 3);
+    assert.equal(stopped, 3);
+    assert.deepEqual(f.socket.sent.slice(before).map(message => message[0]), [5]);
+    f.documentEvents.keydown(escape);
+    assert.equal(prevented, 3);
+});
+
+test('windowed video requires one confirmed display and resets on multi-display and disconnect', async t =>
+{
+    const f = await fixtureAsync(t);
+    const maximize = descendants(f.root).find(item => item.title === 'Maximize video in window');
+    await maximize.onclick();
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    await f.click('All screens side by side');
+    f.describe();
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+    assert.equal(maximize.disabled, true);
+    await f.click('Display 1: Screen A');
+    assert.equal(maximize.disabled, true);
+    f.describe();
+    assert.equal(maximize.disabled, false);
+    await maximize.onclick();
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    await f.click('Disconnect');
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+    assert.equal(maximize.disabled, true);
+    const toolbar = descendants(f.root).find(item => item.className === 'desktop-toolbar');
+    assert.ok(toolbar.children[0].contains(maximize));
+});
+
+test('leaving the page while maximized restores the surrounding application', async t =>
+{
+    const f = await fixtureAsync(t);
+    await f.click('Maximize video in window');
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    await f.view.dispose();
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+    assert.ok(descendants(f.root).find(item => item.className === 'desktop-restore').hidden);
+});
+
+test('maximizing exits browser full screen and does not lock the keyboard or require a full screen API', async t =>
+{
+    const f = await fixtureAsync(t);
+    let locks = 0, unlocks = 0;
+    navigator.keyboard = {
+
+        lock: async () => locks++,
+
+        unlock: () => unlocks++ };
+    await f.click('Full screen (with controls)');
+    assert.equal(locks, 1);
+    await f.click('Maximize video in window');
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    assert.equal(document.fullscreenElement, null);
+    assert.equal(unlocks, 1);
+    await f.click('Restore normal view');
+    document.exitFullscreen = undefined;
+    f.root.requestFullscreen = undefined;
+    await f.click('Maximize video in window');
+    assert.equal(f.root.dataset.windowedVideo, 'true');
+    assert.equal(locks, 1);
+    assert.equal(unlocks, 1);
+});
+
+test('a delayed full screen exit cannot maximize a disconnected session', async t =>
+{
+    const f = await fixtureAsync(t);
+    await f.click('Full screen (with controls)');
+    const exit = document.exitFullscreen.bind(document);
+    const pending = Promise.withResolvers();
+    document.exitFullscreen = () => pending.promise.then(exit);
+    const switching = f.click('Maximize video in window');
+    await f.click('Disconnect');
+    pending.resolve();
+    await switching;
+    assert.equal(document.fullscreenElement, null);
+    assert.equal(f.root.dataset.windowedVideo, undefined);
+});
+
 test('fullscreen selection follows browser fullscreen changes for both targets', async t =>
 {
     /** 試験対象を起動し、操作可能な状態を返します。 */
@@ -3632,7 +3821,7 @@ test('fullscreen selection follows browser fullscreen changes for both targets',
      */
     const button = name => descendants(f.root).find(e => e.getAttribute('aria-label') === name);
 
-    const full = button('Fullscreen'), video = button('Video fullscreen');
+    const full = button('Full screen (with controls)'), video = button('Full screen (video only)');
     assert.equal(full.getAttribute('aria-pressed'), 'false');
     assert.equal(video.getAttribute('aria-pressed'), 'false');
     await full.onclick();

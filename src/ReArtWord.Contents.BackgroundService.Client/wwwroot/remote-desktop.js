@@ -24,6 +24,7 @@ export async function desktopView(root, ctx)
     const experimental = experimentalEnabled();
     let viewOnly = false, viewOnlySupported = false;
     let clipboard = null, clipboardSupported = false, clipboardPointerInside = false, clipboardAreaUsed = false;
+    let focusingForDisplay = false;
     let annotationsSupported = false, annotationFrame = 0;
     const annotationState = createAnnotationState();
     const annotationPointer = createAnnotationPointer(send, point, () => viewOnly && annotationsSupported && !hidden && socket?.readyState === WebSocket.OPEN);
@@ -437,7 +438,10 @@ export async function desktopView(root, ctx)
     deckScroll.className = 'desktop-deck-scroll';
     controlScroll.className = 'desktop-control-scroll';
     const controls = document.createElement('details'), controlsLabel = document.createElement('summary');
-    controlsLabel.textContent = ctx.t('Display and input', '表示・入力');
+    const controlsTitle = ctx.t('Display and input', '表示・入力');
+    setControlLabel(controlsLabel, ctx.icon('panel'), controlsTitle);
+    controlsLabel.setAttribute('aria-label', controlsTitle);
+    controlsLabel.title = controlsTitle;
     const compactControlsWidth = 1000, connectedState = 'connected';
     let compactControls = window.innerWidth <= compactControlsWidth;
 
@@ -576,7 +580,15 @@ export async function desktopView(root, ctx)
         if (state !== root.dataset.state)
         {
             controls.open = state !== connectedState && !compactControls;
-            (state === connectedState ? rail : toolbar).append(quickControls);
+            if (state === connectedState)
+            {
+                rail.append(quickControls);
+            }
+            else
+            {
+                // 切断後も「表示・入力」を開いたときに全画面の解除ボタンが先頭に見えるようにします。
+                toolbar.prepend(quickControls);
+            }
         }
         connection.textContent = label;
         const pending = 'pending';
@@ -806,9 +818,13 @@ export async function desktopView(root, ctx)
         }
     }
 
-    /** 映像の全画面表示を終了します。 */
+    /** 切断時は操作欄付きの全画面表示を維持し、映像だけの表示を解除します。 */
     function exitVideoFullscreen()
     {
+        if (root.dataset.windowedVideo)
+        {
+            setWindowedVideo(false);
+        }
         if (document.fullscreenElement === viewport)
         {
             document.exitFullscreen().catch(() =>
@@ -843,8 +859,22 @@ export async function desktopView(root, ctx)
         {
             return;
         }
-        viewport.focus();
+        focusForDisplay();
         await captureKeyboardAsync();
+    }
+
+    /** 表示切替でフォーカスを戻すだけのときは、利用者の入力としてクリップボードを読み始めません。 */
+    function focusForDisplay()
+    {
+        focusingForDisplay = true;
+        try
+        {
+            viewport.focus({ preventScroll: true });
+        }
+        finally
+        {
+            focusingForDisplay = false;
+        }
     }
 
     /** 全画面を先に開いた場合も、接続の開始後だけシステムキーを捕捉します。
@@ -2113,15 +2143,116 @@ export async function desktopView(root, ctx)
     reconnectButton.setAttribute('aria-pressed', 'false');
     reconnectButton.title = ctx.t('Automatically reconnect after communication failures. The default is three attempts: immediately, then 3 seconds after failure, then 10 seconds after failure. Success resets the attempts. Manual disconnection stops retries.', '通信切断時に自動再接続します。既定は即時、失敗後3秒、次の失敗後10秒の3回です。接続成功で試行回数をリセットし、手動切断で中止します。');
     const reload = ctx.button(ctx.t('Refresh hosts', 'Host 一覧を更新'), refreshAsync);
-    const fullscreen = ctx.button(ctx.t('Fullscreen', '全画面表示'), () => document.fullscreenElement ? document.exitFullscreen() : enterFullscreenAsync(root));
-    const videoFullscreen = ctx.button(ctx.t('Video fullscreen', '映像のみ全画面'), () =>
+    const workspaceTitle = ctx.t('Full screen (with controls)', '全画面（操作欄付き）');
+    const videoTitle = ctx.t('Full screen (video only)', '全画面（映像のみ）');
+    const windowTitle = ctx.t('Maximize video in window', 'ウィンドウ内で映像を最大化');
+    const restoreTitle = ctx.t('Restore normal view', '表示を元に戻す');
+    const fullscreen = ctx.button(workspaceTitle, () => document.fullscreenElement ? document.exitFullscreen() : enterFullscreenAsync(root));
+    const videoFullscreen = ctx.button(videoTitle, () =>
     {
         if (views.filter(Boolean).length === 1)
         {
-            controls.open = false;
+            closePanels();
             return enterFullscreenAsync(viewport);
         }
     });
+    const windowedVideo = ctx.button(windowTitle, maximizeInWindowAsync);
+    const displayModes = document.createElement('div');
+    displayModes.className = 'desktop-display-modes';
+    displayModes.setAttribute('role', 'group');
+    displayModes.setAttribute('aria-label', ctx.t('Display mode', '表示モード'));
+    displayModes.append(videoFullscreen, fullscreen, windowedVideo);
+
+    // 映像の上に重ねますが、クリックやタップを接続先へ転送しないように、入力を受け取る要素の外に置きます。
+    const restore = ctx.button(restoreTitle, restoreControls);
+    restore.className = 'desktop-restore';
+    restore.hidden = true;
+    restore.title = restoreTitle + ' (Esc)';
+    restore.setAttribute('aria-label', restoreTitle);
+    restore.setAttribute('aria-keyshortcuts', 'Escape');
+    setControlLabel(restore, ctx.icon('window-restore'), ctx.t('Restore', '元に戻す'));
+    root.append(restore);
+
+    /** 操作欄付きの全画面表示は、ブラウザーから解除された場合も同じボタンで切り替えられるようにします。 */
+    function updateWorkspaceFullscreen()
+    {
+        const active = document.fullscreenElement === root;
+        fullscreen.setAttribute('aria-pressed', String(active));
+        if (active)
+        {
+            action(fullscreen, ctx.t('Exit full screen', '全画面を解除'), 'exit-fullscreen', ctx.t('Exit', '解除'));
+        }
+        else
+        {
+            action(fullscreen, workspaceTitle, 'desktop-with-controls', ctx.t('With controls', '操作欄付き'));
+        }
+    }
+
+    /** 解除操作は転送せず、接続先で押したままになっているキーやボタンだけを解放します。 */
+    function restoreControls()
+    {
+        const inWindow = root.dataset.windowedVideo;
+        send(5);
+        exitVideoFullscreen();
+        if (inWindow)
+        {
+            windowedVideo.focus({ preventScroll: true });
+        }
+    }
+
+    /** 映像だけを表示している間、隠れたメニューに Esc を取られないようにします。 */
+    function closePanels()
+    {
+        controls.open = false;
+        for (const item of menus)
+        {
+            item.open = false;
+        }
+    }
+
+    /** 表示領域だけを広げ、映像の取得条件と入力座標の基準は変えません。 */
+    function setWindowedVideo(active)
+    {
+        if (active)
+        {
+            closePanels();
+            root.dataset.windowedVideo = 'true';
+        }
+        else
+        {
+            delete root.dataset.windowedVideo;
+        }
+        restore.hidden = !active;
+        windowedVideo.setAttribute('aria-pressed', String(active));
+        layout.update();
+    }
+
+    /** 映像の開始応答を待つ間は、操作欄を隠さずに切断できるようにします。
+     * @returns 接続中のディスプレイが一つに確定しているかどうかです。
+     */
+    function canMaximizeInWindow()
+    {
+        return !disposed && socket?.readyState === WebSocket.OPEN && !selecting && views.filter(Boolean).length === 1;
+    }
+
+    /** 操作欄付き全画面からの切替では、ブラウザーが元のウィンドウに戻るまで待ちます。
+     * @returns 切替中に接続や対象が変わった場合は最大化しません。
+     */
+    async function maximizeInWindowAsync()
+    {
+        const run = generation, display = selection;
+        if (document.fullscreenElement === root)
+        {
+            await document.exitFullscreen();
+        }
+        if (run !== generation || display !== selection || document.fullscreenElement || !canMaximizeInWindow())
+        {
+            return;
+        }
+        setWindowedVideo(true);
+        focusForDisplay();
+    }
+
     const follow = ctx.button(ctx.t('Follow pointer', 'マウス追従'), () =>
     {
         followPointer = !followPointer;
@@ -2262,9 +2393,12 @@ export async function desktopView(root, ctx)
     });
     document.addEventListener('fullscreenchange', () =>
     {
-        fullscreen.setAttribute('aria-pressed', String(document.fullscreenElement === root));
+        if (document.fullscreenElement && root.dataset.windowedVideo)
+        {
+            setWindowedVideo(false);
+        }
+        updateWorkspaceFullscreen();
         videoFullscreen.setAttribute('aria-pressed', String(document.fullscreenElement === viewport));
-        action(fullscreen, document.fullscreenElement ? ctx.t('Exit fullscreen', '全画面表示を終了') : ctx.t('Fullscreen', '全画面表示'), 'fullscreen');
         if (document.fullscreenElement !== root && document.fullscreenElement !== viewport)
         {
             releaseKeyboard();
@@ -2322,6 +2456,7 @@ export async function desktopView(root, ctx)
         }
         reload.disabled = busy;
         videoFullscreen.disabled = views.filter(Boolean).length !== 1;
+        windowedVideo.disabled = !canMaximizeInWindow();
         codec.disabled = acceleration.disabled = rendering.disabled = fps.field.disabled = audioBuffer.field.disabled = audioCodec.disabled = busy;
         bitrate.field.disabled = busy || codecPanel?.qualitySelected() === true;
         audioBitrate.disabled = busy || audioCodec.value !== 'opus';
@@ -2395,10 +2530,11 @@ export async function desktopView(root, ctx)
     action(reload, ctx.t('Refresh hosts', 'Host 一覧を更新'), 'refresh', ctx.t('Refresh hosts', 'Host 一覧を更新'));
     reload.className += ' desktop-reload';
     updateSound();
-    action(fullscreen, ctx.t('Fullscreen', '全画面表示'), 'fullscreen', ctx.t('Fullscreen', '全画面'));
-    action(videoFullscreen, ctx.t('Video fullscreen', '映像のみ全画面'), 'video-fullscreen');
-    fullscreen.setAttribute('aria-pressed', 'false');
+    action(videoFullscreen, videoTitle, 'desktop-video-only', ctx.t('Video only', '映像のみ'));
+    updateWorkspaceFullscreen();
+    action(windowedVideo, windowTitle, 'window-maximize', ctx.t('In window', 'ウィンドウ内'));
     videoFullscreen.setAttribute('aria-pressed', 'false');
+    windowedVideo.setAttribute('aria-pressed', 'false');
     action(statistics, ctx.t('Statistics overlay', '統計オーバーレイ'), 'statistics', ctx.t('Statistics', '統計'));
     statistics.setAttribute('aria-pressed', String(!overlay.hidden));
     if (experimental)
@@ -2411,8 +2547,8 @@ export async function desktopView(root, ctx)
     hostField.classList.add('desktop-host-field');
     targets.append(connectedTarget, hostField, labeled(ctx.t('Transmission preset', '伝送プリセット'), transmissionPreset), start, stop, connection);
     targets.append(reload);
-    quickControls.append(sound, fullscreen);
-    toolbar.append(videoFullscreen, cursorSync, clipboardSync, sizing, follow);
+    quickControls.append(sound, displayModes);
+    toolbar.append(cursorSync, clipboardSync, sizing, follow);
     const displayOptions = document.createElement('div');
     displayOptions.className = 'desktop-display-controls';
     displayOptions.append(screens, reconnectButton, viewOnlyButton);
@@ -2465,7 +2601,7 @@ export async function desktopView(root, ctx)
             controlsLabel.focus();
             return;
         }
-        if (event.key !== expectedEscape || !fullscreenEscape && document.fullscreenElement !== viewport)
+        if (event.key !== expectedEscape || !(fullscreenEscape || document.fullscreenElement === viewport || root.dataset.windowedVideo))
         {
             return;
         }
@@ -2474,8 +2610,7 @@ export async function desktopView(root, ctx)
         if (!fullscreenEscape)
         {
             fullscreenEscape = true;
-            send(5);
-            exitVideoFullscreen();
+            restoreControls();
         }
     }, { capture: true, signal: ctx.signal });
     document.addEventListener('keyup', event =>
@@ -2527,6 +2662,13 @@ export async function desktopView(root, ctx)
         if (key)
         {
             event.preventDefault();
+
+            // Enter で表示を切り替えると、押下はボタン、長押しと解放は映像が受け取ります。
+            // 映像上で押し始めたキーだけを追跡し、切替操作で接続先のボタンを押さないようにします。
+            if (event.repeat && !physicalKeys.has(key))
+            {
+                return;
+            }
             physicalKeys.add(key);
             if (!virtualKeys.has(key))
             {
@@ -2548,8 +2690,7 @@ export async function desktopView(root, ctx)
         if (key)
         {
             event.preventDefault();
-            physicalKeys.delete(key);
-            if (!virtualKeys.has(key))
+            if (physicalKeys.delete(key) && !virtualKeys.has(key))
             {
                 send(4, 0, 0, 0, key, 0);
             }
@@ -2603,7 +2744,13 @@ export async function desktopView(root, ctx)
         clipboardPointerInside = false;
         clipboard.leaveArea();
     }, { signal: ctx.signal });
-    viewport.addEventListener('focusin', activateClipboard, { signal: ctx.signal });
+    viewport.addEventListener('focusin', () =>
+    {
+        if (!focusingForDisplay)
+        {
+            activateClipboard();
+        }
+    }, { signal: ctx.signal });
     viewport.addEventListener('pointerdown', activateClipboard, { signal: ctx.signal });
 
     /** 操作領域以外でのローカルコピーを、遅れて届いたホスト更新より優先します。 */
@@ -2644,6 +2791,7 @@ export async function desktopView(root, ctx)
     }, { signal: ctx.signal });
     window.addEventListener('blur', () =>
     {
+        fullscreenEscape = false;
         clipboard.leave();
         annotationPointer.leave();
         pointer = null;

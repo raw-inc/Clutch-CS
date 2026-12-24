@@ -12,7 +12,7 @@ export function createDesktopLayout(root, viewport, getViews, signal, getScaleMo
     /** ページのヘッダーとフッターを除いた利用可能な高さを反映します。 */
     function fitWorkspace()
     {
-        const fullscreen = document.fullscreenElement === root;
+        const fullscreen = document.fullscreenElement === root || !!root.dataset?.windowedVideo;
         const connected = 'connected';
         const gap = root.dataset?.state === connected ? 0 : 12;
         const footer = document.querySelector('.app-statusbar'), fixed = 'fixed';
