@@ -9,6 +9,30 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ManagementTransport;
 /// <summary>期限を換算しても、要求内容のハッシュ、残り時間、送信先Coreの実体IDが保たれることを検証します。</summary>
 public sealed class RequestAdmissionClockTests
 {
+    /// <summary>遠隔実行の試験では、受付前の処理負荷で期限を消費せず、開始後は期限を進められます。</summary>
+    /// <returns>送受信の期限換算と、PC の日時補正を区別して確認します。</returns>
+    [Fact]
+    public async Task FrozenRequestKeepsItsBudgetUntilTheTestAdvancesTimeAsync()
+    {
+        Cluster.RequestTestClock clock = new();
+        Guid instance = Guid.NewGuid();
+        RequestClockClient client = new(clock);
+        RequestAdmissionClock server = new(instance, clock);
+        TimeSpan lifetime = TimeSpan.FromMilliseconds(200);
+        clock.Freeze();
+        ClusterRequest request = new(Guid.NewGuid(), "fixture", "peer", instance, clock.GetUtcNow() + lifetime, NodeValue.Null);
+        ClockedClusterRequest? envelope = await client.PrepareAsync(request, (_, _) =>
+            Task.FromResult(new ClusterResponse(EOutcome.Succeeded, NodeValue.FromObject(server.Capture()))));
+        Assert.NotNull(envelope);
+        ClusterRequest accepted = server.Accept(envelope);
+        Assert.NotNull(accepted.Admission);
+        Assert.Equal(lifetime, accepted.Admission.Remaining);
+        clock.AdjustUtc(TimeSpan.FromHours(-1));
+        Assert.Equal(lifetime, accepted.Admission.Remaining);
+        clock.AdvanceAndResume(lifetime);
+        Assert.True(accepted.Admission.IsExpired);
+    }
+
     /// <summary>範囲外の時計応答を、算術オーバーフローではなく不正データとして拒否することを確認します。</summary>
     /// <returns>要求を送信する前に不正データを拒否することを検証するタスクです。</returns>
     [Theory]
