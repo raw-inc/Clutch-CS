@@ -106,7 +106,7 @@ public sealed class ObserverProcessTests
         }
         foreach (int correction in new[] { 3600, -7200 })
         {
-            clock.AdvanceAndResume(TimeSpan.FromSeconds(correction));
+            clock.AdjustUtc(TimeSpan.FromSeconds(correction));
             PeerInfo[] peers = Assert.Single(observer.GetClusters()).Peers.ToArray();
             Assert.Equal(2, peers.Length);
             foreach (PeerInfo peer in peers)

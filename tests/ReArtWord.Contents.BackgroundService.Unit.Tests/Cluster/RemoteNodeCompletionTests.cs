@@ -183,7 +183,7 @@ public sealed class RemoteNodeCompletionTests : IDisposable
         clock.Freeze();
         RemoteExecutionRequest request = new(Guid.NewGuid(), Guid.NewGuid(), "demo", "revision", new NodeDefinition("node", "test", NodeSettings.Schema("{}")), new Dictionary<string, NodeValue>(StringComparer.Ordinal), "second", second.LocalInstanceId, clock.GetUtcNow().AddMilliseconds(200));
         NodeResult result = await first.ExecuteAsync(request, timeout.Token);
-        Assert.Equal(EOutcome.Succeeded, result.Outcome);
+        Assert.True(result.Outcome == EOutcome.Succeeded, $"Expected Succeeded, got {result.Outcome}. Reason: {result.ReasonCode}; executions: {executions}.");
         Assert.Equal(1, executions);
         Assert.True(request.ExpiresAt < clock.GetUtcNow());
         Assert.Equal(34567, first.GetPeers().Single(peer => peer.InstanceId == second.LocalInstanceId).LogPort);
