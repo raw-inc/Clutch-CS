@@ -98,11 +98,11 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
     /** 映像の配信と入力の記録は、このページ専用の模擬接続先で行います。
      * @returns ブラウザーのページと、接続先で観測した操作です。
      */
-    async function openDesktopAsync(context, hasTouch = false)
+    async function openDesktopAsync(context, { language = 'en', ...pageOptions } = {})
     {
         const browser = await engine.launch({ headless: true, ...options });
         context.after(() => browser.close());
-        const page = await browser.newPage({ hasTouch });
+        const page = await browser.newPage(pageOptions);
         const sent = [], errors = [], connections = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.routeWebSocket('**/client/desktop?*', socket =>
@@ -140,20 +140,22 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
             socket.send(frame(1, [{ id: 0, name: 'Test display', left: 0, top: 0, width: 800, height: 1200, primary: true }]));
         });
         await page.goto(origin);
-        await page.evaluate(async () =>
+        await page.evaluate(async locale =>
         {
             const { desktopView } = await import('/remote-desktop.js');
+            const { uiIcon } = await import('/ui-icons.js');
+            await import('/ui-icon-sprite.js');
             const controller = new AbortController();
             window.notices = [];
             window.keyEvents = [];
             window.lastAction = '';
             const ctx = { signal: controller.signal,
 
-                t: en => en,
+                t: (en, ja) => locale === 'ja' ? ja : en,
 
                 say: value => window.notices.push(value),
 
-                icon: () => document.createElement('span'),
+                icon: uiIcon,
 
                 peers: async () => [{ hostId: 'remote', clusterId: 'test' }],
 
@@ -180,13 +182,58 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
                 } };
             window.desktop = await desktopView(document.querySelector('#desktop'), ctx);
             document.querySelector('.desktop-viewport').addEventListener('keydown', event => window.keyEvents.push({ code: event.code, repeat: event.repeat }));
-        });
+        }, language);
         return { page, sent, errors, connections };
     }
 
+    test(`${name}: 表示モードの短い名前と図柄を接続前後で揃え、読み上げとツールチップでは表示範囲を伝える`, { timeout: 30000 }, async context =>
+    {
+        const { page, errors } = await openDesktopAsync(context, { language: 'ja', viewport: { width: 1920, height: 1080 } });
+        const buttons = page.getByRole('group', { name: '表示モード' }).getByRole('button');
+        const names = ['全画面（映像のみ）', '全画面（操作欄付き）', 'ウィンドウ内で映像を最大化'];
+        for (const connected of [false, true])
+        {
+            if (connected)
+            {
+                await page.getByLabel('Host', { exact: true }).selectOption('remote');
+                await page.getByLabel('伝送プリセット', { exact: true }).selectOption('lan');
+                await page.getByRole('button', { name: '接続', exact: true }).click();
+                await page.waitForFunction(() => document.querySelector('.desktop-connection')?.textContent === '接続中');
+            }
+            assert.deepEqual(await buttons.allInnerTexts(), ['映像のみ', '操作欄付き', 'ウィンドウ内']);
+            const icons = await buttons.evaluateAll(items => items.map(item =>
+            {
+                const icon = item.querySelector('svg use');
+                const bounds = icon.getBBox();
+                return { name: item.getAttribute('aria-label'), title: item.title, shape: icon.getAttribute('href'), visible: 0 < bounds.width && 0 < bounds.height };
+            }));
+            assert.deepEqual(icons.map(item => item.name), names);
+            assert.deepEqual(icons.map(item => item.title), names);
+            assert.ok(icons.every(item => item.visible));
+            assert.equal(new Set(icons.map(item => item.shape)).size, 3);
+        }
+        await buttons.nth(1).click();
+        const exit = page.getByRole('button', { name: '全画面を解除' });
+
+        // Firefox では全画面にすると指定したウィンドウ幅から実際の画面幅に切り替わります。
+        // アイコンだけを表示する幅でも、解除ボタンの名前と操作は変わりません。
+        assert.equal(await exit.textContent(), '解除');
+        assert.equal(await exit.getAttribute('aria-pressed'), 'true');
+        assert.equal(await exit.innerText(), await page.evaluate(() => (1680) <= (innerWidth) && (620) <= (innerHeight)) ? '解除' : '');
+        await exit.click();
+        await page.waitForFunction(() => document.fullscreenElement === null);
+        assert.equal(await page.getByRole('button', { name: names[1] }).textContent(), '操作欄付き');
+        await buttons.nth(2).click();
+        const restore = page.getByRole('button', { name: '表示を元に戻す' });
+        assert.equal(await restore.innerText(), '元に戻す');
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.desktop.dispose());
+        assert.deepEqual(errors, []);
+    });
+
     test(`${name}: ウィンドウ内で映像を最大化し、サイズ変更後も座標が合い、解除操作は送信しない`, { timeout: 30000 }, async context =>
     {
-        const { page, sent, errors, connections } = await openDesktopAsync(context, true);
+        const { page, sent, errors, connections } = await openDesktopAsync(context, { hasTouch: true });
         const maximize = page.getByRole('button', { name: 'Maximize video in window', exact: true });
         const restore = page.getByRole('button', { name: 'Restore normal view', exact: true });
         const stage = page.locator('.desktop-viewport');
@@ -367,6 +414,7 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
             });
 
             const modes = page.getByRole('group', { name: 'Display mode' }).getByRole('button');
+            assert.deepEqual(await modes.allInnerTexts(), (1680) <= (width) ? ['Video only', 'With controls', 'In window'] : ['', '', '']);
             const buttons = await modes.evaluateAll(elements => elements.map(button =>
             {
                 const rect = button.getBoundingClientRect();
