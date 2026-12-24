@@ -19,6 +19,9 @@ internal sealed class PeerRecovery : IDisposable
     private bool trustedRecovery;
     private bool initialCreationAuthorized;
 
+    /// <summary>初回参加または再参加を完了し、単独復旧を許可したことを示す保存値です。</summary>
+    private static string TrustedMarker => "trusted";
+
     /// <summary>全候補取得後の依存範囲隔離をCoreが確認する入口です。</summary>
     internal Func<CancellationToken, ValueTask<bool>>? ConflictReadinessCheck
     {
@@ -92,8 +95,7 @@ internal sealed class PeerRecovery : IDisposable
             membership.SetLocal(EPeerStatus.Detached);
             return;
         }
-        string trusted = "trusted";
-        trustedRecovery = string.Equals(marker?.Value?.GetString(), trusted, StringComparison.Ordinal);
+        trustedRecovery = string.Equals(marker?.Value?.GetString(), TrustedMarker, StringComparison.Ordinal);
         initialCreationAuthorized = options.NewCluster && marker is null;
         if (initialCreationAuthorized)
         {
@@ -200,15 +202,37 @@ internal sealed class PeerRecovery : IDisposable
         bool isolated = !contentConflict || (ConflictReadinessCheck is not null && await ConflictReadinessCheck(cancellationToken).ConfigureAwait(false));
         if (!membership.IdentityConflict && isolated && !Detached && ReadinessCheck is not null && await ReadinessCheck(cancellationToken).ConfigureAwait(false))
         {
-            await SaveMarkerAsync("trusted", cancellationToken).ConfigureAwait(false);
+            await AdmitAsync(contentConflict ? EPeerStatus.Degraded
+                                             : EPeerStatus.Ready, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>通常参加できた実体だけに、次回の単独復旧を許可します。</summary>
+    /// <returns>参加判定と復旧記録の反映です。</returns>
+    private async Task AdmitAsync(EPeerStatus status, CancellationToken cancellationToken = default)
+    {
+        // 準備の確認中も生存通知は届きます。保存先の読み取りを待つ間に判明した競合もここで確認します。
+        DurableEntry? current = await repository.ReadAsync("cluster:" + options.Id, options.PeerId, cancellationToken).ConfigureAwait(false);
+        if (membership.IdentityConflict)
+        {
+            return;
+        }
+
+        DurableEntry? written = null;
+        if (!string.Equals(current?.Value?.GetString(), TrustedMarker, StringComparison.Ordinal))
+        {
+            written = await WriteMarkerAsync(TrustedMarker, current?.Version, cancellationToken).ConfigureAwait(false);
+        }
+        if (membership.SetLocal(status) == status)
+        {
             trustedRecovery = true;
             initialCreationAuthorized = false;
-            EPeerStatus status = EPeerStatus.Ready;
-            if (contentConflict)
-            {
-                status = EPeerStatus.Degraded;
-            }
-            membership.SetLocal(status);
+        }
+        else if (written is not null)
+        {
+            // 保存中に同名の実体が見つかり、参加できなかった場合です。今回書いた版だけを同期待ちに戻し、
+            // 過去の参加で得た復旧記録は残します。起動の取り消しでこの後始末を中断しません。
+            _ = await WriteMarkerAsync("rejoining", written.Version, CancellationToken.None).ConfigureAwait(false);
         }
     }
 
@@ -222,11 +246,20 @@ internal sealed class PeerRecovery : IDisposable
         {
             return;
         }
-        DurableReceipt receipt = await repository.ApplyBatchAsync(OperationIdentity.Create(shared: false), [new DurableMutation(scope, options.PeerId, current?.Version, NodeValue.FromObject(value))], cancellationToken).ConfigureAwait(false);
+        _ = await WriteMarkerAsync(value, current?.Version, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>読み取った版が変わっていない場合だけ、参加状態を更新します。</summary>
+    /// <returns>今回保存した参加記録です。</returns>
+    private async Task<DurableEntry> WriteMarkerAsync(string value, string? expectedVersion, CancellationToken cancellationToken = default)
+    {
+        DurableMutation mutation = new("cluster:" + options.Id, options.PeerId, expectedVersion, NodeValue.FromObject(value));
+        DurableReceipt receipt = await repository.ApplyBatchAsync(OperationIdentity.Create(shared: false), [mutation], cancellationToken).ConfigureAwait(false);
         if (receipt.Outcome != EOutcome.Succeeded)
         {
             throw new InvalidDataException("参加状態を保存できません。");
         }
+        return receipt.Entries.Single();
     }
 
     /// <summary>既知集合を保存できない状態を通常参加としません。</summary>
