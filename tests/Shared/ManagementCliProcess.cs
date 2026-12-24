@@ -13,7 +13,7 @@ internal static class ManagementCliProcess
 
     /// <summary>対話入力とパイプの EOF を再現するため、入力を送り終えたら標準入力だけを閉じます。</summary>
     /// <returns>標準出力、標準エラーと OS が返した終了コードです。</returns>
-    internal static async Task<(int Code, string Output, string Error)> RunWithInputAsync(string url, string[] arguments, string? input, CancellationToken cancellationToken = default)
+    internal static Task<(int Code, string Output, string Error)> RunWithInputAsync(string url, string[] arguments, string? input, CancellationToken cancellationToken = default)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string name = "ReArtWord.Contents.BackgroundService.CommandLine";
@@ -22,10 +22,15 @@ internal static class ManagementCliProcess
             name += ".exe";
         }
         string executable = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CommandLine/bin/" + configuration + "/net11.0/" + name, AppContext.BaseDirectory);
+        return RunExecutableAsync(executable, ["--url", url, .. arguments], input, cancellationToken);
+    }
+
+    /// <summary>管理 CLI と ClientHost の引数を組み替えず、同じ条件で実行します。</summary>
+    /// <returns>終了コードと、分離した標準出力・標準エラーです。</returns>
+    internal static async Task<(int Code, string Output, string Error)> RunExecutableAsync(string executable, string[] arguments, string? input, CancellationToken cancellationToken = default)
+    {
         ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         start.RedirectStandardInput = input is not null;
-        start.ArgumentList.Add("--url");
-        start.ArgumentList.Add(url);
         foreach (string argument in arguments)
         {
             start.ArgumentList.Add(argument);
