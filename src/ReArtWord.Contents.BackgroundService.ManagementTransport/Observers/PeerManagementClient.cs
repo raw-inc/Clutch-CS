@@ -102,8 +102,14 @@ public sealed class PeerManagementClient(Func<string, string, UdpObserver?> find
 
     /// <summary>再発見した別実体へ副作用要求を付け替えません。</summary>
     /// <returns>対象と結果を確認した型付き応答です。</returns>
-    public async Task<T> SendAsync<T>(FileTransferPeer target, string operation, object payload, bool readOnly, CancellationToken cancellationToken = default)
+    public Task<T> SendAsync<T>(FileTransferPeer target, string operation, object payload, bool readOnly, CancellationToken cancellationToken = default)
+        => SendAsync<T>(target, operation, payload, readOnly, Guid.NewGuid(), cancellationToken);
+
+    /// <summary>開始前に保存した要求 ID を管理通信にも使用します。</summary>
+    /// <returns>同じ実体から受信した応答です。</returns>
+    public async Task<T> SendAsync<T>(FileTransferPeer target, string operation, object payload, bool readOnly, Guid requestId, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(requestId, Guid.Empty);
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
@@ -115,7 +121,7 @@ public sealed class PeerManagementClient(Func<string, string, UdpObserver?> find
         }
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(2));
-        ManagementCommand command = ManagementCommand.Start(Guid.NewGuid(), target.ClusterId, target.PeerId, target.InstanceId, TimeSpan.FromMinutes(2), operation,
+        ManagementCommand command = ManagementCommand.Start(requestId, target.ClusterId, target.PeerId, target.InstanceId, TimeSpan.FromMinutes(2), operation,
             NodeValue.FromJson(JsonSerializer.SerializeToElement(payload, ContractJson.Options)));
         ManagementReply reply;
         if (readOnly)
