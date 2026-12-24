@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
@@ -29,11 +30,19 @@ public sealed class TerminalCliOwnershipTests
         string[] close = [.. env.Prefix, "close", "--session-id", id, .. env.Rights];
         string[] detach = [.. env.Prefix, "detach", "--session-id", id];
         string url = env.Client.Address.AbsoluteUri;
-        string stale = await ConfirmAsync(url, close, timeout.Token).ConfigureAwait(true);
-        Task<(int Code, string Output, string Error)> first = ManagementCliProcess.RunWithInputAsync(url, attach, "", timeout.Token);
+        JsonElement targets = await env.JsonAsync(0, [.. env.Prefix, "targets"], timeout.Token).ConfigureAwait(true);
+        Guid instance = targets.GetProperty("targets")[0].GetProperty("instanceId").GetGuid();
+        using ClientWebSocket web = await TerminalStreamProcessTests.ConnectAsync(env.Client.Address, env.Cluster, instance, request, timeout.Token).ConfigureAwait(true);
+        _ = await TerminalStreamProcessTests.UntilReadyAsync(web, timeout.Token).ConfigureAwait(true);
+        string stale = await ConfirmAsync(url, ["--json", .. close], timeout.Token).ConfigureAwait(true);
+        string confirm = await ConfirmAsync(url, attach, timeout.Token).ConfigureAwait(true);
+        TerminalSessionState unchanged = Assert.Single(await env.Core.GetAsync<TerminalSessionState[]>("terminal.sessions", timeout.Token).ConfigureAwait(true));
+        Assert.Equal(request.Owner, unchanged.Session.Owner);
+        Assert.NotNull(unchanged.ConnectionId);
+        Task<(int Code, string Output, string Error)> first = ManagementCliProcess.RunWithInputAsync(url, [.. attach, "--confirm", confirm], "", timeout.Token);
         try
         {
-            await WaitForConnectionAsync(env, timeout.Token).ConfigureAwait(true);
+            await WaitForConnectionAsync(env, request.Owner, timeout.Token).ConfigureAwait(true);
             await Assert.ThrowsAsync<InvalidOperationException>(() => env.Core.NotifyAsync<TerminalView>("terminal.input", request with { Data = "QQ==" }, timeout.Token)).ConfigureAwait(true);
             _ = await env.JsonAsync(4, [.. close, "--confirm", stale], timeout.Token).ConfigureAwait(true);
             _ = await env.JsonAsync(0, detach, timeout.Token).ConfigureAwait(true);
@@ -51,11 +60,12 @@ public sealed class TerminalCliOwnershipTests
         Assert.False(detached.Session.Exited);
         Assert.Null(detached.ConnectionId);
         Assert.Equal(original.StartedAt, detached.Session.StartedAt);
+        TerminalRequest takeover = request with { Owner = Guid.NewGuid() };
         Task<(int Code, string Output, string Error)> second = ManagementCliProcess.RunWithInputAsync(url, attach, "", timeout.Token);
         try
         {
-            await WaitForConnectionAsync(env, timeout.Token).ConfigureAwait(true);
-            using HttpResponseMessage claimed = await env.Client.SendAsync(HttpMethod.Post, "api/terminal/claim", request with { Owner = Guid.NewGuid() }, env.Cluster, "terminal", Guid.NewGuid(), timeout.Token).ConfigureAwait(true);
+            await WaitForConnectionAsync(env, detached.Session.Owner, timeout.Token).ConfigureAwait(true);
+            using HttpResponseMessage claimed = await env.Client.SendAsync(HttpMethod.Post, "api/terminal/claim", takeover, env.Cluster, "terminal", Guid.NewGuid(), timeout.Token).ConfigureAwait(true);
             claimed.EnsureSuccessStatusCode();
             Assert.Equal(5, (await second.ConfigureAwait(true)).Code);
         }
@@ -67,8 +77,10 @@ public sealed class TerminalCliOwnershipTests
                 await ((Task)second).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
             }
         }
+        using ClientWebSocket returned = await TerminalStreamProcessTests.ConnectAsync(env.Client.Address, env.Cluster, instance, takeover, timeout.Token).ConfigureAwait(true);
+        _ = await TerminalStreamProcessTests.UntilReadyAsync(returned, timeout.Token).ConfigureAwait(true);
         _ = await env.JsonAsync(4, detach, timeout.Token).ConfigureAwait(true);
-        string current = await ConfirmAsync(url, close, timeout.Token).ConfigureAwait(true);
+        string current = await ConfirmAsync(url, ["--json", .. close], timeout.Token).ConfigureAwait(true);
         Assert.NotEqual(stale, current);
         _ = await env.JsonAsync(0, [.. close, "--confirm", current], timeout.Token).ConfigureAwait(true);
         Assert.Empty(await env.Core.GetAsync<TerminalView[]>("terminal.list", timeout.Token).ConfigureAwait(true));
@@ -135,7 +147,7 @@ public sealed class TerminalCliOwnershipTests
     /// <returns>表示された対象に限定した確認用の値です。</returns>
     private static async Task<string> ConfirmAsync(string address, string[] args, CancellationToken cancellationToken = default)
     {
-        (int code, string output, string error) = await ManagementCliProcess.RunWithInputAsync(address, ["--json", .. args], "", cancellationToken).ConfigureAwait(true);
+        (int code, string output, string error) = await ManagementCliProcess.RunWithInputAsync(address, args, "", cancellationToken).ConfigureAwait(true);
         Assert.Equal(4, code);
         JsonElement reply = JsonSerializer.Deserialize<JsonElement>(output);
         Assert.True(reply.GetProperty("session").TryGetProperty("application", out _));
@@ -146,7 +158,7 @@ public sealed class TerminalCliOwnershipTests
 
     /// <summary>チケット発行と実接続を区別します。</summary>
     /// <returns>Core が入力元の接続を確認するまでの待機です。</returns>
-    private static Task WaitForConnectionAsync(TerminalCliEnvironment env, CancellationToken cancellationToken = default)
+    private static Task WaitForConnectionAsync(TerminalCliEnvironment env, Guid previous, CancellationToken cancellationToken = default)
         => CorePeer.WaitAsync(async token => (await env.Core.GetAsync<TerminalSessionState[]>("terminal.sessions", token).ConfigureAwait(true))
-            .Any(item => item.ConnectionId.HasValue), cancellationToken);
+            .Any(item => item.Session.Owner != previous && item.ConnectionId.HasValue), cancellationToken);
 }
