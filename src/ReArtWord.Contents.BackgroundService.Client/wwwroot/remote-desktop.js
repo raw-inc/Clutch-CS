@@ -2144,10 +2144,9 @@ export async function desktopView(root, ctx)
     reconnectButton.title = ctx.t('Automatically reconnect after communication failures. The default is three attempts: immediately, then 3 seconds after failure, then 10 seconds after failure. Success resets the attempts. Manual disconnection stops retries.', '通信切断時に自動再接続します。既定は即時、失敗後3秒、次の失敗後10秒の3回です。接続成功で試行回数をリセットし、手動切断で中止します。');
     const reload = ctx.button(ctx.t('Refresh hosts', 'Host 一覧を更新'), refreshAsync);
     const workspaceTitle = ctx.t('Full screen (with controls)', '全画面（操作欄付き）');
-    const workspaceCaption = ctx.t('With controls', '操作欄付き');
     const videoTitle = ctx.t('Full screen (video only)', '全画面（映像のみ）');
     const windowTitle = ctx.t('Maximize video in window', 'ウィンドウ内で映像を最大化');
-    const restoreTitle = ctx.t('Restore normal view', '元の表示に戻す');
+    const restoreTitle = ctx.t('Restore normal view', '表示を元に戻す');
     const fullscreen = ctx.button(workspaceTitle, () => document.fullscreenElement ? document.exitFullscreen() : enterFullscreenAsync(root));
     const videoFullscreen = ctx.button(videoTitle, () =>
     {
@@ -2158,9 +2157,6 @@ export async function desktopView(root, ctx)
         }
     });
     const windowedVideo = ctx.button(windowTitle, maximizeInWindowAsync);
-    videoFullscreen.dataset.caption = ctx.t('Video only', '映像のみ');
-    fullscreen.dataset.caption = workspaceCaption;
-    windowedVideo.dataset.caption = ctx.t('In window', 'ウィンドウ内');
     const displayModes = document.createElement('div');
     displayModes.className = 'desktop-display-modes';
     displayModes.setAttribute('role', 'group');
@@ -2174,8 +2170,23 @@ export async function desktopView(root, ctx)
     restore.title = restoreTitle + ' (Esc)';
     restore.setAttribute('aria-label', restoreTitle);
     restore.setAttribute('aria-keyshortcuts', 'Escape');
-    setControlLabel(restore, ctx.icon('window-restore'), restoreTitle);
+    setControlLabel(restore, ctx.icon('window-restore'), ctx.t('Restore', '元に戻す'));
     root.append(restore);
+
+    /** 操作欄付きの全画面表示は、ブラウザーから解除された場合も同じボタンで切り替えられるようにします。 */
+    function updateWorkspaceFullscreen()
+    {
+        const active = document.fullscreenElement === root;
+        fullscreen.setAttribute('aria-pressed', String(active));
+        if (active)
+        {
+            action(fullscreen, ctx.t('Exit full screen', '全画面を解除'), 'exit-fullscreen', ctx.t('Exit', '解除'));
+        }
+        else
+        {
+            action(fullscreen, workspaceTitle, 'desktop-with-controls', ctx.t('With controls', '操作欄付き'));
+        }
+    }
 
     /** 解除操作は転送せず、接続先で押したままになっているキーやボタンだけを解放します。 */
     function restoreControls()
@@ -2386,12 +2397,9 @@ export async function desktopView(root, ctx)
         {
             setWindowedVideo(false);
         }
-        const withControls = document.fullscreenElement === root;
-        fullscreen.setAttribute('aria-pressed', String(withControls));
+        updateWorkspaceFullscreen();
         videoFullscreen.setAttribute('aria-pressed', String(document.fullscreenElement === viewport));
-        action(fullscreen, withControls ? ctx.t('Exit full screen', '全画面表示を終了') : workspaceTitle, withControls ? 'exit-fullscreen' : 'fullscreen');
-        fullscreen.dataset.caption = withControls ? fullscreen.title : workspaceCaption;
-        if (!withControls && document.fullscreenElement !== viewport)
+        if (document.fullscreenElement !== root && document.fullscreenElement !== viewport)
         {
             releaseKeyboard();
             send(5);
@@ -2522,10 +2530,9 @@ export async function desktopView(root, ctx)
     action(reload, ctx.t('Refresh hosts', 'Host 一覧を更新'), 'refresh', ctx.t('Refresh hosts', 'Host 一覧を更新'));
     reload.className += ' desktop-reload';
     updateSound();
-    action(videoFullscreen, videoTitle, 'video-fullscreen');
-    action(fullscreen, workspaceTitle, 'fullscreen');
-    action(windowedVideo, windowTitle, 'window-maximize');
-    fullscreen.setAttribute('aria-pressed', 'false');
+    action(videoFullscreen, videoTitle, 'desktop-video-only', ctx.t('Video only', '映像のみ'));
+    updateWorkspaceFullscreen();
+    action(windowedVideo, windowTitle, 'window-maximize', ctx.t('In window', 'ウィンドウ内'));
     videoFullscreen.setAttribute('aria-pressed', 'false');
     windowedVideo.setAttribute('aria-pressed', 'false');
     action(statistics, ctx.t('Statistics overlay', '統計オーバーレイ'), 'statistics', ctx.t('Statistics', '統計'));

@@ -1101,9 +1101,15 @@
     padding-inline-start: 5px;
 }
 
-.desktop-rail .desktop-display-modes .ui-icon {
-    width: 19px;
-    height: 19px;
+.desktop-display-modes .ui-icon {
+    width: 20px;
+    height: 20px;
+}
+
+.desktop-toolbar .desktop-display-modes .desktop-action {
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: 12px;
 }
 
 .desktop-rail .desktop-display-modes button:enabled:not([aria-pressed="true"]) {
@@ -1114,25 +1120,6 @@
 
 .desktop-rail .desktop-display-modes button:enabled:not([aria-pressed="true"]):hover {
     background: var(--button-hover);
-}
-
-@media (min-width: 1680px) and (min-height: 620px) {
-    .desktop-rail .desktop-display-modes button.desktop-action {
-        gap: 4px;
-        width: auto;
-        padding-inline: 6px;
-    }
-
-    .desktop-rail .desktop-display-modes button::after {
-        content: attr(data-caption);
-        font-size: 12px;
-    }
-}
-
-@media (min-width: 1880px) and (min-height: 620px) {
-    .desktop-rail .desktop-display-modes button::after {
-        content: attr(aria-label);
-    }
 }
 
 .desktop-rail .desktop-display-modes button:disabled {
@@ -1147,7 +1134,7 @@
 
 @media (max-width: 760px) {
     .desktop-workspace[data-state="connected"] .desktop-deck > details > summary > .control-label,
-    .desktop-deck details[open] .desktop-display-modes .desktop-action.icon-button::after {
+    .desktop-toolbar .desktop-display-modes .control-label {
         display: none;
     }
 
@@ -1249,6 +1236,12 @@
     .desktop-workspace[data-state="connected"] .desktop-rail :is(summary, button.desktop-labeled) > .control-label {
         display: inline;
         font-size: 12px;
+    }
+}
+
+@media (max-width: 1679px) {
+    .desktop-workspace[data-state="connected"] .desktop-rail .desktop-display-modes button > .control-label {
+        display: none;
     }
 }
 

@@ -1,5 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg">
-  <symbol id="window-maximize" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 5v11h16V8Zm0-3v1h16V5Z"/><path d="M10 10h7v7h-2v-3.6L10 18l-1.4-1.4 5-4.6H10Z"/></symbol>
+  <symbol id="desktop-video-only" viewBox="0 0 24 24"><path d="M2 9V3h6v2H4v4H2Zm14-6h6v6h-2V5h-4ZM2 15h2v4h4v2H2Zm18 0h2v6h-6v-2h4ZM9 7l8 5-8 5Z"/></symbol>
+  <symbol id="desktop-with-controls" viewBox="0 0 24 24"><path d="M2 9V3h6v2H4v4H2Zm14-6h6v6h-2V5h-4ZM2 15h2v4h4v2H2Zm18 0h2v6h-6v-2h4ZM6 8h4V6h2v2h6v2h-6v2h-2v-2H6Zm0 6h7v-2h2v2h3v2h-3v2h-2v-2H6Z"/></symbol>
+  <symbol id="window-maximize" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M3 3h18a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 5v11h18V8ZM6 13.5h2v1.1l2.25-2.25 1.4 1.4L9.4 16H11v2H6ZM18 13.5h-2v-1.1l-2.25 2.25-1.4-1.4L14.6 11H13V9h5Z"/></symbol>
   <symbol id="window-restore" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 3h14v14h-4v4H3V7h4Zm2 4h8v8h2V5H9Zm-4 4v8h10v-8Z"/></symbol>
   <symbol id="exit-fullscreen" viewBox="0 0 24 24"><path d="M8 3h2v7H3V8h5Zm6 0h2v5h5v2h-7ZM3 14h7v7H8v-5H3Zm11 0h7v2h-5v5h-2Z"/></symbol>
   <!-- Material Icons Outlined. Copyright 2019 Google LLC. All Rights Reserved. Apache-2.0. Glyph outlines converted to SVG symbols. -->
