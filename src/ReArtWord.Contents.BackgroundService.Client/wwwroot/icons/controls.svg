@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="window-maximize" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 5v11h16V8Zm0-3v1h16V5Z"/><path d="M10 10h7v7h-2v-3.6L10 18l-1.4-1.4 5-4.6H10Z"/></symbol>
+  <symbol id="window-restore" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M7 3h14v14h-4v4H3V7h4Zm2 4h8v8h2V5H9Zm-4 4v8h10v-8Z"/></symbol>
+  <symbol id="exit-fullscreen" viewBox="0 0 24 24"><path d="M8 3h2v7H3V8h5Zm6 0h2v5h5v2h-7ZM3 14h7v7H8v-5H3Zm11 0h7v2h-5v5h-2Z"/></symbol>
   <!-- Material Icons Outlined. Copyright 2019 Google LLC. All Rights Reserved. Apache-2.0. Glyph outlines converted to SVG symbols. -->
   <symbol id="add" viewBox="0 0 24 24"><path d="M18.98 12.98H12.98V18.98H11.02V12.98H5.02V11.02H11.02V5.02H12.98V11.02H18.98V12.98Z"/></symbol>
   <symbol id="check" viewBox="0 0 24 24"><path d="M9 16.17 4.83 12 3.42 13.41 9 18.98 21 6.98 19.59 5.58 9 16.17Z"/></symbol>

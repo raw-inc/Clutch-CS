@@ -306,15 +306,21 @@
 .desktop-viewport:fullscreen {
     width: 100vw;
     height: 100dvh;
+}
+
+.desktop-viewport:fullscreen,
+.desktop-workspace[data-windowed-video] > .desktop-viewport {
     padding: 0;
     background: #000;
 }
 
-.desktop-viewport:fullscreen .desktop-monitor > span {
+.desktop-viewport:fullscreen .desktop-monitor > span,
+.desktop-workspace[data-windowed-video] .desktop-monitor > span {
     display: none;
 }
 
-.desktop-viewport:fullscreen:focus .desktop-monitor {
+.desktop-viewport:fullscreen:focus .desktop-monitor,
+.desktop-workspace[data-windowed-video] .desktop-viewport:focus .desktop-monitor {
     outline: none;
 }
 
@@ -568,6 +574,10 @@
 }
 
 @media (max-width: 650px) {
+    .desktop-workspace:not([data-state="connected"]) .desktop-deck-scroll:has(details[open]) {
+        max-height: 60dvh;
+    }
+
     .desktop-targets {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -692,7 +702,8 @@
     align-self: center;
 }
 
-.desktop-toolbar .desktop-action[aria-pressed="true"] {
+.desktop-toolbar .desktop-action[aria-pressed="true"],
+.desktop-display-modes .desktop-action[aria-pressed="true"] {
     background: var(--accent-soft);
     color: var(--accent);
     box-shadow: inset 0 -2px var(--accent);
@@ -1007,7 +1018,7 @@
     }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 650px) {
     .desktop-workspace[data-state="connected"] {
         --desktop-screen-row: 3;
 
@@ -1026,7 +1037,7 @@
         padding: 6px 16px 0;
     }
 
-    .desktop-workspace[data-state="connected"] .desktop-viewport[data-single-monitor="true"][data-scale="fit"]:not(:fullscreen) {
+    .desktop-workspace[data-state="connected"]:where(:not([data-windowed-video])) .desktop-viewport[data-single-monitor="true"][data-scale="fit"]:not(:fullscreen) {
         align-items: start;
     }
 
@@ -1073,6 +1084,76 @@
     display: flex;
     align-items: center;
     gap: 6px;
+}
+
+.desktop-toolbar .desktop-quick-controls {
+    flex-wrap: wrap;
+}
+
+.desktop-display-modes {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.desktop-rail .desktop-display-modes {
+    border-inline-start: 1px solid var(--line);
+    padding-inline-start: 5px;
+}
+
+.desktop-rail .desktop-display-modes .ui-icon {
+    width: 19px;
+    height: 19px;
+}
+
+.desktop-rail .desktop-display-modes button:enabled:not([aria-pressed="true"]) {
+    background: var(--button-face);
+    color: var(--ink);
+    border-color: var(--button-line);
+}
+
+.desktop-rail .desktop-display-modes button:enabled:not([aria-pressed="true"]):hover {
+    background: var(--button-hover);
+}
+
+@media (min-width: 1680px) and (min-height: 620px) {
+    .desktop-rail .desktop-display-modes button.desktop-action {
+        gap: 4px;
+        width: auto;
+        padding-inline: 6px;
+    }
+
+    .desktop-rail .desktop-display-modes button::after {
+        content: attr(data-caption);
+        font-size: 12px;
+    }
+}
+
+@media (min-width: 1880px) and (min-height: 620px) {
+    .desktop-rail .desktop-display-modes button::after {
+        content: attr(aria-label);
+    }
+}
+
+.desktop-rail .desktop-display-modes button:disabled {
+    color: var(--disabled-ink);
+    background: transparent;
+    border-color: transparent;
+}
+
+.desktop-deck > details > summary > .ui-icon {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .desktop-workspace[data-state="connected"] .desktop-deck > details > summary > .control-label,
+    .desktop-deck details[open] .desktop-display-modes .desktop-action.icon-button::after {
+        display: none;
+    }
+
+    .desktop-workspace[data-state="connected"] .desktop-deck > details > summary > .ui-icon {
+        display: block;
+    }
 }
 
 .desktop-workspace .desktop-toolbar .desktop-action:enabled:not([aria-pressed="true"]) {
@@ -1122,6 +1203,14 @@
         width: 28px;
         height: 32px;
         padding-inline: 3px;
+    }
+}
+
+@media (max-width: 359px) {
+    .app-shell .desktop-workspace[data-state="connected"] .desktop-rail :is(details > summary, button.desktop-action) {
+        width: 27px;
+        min-width: 27px;
+        padding-inline: 2px;
     }
 }
 
@@ -1250,6 +1339,17 @@
     margin-left: auto;
 }
 
+/* キー列が見切れる幅では「表示専用」をアイコンで示し、切断ボタンと接続先の名前を残します。 */
+@media (max-width: 1399px) {
+    .desktop-workspace[data-pinned] .desktop-display-controls .control-label {
+        display: none;
+    }
+
+    .desktop-workspace[data-pinned] :is(.desktop-toolbar, .desktop-display-controls) {
+        gap: 2px;
+    }
+}
+
 .desktop-workspace[data-pinned] :is(.desktop-display-controls, .desktop-screen-tabs, .desktop-keybar) {
     flex: none;
     flex-wrap: nowrap;
@@ -1284,4 +1384,67 @@
 
 .desktop-workspace[data-pinned] .desktop-viewport:not([data-single-monitor="true"]) .desktop-monitor:only-child > span {
     display: none;
+}
+
+/* ブラウザーの表示領域だけを使い、背面のナビゲーションにはフォーカスを移さないようにします。 */
+:root:has(.desktop-workspace[data-windowed-video]) {
+    overflow: hidden;
+}
+
+.app-shell:has(.desktop-workspace[data-windowed-video]) :is(.topbar, .app-statusbar),
+.desktop-workspace[data-windowed-video] > :is(.desktop-deck-scroll, .desktop-rail) {
+    display: none;
+}
+
+.desktop-workspace[data-windowed-video] {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.desktop-workspace[data-windowed-video] > .desktop-viewport {
+    grid-area: 1 / 1 / -1 / -1;
+}
+
+.desktop-workspace .desktop-restore:not([hidden]) {
+    position: absolute;
+    inset-block-start: env(safe-area-inset-top, 0);
+    left: 50%;
+    z-index: 4;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    min-height: 34px;
+    border: 1px solid var(--control);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.desktop-workspace .desktop-restore:hover {
+    background: var(--button-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .desktop-workspace .desktop-restore:not([hidden], :hover, :focus-visible) {
+        transform: translate(-50%, calc(7px - 100%));
+        transition: transform 150ms ease 2s;
+
+        @starting-style {
+            transform: translateX(-50%);
+        }
+    }
+}
+
+@media (pointer: coarse) {
+    .desktop-workspace .desktop-restore:not([hidden]) {
+        min-height: 44px;
+    }
 }
