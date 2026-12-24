@@ -48,8 +48,7 @@ internal sealed class AllClustersTelemetry(ManagementApi api)
     internal (string State, int Ready, int Verified, DateTimeOffset? CheckedAt, HistorySynchronizationStatus? History) Health(DiscoveredCluster cluster, DateTimeOffset now)
     {
         OverviewPeer[] verified = peers.Where(item => string.Equals(item.Cluster, cluster.ClusterId, StringComparison.Ordinal))
-            .Select(item => item.Peer).Where(peer => peer.VerifiedStatus is not null && peer.StatusCheckedAt is { } time
-                && time <= now && now - time <= TimeSpan.FromSeconds(15)
+            .Select(item => item.Peer).Where(peer => peer.VerifiedStatus is not null && peer.ConfirmationAge?.Elapsed <= TimeSpan.FromSeconds(15)
                 && cluster.Peers.Any(current => current.InstanceId == peer.Peer.InstanceId && string.Equals(current.PeerId, peer.Peer.PeerId, StringComparison.Ordinal)))
             .ToArray();
         int ready = verified.Count(peer => peer.VerifiedStatus == EPeerStatus.Ready);

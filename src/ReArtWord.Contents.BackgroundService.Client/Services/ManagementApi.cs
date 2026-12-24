@@ -174,7 +174,7 @@ internal sealed class ManagementApi
         long observationOrder = serverClock.NextRequestOrder();
         request.Headers.Add(ObservationHeaders.Request, observation.ToString("D"));
         using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        serverClock.Observe(response.Headers, started, observation, observationOrder);
+        DateTimeOffset? observedAt = serverClock.Observe(response.Headers, started, observation, observationOrder);
         if (!response.IsSuccessStatusCode)
         {
             string template = "The management API could not confirm the operation ({0}). Query side-effect requests using the same operation ID.";
@@ -196,7 +196,8 @@ internal sealed class ManagementApi
             responseStarted = started;
             result = JsonSerializer.Deserialize<T>(content, observationOptions);
         }
-        return ObservationResponses.Receive(result, age => serverClock.ObserveAge(age, started));
+        bool mismatched = observedAt is null && (response.Headers.Contains(ObservationHeaders.Request) || response.Headers.Contains(ObservationHeaders.Sequence));
+        return ObservationResponses.Receive(result, age => serverClock.ObserveAge(age, started), observedAt, mismatched);
     }
 
     /// <summary>指定されたクラスタとピアを要求ヘッダーに設定します。</summary>

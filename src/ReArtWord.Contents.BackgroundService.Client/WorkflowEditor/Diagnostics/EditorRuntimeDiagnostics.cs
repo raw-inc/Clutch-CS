@@ -35,7 +35,7 @@ internal sealed class EditorRuntimeDiagnostics(ManagementApi api, EditorDiagnost
             {
                 return;
             }
-            DashboardPeerSnapshot[] fresh = snapshots.Where(snapshot => snapshot.Problem is null && snapshot.CheckedAt is { } at && at <= api.UtcNow && api.UtcNow - at < TimeSpan.FromSeconds(15)).ToArray();
+            DashboardPeerSnapshot[] fresh = snapshots.Where(snapshot => snapshot.Problem is null && snapshot.ConfirmationAge?.Elapsed < TimeSpan.FromSeconds(15)).ToArray();
             if (fresh.All(snapshot => snapshot.Status.HasValue) && fresh.Length == snapshots.Count && fresh.Length == peers.DistinctBy(peer => (peer.PeerId, peer.InstanceId)).Take(256).Count())
             {
                 ServiceStatus[] statuses = fresh.Select(snapshot => ManagementApi.ReadResponse<ServiceStatus>(snapshot.Status!.Value)).OfType<ServiceStatus>().ToArray();

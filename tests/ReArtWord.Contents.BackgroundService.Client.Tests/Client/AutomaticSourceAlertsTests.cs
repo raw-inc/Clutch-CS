@@ -99,7 +99,7 @@ public sealed class AutomaticSourceAlertsTests
             {
                 JsonObject status = Status(peer.PeerId, peer.InstanceId, [new SourceView("show", "receiver", new(ESourceState.Completed), PeerId: peer.PeerId)]);
                 status["automaticSourceProblems"] = JsonSerializer.SerializeToNode(problems, ContractJson.Options);
-                return new DashboardPeerSnapshot("one", peer, DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(status), null, [], Problem: failure);
+                return new DashboardPeerSnapshot("one", peer, DateTimeOffset.UtcNow, JsonSerializer.SerializeToElement(status), null, [], Problem: failure) { ConfirmationAgeTicks = 0 };
             }).ToArray();
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(snapshots, options: ContractJson.Options) });

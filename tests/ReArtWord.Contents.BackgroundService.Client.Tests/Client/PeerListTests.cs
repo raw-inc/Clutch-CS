@@ -54,7 +54,7 @@ public sealed class PeerListTests
                     instance = Guid.NewGuid();
                 }
                 return new DashboardPeerSnapshot(query.ClusterId, peer, clock.GetUtcNow(), null,
-                    Health(query.ClusterId, peer.PeerId, instance, "1.0.0+" + query.ClusterId), []);
+                    Health(query.ClusterId, peer.PeerId, instance, "1.0.0+" + query.ClusterId), []) { ConfirmationAgeTicks = 0 };
             }).ToArray());
         });
 
@@ -106,7 +106,7 @@ public sealed class PeerListTests
             {
                 DiscoveredCluster cluster = clusters.Single(item => string.Equals(item.ClusterId, query.ClusterId, StringComparison.Ordinal));
                 return new DashboardPeerSnapshot(cluster.ClusterId, cluster.Peers[0], DateTimeOffset.UtcNow, null,
-                    Health(cluster.ClusterId, "same", cluster.Peers[0].InstanceId, "version"), []);
+                    Health(cluster.ClusterId, "same", cluster.Peers[0].InstanceId, "version"), []) { ConfirmationAgeTicks = 0 };
             }).ToArray());
         });
 

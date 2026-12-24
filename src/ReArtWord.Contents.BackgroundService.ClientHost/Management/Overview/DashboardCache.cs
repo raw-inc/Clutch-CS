@@ -64,7 +64,7 @@ internal sealed class DashboardCache : Microsoft.Extensions.Hosting.BackgroundSe
         }
         else
         {
-            snapshot = snapshot with { CheckedAt = now - confirmationAge };
+            snapshot = snapshot with { CheckedAt = now - confirmationAge, ConfirmationAgeTicks = confirmationAge.Value.Ticks };
         }
         if (healthOnly)
         {
