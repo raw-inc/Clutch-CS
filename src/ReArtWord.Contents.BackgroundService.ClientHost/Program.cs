@@ -6,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Availability;
 using ReArtWord.Contents.BackgroundService.ClientHost.Management;
 using ReArtWord.Contents.BackgroundService.ClientHost.Management.Overview;
 using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
+using ReArtWord.Contents.BackgroundService.ClientHost.Terminal.Commands;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 
@@ -71,6 +72,13 @@ internal static class Program
             builder.Services.AddSingleton(provider => new PeerManagementClient(provider.GetRequiredService<ObserverConnection>().FindObserver));
             builder.Services.AddSingleton<Files.SharedTransfers>();
             builder.Services.AddSingleton<Terminal.TerminalCatalog>();
+            builder.Services.AddSingleton<TerminalPeers>();
+            builder.Services.AddSingleton<TerminalLedger>();
+            builder.Services.AddSingleton<TerminalBatches>();
+            builder.Services.AddSingleton<TerminalSharing>();
+            builder.Services.AddSingleton<TerminalEndpoint>();
+            builder.Services.AddSingleton<TerminalLocalHost>();
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<TerminalLocalHost>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Files.SharedTransfers>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<DashboardCache>());
             builder.Services.AddSingleton(_ => new ClientCommandLedger(options.StateDirectory));
@@ -97,6 +105,7 @@ internal static class Program
             DeviceManagement.DeviceRoutes.Map(app);
             Desktop.DesktopRoutes.Map(app);
             Terminal.TerminalRoutes.Map(app);
+            app.MapGet("/client/terminal/local", (HttpContext context, TerminalLocalHost terminal) => terminal.Discover(context));
             SignalScope.SignalScopeRoutes.Map(app);
             States.StateStreamRoutes.Map(app);
             Files.BrowserFileDownloads.Map(app);
