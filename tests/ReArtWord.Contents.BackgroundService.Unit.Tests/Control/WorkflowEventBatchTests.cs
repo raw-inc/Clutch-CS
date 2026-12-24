@@ -1,10 +1,13 @@
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
+using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Observability.Events;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
+using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
+using ReArtWord.Contents.BackgroundService.Runtime.Observability;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
@@ -54,6 +57,182 @@ public sealed class WorkflowEventBatchTests
         Assert.True(await reader.MoveNextAsync());
         Assert.Equal(legacy.Id, reader.Current.Id);
         Assert.Equal(3, secondHub.Statistics.Published);
+    }
+
+    /// <summary>購読なしからの最初の一件を含め、送信側・受信側の購読を別々に切り替えます。</summary>
+    /// <returns>通知生成、転送、実際の受取り、購読解除後の統計です。</returns>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ConfirmedIdlePeersResumeBeforeListeningAsync(bool local, bool remote)
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        await using PeerCluster first = Create(cluster, "first", port, true);
+        await using PeerCluster second = Create(cluster, "second", port, false);
+        WorkflowEventHub sender = new(first.LocalPeerId, first.LocalInstanceId), receiver = new(second.LocalPeerId, second.LocalInstanceId);
+        WorkflowEventExchange left = new(first, sender), right = new(second, receiver);
+        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        CancellationToken token = lifetime.Token;
+        await first.StartAsync(token);
+        await second.StartAsync(token);
+        await ReadyAsync(first, second, token);
+        Task running = Task.WhenAll(left.RunAsync(token), right.RunAsync(token));
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable forwarding = new TestTaskLifetime(running, lifetime).ConfigureAwait(true);
+        await QuietAsync(sender, token);
+        int created = 0, forwarded = 0, echoed = 0;
+        sender.LocalPublished += (_, _) => Interlocked.Increment(ref forwarded);
+        receiver.LocalPublished += (_, _) => Interlocked.Increment(ref echoed);
+        WorkflowEvent CreateEvent()
+        {
+            created++;
+            return new(Guid.NewGuid(), "test", DateTimeOffset.UtcNow, "first", NodeValue.FromObject(new string('x', 65536)));
+        }
+        await WorkflowEventBoundary.PublishAsync(sender, CreateEvent, token);
+        Assert.Equal(0, created);
+        Assert.Equal(1, sender.Statistics.Suppressed);
+        Assert.Equal(0, sender.Statistics.OmittedValues);
+        Assert.Equal(0, sender.Statistics.DroppedDeliveries);
+        using (CancellationTokenSource reads = CancellationTokenSource.CreateLinkedTokenSource(token))
+        {
+            IAsyncEnumerator<WorkflowEvent> here = sender.SubscribeAsync(reads.Token).GetAsyncEnumerator();
+            IAsyncEnumerator<WorkflowEvent> there = receiver.SubscribeAsync(reads.Token).GetAsyncEnumerator();
+            await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable hereLifetime = here.ConfigureAwait(true);
+            await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable thereLifetime = there.ConfigureAwait(true);
+            Task<bool> a = local ? here.MoveNextAsync().AsTask()
+                                 : Task.FromResult(false);
+            Task<bool> b = remote ? there.MoveNextAsync().AsTask()
+                                  : Task.FromResult(false);
+            await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable readLifetime = new TestTaskLifetime(Task.WhenAll(a, b), reads).ConfigureAwait(true);
+            if (local)
+            {
+                await sender.ConfirmSubscriptionAsync(token);
+            }
+            if (remote)
+            {
+                await receiver.ConfirmSubscriptionAsync(token);
+            }
+            await WorkflowEventBoundary.PublishAsync(sender, CreateEvent, token);
+            Assert.Equal(local, await a.ConfigureAwait(true));
+            Assert.Equal(remote, await b.ConfigureAwait(true));
+            Assert.Equal(1, created);
+            Assert.Equal(1, sender.Statistics.OmittedValues);
+            Assert.Equal(1, sender.Statistics.Published);
+            Assert.Equal(remote ? 1
+                                : 0, forwarded);
+            Assert.Equal(0, echoed);
+            if (remote)
+            {
+                Assert.Equal("event.dataOmitted", there.Current.DetailReason);
+                Assert.Equal(first.LocalInstanceId, there.Current.PeerInstanceId);
+            }
+            if (local && remote)
+            {
+                Assert.Equal(here.Current.Id, there.Current.Id);
+            }
+        }
+        await QuietAsync(sender, token);
+        await WorkflowEventBoundary.PublishAsync(sender, CreateEvent, token);
+        Assert.Equal(1, created);
+        Assert.Equal(2, sender.Statistics.Suppressed);
+        Assert.Equal(0, sender.Statistics.DroppedDeliveries);
+    }
+
+    /// <summary>購読照会に対応しない実体が参加したら、以前の「購読なし」を破棄します。</summary>
+    /// <returns>更新前の Peer にも従来形式で最初の一件が届くことの確認です。</returns>
+    [Fact]
+    public async Task NewLegacyInstanceInvalidatesAnIdleClusterAsync()
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        await using PeerCluster first = Create(cluster, "first", port, true);
+        WorkflowEventHub sender = new(first.LocalPeerId, first.LocalInstanceId);
+        WorkflowEventExchange exchange = new(first, sender);
+        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        CancellationToken token = lifetime.Token;
+        await first.StartAsync(token);
+        Task running = exchange.RunAsync(token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable forwarding = new TestTaskLifetime(running, lifetime).ConfigureAwait(true);
+        await QuietAsync(sender, token);
+        await using PeerCluster legacy = Create(cluster, "second", port, false);
+        TaskCompletionSource<Guid> arrived = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        legacy.RegisterTransientHandler("workflow.events", (_, _, value, _) =>
+        {
+            arrived.TrySetResult(value.Json.GetProperty(nameof(WorkflowEvent.Id)).GetGuid());
+            return Task.CompletedTask;
+        });
+
+        await legacy.StartAsync(token);
+        await ReadyAsync(first, legacy, token);
+        Guid id = Guid.NewGuid();
+        await sender.PublishAsync(new(id, "test", DateTimeOffset.UtcNow, "first", NodeValue.FromObject(1)), token);
+        Assert.Equal(id, await arrived.Task.WaitAsync(token));
+        Assert.Equal(0, sender.Statistics.Suppressed);
+    }
+
+    /// <summary>購読開始を確認した後に以前の回答が届いても、転送を再び止めません。</summary>
+    /// <returns>時刻や実行速度に依存せず、旧回答と送信再開の順序を制御した試験です。</returns>
+    [Fact]
+    public async Task DelayedNegativeReplyCannotUndoResumeAsync()
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        await using PeerCluster first = Create(cluster, "first", port, true);
+        await using PeerCluster second = Create(cluster, "second", port, false);
+        WorkflowEventHub sender = new(first.LocalPeerId, first.LocalInstanceId);
+        WorkflowEventDemand demand = new(first, sender);
+        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously), release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(30));
+        CancellationToken token = lifetime.Token;
+        second.RegisterInspection(WorkflowEventDemand.Query, async (_, _) =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(token).ConfigureAwait(false);
+            return new(EOutcome.Succeeded, NodeValue.FromObject(false));
+        });
+
+        await first.StartAsync(token);
+        await second.StartAsync(token);
+        await ReadyAsync(first, second, token);
+        Task pending = demand.RefreshAsync(token);
+        try
+        {
+            await entered.Task.WaitAsync(token).ConfigureAwait(true);
+            ClusterRequest resume = ClusterRequest.Start(WorkflowEventDemand.Resume, first.LocalPeerId, first.LocalInstanceId,
+                TimeSpan.FromSeconds(10), NodeValue.FromObject(second.LocalInstanceId));
+            ClusterResponse response = await second.InspectAsync(resume, token).ConfigureAwait(true);
+            Assert.Equal(EOutcome.Succeeded, response.Outcome);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await pending.ConfigureAwait(true);
+        }
+        Assert.True(demand.NeedsRemote);
+        await demand.RefreshAsync(token).ConfigureAwait(true);
+        Assert.False(demand.NeedsRemote);
+    }
+
+    /// <summary>同じ二つの起動実体が実際に参加するまで進めません。</summary>
+    /// <returns>固定の待ち時間ではなく参加情報で確認します。</returns>
+    private static async Task ReadyAsync(PeerCluster first, PeerCluster second, CancellationToken cancellationToken = default)
+    {
+        while (!first.GetPeers().Any(peer => peer.InstanceId == second.LocalInstanceId && peer.Status == EPeerStatus.Ready)
+            || !second.GetPeers().Any(peer => peer.InstanceId == first.LocalInstanceId && peer.Status == EPeerStatus.Ready))
+        {
+            await Task.Delay(20, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>現在の参加者が購読していないことを相互確認してから試験を始めます。</summary>
+    /// <returns>送信の省略が許可された状態です。</returns>
+    private static async Task QuietAsync(WorkflowEventHub sender, CancellationToken cancellationToken = default)
+    {
+        while (sender.Demand!.NeedsRemote)
+        {
+            await Task.Delay(20, cancellationToken).ConfigureAwait(true);
+        }
     }
 
     /// <summary>独立した通常Peerを作ります。</summary>
