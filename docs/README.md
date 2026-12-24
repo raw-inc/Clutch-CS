@@ -25,7 +25,7 @@
 | IP、画面、電源、自動ログインなどを変更する | [PC の設定を変更する](guides/pc-management.md) |
 | PC 間、または手元の PC とファイルをコピーする | [ファイルを転送する](guides/file-transfer.md) |
 | 別の PC の画面を見て操作する | [画面を遠隔操作する](guides/remote-desktop.md) |
-| 別の PC でコマンドを実行する | [ターミナルを使う](guides/terminal.md)・[管理 CLI で対話・一括実行する](guides/terminal.md#管理-cli-から操作する) |
+| 別の PC でコマンドを実行する | [ターミナルを使う](guides/terminal.md)・[管理 CLI で対話・一括実行する](guides/terminal.md#管理-cli-から操作する)・[ClientHost から呼び出す](guides/terminal.md#clienthost-の実行ファイルを使う場合) |
 | 通信内容を取得・検索する | [ネットワーク通信を調べる](guides/network-capture.md) |
 | 処理が失敗した理由や過去の記録を調べる | [ログを調べる](guides/logs.md) |
 | 共通設定・WFと必要なログをまとめて保存・復元する | [クラスターの設定を保存・復元する](guides/cluster-archive.md) |

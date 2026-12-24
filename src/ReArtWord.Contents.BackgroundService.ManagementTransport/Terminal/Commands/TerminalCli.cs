@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Terminal;
 
@@ -10,7 +11,13 @@ public static class TerminalCli
 {
     private static readonly JsonSerializerOptions display = new() { WriteIndented = true };
     private static string Help => """
-        Usage: --url http://127.0.0.1:5081/ --cluster NAME --peer ID terminal ACTION [OPTIONS]
+        Connect to a running local ClientHost. Choose one of these forms:
+          ReArtWord.Contents.BackgroundService.CommandLine --url URL --cluster NAME --peer ID terminal ACTION [OPTIONS]
+          Clutch-CS.ClientHost terminal ACTION --url URL --cluster NAME --peer ID [OPTIONS]
+        On Windows, add .exe. URL is the configured loopback address, e.g. http://127.0.0.1:5081/.
+        ClientHost requires terminal as its first argument. Without it, --listen and --state configure the server.
+
+        Actions:
           terminal targets | list                          --peer ID ... or --all-peers [--exclude-peer ID ...]
           terminal shells | capabilities                   one peer; show paths or available users and privileges
           terminal open [--shell PATH]                     shared shell
@@ -47,7 +54,7 @@ public static class TerminalCli
         }
         catch (Exception error) when (error is ArgumentException or KeyNotFoundException or FormatException or OverflowException)
         {
-            await Console.Error.WriteLineAsync("Invalid terminal arguments. Use --url http://127.0.0.1:5081/ --peer cluster/peer terminal shells or terminal --help. Use -- before an application and specify each peer once. Do not combine --json with PTY, open or attach.", cancellationToken).ConfigureAwait(false);
+            await Console.Error.WriteLineAsync("Invalid terminal arguments. Use terminal shells --url http://127.0.0.1:5081/ --peer cluster/peer or terminal --help. Use -- before an application and specify each peer once. Do not combine --json with PTY, open or attach.", cancellationToken).ConfigureAwait(false);
             return 2;
         }
         using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -132,17 +139,33 @@ public static class TerminalCli
             await Console.Error.WriteLineAsync("Stopped waiting. The remote process may still be running.", CancellationToken.None).ConfigureAwait(false);
             return 130;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or HttpRequestException or JsonException or InvalidOperationException
-            or KeyNotFoundException or OperationCanceledException or TimeoutException or UnauthorizedAccessException or FormatException)
+        catch (Exception error) when (ConnectionFailure(error, sent && mutation) is { } failure)
         {
-            bool uncertain = sent && mutation;
-            int code = uncertain ? 5
-                                 : 6;
-            string reason = uncertain ? "Result unconfirmed. Check the original operation or session; no automatic retry."
-                                      : "Unable to connect. Check the ClientHost URL, version and local account.";
-            await Console.Error.WriteLineAsync($"{invocation.Address} {reason} ({error.GetType().Name})", CancellationToken.None).ConfigureAwait(false);
-            return code;
+            await Console.Error.WriteLineAsync($"{invocation.Address} {failure.Message} ({error.GetType().Name})", CancellationToken.None).ConfigureAwait(false);
+            return failure.Code;
         }
+    }
+
+    /// <summary>起動要求を送った後の通信断は、接続前の拒否と区別して再実行を防ぎます。</summary>
+    /// <returns>通信に関する終了コードと案内です。対象外の例外は呼び出し元に伝えます。</returns>
+    internal static (int Code, string Message)? ConnectionFailure(Exception error, bool mutationSent)
+    {
+        // Linux では別ユーザーの名前付きパイプへの接続が SocketException (EACCES) で拒否されます。
+        // Windows のアクセス拒否と同様に扱い、パイプ名を含む例外の本文は表示しません。
+        if (error is not (IOException or SocketException or InvalidDataException or HttpRequestException or JsonException or InvalidOperationException
+            or KeyNotFoundException or OperationCanceledException or TimeoutException or UnauthorizedAccessException or FormatException))
+        {
+            return null;
+        }
+        if (mutationSent)
+        {
+            return (5, "Result unconfirmed. Check the original operation or session; no automatic retry.");
+        }
+        if (error is UnauthorizedAccessException or SocketException { SocketErrorCode: SocketError.AccessDenied })
+        {
+            return (6, "Access denied. Use the same OS user as ClientHost and, on Windows, the same elevation level.");
+        }
+        return (6, "Unable to connect. Check the ClientHost URL, version and local account.");
     }
 
     /// <summary>確認した接続先に一回だけ要求を送り、入出力があれば同じ接続で処理します。</summary>

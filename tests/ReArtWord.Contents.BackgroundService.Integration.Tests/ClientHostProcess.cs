@@ -10,10 +10,21 @@ namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 /// <summary>Coreとは別の実ClientHostプロセスを所有する試験用境界です。</summary>
 internal sealed class ClientHostProcess : IAsyncDisposable
 {
-    private readonly string executable;
     private readonly string stateDirectory;
     private readonly HttpClient client;
     private Process? process;
+
+    /// <summary>常駐起動と Terminal 呼び出しの両方に使うビルド済みの実行ファイルです。</summary>
+    internal string Executable
+    {
+        get;
+    }
+
+    /// <summary>相対パスの解決を検証するときだけ試験専用のディレクトリを指定します。</summary>
+    internal string WorkingDirectory
+    {
+        get; init;
+    } = string.Empty;
 
     /// <summary>試験で所有するHostの同一origin接続先です。</summary>
     internal Uri Address => client.BaseAddress!;
@@ -29,7 +40,7 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         {
             suffix = ".exe";
         }
-        executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.ClientHost", "bin", configuration, "net11.0", "Clutch-CS.ClientHost" + suffix);
+        Executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.ClientHost", "bin", configuration, "net11.0", "Clutch-CS.ClientHost" + suffix);
         client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{CorePeer.AvailablePort(tcp: true)}/"), Timeout = TimeSpan.FromSeconds(20) };
     }
 
@@ -37,7 +48,7 @@ internal sealed class ClientHostProcess : IAsyncDisposable
     /// <returns>ローカルHostの起動確認です。</returns>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true };
+        ProcessStartInfo start = new(Executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = WorkingDirectory };
         foreach (string argument in new[] { "--listen", client.BaseAddress!.AbsoluteUri, "--state", stateDirectory })
         {
             start.ArgumentList.Add(argument);

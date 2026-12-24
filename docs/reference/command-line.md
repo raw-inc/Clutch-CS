@@ -129,7 +129,9 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 
 ## Terminal 操作
 
-[操作例と引継ぎの手順](../guides/terminal.md#管理-cli-から操作する)を参照してください。Windows では配布物の管理 CLI、Linux では同名の拡張子なしの実行ファイルを使用します。ローカルの ClientHost と同じ OS ユーザーで実行してください。Windows では手元の昇格状態も合わせてください。別のサービスアカウントで常駐している場合はこのローカル接続を利用できません。接続先の実行権限とは別の条件です。
+[操作例と引継ぎの手順](../guides/terminal.md#管理-cli-から操作する)を参照してください。管理 CLI のほか、Terminal 操作に限り、配布物の `files/client/Clutch-CS.ClientHost.exe`（Linux では拡張子なし）を使えます。`Clutch-CS.ClientHost.exe terminal <操作> --url <URL> ...` のように `terminal` を先頭に置きます。`terminal --help` では常駐プロセスを起動せずに使い方を確認できます。
+
+ローカルの ClientHost と同じ OS ユーザーで実行してください。Windows では手元の昇格状態も合わせてください。別のサービスアカウントで常駐している場合はこのローカル接続を利用できません。接続先の実行権限とは別の条件です。
 
 | コマンド | 対象・指定 |
 | --- | --- |
