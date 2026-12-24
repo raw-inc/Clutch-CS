@@ -9,6 +9,36 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.FileSystem;
 /// <summary>実OS通知とroot喪失後の同パス復帰を検証します。</summary>
 public sealed class FileWatchTests
 {
+    /// <summary>監視先の消失を通知している間も、予定停止と緊急取消を区別します。</summary>
+    /// <returns>通知処理の終了と監視結果です。</returns>
+    [Theory]
+    [InlineData(true, EOutcome.Succeeded)]
+    [InlineData(false, EOutcome.Cancelled)]
+    public async Task ShutdownDuringUnavailableNotificationAsync(bool planned, EOutcome expected)
+    {
+        using FileTestDirectory fixture = new();
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource stop = new();
+        NodeExecutionContext current = FileTestDirectory.Context(new { path = Path.Combine(fixture.Root, "missing") });
+        TaskCompletionSource<CancellationToken> reporting = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        NodeSourceContext context = new(current, () => current, (_, _) => ValueTask.CompletedTask, () => false, async (status, token) =>
+        {
+            Assert.Equal(ESourceState.Unavailable, status.State);
+            reporting.TrySetResult(token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, token).ConfigureAwait(false);
+        }, stop.Token);
+        string watchType = "file.watch";
+        ISourceNode watcher = (ISourceNode)fixture.Nodes.Single(node => string.Equals(node.Descriptor.Type, watchType, StringComparison.Ordinal));
+        Task<NodeResult> running = watcher.RunAsync(context, timeout.Token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = new TestTaskLifetime(running, timeout).ConfigureAwait(true);
+        CancellationToken notification = await reporting.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+        CancellationTokenSource request = planned ? stop
+                                                  : timeout;
+        await request.CancelAsync().ConfigureAwait(true);
+        Assert.True(notification.IsCancellationRequested);
+        Assert.Equal(expected, (await running.ConfigureAwait(true)).Outcome);
+    }
+
     /// <summary>rootが一度消えても同rootへ再listenし、新受付に新版を適用します。</summary>
     /// <returns>試験が終了するまでの非同期処理。</returns>
     [Fact]

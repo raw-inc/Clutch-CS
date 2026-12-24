@@ -40,37 +40,33 @@ internal sealed class FileWatchNode : ISourceNode
         NodeSettings settings = new(context.Initial.Settings);
         string path = settings.ReadText("path") ?? string.Empty;
         int received = 0;
-        while (!context.IsStopRequested && !lifetime.IsCancellationRequested)
+        try
         {
-            try
+            while (!context.IsStopRequested && !lifetime.IsCancellationRequested)
             {
-                policy.ValidatePath(path, true);
-                if (!Directory.Exists(path))
+                try
                 {
-                    throw new DirectoryNotFoundException();
+                    policy.ValidatePath(path, true);
+                    if (!Directory.Exists(path))
+                    {
+                        throw new DirectoryNotFoundException();
+                    }
+                    bool ended = await WatchAsync(context, path, settings.ReadBoolean("recursive"), () => ++received, cancellationToken).ConfigureAwait(false);
+                    if (ended)
+                    {
+                        return Terminal(cancellationToken);
+                    }
                 }
-                bool ended = await WatchAsync(context, path, settings.ReadBoolean("recursive"), () => ++received, cancellationToken).ConfigureAwait(false);
-                if (ended)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
                 {
-                    return Terminal(cancellationToken);
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "file.watch.unavailable", "同じ監視先の復旧を待っています。"), lifetime.Token).ConfigureAwait(false);
                 }
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                await context.ReportStatusAsync(new(ESourceState.Unavailable, "file.watch.unavailable", "同じ許可rootの復旧を待機します。"), cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return Terminal(cancellationToken);
-            }
-            try
-            {
                 await Task.Delay(TimeSpan.FromMilliseconds(500), lifetime.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
-            {
-                return Terminal(cancellationToken);
-            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || lifetime.IsCancellationRequested)
+        {
+            // 監視先の消失を通知している間や、監視を再開するまでの待機中も同じ終了結果を返します。
         }
         return Terminal(cancellationToken);
     }
