@@ -209,8 +209,8 @@ public sealed class ReplicationRetentionTests
 
     /// <summary>初回参加・再参加ともに、両側で現在の相手を確認します。</summary>
     /// <returns>二台が参加した状態です。</returns>
-    private static Task JoinedAsync(ManualSafetyFixture fixture) => ManualSafetyFixture.WaitAsync(() =>
-        fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2));
+    private static Task JoinedAsync(ManualSafetyFixture fixture)
+        => ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
 
     /// <summary>参加確認と同じ試験上限内で、通知元と参加先の保護解除を待ちます。</summary>
     /// <returns>両側の保護と再送待ちがすべてなくなった状態です。</returns>
