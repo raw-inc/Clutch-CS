@@ -86,9 +86,8 @@ internal static class CommandLineApplication
             int httpStatus = (int)response.StatusCode;
             string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             JsonElement value = ParseResponse(text);
-            int code = response.IsSuccessStatusCode ? CliResponse.Classify(command.Name, value, httpStatus)
-                                                    : 3;
-            if (operationId is not null && !CliResponse.MatchesOperation(value, operationId.Value))
+            int code = CliResponse.Classify(command.Name, value, httpStatus, command.Options.GetValueOrDefault("--id"), body);
+            if (response.IsSuccessStatusCode && operationId is not null && !CliResponse.MatchesOperation(value, operationId.Value))
             {
                 code = 5;
             }
