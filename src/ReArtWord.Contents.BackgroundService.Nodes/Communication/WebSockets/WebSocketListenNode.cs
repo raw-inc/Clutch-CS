@@ -69,7 +69,7 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
             {
                 try
                 {
-                    NodeResult result = await RunBindingAsync(context, admit, complete, completed.Token, cancellationToken).ConfigureAwait(false);
+                    NodeResult result = await RunBindingAsync(context, admit, complete, completed.Token, lifetime.Token, cancellationToken).ConfigureAwait(false);
                     if (result.Outcome != EOutcome.Failed)
                     {
                         return result;
@@ -77,32 +77,25 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
                 }
                 catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException)
                 {
-                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.bindingUnavailable"), cancellationToken).ConfigureAwait(false);
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.bindingUnavailable"), lifetime.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
                     return CommunicationSupport.Terminal(cancellationToken);
                 }
-                try
-                {
-                    await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return CommunicationSupport.Terminal(cancellationToken);
-                }
+                await Task.Delay(250, lifetime.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (CommunicationSupport.IsStopping(lifetime.Token, cancellationToken))
         {
-            // 待受の復旧処理や状態通知の途中でも、停止要求に対応する終了結果を返します。
+            // 復旧状態の通知と再試行の待機も、待受と同じ停止要求で打ち切ります。
         }
         return CommunicationSupport.Terminal(cancellationToken);
     }
 
     /// <summary>同じNIC/IPの一回の待受を所有し、再開しても受信済み件数は維持します。</summary>
     /// <returns>待受の終了または同一bindingの復旧待ちです。</returns>
-    private async Task<NodeResult> RunBindingAsync(NodeSourceContext context, Func<bool> admit, Action complete, CancellationToken completed,
+    private async Task<NodeResult> RunBindingAsync(NodeSourceContext context, Func<bool> admit, Action complete, CancellationToken completed, CancellationToken listenerToken,
         CancellationToken cancellationToken = default){
         NodeSettings settings = new(context.Initial.Settings);
         LocalNetworkBinding binding = new(context.Initial.Settings, context.Initial.HostId);
@@ -151,25 +144,25 @@ internal sealed class WebSocketListenNode(CommunicationReplyRegistry replies) : 
             HttpEndpointSet endpoint = new();
             await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable endpointLifetime = endpoint.ConfigureAwait(false);
             await endpoint.OpenAsync(binding, ListenPorts.Read(settings.Get("localPort")), path.Value!, handler, waiting.Token).ConfigureAwait(false);
-            await context.ReportStatusAsync(new(ESourceState.Listening, Message: endpoint.Urls), cancellationToken).ConfigureAwait(false);
+            await context.ReportStatusAsync(new(ESourceState.Listening, Message: endpoint.Urls), listenerToken).ConfigureAwait(false);
             await Task.Delay(Timeout.InfiniteTimeSpan, waiting.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             if (!stop.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
-                await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.bindingUnavailable"), cancellationToken).ConfigureAwait(false);
+                await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.bindingUnavailable"), listenerToken).ConfigureAwait(false);
                 return NodeResult.Failure("websocket.bindingUnavailable", "指定NICまたはIPを確認できません。");
             }
         }
         catch (HttpEndpointConflictException exception)
         {
-            await context.ReportStatusAsync(new(ESourceState.Failed, "http.endpoint.duplicate", exception.Message), cancellationToken).ConfigureAwait(false);
+            await context.ReportStatusAsync(new(ESourceState.Failed, "http.endpoint.duplicate", exception.Message), listenerToken).ConfigureAwait(false);
             return NodeResult.Failure("http.endpoint.duplicate", exception.Message, EOutcome.NotExecuted);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.listenUnavailable"), cancellationToken).ConfigureAwait(false);
+            await context.ReportStatusAsync(new(ESourceState.Unavailable, "websocket.listenUnavailable"), listenerToken).ConfigureAwait(false);
             return NodeResult.Failure("websocket.listenUnavailable", "WebSocket待受を開始できません。");
         }
         return CommunicationSupport.Terminal(cancellationToken);
