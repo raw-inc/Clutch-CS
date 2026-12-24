@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Archives;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
@@ -31,6 +32,58 @@ public sealed class UpdateProgressFileTests : IDisposable
         {
             Assert.Equal("committed", await reading.ConfigureAwait(true));
         }
+    }
+
+    /// <summary>Windows の置換で旧名が消えてから新しい版に名前が付くまでの間に照会します。</summary>
+    /// <returns>準備ファイルを読まず、確定した版を同じ照会で取得できることの確認です。</returns>
+    [WindowsFact]
+    public async Task MissingNameDuringReplacementIsNotADeletedProgressAsync()
+    {
+        string path = Path.Combine(directory, "progress.json");
+        string pending = path + ".tmp";
+        await UpdateProgressFile.WriteAsync(path, "first").ConfigureAwait(true);
+        File.Move(path, pending);
+        Task<string?> reading = UpdateProgressFile.ReadAsync<string>(path);
+        Assert.False(reading.IsCompleted);
+        await File.WriteAllTextAsync(pending, "\"published\"").ConfigureAwait(true);
+        File.Move(pending, path);
+        Assert.Equal("published", await reading.ConfigureAwait(true));
+    }
+
+    /// <summary>アーカイブの結果照会も、初回の未記録と保存中の一時的な欠落を区別します。</summary>
+    /// <returns>確定した結果だけを読み取り、不正な結果は未記録として扱わないことの確認です。</returns>
+    [WindowsFact]
+    public async Task ArchiveResultsWaitForPublicationButRejectNullAsync()
+    {
+        ArchiveWorkspace workspace = new(directory);
+        Guid id = Guid.NewGuid();
+        const string name = "result.json";
+        Assert.Null(await workspace.ReadAsync<string>(id, name).ConfigureAwait(true));
+        await workspace.WriteAsync(id, name, "saved").ConfigureAwait(true);
+        string path = workspace.FileFor(id, name);
+        File.Move(path, path + ".tmp");
+        Task<string?> reading = workspace.ReadAsync<string>(id, name);
+        Assert.False(reading.IsCompleted);
+        File.Move(path + ".tmp", path);
+        Assert.Equal("saved", await reading.ConfigureAwait(true));
+        await File.WriteAllTextAsync(path, "null").ConfigureAwait(true);
+        await Assert.ThrowsAsync<InvalidDataException>(() => workspace.ReadAsync<string>(id, name)).ConfigureAwait(true);
+    }
+
+    /// <summary>置換の途中で読取りを取り消しても、準備中のファイルは公開しません。</summary>
+    /// <returns>一時的な欠落と本当の削除を区別します。</returns>
+    [WindowsFact]
+    public async Task CancelWaitingForPublicationWithoutReadingTheTemporaryFileAsync()
+    {
+        string path = Path.Combine(directory, "progress.json");
+        await File.WriteAllTextAsync(path + ".tmp", "{unfinished").ConfigureAwait(true);
+        using CancellationTokenSource stop = new();
+        Task<string?> reading = UpdateProgressFile.ReadAsync<string>(path, stop.Token);
+        await stop.CancelAsync().ConfigureAwait(true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading).ConfigureAwait(true);
+        Assert.False(File.Exists(path));
+        File.Delete(path + ".tmp");
+        await Assert.ThrowsAsync<FileNotFoundException>(() => UpdateProgressFile.ReadAsync<string>(path)).ConfigureAwait(true);
     }
 
     /// <summary>不正なJSONを一時競合や成功として扱いません。</summary>
