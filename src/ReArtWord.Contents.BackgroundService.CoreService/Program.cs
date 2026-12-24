@@ -48,11 +48,12 @@ internal static class Program
                 return 0;
             }
             string strict = "strict", compatible = "compatible";
-            if (OperatingSystem.IsWindows() && args is [string argument, string shell, string userSid, string readyPipe, string policy]
+            bool direct = args is [_, _, _, _, _, "application"];
+            if (OperatingSystem.IsWindows() && (args.Length == 5 || direct) && args is [string argument, string shell, string userSid, string readyPipe, string policy, ..]
                 && (string.Equals(policy, strict, StringComparison.Ordinal) || string.Equals(policy, compatible, StringComparison.Ordinal))
                 && (string.Equals(argument, Terminal.TerminalIdentity.UserShellArgument, StringComparison.Ordinal) || string.Equals(argument, Terminal.TerminalIdentity.AdministratorShellArgument, StringComparison.Ordinal)))
             {
-                return Terminal.WindowsUserShell.Run(shell, string.Equals(argument, Terminal.TerminalIdentity.AdministratorShellArgument, StringComparison.Ordinal), userSid, readyPipe, string.Equals(args[4], strict, StringComparison.Ordinal));
+                return await Terminal.WindowsUserShell.RunAsync(shell, string.Equals(argument, Terminal.TerminalIdentity.AdministratorShellArgument, StringComparison.Ordinal), userSid, readyPipe, string.Equals(args[4], strict, StringComparison.Ordinal), direct).ConfigureAwait(false);
             }
             string desktopArgument = "--desktop-worker";
             string closeArgument = "--application-close-worker";
@@ -133,6 +134,8 @@ internal static class Program
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Desktop.DesktopService>());
             builder.Services.AddSingleton<Terminal.TerminalService>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Terminal.TerminalService>());
+            builder.Services.AddSingleton<Terminal.Execution.TerminalExecutions>();
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<Terminal.Execution.TerminalExecutions>());
             builder.Services.AddSingleton<SignalScope.SignalScopeService>();
             builder.Services.AddHostedService(provider => provider.GetRequiredService<SignalScope.SignalScopeService>());
             builder.Services.AddSingleton<States.StateStreamService>();
@@ -219,6 +222,7 @@ internal static class Program
         services.GetRequiredService<Files.Transfers.FileTransferQueue>().Register(management);
         services.GetRequiredService<Desktop.DesktopService>().Register(management);
         services.GetRequiredService<Terminal.TerminalService>().Register(management);
+        services.GetRequiredService<Terminal.Execution.TerminalExecutions>().Register(management);
         services.GetRequiredService<SignalScope.SignalScopeService>().Register(management);
         services.GetRequiredService<States.StateStreamService>().Register(management);
         ConflictManagement.Register(management, runtime);

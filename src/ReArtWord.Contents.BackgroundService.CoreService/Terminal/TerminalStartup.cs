@@ -14,7 +14,7 @@ internal static class TerminalStartup
     /// <returns>起動確認済みのPTYです。失敗した一回は回収します。</returns>
     // 抑制理由: 成功時だけPTYの所有権を呼出元へ移し、失敗時はfinallyで回収します。
     [SuppressMessage("SourceQuality", "RAW141", Justification = "成功したPTYだけを呼出元へ移し、失敗時はfinallyで破棄します。")]
-    internal static async Task<(IPtyConnection Process, bool System)> SpawnAsync(PtyOptions options, bool elevated, bool strictUserToken, CancellationToken cancellationToken = default)
+    internal static async Task<(IPtyConnection Process, bool System)> SpawnAsync(PtyOptions options, bool elevated, bool strictUserToken, string expectedSid, CancellationToken cancellationToken = default)
     {
         if (!OperatingSystem.IsWindows() || !WindowsInteractiveIdentity.IsAdministrator())
         {
@@ -24,7 +24,7 @@ internal static class TerminalStartup
         string name = "contents-terminal-start-" + Guid.NewGuid().ToString("N");
         using NamedPipeServerStream pipe = new(name, PipeDirection.In, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
-        bool system = TerminalIdentity.Configure(options, elevated, name, strictUserToken);
+        bool system = TerminalIdentity.Configure(options, elevated, name, strictUserToken, expectedSid);
         IPtyConnection? process = await PtyProvider.SpawnAsync(options, cancellationToken).ConfigureAwait(false);
         try
         {

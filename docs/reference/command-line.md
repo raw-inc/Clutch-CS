@@ -13,7 +13,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 
 ## コマンド一覧
 
-以下では実行ファイルを `contents-cli` と表記します。配布物の `files/cli/ReArtWord.Contents.BackgroundService.CommandLine.exe` に読み替えてください。URL はローカル ClientHost の待受に合わせて指定してください。CoreServiceに対する操作は `--cluster` と `--peer` の両方が必須です。`fleet` コマンドでは指定しません。別のピアへの自動切替はありません。本文は管理 API と同じ camelCase JSON オブジェクト、enum は camelCase 文字列です。
+以下では実行ファイルを `contents-cli` と表記します。配布物の `files/cli/ReArtWord.Contents.BackgroundService.CommandLine.exe` に読み替えてください。URL はローカル ClientHost の待受に合わせて指定してください。CoreService に対する操作は、独自の対象指定を使う `terminal` を除き `--cluster` と `--peer` の両方が必須です。`fleet` コマンドでは指定しません。別のピアへの自動切替はありません。本文は管理 API と同じ camelCase JSON オブジェクト、enum は camelCase 文字列です。
 
 `--body -` は標準入力、`--body path.json` は UTF-8 ファイルを読みます。
 
@@ -26,6 +26,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `cluster list` | 受信したクラスター・ピアの候補。クラスター・ピアの指定は不要 |
 | `request status` | `--id request-guid`。ClientHost が保持する元の要求の結果。クラスター・ピアの指定は不要 |
 | `status`, `catalog` | 本文なし |
+| [`terminal`](#terminal-操作) | 端末の共有、アプリの直接起動、計画に基づく一括実行。接続なしで `terminal --help` を表示可能 |
 | `archive export` | `--file path.zip`、任意の `--logs true`、`--operation-id`。完成したZIPを保存 |
 | `archive preview` | `--file path.zip`、`--mode merge\|replace`（省略時merge）、任意の `--operation-id`。追加・上書き・削除されるWFを確認 |
 | `archive import` | `--id operation-guid --confirmation token`。事前確認で返された操作IDと確認トークンを指定して復元 |
@@ -125,6 +126,38 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 - [動作契約とスナップショットの互換性確認](#動作契約とスナップショットの互換性確認)
 - [CoreService の前景起動](#coreservice-の前景起動)
 - [共通設定・診断・YAML の読込み](#共通設定診断yaml-の読込み)
+
+## Terminal 操作
+
+[操作例と引継ぎの手順](../guides/terminal.md#管理-cli-から操作する)を参照してください。Windows では配布物の管理 CLI、Linux では同名の拡張子なしの実行ファイルを使用します。ローカルの ClientHost と同じ OS ユーザーで実行してください。Windows では手元の昇格状態も合わせてください。別のサービスアカウントで常駐している場合はこのローカル接続を利用できません。接続先の実行権限とは別の条件です。
+
+| コマンド | 対象・指定 |
+| --- | --- |
+| `terminal targets` | 単一・複数・全件。検出時刻、ピア、ホスト、実体 ID、経路、状態、指定例を表示 |
+| `terminal capabilities` | 1 ピア。実行ユーザーと権限、直接起動、PTY の可否を表示 |
+| `terminal shells` | 1 ピア。選択できるシェル名とパスを表示 |
+| `terminal open [--shell PATH]` | 1 ピア。共有シェルを起動 |
+| `terminal exec [-i] [-t] [-d] -- APP [ARG ...]` | 1 ピア。シェルを介さずにアプリを起動 |
+| `terminal list` | 単一・複数・全件。プロセスの終了と端末の接続状況を別々に表示 |
+| `terminal attach / detach / close --session-id GUID` | 1 ピア。引継ぎ、接続解除、確認後の終了。非対話で確認を求められた場合は、表示された対象を確認してから `--confirm` に `confirmation` の値を指定 |
+| `terminal preview -- APP [ARG ...]` | 単一・複数・全件。対象数は `--expect-count`、並列数は `--parallel`（1～16、既定 1）で指定 |
+| `terminal start --plan-id GUID [-d]` | `--cluster` と確認済みの計画だけを指定。同じホストへの複数回の起動には `--allow-same-host` が必要 |
+| `terminal status --operation-id GUID` | `--cluster` と開始時の操作 ID で照会。未確認の起動を再送しない |
+
+### 対象と実行条件
+
+- 1 クラスターごとに操作します。`--cluster studio --peer render-01 --peer render-02` または `--peer studio/render-01 --peer studio/render-02` のように指定します。`--cluster` がある場合はスラッシュもピア名の一部です。名前は大文字と小文字を区別し、カンマ分割やワイルドカード展開は行いません。
+- 全件の指定は `--cluster studio --all-peers` です。除外する場合は `--exclude-peer` を対象ごとに追加してください。除外後に 1 件になっても対話や直接起動には使用できません。
+- `--` 以降はアプリと引数です。作業場所は `--cwd`、ピアごとの実行上限は `--timeout`（秒、1～86400）で、`exec` または `preview` に指定してください。作業場所と実行ファイルは接続先で解決します。権限は `--privilege user`（既定）、`--admin`、`--system` から選びます。旧版の Core で実行条件を確認できなければ起動しません。
+- `exec` は標準入力を閉じて起動し、標準出力と標準エラーを分けて取得します。`-i` は入力と EOF を転送します。`-t` は PTY 表示だけ、`-it` は対話です。PTY では標準出力と標準エラーが同じ画面に表示されます。`-d` は入力も PTY も必要ない場合に限ります。`--json` は `open`、`attach`、PTY 表示と併用できません。
+
+### 結果の確認
+
+`exec` と `start` は `--operation-id` を指定できます。未指定なら送信前に発行し、標準エラーへ通知します。同じ計画を再度開始しても、最初の操作 ID が返ります。通信が切れた場合は別 ID で起動せず、元の ID で照会してください。ClientHost 再起動後も受付済みの操作を照会できます。未使用の計画は再作成してください。
+
+`--json` では標準出力に JSON だけを返します。実行結果は `operationId`、`planId`、`clusterId`、`outcome`、`exitCode`、`summary`、`results` を含みます。各ピアの `processExitCode` は CLI 自身の終了コードとは異なります。実行中・結果不明を含む場合は `5`、全件が確定して失敗・取消・未実行を含む場合は `4` です。`-d` の `0` は受付成功だけを示します。手元の待機中断（`130`）は接続先の停止を意味しません。
+
+非対話の出力は UTF-8 として、ピアごとに標準出力・標準エラーの先頭各 32 KiB を最大 1 時間、Core のメモリに保持します。件数や応答サイズの上限、Core の再起動などにより出力が欠けた場合は `truncated` と `reason` を確認してください。空の出力は `""`、未取得の出力は `null` です。コマンドの引数、キー入力、出力本文は操作の監査ログには記録しません。計画の確認画面と OS のプロセス一覧には引数が表示されるため、秘密値はコマンド引数に指定しないでください。
 
 ## 設定の反映・ログ保持・スクリプト解析
 

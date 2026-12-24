@@ -123,6 +123,12 @@ dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --n
 
 非昇格時は、管理者端末の起動が拒否されることを確認します。昇格時は、管理者権限での端末起動設定と専用領域でのクリップボードの読み書きを確認します。実行時の権限が試験の条件と合わない場合は、理由付きでスキップされます。CIは単体試験でクリップボード試験を有効にし、ランナーの管理者権限・SYSTEM・セッション番号をログとサマリーに記録します。実行できた条件とスキップ理由はTRXでも確認してください。
 
+管理 CLI の Terminal 結合試験では、試験用の CoreService に利用可能な権限を問い合わせます。アプリの起動や入出力は利用可能な権限を明示して検証します。権限ごとの試験では、利用できる場合は子プロセスの実行ユーザーと権限を照合し、利用できない場合は要求が拒否され、起動回数が増えないことを確認します。すべての権限が利用できず起動試験ができない場合は、成功扱いにしません。
+
+~~~powershell
+dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --no-restore --filter 'FullyQualifiedName~Terminal' --settings eng/testing/ci.runsettings --logger trx
+~~~
+
 ## ローカルで起動する
 
 CoreService の設定は[スクリプトによる導入](../guides/manual-install.md)を参考に、開発用の PC・ポート・保存先を指定してください。

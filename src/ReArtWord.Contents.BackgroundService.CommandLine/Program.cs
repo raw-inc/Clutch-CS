@@ -7,6 +7,10 @@ internal static class Program
     /// <returns>CLIの終了コードです。</returns>
     private static async Task<int> Main(string[] args)
     {
+        if (ManagementTransport.Terminal.Commands.TerminalInvocation.IsTerminal(args))
+        {
+            return await ManagementTransport.Terminal.Commands.TerminalCli.RunAsync(args).ConfigureAwait(false);
+        }
         string secret = "secret";
         string stdin = "--stdin";
         if (args.Contains(secret, StringComparer.Ordinal) && args.Contains(stdin, StringComparer.Ordinal) && !Console.IsInputRedirected)
