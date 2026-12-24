@@ -16,6 +16,10 @@ internal sealed class TerminalSession : IAsyncDisposable
     private readonly CancellationTokenSource lifetime = new();
     private readonly Task reading;
     private TerminalView view;
+    private readonly TerminalPrincipal? principal;
+    private readonly TerminalPtyStatus status = new();
+    private int? exitCode;
+    private DateTimeOffset? finishedAt;
     private long end;
     private TaskCompletionSource? changed;
     private readonly SemaphoreSlim attaching = new(1, 1);
@@ -25,13 +29,46 @@ internal sealed class TerminalSession : IAsyncDisposable
 
     /// <summary>プロセスの所有権を受け取り、出力を画面と独立して読み続けます。</summary>
     // セッション終了時に出力の完了を待つため、読み取りタスクを保持します。
-    internal TerminalSession(IPtyConnection process, Guid id, string shell, Guid owner, SessionFailureBoundary failures, bool elevated = false, bool system = false)
+    internal TerminalSession(IPtyConnection process, Guid id, string shell, Guid owner, SessionFailureBoundary failures, bool elevated = false, bool system = false, TerminalPrincipal? principal = null, bool direct = false)
     {
         this.process = process;
+        this.principal = principal;
+        Direct = direct;
         this.failures = failures;
         view = new(id, shell, owner, 0, DateTimeOffset.UtcNow, false, elevated, system);
         reading = failures.RunAsync(() => ReadProcessAsync(lifetime.Token), "Terminal", id, "output", lifetime.Token);
     }
+
+    /// <summary>シェル作成要求と直接起動の ID を共有しないための区別です。</summary>
+    internal bool Direct
+    {
+        get;
+    }
+
+    /// <summary>プロセスの稼働と、現所有者が実際に接続中かを別々に返します。</summary>
+    internal TerminalSessionState State
+    {
+        get
+        {
+            using (sync.EnterScope())
+            {
+                Guid? id = null;
+                if (connection is { Connected: true } current && current.Owner == view.Owner)
+                {
+                    id = current.Id;
+                }
+                return new(view, id, exitCode, finishedAt, principal);
+            }
+        }
+    }
+
+    /// <summary>実行期限による停止要求を通常終了と区別します。</summary>
+    internal bool TimedOut => status.TimedOut;
+
+    /// <summary>端末への接続や所有者の交代とは独立して出力終端と終了値を確認します。</summary>
+    /// <returns>停止要求だけで終了とはせず、確認できない場合は結果不明を返します。</returns>
+    internal ValueTask<TerminalCompletion> ObserveAsync(int? seconds, CancellationToken cancellationToken = default)
+        => status.ObserveAsync(process, View.SessionId, seconds, cancellationToken);
 
     /// <summary>所有権を含む不変の状態を返します。</summary>
     internal TerminalView View
@@ -244,13 +281,15 @@ internal sealed class TerminalSession : IAsyncDisposable
 
         finally
         {
+            int? code = await status.CompleteAsync(process, cancellationToken).ConfigureAwait(false);
             using (sync.EnterScope())
             {
-                view = view with
+                exitCode = code;
+                if (code.HasValue)
                 {
-                    Exited = true
+                    finishedAt = DateTimeOffset.UtcNow;
                 }
-;
+                view = view with { Exited = true };
 
                 Pulse();
             }

@@ -6,6 +6,9 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using Microsoft.Win32.SafeHandles;
+using ReArtWord.Contents.BackgroundService.Contracts.Terminal;
+using ReArtWord.Contents.BackgroundService.CoreService.Terminal.Execution;
+using ReArtWord.Contents.BackgroundService.ManagementTransport.Terminal.Commands;
 using ReArtWord.Contents.BackgroundService.CoreService.Windows;
 
 namespace ReArtWord.Contents.BackgroundService.CoreService.Terminal;
@@ -16,15 +19,23 @@ internal static class WindowsUserShell
 {
     /// <summary>親PTYのコンソールを継承し、ユーザー環境で起動したシェルの終了まで待ちます。</summary>
     /// <returns>シェルの終了コードです。</returns>
-    internal static int Run(string shell, bool elevated, string userSid, string readyPipe, bool strictUserToken)
+    internal static async Task<int> RunAsync(string shell, bool elevated, string userSid, string readyPipe, bool strictUserToken, bool direct, CancellationToken cancellationToken = default)
     {
-        using NamedPipeClientStream pipe = new(".", readyPipe, PipeDirection.Out);
-        pipe.Connect(10000);
+        PipeDirection direction = direct ? PipeDirection.InOut
+                                         : PipeDirection.Out;
+        using NamedPipeClientStream pipe = new(".", readyPipe, direction);
+        await pipe.ConnectAsync(10000, cancellationToken).ConfigureAwait(false);
         try
         {
-            return RunUser(shell, elevated, userSid, pipe, strictUserToken);
+            TerminalApplication? app = null;
+            if (direct)
+            {
+                app = await TerminalPackets.ReadAsync<TerminalApplication>(pipe, TerminalPackets.RequestLimit, cancellationToken).ConfigureAwait(false);
+                app.Validate();
+            }
+            return RunUser(shell, elevated, userSid, pipe, strictUserToken, app);
         }
-        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or UnauthorizedAccessException or IOException or ArgumentException)
         {
             int result = 0;
             if (exception is Win32Exception native)
@@ -38,7 +49,7 @@ internal static class WindowsUserShell
 
     /// <summary>要求受付時と同じSIDを確認し、ユーザー環境をPTYへ接続します。</summary>
     /// <returns>起動したシェルの終了コードです。</returns>
-    private static int RunUser(string shell, bool elevated, string userSid, NamedPipeClientStream ready, bool strictUserToken)
+    private static int RunUser(string shell, bool elevated, string userSid, NamedPipeClientStream ready, bool strictUserToken, TerminalApplication? app)
     {
         using SafeAccessTokenHandle token = WindowsInteractiveIdentity.UserToken(elevated, strictUserToken);
         using WindowsIdentity user = new(token.DangerousGetHandle());
@@ -69,7 +80,12 @@ internal static class WindowsUserShell
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             }
-            return Start(token, shell, new string(profile, 0, length - 1), environment, ready, identity.IsSystem);
+            string directory = new(profile, 0, length - 1);
+            if (app is not null)
+            {
+                (shell, directory) = TerminalPaths.Resolve(app, directory, WindowsTerminalHandles.SearchPath(environment));
+            }
+            return Start(token, shell, directory, environment, ready, identity.IsSystem, app);
         }
         finally
         {
@@ -79,14 +95,15 @@ internal static class WindowsUserShell
 
     /// <summary>Win32 STARTUPINFOをゼロ初期化し、既存のコンソールとジョブを継承します。</summary>
     /// <returns>待機したプロセスの終了コードです。</returns>
-    private static int Start(SafeAccessTokenHandle token, string shell, string directory, IntPtr environment, NamedPipeClientStream ready, bool serviceDesktop)
-    {
+    private static int Start(SafeAccessTokenHandle token, string shell, string directory, IntPtr environment,
+        NamedPipeClientStream ready, bool serviceDesktop, TerminalApplication? app){
         int size = 68;
         if (Environment.Is64BitProcess)
         {
             size = 104;
         }
         IntPtr startup = Marshal.AllocHGlobal(size + sizeof(char));
+        IntPtr command = IntPtr.Zero;
         try
         {
             Marshal.Copy(new byte[size + sizeof(char)], 0, startup, size + sizeof(char));
@@ -97,7 +114,17 @@ internal static class WindowsUserShell
                 // SYSTEMでは利用者専用の非対話デスクトップを選び、サービスのDACLを変更しません。
                 Marshal.WriteIntPtr(startup, 2 * IntPtr.Size, startup + size);
             }
-            if (!WindowsProcessNative.CreateProcessAsUserW(token, shell, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, false, 0x400, environment, directory, startup, out WindowsProcessInformation process))
+            bool redirect = app is { Pty: false };
+            if (app is not null)
+            {
+                if (redirect)
+                {
+                    WindowsTerminalHandles.Redirect(startup);
+                }
+                string arguments = string.Join(' ', new[] { shell }.Concat(app.Arguments).Select(WindowsProcessLaunch.Quote));
+                command = Marshal.StringToHGlobalUni(arguments);
+            }
+            if (!WindowsProcessNative.CreateProcessAsUserW(token, shell, command, IntPtr.Zero, IntPtr.Zero, redirect, 0x400, environment, directory, startup, out WindowsProcessInformation process))
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error());
             }
@@ -122,6 +149,7 @@ internal static class WindowsUserShell
         }
         finally
         {
+            Marshal.FreeHGlobal(command);
             Marshal.FreeHGlobal(startup);
         }
     }

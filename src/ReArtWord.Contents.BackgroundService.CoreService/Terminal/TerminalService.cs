@@ -21,6 +21,15 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
     /// <summary>作成・引継ぎ・終了は永続受付、入力は連番付き一時操作として登録します。</summary>
     internal void Register(ManagementRegistry registry)
     {
+        registry.Transient("terminal.open", async (value, token) =>
+        {
+            TerminalOpen open = ManagementRegistry.Body<TerminalOpen>(value);
+            return await StartAsync(open.Session, null, open.Principal, token).ConfigureAwait(false);
+        });
+
+        registry.Read("terminal.access", async (_, token) => await AccessAsync(token).ConfigureAwait(false));
+        registry.Read("terminal.sessions", async (_, token) => await StatesAsync(token).ConfigureAwait(false));
+        registry.Transient("terminal.control", (value, token) => ControlAsync(ManagementRegistry.Body<TerminalControl>(value), token));
         registry.Read("terminal.list", async (_, token) => await ListAsync(token).ConfigureAwait(false));
         registry.Read("terminal.shells", (_, _) => Task.FromResult<object?>(shellCatalog.Shells));
         registry.Read("terminal.capabilities", async (_, token) =>
@@ -67,11 +76,58 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
         }
     }
 
+    /// <summary>保存済みのトークン方針を適用して権限を調べます。</summary>
+    /// <returns>接続先の実行ユーザーと利用可否です。</returns>
+    internal async Task<TerminalAccess> AccessAsync(CancellationToken cancellationToken = default)
+        => TerminalIdentity.Inspect((await settings.ReadAsync(cancellationToken).ConfigureAwait(false)).StrictUserToken);
+
+    /// <summary>接続世代とプロセスの終了結果を分けて取得します。</summary>
+    /// <returns>既存の Web セッションを含む一覧です。</returns>
+    internal async Task<TerminalSessionState[]> StatesAsync(CancellationToken cancellationToken = default)
+    {
+        await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return sessions.Values.Select(session => session.State).ToArray();
+        }
+        finally
+        {
+            changes.Release();
+        }
+    }
+
+    /// <summary>端末の参照だけを排他区間で確保し、他の端末を待たせずに終了を追跡します。</summary>
+    /// <returns>元のアプリの終了結果です。</returns>
+    internal async Task<TerminalCompletion> ObserveAsync(Guid id, int? seconds, CancellationToken cancellationToken = default)
+    {
+        ValueTask<TerminalCompletion> completion;
+        await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            completion = sessions[id].ObserveAsync(seconds, cancellationToken);
+        }
+        finally
+        {
+            changes.Release();
+        }
+        return await completion.ConfigureAwait(false);
+    }
+
+    /// <summary>共有セッションに直接起動したアプリを登録します。</summary>
+    /// <returns>作成された端末の識別子と所有者です。</returns>
+    internal Task<TerminalView> LaunchAsync(TerminalLaunch launch, CancellationToken cancellationToken = default)
+        => StartAsync(new(launch.Key.RequestId, Guid.NewGuid(), Elevated: launch.Principal.Privilege is not "user"), launch, launch.Principal, cancellationToken);
+
     /// <summary>同じ作成IDは二つのシェルを起動しません。</summary>
+    /// <returns>作成した端末です。</returns>
+    internal Task<TerminalView> CreateAsync(TerminalRequest request, CancellationToken cancellationToken = default)
+        => StartAsync(request, null, null, cancellationToken);
+
+    /// <summary>シェルだけを候補一覧から選び、直接起動の引数はシェルへ渡しません。</summary>
     /// <returns>作成した端末です。</returns>
     // 抑制理由: 作成したPTYとセッションの所有権を辞書へ渡し、終了時とHost停止時に回収します。
     [SuppressMessage("SourceQuality", "RAW141", Justification = "セッションの所有権を辞書へ移動します。")]
-    internal async Task<TerminalView> CreateAsync(TerminalRequest request, CancellationToken cancellationToken = default)
+    private async Task<TerminalView> StartAsync(TerminalRequest request, TerminalLaunch? launch, TerminalPrincipal? expected, CancellationToken cancellationToken = default)
     {
         if (request.SessionId == Guid.Empty || request.Owner == Guid.Empty)
         {
@@ -85,10 +141,10 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
             {
                 throw new ManagementInputException("Core is stopping.");
             }
-            string shell = shellCatalog.Resolve(request.Shell);
+            string shell = launch?.Application.Executable ?? shellCatalog.Resolve(request.Shell);
             if (sessions.TryGetValue(request.SessionId, out TerminalSession? existing))
             {
-                if (!string.Equals(existing.View.Shell, shell, StringComparison.Ordinal) || existing.View.Elevated != request.Elevated)
+                if (launch is not null || existing.Direct || !string.Equals(existing.View.Shell, shell, StringComparison.Ordinal) || existing.View.Elevated != request.Elevated)
                 {
                     throw new ArgumentException("The session ID already belongs to a different shell or privilege.", nameof(request));
                 }
@@ -106,9 +162,14 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
                 directory = AppContext.BaseDirectory;
             }
 
+            // Windows の Porta.Pty 2.2.2 は非同期 I/O の場合だけ、プロセス終了時に
+            // 疑似コンソールを閉じます。同期 I/O では最終出力の後も EOF を受け取れず、
+            // アプリが終了しても共有端末が実行中のまま残ることを実機で確認しました。
+            // https://github.com/tomlm/Porta.Pty/tree/016b6ea14d18aa1f44537aaf78e7c145dae88c76
             PtyOptions options = new()
             {
                 App = shell,
+                UseAsyncIo = OperatingSystem.IsWindows(),
                 Cwd = directory,
                 Cols = 100,
                 Rows = 30,
@@ -118,8 +179,25 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
 ;
 
             TerminalSettings current = await settings.ReadAsync(cancellationToken).ConfigureAwait(false);
-            (IPtyConnection process, bool system) = await TerminalStartup.SpawnAsync(options, request.Elevated, current.StrictUserToken, cancellationToken).ConfigureAwait(false);
-            TerminalSession session = new(process, request.SessionId, shell, request.Owner, failures, request.Elevated, system);
+            TerminalAccess access = TerminalIdentity.Inspect(current.StrictUserToken);
+            TerminalPrincipal? principal = request.Elevated ? access.Administrator
+                                                            : access.User;
+            if (principal is null || expected is not null && principal != expected)
+            {
+                throw new UnauthorizedAccessException();
+            }
+            IPtyConnection process;
+            bool system;
+            if (launch is null)
+            {
+                (process, system) = await TerminalStartup.SpawnAsync(options, request.Elevated, current.StrictUserToken, principal.Identity, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                process = await Execution.TerminalLauncher.StartPtyAsync(launch, cancellationToken).ConfigureAwait(false);
+                system = principal.Privilege is "system";
+            }
+            TerminalSession session = new(process, request.SessionId, shell, request.Owner, failures, request.Elevated, system, principal, launch is not null);
             sessions.Add(request.SessionId, session);
             return session.View;
         }
@@ -146,17 +224,44 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
         }
     }
 
+    /// <summary>引継ぎ・解除・終了では、確認画面を開いた後に交代した所有者を保護します。</summary>
+    /// <returns>操作後の状態です。</returns>
+    private Task<object?> ControlAsync(TerminalControl control, CancellationToken cancellationToken = default)
+    {
+        string action = control.Action switch
+        {
+            "attach" or "detach" => "claim",
+            "close" => "close",
+            _ => throw new ManagementInputException("Invalid terminal action."),
+        };
+        return ApplyAsync(action, new(control.SessionId, control.Owner), control, cancellationToken);
+    }
+
+    /// <summary>従来の Web からの操作を同じ端末に適用します。</summary>
+    /// <returns>操作後の状態です。</returns>
+    internal Task<object?> OperateAsync(string operation, TerminalRequest request, CancellationToken cancellationToken = default)
+        => ApplyAsync(operation, request, null, cancellationToken);
+
     /// <summary>削除とI/Oが競合しないよう所有寿命を維持します。</summary>
     /// <returns>操作の確認結果です。</returns>
     // 抑制理由: 辞書が所有するセッションを借用し、明示終了の場合だけ取り外して解放します。
     [SuppressMessage("SourceQuality", "RAW141", Justification = "辞書の所有資源を操作の間だけ借用します。"),
      SuppressMessage("SourceQuality", "RAW140", Justification = "辞書から取り外したセッションを明示終了します。")]
-    internal async Task<object?> OperateAsync(string operation, TerminalRequest request, CancellationToken cancellationToken = default)
+    private async Task<object?> ApplyAsync(string operation, TerminalRequest request, TerminalControl? control, CancellationToken cancellationToken = default)
     {
         await changes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             TerminalSession session = sessions[request.SessionId];
+            if (control is not null)
+            {
+                TerminalSessionState state = session.State;
+                if (state.Session.StartedAt != control.StartedAt || state.Session.Owner != control.ExpectedOwner || state.ConnectionId != control.ConnectionId
+                    || control.Principal != state.Principal || (await AccessAsync(cancellationToken).ConfigureAwait(false)).Select(control.Principal.Privilege) != control.Principal)
+                {
+                    throw new UnauthorizedAccessException();
+                }
+            }
             switch (operation)
             {
                 case "read": return session.Read(request.Offset);
