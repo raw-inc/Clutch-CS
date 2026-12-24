@@ -17,6 +17,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -135,6 +136,22 @@ public sealed class ScheduledUpdateProcessTests
         }, timeout.Token).ConfigureAwait(true);
         Assert.Equal(update.OperationId, observed!.Outputs["value"].Json.GetProperty("operationId").GetGuid());
         Assert.Equal("succeeded", observed.Outputs["value"].Json.GetProperty("outcome").GetString());
+
+        // 更新完了後も、予約変更の照会では変更を受け付けた時点の応答が返ります。
+        string[] targetArgs = ["--cluster", cluster, "--peer", "a", "update"];
+        (int changeCode, string changeOutput, string changeError) = await ManagementCliProcess.RunAsync(client.Address.AbsoluteUri,
+            [.. targetArgs, "schedule-operation", "--id", changed.OperationId.ToString("D")], timeout.Token).ConfigureAwait(true);
+        Assert.True(changeCode == 0, changeOutput + changeError);
+        JsonElement change = JsonSerializer.Deserialize<JsonElement>(changeOutput);
+        Assert.Equal(changed.OperationId, change.GetProperty("operationId").GetGuid());
+        Assert.Equal(EUpdateScheduleState.Waiting, change.GetProperty("response").Deserialize<UpdateScheduleResult>(ContractJson.Options)!.View!.Schedule.State);
+
+        (int statusCode, string statusOutput, string statusError) = await ManagementCliProcess.RunAsync(client.Address.AbsoluteUri,
+            [.. targetArgs, "schedule-status", "--id", update.OperationId.ToString("D")], timeout.Token).ConfigureAwait(true);
+        Assert.True(statusCode == 0, statusOutput + statusError);
+        JsonElement status = JsonSerializer.Deserialize<JsonElement>(statusOutput);
+        Assert.Equal(update.OperationId, status.GetProperty("operationId").GetGuid());
+        Assert.Equal(finished.Version, status.GetProperty("response").Deserialize<UpdateScheduleView>(ContractJson.Options)!.Version);
     }
 
     /// <summary>起点の予約は進行中のまま、独立した更新プロセスの完了結果だけが保存された状態を作ります。</summary>
