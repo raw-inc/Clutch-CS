@@ -114,6 +114,10 @@ Snapshot の初回配送では、相手の起動実体が対応する本文形�
 
 OS固有の収集処理はInfrastructureの`TerminalShellDiscovery`、起動時一覧の保持・要求の検証とPTY寿命はCoreServiceのTerminal、HTTP中継はClientHost、候補の選択と表示はGUIが担当します。GUIはCoreService実体ごとに取得結果を保持し、共有セッションの定期更新でShellを再収集しません。CoreService再起動による実体変更では新しい一覧を取得します。CoreService再起動時は共有セッションも終了します。
 
+管理 CLI は、ループバック上の ClientHost から接続先の名前を取得し、同じ OS ユーザーに制限した名前付きパイプで要求を渡します。接続先で使用する権限は手元の権限から推測せず、CoreService で起動直前に照合します。シェルと PTY アプリは Web と同じセッションを使い、接続の引継ぎとプロセスの終了を区別します。
+
+一括実行では、ClientHost が計画 ID、操作 ID、ピアごとの要求 ID をまとめて保存してから各ピアに送ります。CoreService も起動前に要求 ID と内容の照合に必要な情報を保存します。応答消失時は同じ実体に結果を問い合わせ、別の実体に実行を振り替えません。非対話の出力は受付記録や監査ログから分離し、CoreService のメモリにだけ保管します。
+
 日本語IMEの確定文字は、後続キーや次の変換より先に一度だけ送ります。同じ文字を続けて確定する入力は省略しません。xterm.js 6.0.0には、確定前後の遅延処理が古いtextarea範囲を再送する問題があるため、配布資材にローカル修正を含めています。修正の再適用は `node installer/Patch-XtermIme.mjs` で行い、別版の資材はハッシュ不一致で停止します。
 
 更新時は `terminal-ime.browser.cjs` をChromeとFirefoxで実行し、上流への更新でローカル修正を外せるか判断します。ブラウザー試験は `CONTENTS_TEST_PLAYWRIGHT` でPlaywrightの場所、`CONTENTS_TEST_BROWSER` で `chrome` または `firefox` を指定します。
