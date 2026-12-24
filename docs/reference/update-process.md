@@ -193,7 +193,11 @@ Windowsでは、管理者が実際のCoreService導入先、クラスター側�
 New-NetFirewallRule -Name 'Contents-Update-TCP' -DisplayName 'Clutch-CS update TCP from ClientHost' -Direction Inbound -Action Allow -Enabled True -Profile Any -Protocol TCP -Program 'C:\Clutch-CS\service\Clutch-CS.CoreService.exe' -LocalAddress '192.168.1.20' -RemoteAddress '192.168.1.10'
 ```
 
-画面は未完了の操作を「実行中」と完了ピア数で表示し、終了後の結果不明と区別します。試行の詳細には、準備・入替・確認などの失敗段階と診断コードが残ります。例外本文や要求内容は診断コードへ含めません。後の再試行が成功しても以前の試行IDと診断は保持されるため、問題が起きた段階を元IDで確認できます。
+### 全体更新の進捗を確認する
+
+画面には「実行中」と更新が完了したピア数が表示されます。ClientHost は進捗ファイルの入れ替えと照会が重なったとき、更新をやり直さずに確定済みのファイルを読み直します。Updater に処理を引き継いだ後も、同じ操作 ID で進捗を確認できます。
+
+終了後に「結果不明」と表示された場合は、更新を再度開始する前に、該当する操作の詳細を確認してください。準備・入れ替え・確認など、どの段階で失敗したかを試行 ID と診断コードで確認できます。後の試行が成功しても、以前の試行 ID と診断は残ります。診断コードに例外本文や要求内容は含まれません。
 
 ### クラスター単位の更新
 
