@@ -21,14 +21,32 @@ internal sealed class RuntimeDemandValues(NodeRegistry registry, CompiledWorkflo
     internal async Task<ExecutionFrame[]> SupplyAsync(NodeDefinition consumer, ExecutionFrame[] parents, bool entry, CancellationToken cancellationToken = default)
     {
         Dictionary<string, ExecutionFrame> frames = parents.ToDictionary(frame => frame.NodeId, StringComparer.Ordinal);
-        if (!entry && PureValueInputs.CheckActivation(registry, consumer, workflow, frames) is not null)
+        if (!entry && PureValueInputs.CheckActivation(registry, consumer, workflow, frames, out bool canReadPending) is not null)
         {
-            return parents;
+            if (!canReadPending)
+            {
+                return parents;
+            }
+
+            // 合流待ちの間に、別の入力を作る HTTP やファイル操作まで先に実行してはいけません。
+            // まず現在の選択値だけを読み、未着の事象が残るなら通常の要求時評価には進みません。
+            foreach (ExecutionFrame parent in parents)
+            {
+                if (parent.AwaitingEvent && Inactive(parent) && NeedsValue(consumer, parent)
+                    && await ResolveAsync(parent.NodeId, branchRead: true, cancellationToken: cancellationToken).ConfigureAwait(false) is { } value)
+                {
+                    frames[parent.NodeId] = value;
+                }
+            }
+            if (PureValueInputs.CheckActivation(registry, consumer, workflow, frames) is not null)
+            {
+                return frames.Values.ToArray();
+            }
         }
         foreach (ExecutionFrame parent in parents)
         {
             bool toggle = consumer.Type is "control.toggleButton";
-            if (Inactive(parent) && NeedsValue(consumer, parent) && await ResolveAsync(parent.NodeId, branchRead: toggle, cancellationToken: cancellationToken).ConfigureAwait(false) is { } value)
+            if (Inactive(frames[parent.NodeId]) && NeedsValue(consumer, parent) && await ResolveAsync(parent.NodeId, branchRead: toggle, cancellationToken: cancellationToken).ConfigureAwait(false) is { } value)
             {
                 frames[parent.NodeId] = value;
             }
