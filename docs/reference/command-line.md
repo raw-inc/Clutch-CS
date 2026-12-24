@@ -38,7 +38,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `workflow impact` | `--id workflow-id` で反映前の差分を確認。GUID 形式の名前もワークフロー ID として扱います。 |
 | `workflow validate` | `--body definition.json` (WorkflowDefinitionそのもの) |
 | `workflow save` | `--body save.json` (definition, expectedRevision, activationPolicy) |
-| `workflow activate` | `--body activate.json`：`workflowId`・`revision`・`impactConfirmed` |
+| `workflow activate` | `--body activate.json`：`workflowId`・`revision`。確認付き反映では `impactConfirmed`・`impactToken` も指定 |
 | `workflow run` | `--body run.json`：`workflowId` は必須、`revision`・`entryNodeId`・`inputs` は任意 |
 | `workflow run-status`, `run-status` | `--id operation-guid` |
 | `workflow operation` | 保存結果の照会 `--id operation-guid` |
@@ -64,6 +64,9 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `fleet reconcile` | `--id` で指定した更新の結果を再確認。更新処理は再実行しない |
 | `update start` | `--body update-request.json` (マニフェスト,payloadRoot,peerIds,failurePolicy等。variantsもそのまま送信) |
 | `update status` | `--id` で更新の全体・ピア別結果を照会 |
+| `update schedules` | 予約一覧を取得。空の一覧でも取得できれば終了コードは `0` |
+| `update schedule-save` | `--body reservation.json` で予約を作成・変更 |
+| `update schedule-cancel` | `--body cancellation.json` で開始前の予約を取消 |
 | `update schedule-status` | `--id` に更新本体の ID（GUID）を指定し、個別の予約を照会 |
 | `update schedule-operation` | `--id` に予約の保存・取消などの変更操作の ID（GUID）を指定し、その操作の結果を照会 |
 | `log query` | `--body log-query.json` (空オブジェクトも可) |
@@ -80,7 +83,7 @@ contents-cli --url http://127.0.0.1:5081 --cluster clutch-cluster --peer peer-a 
 
 秘密値をコマンド引数へ指定する形式はありません。環境変数名だけを指定するか、別プロセスから標準入力をリダイレクトします。標準入力の内容は改行を含めそのまま使用し、対話入力による端末echoを避けるためリダイレクト必須です。秘密設定のAPI応答本文は成功/失敗にかかわらず表示しません。環境変数の設定方法やパイプ元に秘密のリテラルを書くとshell履歴に残るため、既存の秘密管理機構から渡してください。
 
-通常出力は `{operationId,requestId,httpStatus,exitCode,response}` のJSONです。終了コードは 0=確認済、2=入力不正、3=HTTP error、4=業務失敗/未実行/一部成功/検索不完全、5=不明/処理中、6=送信前または読取時のAPI接続不能、130=読取取消またはタイムアウト。副作用要求の通信切断/timeoutは実施有無を断定できないため5です。HTTP202や一部phaseだけ成功を0にはしません。
+通常出力は `{operationId,requestId,httpStatus,exitCode,response}` のJSONです。終了コードは 0=確認済、2=入力不正、3=HTTP error、4=業務失敗/未実行/一部成功/検索不完全、5=不明/処理中、6=送信前または読取時のAPI接続不能、130=読取取消またはタイムアウト。副作用要求の通信切断/timeoutは実施有無を断定できないため5です。HTTP 202 は受付のみを示すため `5` です。通常更新と Fleet Update では、元の要求 ID を確認でき、かつ `completed: true` と `outcome: succeeded` がそろった場合にだけ `0` を返します。保存から反映まで複数の段階がある操作は、一部の成功だけでは `0` になりません。
 
 保存が成功して有効化が未実行の場合も4で各phaseを表示します。`status`の0は照会できたことを示し、全ピア Readyを保証しません。
 
@@ -125,11 +128,17 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 
 ## 設定の反映・ログ保持・スクリプト解析
 
-反映前の実差分は `workflow impact --id <workflowId>` と `configuration impact` で取得します。確認付き反映では応答のtokenを `impactToken` として元の候補リビジョンと一緒に送ります。候補や比較元が変わった場合は再照会してください。
+ワークフローは `workflow impact --id <workflowId>`、共通設定は `configuration impact` で、候補版と現在の有効版の差分を確認できます。終了コード `0` は、指定した対象の差分を省略なく取得できたことを示します。保存や反映が済んだという意味ではありません。
 
-共通ログ保持は `log retention`／`log retention-set --body <JSON>`、自由記述の型解析は `script analyze --body <JSON>` です。更新予約は `update schedules|schedule-save|schedule-cancel|schedule-status|schedule-operation` を使用します。予約変更操作のIDと、更新本体のIDを分けて保持してください。
+- `response.truncated` が `true` の場合や、`response.differences` に `omitted: true` の項目がある場合は `4` です。反映前に元の定義で省略された内容を確認してください。
+- 対象が違う場合や、候補版・トークンなどの必須情報が欠けている場合は `5` です。初回反映時は有効版がないため、`effectiveRevision` が `null` でも差分を確認できます。
+- 確認付き反映では `response.savedRevision` と `response.token` をそれぞれ `revision` と `impactToken` に指定します。`unsavedCandidate: true` の場合は、候補版の保存を確認してから再照会してください。候補版や有効版が変わった場合も、改めて差分を確認してください。
 
-[更新予約](update-process.md)・[スクリプトの解析要求](nodes/scripting.md)に入力形式を示します。
+ログの保持設定は `log retention` で確認し、`log retention-set --body <JSON>` で変更します。照会の終了コード `0` は情報を取得できたことを示します。照会先のピアへの反映状況は `response.local` で確認してください。
+
+`script analyze --body <JSON>` は診断があれば `4`、診断がなく入出力の型を確認できれば `0` です。型情報が返らない場合は `5` ですが、`syntaxOnly: true` で構文だけを検査する場合は診断がなければ `0` です。
+
+[更新予約の照会と終了コード](update-process.md#日時を指定して更新する)・[スクリプトの解析要求](nodes/scripting.md)も参照してください。
 
 ## 共有状態の競合と離脱中のローカル変更
 
@@ -198,7 +207,8 @@ CLI は `launchId`・`processId`・`state:started` を出力し、終了後に�
 | --- | --- |
 | `configuration get` | 保存候補と現在有効な共通設定を取得 |
 | `configuration save` | `--body common-save.json`：operationId、settings、expectedRevision、activationPolicy |
-| `configuration activate` | `--body common-activate.json`：`operationId`・`revision`・`impactConfirmed` |
+| `configuration impact` | 共通設定の候補版と有効版の差分、確認用のトークンを取得 |
+| `configuration activate` | `--body common-activate.json`：`operationId`・`revision`。確認付き反映では `impactConfirmed`・`impactToken` も指定 |
 | `configuration status` | `--id operation-guid`：元の共通設定操作を読取照会 |
 | `resources get` / `resources history` | 現在のリソースと既存の保持履歴 |
 | `trace get` | 現在の通常／一時 Trace 方針・読込状態 |

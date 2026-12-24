@@ -5,6 +5,7 @@
     <Compile Include="../Shared/MediaTheoryAttribute.cs" Link="Shared/MediaTheoryAttribute.cs" />
     <Compile Include="../Shared/MediaInlineDataAttribute.cs" Link="Shared/MediaInlineDataAttribute.cs" />
     <Compile Include="../Shared/TestApplicationOutput.cs" Link="Shared/TestApplicationOutput.cs" />
+    <Compile Include="../Shared/ManagementCliProcess.cs" Link="Shared/ManagementCliProcess.cs" />
     <Compile Include="../Shared/ProcessResourceSample.cs" Link="Performance/ProcessResourceSample.cs" />
     <Compile Include="../Shared/TestProcessDirectory.cs" Link="Shared/TestProcessDirectory.cs" />
     <Compile Include="../Shared/TestProcessHandles.cs" Link="Shared/TestProcessHandles.cs" />

@@ -14,6 +14,8 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.CommandLine;
 /// <summary>管理 CLI の引数から HTTP 要求と出力まで、照会する ID の用途を確認します。</summary>
 public sealed class CommandIdentifierTests
 {
+    private const string LookupId = "44444444-4444-4444-8444-444444444444";
+
     /// <summary>GUID に見えるワークフロー名も操作 ID にはせず、予約と予約変更は別々に照会します。</summary>
     /// <returns>接続先の確認と指定された 1 件だけの読み取りです。</returns>
     [Theory]
@@ -25,6 +27,19 @@ public sealed class CommandIdentifierTests
     [InlineData("update schedule-status", "11111111111141118111111111111111", "/api/updates/schedules/11111111-1111-4111-8111-111111111111", true)]
     [InlineData("update schedule-operation", "22222222-2222-4222-8222-222222222222", "/api/updates/schedules/operations/22222222-2222-4222-8222-222222222222", true)]
     [InlineData("run-status", "33333333-3333-4333-8333-333333333333", "/api/runs/33333333-3333-4333-8333-333333333333", true)]
+    [InlineData("conflict status", LookupId, "/api/conflicts/operations/" + LookupId, true)]
+    [InlineData("configuration status", LookupId, "/api/configuration/operations/" + LookupId, true)]
+    [InlineData("trace status", LookupId, "/api/trace/operations/" + LookupId, true)]
+    [InlineData("workflow detached-status", LookupId, "/api/workflows/detached/operations/" + LookupId, true)]
+    [InlineData("workflow run-status", LookupId, "/api/runs/" + LookupId, true)]
+    [InlineData("workflow operation", LookupId, "/api/workflows/operations/" + LookupId, true)]
+    [InlineData("workflow cancel-status", LookupId, "/api/runs/cancellations/" + LookupId, true)]
+    [InlineData("operation status", LookupId, "/api/operations/" + LookupId, true)]
+    [InlineData("snapshot capture-status", LookupId, "/api/snapshots/captures/" + LookupId, true)]
+    [InlineData("snapshot restore-status", LookupId, "/api/snapshots/restores/" + LookupId, true)]
+    [InlineData("file operation", LookupId, "/api/files/operations/" + LookupId, true)]
+    [InlineData("safety status", LookupId, "/api/safety/operations/" + LookupId, true)]
+    [InlineData("update status", LookupId, "/api/updates/" + LookupId, true)]
     public async Task LookupUsesOnlyTheRequestedIdentifierAsync(string command, string id, string path, bool operation)
     {
         ArgumentNullException.ThrowIfNull(command);

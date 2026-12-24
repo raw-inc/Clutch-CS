@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -12,8 +11,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Archives;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 
@@ -138,40 +137,9 @@ public sealed class ClusterArchiveProcessTests
     /// <returns>CLIの終了コードと応答。</returns>
     private static async Task<(int Code, string Output)> CliAsync(ClientHostProcess client, string cluster, string[] arguments, CancellationToken cancellationToken = default)
     {
-        string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        string name = "ReArtWord.Contents.BackgroundService.CommandLine";
-        if (OperatingSystem.IsWindows())
-        {
-            name += ".exe";
-        }
-        string executable = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CommandLine/bin/" + configuration + "/net11.0/" + name, AppContext.BaseDirectory);
-        ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--url", client.Address.AbsoluteUri, "--cluster", cluster, "--peer", "a", "archive" }.Concat(arguments))
-        {
-            start.ArgumentList.Add(argument);
-        }
-        using Process process = Process.Start(start) ?? throw new IOException("CLI did not start.");
-        Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            await ProcessCompletion.WaitAsync(process, cancellationToken).ConfigureAwait(false);
-            await Task.WhenAll(output, error).ConfigureAwait(false);
-            string text = await output.ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                text = await error.ConfigureAwait(false);
-            }
-            return (process.ExitCode, text);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
-            await ProcessCompletion.WaitAsync(process, CancellationToken.None).ConfigureAwait(false);
-            await Task.WhenAll(output, error).ConfigureAwait(false);
-        }
+        (int code, string output, string error) = await ManagementCliProcess.RunAsync(client.Address.AbsoluteUri,
+            ["--cluster", cluster, "--peer", "a", "archive", .. arguments], cancellationToken).ConfigureAwait(false);
+        return (code, string.IsNullOrWhiteSpace(output) ? error
+                                                        : output);
     }
 }

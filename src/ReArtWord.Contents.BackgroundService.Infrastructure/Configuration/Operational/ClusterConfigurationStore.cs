@@ -66,7 +66,7 @@ public sealed class ClusterConfigurationStore : IClusterOperationalProvider, IDi
     }
 
     /// <summary>ワークフロー名と衝突しない共通設定スナップショット対象です。</summary>
-    public static string Id => "cluster-operational";
+    public static string Id => ClusterOperationalState.TargetId;
 
     /// <summary>スナップショット復元が対象を保護している間は通常保存を拒否します。</summary>
     public Func<bool>? IsRestoreLocked

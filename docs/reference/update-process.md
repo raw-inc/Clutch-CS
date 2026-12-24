@@ -25,7 +25,15 @@
 
 起点ピアは、開始済みの更新結果を予約に記録してから次の予約を判定します。前の更新を確認できた時点で次の予約が開始時刻から許容遅延の範囲内であれば、その場で開始できます。結果を待つ間も期限は延長されません。
 
-CLIは `update schedules`、`update schedule-save --body reservation.json`、`update schedule-cancel --body cancellation.json`、`update schedule-status --id <更新ID>`、`update schedule-operation --id <予約変更ID>` です。
+[管理 CLI](command-line.md) では `update schedule-save --body reservation.json` で予約を作成・変更し、`update schedule-cancel --body cancellation.json` で取り消します。予約変更の ID と更新本体の ID は別々に記録してください。
+
+| 確認したいこと | コマンド | 終了コード `0` の意味 |
+| --- | --- | --- |
+| 予約の一覧 | `update schedules` | 一覧を取得できました。予約がない場合や、失敗した更新を含む場合も `0` です。 |
+| 保存・変更・取消の結果 | `update schedule-operation --id <予約変更ID>` | 指定した変更が成功しました。応答に含まれる予約は変更当時のもので、現在の更新状況とは限りません。 |
+| 予約した更新の結果 | `update schedule-status --id <更新ID>` | 予約どおりの更新が完了し、成功を確認できました。 |
+
+個別予約の照会では、失敗・未実行・取消が確定すると `4`、待機中・開始処理中・実行中・確認不能の場合は `5` です。例えば `schedule.outcome` が `notExecuted` でも、開始待ち（`waiting`）なら `5`、開始前の取消（`cancelled`）や期限切れ（`expired`）なら `4` です。更新 ID が一致しても、対象ピアや配布物などが予約と異なる場合は `5` になります。
 
 結果が `Unconfirmed` の場合は、起点ピアで `update schedule-status --id <更新ID>` と `update status --id <更新ID>` を照合してください。予約変更の ID ではなく、更新本体の ID を指定します。
 
