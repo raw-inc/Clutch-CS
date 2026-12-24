@@ -59,9 +59,12 @@ public sealed class EventHookNode : ISourceNode
         int emitted = 0;
         IAsyncEnumerator<WorkflowEvent> subscription = events.SubscribeAsync(lifetime.Token).GetAsyncEnumerator(lifetime.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable subscriptionLifetime = subscription.ConfigureAwait(false);
+        Task<bool>? reading = null;
         try
         {
-            Task<bool> reading = subscription.MoveNextAsync().AsTask();
+            reading = subscription.MoveNextAsync().AsTask();
+            await events.ConfirmSubscriptionAsync(lifetime.Token).ConfigureAwait(false);
+            lifetime.Token.ThrowIfCancellationRequested();
             await context.ReportStatusAsync(new NodeSourceStatus(ESourceState.Listening), cancellationToken).ConfigureAwait(false);
             bool available = await reading.ConfigureAwait(false);
             while (available)
@@ -98,6 +101,12 @@ public sealed class EventHookNode : ISourceNode
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             return NodeResult.Failure("hook.cancelled", "事象の購読を取り消しました。", EOutcome.Cancelled);
+        }
+        finally
+        {
+            // 送信再開の確認中に停止した場合も、最初の読み取りを終えてから列挙子を解放します。
+            await lifetime.CancelAsync().ConfigureAwait(false);
+            await (reading ?? Task.CompletedTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         return NodeResult.Success();
     }

@@ -156,8 +156,7 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
 
     /// <summary>前回の参加者の復帰と、現在の担当決定権を照合します。</summary>
     /// <returns>固定した参加実体が自分をCoordinatorとして確認しているかです。</returns>
-    internal bool CanReconfirm(long revision, IReadOnlyList<PeerInfo> members, IReadOnlyList<PeerInfo> previous)
-        => membership.CanReconfirm(revision, members, previous);
+    internal bool CanReconfirm(long revision, IReadOnlyList<PeerInfo> members, IReadOnlyList<PeerInfo> previous) => membership.CanReconfirm(revision, members, previous);
 
     /// <summary>実行値共有の処理登録後にだけ対応を通知します。</summary>
     internal void EnableBufferedRuntime() => runtimeCapabilities.Enable(membership);
@@ -181,6 +180,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>現在の参加情報を取得します。</summary>
     /// <returns>参加一覧。</returns>
     public IReadOnlyList<PeerInfo> GetPeers() => membership.Snapshot();
+
+    /// <summary>新規・復帰した実体を以前の購読確認で扱わないための変更番号です。</summary>
+    internal long RemotePresenceRevision => membership.RemotePresenceRevision;
 
     /// <summary>共有設定から反映した平らなGroupを取得します。</summary>
     /// <returns>所属対応。</returns>
@@ -241,8 +243,7 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     public bool IsDetached => recovery.Detached && !retirement.Contains(LocalPeerId);
 
     /// <summary>参加前の競合検査と、稼働中に取り込んだ候補の依存範囲を判定する処理を登録します。</summary>
-    public void SetConflictReadinessCheck(Func<CancellationToken, ValueTask<bool>> check, Func<IReadOnlyList<DurableEntry>, bool>? isolate = null)
-        => (recovery.ConflictReadinessCheck, recovery.IsolateImportedConflicts) = (check, isolate);
+    public void SetConflictReadinessCheck(Func<CancellationToken, ValueTask<bool>> check, Func<IReadOnlyList<DurableEntry>, bool>? isolate = null) => (recovery.ConflictReadinessCheck, recovery.IsolateImportedConflicts) = (check, isolate);
 
     /// <summary>明示解消後も通常のローカル準備を確認して参加状態を再評価します。</summary>
     /// <returns>参加再確認です。</returns>

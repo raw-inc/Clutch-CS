@@ -54,6 +54,7 @@ internal sealed class ProcessLifecycleNode(IProcessService service, IWorkflowEve
         try
         {
             reading = subscription.MoveNextAsync().AsTask();
+            await events.ConfirmSubscriptionAsync(lifetime.Token).ConfigureAwait(false);
             ProcessOperationResult initial = await service.ObserveAsync(id, lifetime.Token).ConfigureAwait(false);
             if (initial.Outcome != EOutcome.Succeeded)
             {
