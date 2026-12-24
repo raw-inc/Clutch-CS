@@ -115,6 +115,25 @@ $target = @('--url', $url, '--cluster', 'studio', '--peer', 'render-01')
 
 `capabilities` では通常ユーザーと管理者の実行可否、実行アカウント、疑似端末（PTY）と直接起動の対応状況を確認できます。`shells` はシェル名と絶対パスの一覧です。同じ名前が複数ある場合はパスで指定してください。
 
+### ClientHost の実行ファイルを使う場合
+
+管理 CLI を配置していない PC では、ClientHost の実行ファイルからも同じ Terminal 操作ができます。**最初の引数に `terminal` を指定してください。** 常駐用の `--listen` と `--state` は使わず、起動中の ClientHost の URL を `--url` に指定します。
+
+次の 2 行は、同じピアでシェルを開く方法です。どちらか一方を実行してください。
+
+```powershell
+& $cli @target terminal open
+.\files\client\Clutch-CS.ClientHost.exe terminal open @target
+```
+
+Linux では、ClientHost を配置したディレクトリから次のように実行します。
+
+```sh
+./Clutch-CS.ClientHost terminal open --url http://127.0.0.1:5081/ --peer studio/render-01
+```
+
+手元では常駐中の ClientHost と同じ OS ユーザーを使い、Windows では昇格状態も合わせてください。同じ ClientHost に接続すれば、一方で開いた端末をもう一方から引き継いだり、元の操作 ID で結果を照会したりできます。
+
 ### アプリを直接開いて質問に答える
 
 次の例では、接続先にある設定ツールを一度だけ起動します。「保存しますか？」などの質問にはそのままキーボードで回答してください。ツールが終了すると、最後の出力と終了コードが表示され、手元のプロンプトに戻ります。シェルを先に開く必要はありません。
