@@ -206,14 +206,7 @@ internal static class CommandLineApplication
     {
         if (!command.Operation)
         {
-            string identityOption = "--id";
-            string workflowGet = "workflow get";
-            string detachedDetail = "workflow detached-detail";
-            if (!string.Equals(command.Name, workflowGet, StringComparison.Ordinal) && !string.Equals(command.Name, detachedDetail, StringComparison.Ordinal) && command.Options.TryGetValue(identityOption, out string? identity))
-            {
-                return Guid.Parse(identity);
-            }
-            return null;
+            return command.LookupId;
         }
         string keyOperationId3 = "--operation-id";
         Guid? supplied = command.Options.TryGetValue(keyOperationId3, out string? option) ? Guid.Parse(option)

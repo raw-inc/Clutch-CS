@@ -35,6 +35,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `workflow definition-chunk` | `--body` に `id`・`revision`・`effective`・`offset`・`length` を指定。最大65536 バイト断片 |
 | `execution list`, `execution query` | 最初のページ、または照会本文で次のページ。Report省略時Summary/DetailReasonを表示 |
 | `workflow get` | `--id workflow-id` |
+| `workflow impact` | `--id workflow-id` で反映前の差分を確認。GUID 形式の名前もワークフロー ID として扱います。 |
 | `workflow validate` | `--body definition.json` (WorkflowDefinitionそのもの) |
 | `workflow save` | `--body save.json` (definition, expectedRevision, activationPolicy) |
 | `workflow activate` | `--body activate.json`：`workflowId`・`revision`・`impactConfirmed` |
@@ -63,6 +64,8 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `fleet reconcile` | `--id` で指定した更新の結果を再確認。更新処理は再実行しない |
 | `update start` | `--body update-request.json` (マニフェスト,payloadRoot,peerIds,failurePolicy等。variantsもそのまま送信) |
 | `update status` | `--id` で更新の全体・ピア別結果を照会 |
+| `update schedule-status` | `--id` に更新本体の ID（GUID）を指定し、個別の予約を照会 |
+| `update schedule-operation` | `--id` に予約の保存・取消などの変更操作の ID（GUID）を指定し、その操作の結果を照会 |
 | `log query` | `--body log-query.json` (空オブジェクトも可) |
 | `operation status` | クラスター永続操作の照会 `--id operation-guid`。スナップショット全体結果の代替ではありません。 |
 
