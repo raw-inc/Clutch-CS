@@ -124,7 +124,7 @@ public sealed class UpdateScheduler(UpdateScheduleStore store, IUpdateScheduleLa
     /// <returns>元の要求に対応する更新状態、または照合できなかった理由です。</returns>
     private static ScheduledUpdate FromStatus(ScheduledUpdate schedule, ClusterUpdateStatus update)
     {
-        if (!string.Equals(ContractJson.Hash(update.Request), ContractJson.Hash(schedule.Plan.Update), StringComparison.Ordinal))
+        if (!schedule.Plan.Matches(update.Request))
         {
             return schedule with { State = EUpdateScheduleState.Unconfirmed, Outcome = EOutcome.Unknown, Reason = "schedule.originalRequestMismatch" };
         }
