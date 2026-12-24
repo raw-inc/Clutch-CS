@@ -192,19 +192,7 @@ internal sealed record CliCommand(Uri BaseAddress, string Name, string Path, Htt
         {
             throw new ArgumentException("unsupported option", nameof(args));
         }
-        string address = options["--url"];
-        Uri uri = new(address, UriKind.Absolute);
-        if (!uri.IsLoopback)
-        {
-            throw new ArgumentException("local ClientHost loopback URL required", nameof(args));
-        }
-        string http = "http";
-        string https = "https";
-        string root = "/";
-        if ((!string.Equals(uri.Scheme, http, StringComparison.Ordinal) && !string.Equals(uri.Scheme, https, StringComparison.Ordinal)) || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0 || !string.Equals(uri.AbsolutePath, root, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("invalid management URL", nameof(args));
-        }
+        Uri uri = ManagementTransport.Observers.ManagementAddress.Parse(options["--url"]);
         return new(uri, name, path, method, options, operation, secret, mutation, lookupId);
     }
 
