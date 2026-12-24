@@ -54,6 +54,10 @@ public sealed class DashboardObservationAgeTests
             Assert.Equal(first.Samples[0].Id, Assert.Single(after.Samples).Id);
             Assert.Equal(TimeSpan.Zero, clock.GetUtcNow() - after.Samples[0].ObservedAt);
             Assert.Null(after.Logs);
+            clock.Advance(TimeSpan.FromSeconds(4));
+            Assert.Equal(TimeSpan.FromSeconds(4).Ticks, cache.Read("cluster", peer.PeerId, healthOnly: true)!.ConfirmationAgeTicks);
+            clock.Advance(TimeSpan.FromSeconds(12));
+            Assert.Null(cache.Read("cluster", peer.PeerId)!.Health);
         }
         finally
         {

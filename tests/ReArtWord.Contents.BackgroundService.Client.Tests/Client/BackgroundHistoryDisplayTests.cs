@@ -69,12 +69,13 @@ public sealed class BackgroundHistoryDisplayTests
     [Fact]
     public async Task AggregateProgressUsesRecordCountsAndMatchingFreshInstances()
     {
-        DateTimeOffset now = DateTimeOffset.UtcNow;
+        EditorTestClock clock = new();
+        DateTimeOffset now = clock.GetUtcNow();
         PeerInfo first = new("a", Guid.NewGuid(), "host-a", "127.0.0.1", 1234, EPeerStatus.Ready, 1, now, now);
         PeerInfo second = new("b", Guid.NewGuid(), "host-b", "127.0.0.1", 1234, EPeerStatus.Ready, 1, now, now);
         DiscoveredCluster cluster = new("shared", [first, second], [first.PeerId], now);
         DashboardPeerSnapshot Snapshot(PeerInfo peer, HistorySynchronizationStatus history) => new(cluster.ClusterId, peer, now, null,
-            JsonSerializer.SerializeToElement(new PeerHealth(cluster.ClusterId, peer.PeerId, peer.InstanceId, EPeerStatus.Ready, null, history), ContractJson.Options), []);
+            JsonSerializer.SerializeToElement(new PeerHealth(cluster.ClusterId, peer.PeerId, peer.InstanceId, EPeerStatus.Ready, null, history), ContractJson.Options), []) { ConfirmationAgeTicks = 0 };
         DashboardPeerSnapshot[] snapshots = [Snapshot(first, new(9, Total: 10)), Snapshot(second, new(0, Total: 40))];
         using ClientHttpHandler handler = new((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -87,11 +88,14 @@ public sealed class BackgroundHistoryDisplayTests
         }));
 
         using HttpClient client = new(handler) { BaseAddress = new Uri("http://localhost/") };
-        AllClustersTelemetry telemetry = new(new ManagementApi(client));
+        AllClustersTelemetry telemetry = new(new ManagementApi(client, new(clock)));
         await telemetry.RefreshAsync();
         Assert.Equal("Ready", telemetry.Health(cluster, now).State);
         Assert.Equal(82, telemetry.Health(cluster, now).History!.ProgressPercent);
-        Assert.Null(telemetry.Health(cluster, now.AddSeconds(16)).History);
         Assert.Equal("Unconfirmed", telemetry.Health(cluster with { Peers = [first with { InstanceId = Guid.NewGuid() }, second] }, now).State);
+
+        // 表示用の日時だけでなく、確認からの経過時間も進めます。
+        clock.Advance(TimeSpan.FromSeconds(16));
+        Assert.Null(telemetry.Health(cluster, clock.GetUtcNow()).History);
     }
 }
