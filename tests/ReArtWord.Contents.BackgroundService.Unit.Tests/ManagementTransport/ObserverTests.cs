@@ -31,7 +31,7 @@ public sealed class ObserverTests : IDisposable
     public async Task CommandsPreserveTheirIdentityAcrossClockOffsets(int offsetSeconds)
     {
         Cluster.RequestTestClock clock = new();
-        clock.AdvanceAndResume(TimeSpan.FromSeconds(offsetSeconds));
+        clock.AdjustUtc(TimeSpan.FromSeconds(offsetSeconds));
         int port = Port(), effects = 0;
         Task<ManagementReply> ExecuteAsync(ManagementCommand request, CancellationToken token)
         {
