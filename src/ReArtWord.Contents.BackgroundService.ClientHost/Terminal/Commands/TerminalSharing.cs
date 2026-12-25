@@ -25,11 +25,20 @@ internal sealed class TerminalSharing(TerminalPeers peers)
                 TerminalSessionState[] sessions = await SessionsAsync(target, token).ConfigureAwait(false);
                 rows[index] = new
                 {
-                    target, confirmed = true,
+                    target,
+                    confirmed = true,
                     sessions = sessions.Select(item => new
                     {
-                        item.Session.SessionId, application = item.Session.Shell, item.Session.StartedAt, item.Session.Exited, item.Session.Elevated,
-                        item.Session.System, item.Principal, connected = item.ConnectionId.HasValue, item.ProcessExitCode, item.FinishedAt,
+                        item.Session.SessionId,
+                        application = item.Session.Shell,
+                        item.Session.StartedAt,
+                        item.Session.Exited,
+                        item.Session.Elevated,
+                        item.Session.System,
+                        item.Principal,
+                        connected = item.ConnectionId.HasValue,
+                        item.ProcessExitCode,
+                        item.FinishedAt,
                     }),
                 };
             }
@@ -51,11 +60,17 @@ internal sealed class TerminalSharing(TerminalPeers peers)
         TerminalShell[] catalog = await peers.SendAsync<TerminalShell[]>(target, "terminal.shells", new { }, true, cancellationToken).ConfigureAwait(false);
         if (shell is not null)
         {
-            TerminalShell[] candidates = catalog.Where(item => string.Equals(item.Name, shell, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(item.Path, shell, StringComparison.Ordinal)).ToArray();
+            bool elevated = target.Principal!.Privilege is not "user";
+            if (elevated && TerminalShell.IsUserAlias(shell))
+            {
+                throw new ArgumentException("PowerShell app execution aliases require a user session. Choose an installed shell for administrator or SYSTEM sessions.");
+            }
+            TerminalShell[] candidates = catalog.Where(item => (!elevated || !TerminalShell.IsUserAlias(item.Path))
+                && (string.Equals(item.Name, shell, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.Path, shell, StringComparison.Ordinal))).ToArray();
             if (candidates.Length != 1)
             {
-                throw new ArgumentException("Select one absolute path from terminal shells.");
+                throw new ArgumentException("Refresh terminal shells and select one absolute path. For Store PowerShell, check the user's app execution alias.");
             }
             shell = candidates[0].Path;
         }
@@ -88,8 +103,16 @@ internal sealed class TerminalSharing(TerminalPeers peers)
         }
         var display = new
         {
-            command.Action, target.ClusterId, target.PeerId, target.HostId, target.InstanceId, view.SessionId,
-            application = view.Shell, view.StartedAt, current.Principal, connected = current.ConnectionId.HasValue,
+            command.Action,
+            target.ClusterId,
+            target.PeerId,
+            target.HostId,
+            target.InstanceId,
+            view.SessionId,
+            application = view.Shell,
+            view.StartedAt,
+            current.Principal,
+            connected = current.ConnectionId.HasValue,
         };
 
         string fingerprint = ContractJson.Hash(new { display, view.Owner, current.ConnectionId, actor });

@@ -61,10 +61,18 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
                                                                          : 0;
                 return TerminalReply.Create(code, new
                 {
-                    detected, targets = selected.Select(target => new
+                    detected,
+                    targets = selected.Select(target => new
                     {
-                        target.ClusterId, target.PeerId, target.InstanceId, target.HostId, target.ObservedAt, target.Status,
-                        target.Route, target.Reason, arguments = new[] { "--cluster", target.ClusterId, "--peer", target.PeerId },
+                        target.ClusterId,
+                        target.PeerId,
+                        target.InstanceId,
+                        target.HostId,
+                        target.ObservedAt,
+                        target.Status,
+                        target.Route,
+                        target.Reason,
+                        arguments = new[] { "--cluster", target.ClusterId, "--peer", target.PeerId },
                     }),
                 });
             case "list":
@@ -87,6 +95,16 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
         {
             case "shells":
                 TerminalShell[] shells = await peers.SendAsync<TerminalShell[]>(target, "terminal.shells", new { }, true, cancellationToken).ConfigureAwait(false);
+                string? userPath = shells.FirstOrDefault(item => TerminalShell.IsUserAlias(item.Path))?.Path;
+                if (userPath is not null || shells.Any(item => TerminalShell.IsStorePackage(item.Path)))
+                {
+                    string hint = "Check the user's PowerShell app execution alias on the target PC, or install standard PowerShell 7.";
+                    if (userPath is not null)
+                    {
+                        hint = "Use the app execution alias with --shell for user sessions only, not the versioned package path.";
+                    }
+                    return TerminalReply.Create(0, new { target, shells, storePowerShell = new { userPath, hint } });
+                }
                 return TerminalReply.Create(0, new { target, shells });
             case "capabilities":
                 return await CapabilitiesAsync(target, cancellationToken).ConfigureAwait(false);
@@ -96,7 +114,9 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
                 Record(command with { SessionId = opened.SessionId }, actor, 0);
                 await sharing.RelayAsync(pipe, target, opened.SessionId, opened.Owner, null, opened.Shell, actor, cancellationToken).ConfigureAwait(false);
                 return null;
-            case "attach": case "detach": case "close":
+            case "attach":
+            case "detach":
+            case "close":
                 (TerminalReply? result, TerminalView? view) = await sharing.ControlAsync(target, command, actor, cancellationToken).ConfigureAwait(false);
                 if (view is not null)
                 {
@@ -183,8 +203,12 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
             // 応答全体には引数や出力が含まれるため、照合に使う項目だけを抜き出します。
             targets = items.EnumerateArray().Select(item => new
             {
-                peer = Text(item, "peerId"), host = Text(item, "hostId"), instance = Text(item, "instanceId"),
-                requestId = Text(item, "requestId"), privilege = Text(Field(item, "principal"), "privilege"), outcome = Text(item, "outcome"),
+                peer = Text(item, "peerId"),
+                host = Text(item, "hostId"),
+                instance = Text(item, "instanceId"),
+                requestId = Text(item, "requestId"),
+                privilege = Text(Field(item, "principal"), "privilege"),
+                outcome = Text(item, "outcome"),
             });
         }
         string? privilege = Text(Field(data, "principal"), "privilege");
@@ -195,9 +219,17 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
         }
         var entry = new
         {
-            at = DateTimeOffset.UtcNow, actor, command.Cluster, command.Peers, command.Action, privilege, targets, command.SessionId,
+            at = DateTimeOffset.UtcNow,
+            actor,
+            command.Cluster,
+            command.Peers,
+            command.Action,
+            privilege,
+            targets,
+            command.SessionId,
             planId = Text(data, "planId") ?? command.PlanId?.ToString("D"),
-            operationId = Text(data, "operationId") ?? command.OperationId?.ToString("D"), code,
+            operationId = Text(data, "operationId") ?? command.OperationId?.ToString("D"),
+            code,
         };
 
         using (audit.EnterScope())

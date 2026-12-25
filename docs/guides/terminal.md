@@ -17,18 +17,22 @@ Linux の 32 ビット Arm 版（`linux-arm`）には、シェルの起動に必
 
 ## シェルの選択
 
-利用できるシェルは CoreService の起動時に検索します。シェルの追加・削除や PATH の変更を反映するには、CoreService を再起動してください。選択の変更は次に作成するセッションへ適用されます。
+CoreService は起動時に PATH と標準のインストール先からシェルを検索します。通常のシェルの追加・削除や PATH の変更を反映するには、CoreService を再起動してください。Store 版 PowerShell のアプリ実行エイリアスは再起動せずに更新できます。
 
 | OS | 検索する場所 | 既定の優先順 |
 | --- | --- | --- |
 | Windows | PATH と標準のインストール先にある PowerShell、Windows PowerShell、cmd、bash、sh、Nushell、Git Bash | pwsh → Windows PowerShell → cmd |
 | Unix 系 | `SHELL`、`/bin/sh`、`/etc/shells`、PATH 上の既知のシェル | 有効な `SHELL` → `/bin/sh` |
 
-PowerShell 7 は Program Files 配下の `PowerShell` と `WindowsApps/Microsoft.PowerShell_7.*` も検索します。PATH にない Store 版はほかの候補の後へ追加します。Store 版は利用者のパッケージ権限によって DLL を読み込めない場合があるため、通常ユーザーで使う場合は通常の PowerShell 7 配置を推奨します。
+一覧は最大 64 件です。候補を調べるためにシェルを起動することはありません。選択したシェルが削除された場合や、権限・依存関係に問題がある場合は、別のシェルに切り替えずに起動を中止します。選択の変更は既存のセッションには影響しません。
 
-候補の一覧は CoreService の実行アカウントから確認できる範囲で作り、最大 64 件を表示します。実行ファイルの存在と、Unix では実行ビットを確認します。シェルを起動して試すことや、全ディスクの検索は行いません。
+### Microsoft Store 版の PowerShell 7 を使う
 
-選択したシェルが削除された場合や、権限・依存関係に問題がある場合は、作成失敗として理由を表示します。別のシェルへの自動切替は行いません。一覧を取得できないときは新規作成を無効にしますが、既存セッションへの接続は引き続き確認できます。
+接続先のユーザーで **PowerShell 7（Store・通常ユーザー専用）** を選び、**ユーザー実行** を押してください。管理者や SYSTEM で起動する場合は、PC 全体にインストールされたシェルを選んでください。
+
+- **PowerShell 7（パッケージ本体）** はバージョン別の実行ファイルです。直接起動すると `hostfxr.dll` の読み込みがアクセス拒否になる場合があります。通常ユーザーでは、パッケージ本体ではなくアプリ実行エイリアスを使用してください。
+- 候補が表示されない場合は、接続先の Windows 設定で「アプリ実行エイリアス」を開き、利用するユーザーの PowerShell の `pwsh.exe` が有効か確認してください。Terminal に戻り、**Peer 一覧を更新** を押してください。
+- ログオンユーザーの切り替えやストアの更新で選択中のパスがなくなったときは、一覧を更新してシェルを選び直してください。既存の端末には共有セッション一覧から接続できます。
 
 ## セッションの共有
 
@@ -114,6 +118,16 @@ $target = @('--url', $url, '--cluster', 'studio', '--peer', 'render-01')
 ```
 
 `capabilities` では通常ユーザーと管理者の実行可否、実行アカウント、疑似端末（PTY）と直接起動の対応状況を確認できます。`shells` はシェル名と絶対パスの一覧です。同じ名前が複数ある場合はパスで指定してください。
+
+Store 版を通常ユーザーで起動する場合は、接続先の `storePowerShell.userPath` を指定してください。手元の PC のパスは使いません。
+
+```powershell
+$catalog = & $cli @target terminal shells --json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or !$catalog.storePowerShell.userPath) {
+    throw '接続先の PowerShell のアプリ実行エイリアスを確認してください。'
+}
+& $cli @target terminal open --shell $catalog.storePowerShell.userPath
+```
 
 ### ClientHost の実行ファイルを使う場合
 

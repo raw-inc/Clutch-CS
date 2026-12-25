@@ -601,7 +601,12 @@ export async function terminalView(root, ctx)
                 }
                 if (!disposed && peerKey(peer) === key)
                 {
+                    const changed = capabilities && (capabilities.userAvailable !== value.userAvailable || capabilities.settings?.strictUserToken !== value.settings?.strictUserToken);
                     capabilities = value;
+                    if (changed && !shellLoading)
+                    {
+                        await loadShellsAsync(true);
+                    }
                 }
             }
             catch
@@ -630,23 +635,43 @@ export async function terminalView(root, ctx)
         });
     }
 
+    /** ユーザー別の起動口を表示用に識別します。登録と権限は Core が起動時に再確認します。
+     * @returns 通常ユーザー専用のパスなら true を返します。
+     */
+    const userPowerShell = path => /\\Microsoft\\WindowsApps\\(?:.*\\)?pwsh\.exe$/i.test(path);
+
+    /** Store 版のパッケージ本体を起動口と区別します。
+     * @returns バージョン別の実行ファイルなら true を返します。
+     */
+    const storePackage = path => /\\WindowsApps\\Microsoft\.PowerShell_7\.[^\\]+\\pwsh\.exe$/i.test(path);
+
     /** 利用可能なシェルを選択欄へ反映します。 */
     function showShells(message, selected = '')
     {
         shellSelect.replaceChildren();
-        if (!shells.length)
+        if (!shells.length || !selected)
         {
             const option = document.createElement('option');
             option.value = '';
-            option.textContent = message;
+            option.disabled = true;
+            option.textContent = shells.length ? ctx.t('Select a shell again', 'シェルを選び直してください') : message;
             shellSelect.append(option);
         }
         for (const [index, shell] of shells.entries())
         {
             const option = document.createElement('option');
             option.value = shell.path;
-            const name = shell.name + (index === 0 ? ctx.t(' (default)', '（既定）') : '');
-            option.textContent = shells.some(item => item !== shell && item.name === shell.name) ? name + ' · ' + shell.path : name;
+            let name = shell.name;
+            if (userPowerShell(shell.path))
+            {
+                name = ctx.t('PowerShell 7 (Store · user only)', 'PowerShell 7（Store・通常ユーザー専用）');
+            }
+            else if (storePackage(shell.path))
+            {
+                name = ctx.t('PowerShell 7 (package)', 'PowerShell 7（パッケージ本体）');
+            }
+            name += index === 0 ? ctx.t(' (default)', '（既定）') : '';
+            option.textContent = !userPowerShell(shell.path) && shells.some(item => item !== shell && item.name === shell.name && !userPowerShell(item.path)) ? name + ' · ' + shell.path : name;
             shellSelect.append(option);
         }
         shellSelect.value = selected;
@@ -658,6 +683,12 @@ export async function terminalView(root, ctx)
     {
         const path = shellSelect.value;
         shellPath.textContent = path;
+        if (storePackage(path))
+        {
+            shellPath.textContent += shells.some(item => userPowerShell(item.path)) ?
+                ctx.t(' · For a user session, select Store · user only to avoid package access errors.', ' · 通常ユーザーで起動する場合は、アクセス拒否を避けるため「Store・通常ユーザー専用」を選んでください。') :
+                ctx.t(' · Check the pwsh.exe app execution alias on the target PC and refresh the peer list.', ' · 接続先の Windows 設定で pwsh.exe の「アプリ実行エイリアス」を確認し、Peer 一覧を更新してください。');
+        }
         shellPath.hidden = !path;
         shellSelect.title = path || message;
     }
@@ -671,13 +702,35 @@ export async function terminalView(root, ctx)
         }
     }
 
+    /** ユーザー別の起動口は、同じ Core でもログオン状態が変わるため再選択時に照会します。
+     * @returns 今回の候補と、前回の選択が有効ならそのパスを返します。
+     */
+    async function readShellCatalogAsync(selected, key, run, force)
+    {
+        let catalog = shellCatalogs.get(key);
+        if (force || !catalog || catalog.items.some(item => userPowerShell(item.path)))
+        {
+            const items = await ctx.api('/api/terminal/shells', selected);
+            validateShellCatalog(items);
+
+            // 選択していたユーザーの登録が消えても、別のシェルで操作を続けないようにします。
+            const previous = catalog?.selected ?? items[0]?.path;
+            catalog = { items, selected: items.some(item => item.path === previous) ? previous : '' };
+            if (!disposed && run === shellGeneration && peers.some(item => peerKey(item) === key))
+            {
+                shellCatalogs.set(key, catalog);
+            }
+        }
+        return catalog;
+    }
+
     /** 接続先のシェル候補を取得します。
      * @returns 処理の完了と結果を伝えるPromiseです。
      */
-    async function loadShellsAsync()
+    async function loadShellsAsync(force = false)
     {
         const selected = peer, key = peerKey(selected);
-        if (key === shellTarget)
+        if (!force && key === shellTarget)
         {
             return;
         }
@@ -693,23 +746,13 @@ export async function terminalView(root, ctx)
         }
         try
         {
-            let catalog = shellCatalogs.get(key);
-            if (!catalog)
-            {
-                const items = await ctx.api('/api/terminal/shells', selected);
-                validateShellCatalog(items);
-                catalog = { items, selected: items[0]?.path || '' };
-                if (!disposed && run === shellGeneration && peers.some(item => peerKey(item) === key))
-                {
-                    shellCatalogs.set(key, catalog);
-                }
-            }
+            const catalog = await readShellCatalogAsync(selected, key, run, force);
             if (disposed || run !== shellGeneration || peerKey(peer) !== key)
             {
                 return;
             }
             shells = catalog.items;
-            showShells(ctx.t('No shell found at Core startup', 'Core起動時にShellが見つかりませんでした'), catalog.selected);
+            showShells(ctx.t('No shell available', '利用できるシェルがありません'), catalog.selected);
         }
         catch(error)
         {
@@ -737,6 +780,7 @@ export async function terminalView(root, ctx)
             catalog.selected = shellSelect.value;
         }
         updateShellPath();
+        updateLaunchControls();
     };
 
     /** 選択された内容をクリップボードへコピーします。
@@ -792,7 +836,7 @@ export async function terminalView(root, ctx)
     const create = elevated => ctx.button(elevated ? ctx.t('Administrator', '管理者実行') : ctx.t('User session', 'ユーザー実行'), async () =>
     {
         const selected = peer, run = generation, shell = shellSelect.value;
-        if (disposed || ctx.signal.aborted || !selected || shellLoading || !shells.some(item => item.path === shell) || (elevated ? capabilities?.administratorAvailable !== true : capabilities?.userAvailable !== true))
+        if (disposed || ctx.signal.aborted || !selected || shellLoading || !shells.some(item => item.path === shell) || (elevated && userPowerShell(shell)) || (elevated ? capabilities?.administratorAvailable !== true : capabilities?.userAvailable !== true))
         {
             return;
         }
@@ -819,7 +863,13 @@ export async function terminalView(root, ctx)
     {
         setControlLabel(button, ctx.icon(icon));
     }
-    const refreshSessions = ctx.button(ctx.t('Refresh sessions', 'セッション更新'), list);
+
+    /** 手動更新ではシェルを追加した場合も候補を再確認します。
+     * @returns セッションとシェルの両方を更新するまで待ちます。
+     */
+    const refresh = () => Promise.all([list(), loadShellsAsync(true)]);
+
+    const refreshSessions = ctx.button(ctx.t('Refresh sessions', 'セッション更新'), refresh);
     const tokenPolicy = experimental ? ctx.button('', async() =>
     {
         const selected = peer, current = capabilities?.settings;
@@ -846,21 +896,34 @@ export async function terminalView(root, ctx)
         }
     }) : null;
 
-    /** 接続先の権限とシェル一覧を起動操作へ反映します。 */
-    function updateLaunchControls()
+    /** 管理者実行の条件を選択したシェルに合わせて案内します。
+     * @returns 起動権限の説明です。
+     */
+    function administratorHint(userOnly)
     {
+        if (userOnly)
+        {
+            return ctx.t('Select a machine-wide shell to run as administrator or SYSTEM.', '管理者または SYSTEM で実行するには、PC 全体にインストールされたシェルを選んでください。');
+        }
         const expectedCoreadministratorrequired = 'CoreAdministratorRequired';
-
-        const unavailable = !peer || shellLoading || !shells.length || !peers.some(item => samePeer(item, peer));
-        user.disabled = unavailable || capabilities?.userAvailable !== true;
-        admin.disabled = unavailable || capabilities?.administratorAvailable !== true;
-        setControlLabel(admin, ctx.icon('shield'), capabilities?.administratorUsesSystem ? ctx.t('SYSTEM session', 'SYSTEM 実行') : ctx.t('Administrator', '管理者実行'));
-        user.title = capabilities?.userAvailable ? '' : ctx.t('No non-elevated user token is available.', '通常ユーザーのトークンを取得できません。');
-        admin.title = capabilities?.administratorUsesSystem ? ctx.t('No user is logged on. Start as SYSTEM.', '未ログオンのためSYSTEMとして起動します。') :
+        return capabilities?.administratorUsesSystem ? ctx.t('No user is logged on. Start as SYSTEM.', '未ログオンのためSYSTEMとして起動します。') :
             capabilities?.administratorAvailable ? ctx.t('Start as this user with administrator privileges', 'ユーザー本人の管理者権限で起動') :
                 capabilities?.administratorReason === expectedCoreadministratorrequired ? ctx.t('Core must run as administrator or SYSTEM. Terminal does not request UAC elevation.', 'Coreを管理者またはSYSTEMで起動してください。TerminalからUAC昇格は行いません。') :
                     ctx.t('An elevated token could not be confirmed on this Core.', 'このCoreで昇格トークンを確認できません。');
-        adminHint.hidden = !capabilities || !admin.disabled || unavailable;
+    }
+
+    /** 接続先の権限とシェル一覧を起動操作へ反映します。 */
+    function updateLaunchControls()
+    {
+        const unavailable = !peer || shellLoading || !shells.length || !peers.some(item => samePeer(item, peer));
+        const noShell = unavailable || !shellSelect.value;
+        const userOnly = userPowerShell(shellSelect.value);
+        user.disabled = noShell || capabilities?.userAvailable !== true;
+        admin.disabled = noShell || userOnly || capabilities?.administratorAvailable !== true;
+        setControlLabel(admin, ctx.icon('shield'), capabilities?.administratorUsesSystem ? ctx.t('SYSTEM session', 'SYSTEM 実行') : ctx.t('Administrator', '管理者実行'));
+        user.title = capabilities?.userAvailable ? '' : ctx.t('No non-elevated user token is available.', '通常ユーザーのトークンを取得できません。');
+        admin.title = administratorHint(userOnly);
+        adminHint.hidden = !capabilities || !admin.disabled || noShell;
         adminHint.textContent = ctx.t('Administrator: ', '管理者実行：') + admin.title;
         shellSelect.disabled = unavailable;
     }
@@ -910,7 +973,7 @@ export async function terminalView(root, ctx)
     const peerTitle = document.createElement('h2'), sessionTitle = document.createElement('h2');
     peerTitle.textContent = ctx.t('Clusters & peers', 'Cluster / Peer');
     sessionTitle.textContent = ctx.t('Shared sessions', '共有セッション');
-    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'Peer 一覧を更新'), list);
+    const refreshPeers = ctx.button(ctx.t('Refresh peers', 'Peer 一覧を更新'), refresh);
     for (const button of [refreshPeers, refreshSessions])
     {
         const label = button.textContent;

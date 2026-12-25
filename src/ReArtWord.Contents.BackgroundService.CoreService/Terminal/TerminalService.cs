@@ -31,7 +31,7 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
         registry.Read("terminal.sessions", async (_, token) => await StatesAsync(token).ConfigureAwait(false));
         registry.Transient("terminal.control", (value, token) => ControlAsync(ManagementRegistry.Body<TerminalControl>(value), token));
         registry.Read("terminal.list", async (_, token) => await ListAsync(token).ConfigureAwait(false));
-        registry.Read("terminal.shells", (_, _) => Task.FromResult<object?>(shellCatalog.Shells));
+        registry.Read("terminal.shells", async (_, token) => await ShellsAsync(token).ConfigureAwait(false));
         registry.Read("terminal.capabilities", async (_, token) =>
         {
             TerminalSettings current = await settings.ReadAsync(token).ConfigureAwait(false);
@@ -74,6 +74,18 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
         {
             changes.Release();
         }
+    }
+
+    /// <summary>ログオンユーザーやストアの更新に追従するため、個人用の起動口だけを照会のたびに確認します。</summary>
+    /// <returns>現在選択できるシェルです。</returns>
+    private async Task<IReadOnlyList<TerminalShell>> ShellsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return shellCatalog.Shells;
+        }
+        TerminalSettings current = await settings.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return shellCatalog.ForUser(WindowsPowerShellAlias.Find(current.StrictUserToken));
     }
 
     /// <summary>保存済みのトークン方針を適用して権限を調べます。</summary>
@@ -141,10 +153,14 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
             {
                 throw new ManagementInputException("Core is stopping.");
             }
-            string shell = launch?.Application.Executable ?? shellCatalog.Resolve(request.Shell);
             if (sessions.TryGetValue(request.SessionId, out TerminalSession? existing))
             {
-                if (launch is not null || existing.Direct || !string.Equals(existing.View.Shell, shell, StringComparison.Ordinal) || existing.View.Elevated != request.Elevated)
+                // 再照会では新しいユーザーの登録で既存セッションを解釈し直しません。
+                string previous = existing.View.Shell;
+                string? originalAlias = TerminalShell.IsUserAlias(previous) ? previous
+                                                                            : null;
+                if (launch is not null || existing.Direct || existing.View.Elevated != request.Elevated
+                    || !string.Equals(previous, shellCatalog.Resolve(request.Shell, originalAlias), StringComparison.Ordinal))
                 {
                     throw new ArgumentException("The session ID already belongs to a different shell or privilege.", nameof(request));
                 }
@@ -156,28 +172,6 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
                 throw new InvalidOperationException("Close an existing terminal first (maximum 16).");
             }
 
-            string directory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (!Directory.Exists(directory))
-            {
-                directory = AppContext.BaseDirectory;
-            }
-
-            // Windows の Porta.Pty 2.2.2 は非同期 I/O の場合だけ、プロセス終了時に
-            // 疑似コンソールを閉じます。同期 I/O では最終出力の後も EOF を受け取れず、
-            // アプリが終了しても共有端末が実行中のまま残ることを実機で確認しました。
-            // https://github.com/tomlm/Porta.Pty/tree/016b6ea14d18aa1f44537aaf78e7c145dae88c76
-            PtyOptions options = new()
-            {
-                App = shell,
-                UseAsyncIo = OperatingSystem.IsWindows(),
-                Cwd = directory,
-                Cols = 100,
-                Rows = 30,
-                Name = "xterm-256color",
-                CommandLine = [],
-            }
-;
-
             TerminalSettings current = await settings.ReadAsync(cancellationToken).ConfigureAwait(false);
             TerminalAccess access = TerminalIdentity.Inspect(current.StrictUserToken);
             TerminalPrincipal? principal = request.Elevated ? access.Administrator
@@ -186,11 +180,14 @@ internal sealed class TerminalService(ReArtWord.Contents.BackgroundService.Infra
             {
                 throw new UnauthorizedAccessException();
             }
+
+            // exec / preview は利用者が明示したプログラムをそのまま実行し、シェル選択とは分けます。
+            string shell = launch?.Application.Executable ?? shellCatalog.SelectShell(request, principal);
             IPtyConnection process;
             bool system;
             if (launch is null)
             {
-                (process, system) = await TerminalStartup.SpawnAsync(options, request.Elevated, current.StrictUserToken, principal.Identity, cancellationToken).ConfigureAwait(false);
+                (process, system) = await TerminalStartup.SpawnAsync(TerminalStartup.ShellOptions(shell), request.Elevated, current.StrictUserToken, principal.Identity, cancellationToken).ConfigureAwait(false);
             }
             else
             {
