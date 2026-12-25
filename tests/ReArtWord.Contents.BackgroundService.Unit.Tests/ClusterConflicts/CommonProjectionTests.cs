@@ -13,6 +13,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Operational;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Nodes.Control;
 using ReArtWord.Contents.BackgroundService.Nodes.FileSystem;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
@@ -52,8 +53,11 @@ public sealed class CommonProjectionTests
         Assert.Equal(EOutcome.Succeeded, (await first.InitializeAsync(initial, true).ConfigureAwait(true)).Outcome);
 
         // 共通の起点を確定してから参加させ、初期化と参加時同期を競合させません。
+        DurableEntry? seed = await fixture.Repositories["a"].ReadAsync(ClusterConfigurationStore.SavedScope, ClusterConfigurationStore.Id).ConfigureAwait(true);
+        Assert.NotNull(seed);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2)).ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForTransferAsync(fixture.Peers["a"], fixture.Peers["b"], fixture.Repositories["b"],
+            (seed.Scope, seed.Key, seed.Version)).ConfigureAwait(true);
         await fixture.StopAsync("b").ConfigureAwait(true);
         using UdpClient probe = new(new IPEndPoint(IPAddress.Loopback, 0));
         int partition = ((IPEndPoint)probe.Client.LocalEndPoint!).Port;

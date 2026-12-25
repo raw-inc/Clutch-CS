@@ -131,6 +131,20 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
         return result;
     }
 
+    /// <summary>共有成功の前提を、保存開始時の参加者と各保存先に残った操作結果で確認します。</summary>
+    /// <returns>片側だけで成功した保存を引き継ぎ試験の起点にしないための確認です。</returns>
+    internal async Task AssertSharedSaveAsync(string owner, Guid operationId, CancellationToken cancellationToken = default)
+    {
+        DurableEntry? members = await Repositories[owner].ReadAsync("cluster:replication-members", operationId.ToString("N"), cancellationToken).ConfigureAwait(false);
+        PeerInfo[] confirmed = Assert.IsType<DurableEntry>(members).Value!.Json.Deserialize<PeerInfo[]>()!;
+        Assert.Equal(Peers.Values.Select(peer => peer.LocalInstanceId).Order(), confirmed.Select(peer => peer.InstanceId).Order());
+        foreach ((string id, IDurableRepository repository) in Repositories)
+        {
+            DurableReceipt? receipt = await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+            Assert.True(receipt?.Outcome == EOutcome.Succeeded, $"operation={operationId:N}, peer={id}, result={receipt?.Outcome}, reason={receipt?.Reason}; {Describe(Peers[id])}");
+        }
+    }
+
     /// <summary>片側にだけ残った参加記録や、再起動前の同名 Peer を数えて次の操作に進まないようにします。</summary>
     /// <returns>双方が現在の起動実体と参加状態を確認するまでの待機です。</returns>
     internal static Task WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)

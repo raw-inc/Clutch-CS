@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Retention;
@@ -32,15 +31,17 @@ public sealed class CheckpointConcurrencyTests
     [Fact]
     public async Task RemoteReceiptCommitsWhileTheCheckpointReaderIsOpenAsync()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2));
         PeerCluster first = fixture.Peers["a"], second = fixture.Peers["b"];
+        await ManualSafetyFixture.WaitForPairAsync(first, second);
         RoutedRepository target = Assert.IsType<RoutedRepository>(fixture.Repositories["b"]);
         string path = target.HistoryStore!.HistoryPath;
-        Assert.Equal(EOutcome.Succeeded, (await first.ReplicateFixedAsync(Guid.NewGuid(), [new(Scope, "value", null, NodeValue.FromObject(1))], first.GetPeers())).Outcome);
+        DurableReceipt savedInput = await first.ReplicateFixedAsync(Guid.NewGuid(), [new(Scope, "value", null, NodeValue.FromObject(1))], first.GetPeers());
+        Assert.True(savedInput.Outcome == EOutcome.Succeeded, savedInput.ToString());
+        await fixture.AssertSharedSaveAsync("a", savedInput.OperationId);
         int effects = 0;
         second.RemoteExecutionHandler = (_, _) =>
         {
