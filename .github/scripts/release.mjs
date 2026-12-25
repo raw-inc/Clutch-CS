@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { appendFile, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { githubApi, uploadAssets } from './release-github.mjs';
 import { releaseNotes } from './release-notes.mjs';
 
 // PRの統合方法によらず、版名と統合後のコミットを固定する。
@@ -26,49 +26,138 @@ export function planRelease(event) {
     return { tag, version: tag.slice(1), sha: pr.merge_commit_sha, prerelease: Boolean(match[4]) };
 }
 
-// Releaseを作る前に配布ファイルとチェックサムを照合する。
+// 配布時と再開時で同じ内容を照合できるよう、チェックサム自体も含めて GitHub の digest 形式で保持します。
 export async function releaseAssets(directory, tag) {
     const files = [];
     for (const name of [`Clutch-CS-Setup-${tag}-win-x64.zip`, `Clutch-CS-Source-${tag}.zip`]) {
-        const archive = join(directory, name);
-        const checksum = `${archive}.sha256`;
-        for (const path of [archive, checksum]) {
-            const entry = await stat(path);
-            if (!entry.isFile() || entry.size === 0) throw new Error(`Missing release asset: ${path}`);
+        const path = join(directory, name);
+        const checksum = `${path}.sha256`;
+        for (const file of [path, checksum]) {
+            const entry = await stat(file);
+            if (!entry.isFile() || entry.size === 0) throw new Error(`Missing release asset: ${file}`);
         }
         const hash = createHash('sha256');
-        for await (const chunk of createReadStream(archive)) hash.update(chunk);
-        const expected = (await readFile(checksum, 'utf8')).trim().split(/\s+/);
-        if (expected.length !== 2 || expected[0].toLowerCase() !== hash.digest('hex') || expected[1] !== name) {
+        let size = 0;
+        for await (const chunk of createReadStream(path)) {
+            hash.update(chunk);
+            size += chunk.length;
+        }
+        const digest = hash.digest('hex');
+        const bytes = await readFile(checksum);
+        const expected = bytes.toString('utf8').trim().split(/\s+/);
+        if (expected.length !== 2 || expected[0].toLowerCase() !== digest || expected[1] !== name) {
             throw new Error(`The release ZIP does not match its checksum: ${name}`);
         }
-        files.push(archive, checksum);
+        files.push({ name, path, size, digest: `sha256:${digest}` }, {
+            name: `${name}.sha256`, path: checksum, size: bytes.length,
+            digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+        });
     }
     return files;
 }
 
-// 完了済みReleaseは変更せず、同じコミットの未完了draftだけを再開する。
-export async function publishRelease(api, upload, repository, plan, assets, runUrl) {
-    const root = `/repos/${repository}`;
-    const taggedCommit = await releaseCommit(api, root, plan.tag);
-    if (taggedCommit && taggedCommit !== plan.sha) {
-        throw new Error('This version tag already points to a different commit.');
-    }
-    // draftも取得できる一覧APIを使い、公開途中で止まった実行を検出する。
+// タグ指定でアップロードするため、同じ名前の Draft が複数あればどれにも書き込みません。
+async function findRelease(api, root, tag) {
     const pageSize = 100;
-    let release;
-    for (let page = 1; !release; page++) {
+    let found;
+    for (let page = 1; ; page++) {
         const releases = await api('GET', `${root}/releases?per_page=${pageSize}&page=${page}`);
         if (!Array.isArray(releases)) throw new Error('Existing releases could not be inspected.');
-        release = releases.find(item => item.tag_name === plan.tag);
-        if (releases.length < pageSize) break;
+        for (const release of releases) {
+            if (release.tag_name !== tag) continue;
+            if (found) throw new Error(`Multiple releases match ${tag}.`);
+            found = release;
+        }
+        if (releases.length < pageSize) return found;
     }
-    if (release && !release.draft) {
-        if (!taggedCommit) throw new Error('The published release has no matching Git tag.');
-        return { url: release.html_url, alreadyPublished: true };
+}
+
+function checkRelease(release, id, plan, taggedCommit) {
+    if (!release) throw new Error(`Release ${id} could not be confirmed.`);
+    if (release.target_commitish !== plan.sha) throw new Error(`Release ${id} belongs to a different commit.`);
+    if (!Number.isSafeInteger(id) || id <= 0 || release.id !== id || release.tag_name !== plan.tag
+        || typeof release.draft !== 'boolean' || !Array.isArray(release.assets)) {
+        throw new Error(`Release ${id} for ${plan.tag} could not be confirmed.`);
     }
-    if (release && release.target_commitish !== plan.sha) {
-        throw new Error('The draft release belongs to a different commit.');
+    if (taggedCommit !== plan.sha && (!release.draft || taggedCommit !== null)) {
+        throw new Error(`Release ${id} has no matching Git tag for the merged commit.`);
+    }
+    if (!release.draft && !release.html_url) throw new Error(`The published release ${id} has no URL.`);
+}
+
+async function inspectRelease(api, root, plan, id) {
+    const current = await api('GET', `${root}/releases/${id}`);
+    checkRelease(current, id, plan, await releaseCommit(api, root, plan.tag));
+    return current;
+}
+
+// GitHub は転送失敗時に空の starter を残す場合があります。削除できるのは同じ Draft のその ID だけです。
+// https://docs.github.com/en/rest/releases/assets#upload-a-release-asset
+function pendingAssets(release, assets) {
+    const files = [];
+    const empty = [];
+    for (const file of assets) {
+        const matches = release.assets.filter(asset => asset.name === file.name);
+        const asset = matches[0];
+        if (matches.length > 1) throw new Error(`Duplicate release asset: ${file.name}`);
+        if (!asset) {
+            files.push(file.path);
+        } else if (asset.state === 'starter' && asset.size === 0 && Number.isSafeInteger(asset.id) && asset.id > 0) {
+            empty.push(asset.id);
+            files.push(file.path);
+        } else if (asset.state !== 'uploaded' || asset.size !== file.size || asset.digest !== file.digest) {
+            throw new Error(`Release ${release.id} asset differs or is unconfirmed: ${file.name}`);
+        }
+    }
+    return { files, empty };
+}
+
+function checkAssets(release, assets) {
+    if (pendingAssets(release, assets).files.length) throw new Error(`Release ${release.id} is missing required assets.`);
+}
+
+// 公開要求の応答が途切れても、既にタグが作られていることがあります。作成・転送からやり直さず、
+// 元の ID で同じ Draft と配布物を確認した場合だけ、公開の PATCH をもう一度送ります。
+async function publishDraft(api, root, plan, id, assets, body) {
+    const path = `${root}/releases/${id}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        let published;
+        try {
+            published = await api('PATCH', path, {
+                body, draft: false, prerelease: plan.prerelease, make_latest: plan.prerelease ? 'false' : 'legacy',
+            });
+        } catch (error) {
+            if (!error.unconfirmed) throw error;
+            console.warn(`${error.message}; checking release ${id}.`);
+        }
+        if (published == null) {
+            const current = await inspectRelease(api, root, plan, id);
+            checkAssets(current, assets);
+            if (current.draft) continue;
+            return { url: current.html_url, alreadyPublished: false };
+        }
+        checkRelease(published, id, plan, await releaseCommit(api, root, plan.tag));
+        checkAssets(published, assets);
+        if (published.draft) throw new Error(`Release ${id} was not published.`);
+        return { url: published.html_url, alreadyPublished: false };
+    }
+    throw new Error(`Release ${id} is still a draft after two publication attempts.`);
+}
+
+export async function publishRelease(api, upload, repository, plan, assets, runUrl) {
+    if (assets.length !== 4 || new Set(assets.map(file => file.name)).size !== 4) {
+        throw new Error('Both archives and their checksums are required.');
+    }
+    const root = `/repos/${repository}`;
+    const taggedCommit = await releaseCommit(api, root, plan.tag);
+    if (taggedCommit && taggedCommit !== plan.sha) throw new Error('This version tag already points to a different commit.');
+    let release = await findRelease(api, root, plan.tag);
+    if (release) {
+        checkRelease(release, release.id, plan, taggedCommit);
+        if (!release.draft) {
+            checkAssets(release, assets);
+            return { url: release.html_url, alreadyPublished: true };
+        }
     }
     const notes = await api('POST', `${root}/releases/generate-notes`, {
         tag_name: plan.tag, target_commitish: plan.sha,
@@ -79,12 +168,24 @@ export async function publishRelease(api, upload, repository, plan, assets, runU
             tag_name: plan.tag, target_commitish: plan.sha, name: `Clutch-CS ${plan.tag}`,
             body, draft: true, prerelease: plan.prerelease,
         });
+        checkRelease(release, release?.id, plan, taggedCommit);
+        if (!release.draft) throw new Error('GitHub did not create a draft release.');
+    } else {
+        release = await inspectRelease(api, root, plan, release.id);
     }
-    await upload(plan.tag, assets, repository);
-    const published = await api('PATCH', `${root}/releases/${release.id}`, {
-        body, draft: false, prerelease: plan.prerelease, make_latest: plan.prerelease ? 'false' : 'legacy',
-    });
-    return { url: published.html_url, alreadyPublished: false };
+    if (release.draft) {
+        const pending = pendingAssets(release, assets);
+        for (const assetId of pending.empty) await api('DELETE', `${root}/releases/assets/${assetId}`);
+        if (pending.files.length) {
+            await upload(plan.tag, pending.files, repository);
+
+            // gh の終了コードだけでは、元の Draft に全ファイルがそろったことは保証できません。
+            release = await inspectRelease(api, root, plan, release.id);
+        }
+    }
+    checkAssets(release, assets);
+    if (!release.draft) return { url: release.html_url, alreadyPublished: true };
+    return publishDraft(api, root, plan, release.id, assets, body);
 }
 
 // 公開した版だけを取り込み、CI実行中にmainへ加わった次の版は含めない。
@@ -154,33 +255,15 @@ async function openSyncPullRequest(api, repository, plan, releaseUrl) {
 // 軽量タグと注釈付きタグのどちらも、指しているコミットで照合する。
 async function releaseCommit(api, root, name) {
     const reference = await api('GET', `${root}/git/ref/tags/${encodeURIComponent(name)}`);
-    if (!reference) return null;
-    let object = reference.object;
-    while (object.type === 'tag') {
+    if (reference === null) return null;
+    let object = reference?.object;
+    while (object?.type === 'tag') {
         const tag = await api('GET', `${root}/git/tags/${object.sha}`);
         if (!tag) throw new Error('The annotated tag cannot be resolved.');
         object = tag.object;
     }
-    if (object.type !== 'commit') throw new Error('The release tag does not point to a commit.');
+    if (object?.type !== 'commit' || !/^[0-9a-f]{40}$/.test(object.sha)) throw new Error('The release tag does not point to a commit.');
     return object.sha;
-}
-
-// 認証や通信の失敗を「未作成」と区別する。
-async function githubApi(method, path, body) {
-    const response = await fetch(`${process.env.GITHUB_API_URL || 'https://api.github.com'}${path}`, {
-        method,
-        headers: {
-            Authorization: `Bearer ${process.env.GH_TOKEN}`,
-            Accept: 'application/vnd.github+json',
-            'Content-Type': 'application/json',
-            'X-GitHub-Api-Version': '2026-03-10',
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    if (method === 'GET' && response.status === 404) return null;
-    if (!response.ok) throw Object.assign(new Error(`GitHub ${method} ${path} failed: HTTP ${response.status}`), { status: response.status });
-    if (response.status === 204) return null;
-    return response.json();
 }
 
 async function main() {
@@ -203,9 +286,7 @@ async function main() {
     }
     const assets = await releaseAssets(process.argv[3], plan.tag);
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${event.repository.full_name}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-    const result = await publishRelease(githubApi, async (tag, files, repository) => {
-        execFileSync('gh', ['release', 'upload', tag, ...files, '--repo', repository, '--clobber'], { stdio: 'inherit' });
-    }, event.repository.full_name, plan, assets, runUrl);
+    const result = await publishRelease(githubApi, uploadAssets, event.repository.full_name, plan, assets, runUrl);
     await appendFile(process.env.GITHUB_STEP_SUMMARY, `${result.alreadyPublished ? 'Already published' : 'Published'}: [Clutch-CS ${plan.tag}](${result.url})\n`);
 }
 
@@ -213,7 +294,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     try {
         await main();
     } catch (error) {
-        console.error(error);
+        // 通信エラーの cause や gh の標準エラーには、応答本文や認証情報が含まれることがあります。
+        console.error(error.message);
         process.exitCode = 1;
     }
 }

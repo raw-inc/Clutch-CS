@@ -363,7 +363,7 @@ public sealed class SourceAssignmentMembershipTests
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
-        await fixture.WaitForStatesAsync("a", [("b", EPeerStatus.Ready)]);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         await fixture.StopAsync("b");
         await fixture.WaitForStatesAsync("a", [("b", EPeerStatus.Unavailable)]);
         PeerCluster a = fixture.Peers["a"];
@@ -387,8 +387,10 @@ public sealed class SourceAssignmentMembershipTests
 
         await fixture.StartAsync("b");
         PeerCluster b = fixture.Peers["b"];
-        await ManualSafetyFixture.WaitAsync(() => a.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2
-            && a.CanReconfirm(a.CoordinatorRevision, a.GetPeers(), []));
+
+        // B が停止中に A が確定した版を引き継ぐ前に再選択すると、比較更新の前提がそろいません。
+        await ManualSafetyFixture.WaitForTransferAsync(a, b, fixture.Repositories["b"], (Scope, Timer, initial.OperationId.ToString("N")));
+        await ManualSafetyFixture.WaitAsync(() => a.CanReconfirm(a.CoordinatorRevision, a.GetPeers(), []));
         samples.Clear();
         samples["b"] = new(Guid.NewGuid(), "b", DateTimeOffset.UtcNow, [new("cpu.usage", "machine", 10, "percent")], InstanceId: b.LocalInstanceId);
         await assignments.RefreshAsync();

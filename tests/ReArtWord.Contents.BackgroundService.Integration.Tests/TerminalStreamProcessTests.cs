@@ -128,7 +128,7 @@ public sealed class TerminalStreamProcessTests
     /// <returns>呼出元が解放するWebSocketです。</returns>
     // 抑制理由: 戻り値のSocketを呼出元のusingへ移譲します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "呼出元へ所有権を移譲します。")]
-    private static async Task<ClientWebSocket> ConnectAsync(Uri address, string cluster, Guid instance, TerminalRequest session, CancellationToken cancellationToken = default)
+    internal static async Task<ClientWebSocket> ConnectAsync(Uri address, string cluster, Guid instance, TerminalRequest session, CancellationToken cancellationToken = default)
     {
         ClientWebSocket socket = new();
         bool connected = false;
@@ -151,7 +151,7 @@ public sealed class TerminalStreamProcessTests
 
     /// <summary>初期履歴を描画済みとして確認し、ライブ出力との境界を待ちます。</summary>
     /// <returns>履歴のバイト数です。</returns>
-    private static async Task<int> UntilReadyAsync(ClientWebSocket socket, CancellationToken cancellationToken = default)
+    internal static async Task<int> UntilReadyAsync(ClientWebSocket socket, CancellationToken cancellationToken = default)
     {
         int bytes = 0;
         while (!cancellationToken.IsCancellationRequested)

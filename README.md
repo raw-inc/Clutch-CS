@@ -72,6 +72,8 @@ SSD の空き容量は、**20 GB とドライブ容量の 3 分の 1 のうち�
 | 使い方や設定の場所を調べる | [ドキュメント一覧](docs/README.md) |
 | 基本用語を調べる | [用語](#用語) |
 | PC やアプリケーションの状態を確認する | [クラスターの管理](docs/guides/cluster-management.md) |
+| 別の PC を画面で操作する | [RemoteDesktop の接続と表示切替](docs/guides/remote-desktop.md) |
+| 別の PC でコマンドを実行する | [Terminal](docs/guides/terminal.md)・[管理 CLI](docs/guides/terminal.md#管理-cli-から操作する)・[ClientHost の実行ファイル](docs/guides/terminal.md#clienthost-の実行ファイルを使う場合) |
 | 更新・修復・削除する | [保守の手順](docs/guides/maintenance.md) |
 | 問題の原因を調べる | [トラブルシューティング](docs/guides/troubleshooting.md) |
 | 設定例を試す | [サンプル一覧](samples/README.md) |
@@ -87,7 +89,7 @@ SSD の空き容量は、**20 GB とドライブ容量の 3 分の 1 のうち�
 | Web クライアント | ブラウザーで使う管理画面です。設定の編集、実行結果の確認、PC の管理を行います。 |
 | インストーラー（Installer） | インストール・更新・修復・アンインストールを行います。 |
 | 更新プログラム（Updater） | 更新ファイルの検証、プログラムの入れ替え、起動確認を行います。 |
-| CLI | コマンドラインから設定や状態を操作します。 |
+| [管理 CLI](docs/reference/command-line.md) | 起動中の ClientHost を通じて、状態の照会や設定変更、Terminal の操作ができます。 |
 
 同じグループ（クラスター）に参加する PC は、同じネットワークに属している必要があります。
 管理画面を閉じても CoreService は動作を続けます。

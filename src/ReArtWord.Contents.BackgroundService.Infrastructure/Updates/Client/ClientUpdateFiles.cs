@@ -107,12 +107,11 @@ public sealed class ClientUpdateFiles
         string path = Path.Combine(OperationDirectory(stateDirectory, operationId), "result.json");
         FileAccessPolicy access = new(new FileSystemOptions([stateDirectory]));
         access.ValidatePath(path);
-        if (!File.Exists(path))
+        ClientUpdateProgress? result = await UpdateProgressFile.ReadOptionalAsync<ClientUpdateProgress>(path, cancellationToken).ConfigureAwait(false);
+        if (result is null)
         {
             return null;
         }
-        ClientUpdateProgress result = await UpdateProgressFile.ReadAsync<ClientUpdateProgress>(path, cancellationToken).ConfigureAwait(false)
-            ?? throw new InvalidDataException("ClientHost update result is missing.");
         if (!result.Completed && ProcessOs.IsRunning(result.Worker) != true)
         {
             return result with { State = "Unconfirmed", Completed = true, Outcome = EOutcome.Unknown,

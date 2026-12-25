@@ -74,31 +74,35 @@ async function inputsAsync(sent, count, signal)
     return sent.filter(item => item[0] === 4);
 }
 
-// Firefoxの全画面切替中はブラウザーがツールバーへの入力を受け取るため、試験では通知と画面切替の演出を無効にします。
-/** 展開した表示・入力欄から、現在の操作を選びます。
+/** 操作欄に隠れているボタンだけ「表示・入力」を開いて選びます。
  * @returns 押下する操作です。
  */
 async function desktopControlAsync(page, name)
 {
     const controls = page.locator('.desktop-deck > details');
-    if (await controls.isVisible() && !await controls.evaluate(element => element.open))
+    const button = page.getByRole('button', { name, exact: true });
+    if (!await button.isVisible() && await controls.isVisible() && !await controls.evaluate(element => element.open))
     {
         await controls.locator('summary').click();
     }
-    return page.getByRole('button', { name, exact: true });
+    return button;
 }
 
+// Firefoxの全画面切替中はブラウザーがツールバーへの入力を受け取るため、試験では通知と画面切替の演出を無効にします。
 for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' }], ['Firefox', firefox, { firefoxUserPrefs: {
     'full-screen-api.warning.timeout': 0,
     'full-screen-api.transition-duration.enter': '0 0',
     'full-screen-api.transition-duration.leave': '0 0'
 } }]])
 {
-    test(`${name}: 接続前の全画面と長押し入力を保持し、映像だけの全画面は切断で解除する`, { timeout: 30000 }, async context =>
+    /** 映像の配信と入力の記録は、このページ専用の模擬接続先で行います。
+     * @returns ブラウザーのページと、接続先で観測した操作です。
+     */
+    async function openDesktopAsync(context, { language = 'en', ...pageOptions } = {})
     {
         const browser = await engine.launch({ headless: true, ...options });
         context.after(() => browser.close());
-        const page = await browser.newPage();
+        const page = await browser.newPage(pageOptions);
         const sent = [], errors = [], connections = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.routeWebSocket('**/client/desktop?*', socket =>
@@ -136,20 +140,22 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
             socket.send(frame(1, [{ id: 0, name: 'Test display', left: 0, top: 0, width: 800, height: 1200, primary: true }]));
         });
         await page.goto(origin);
-        await page.evaluate(async () =>
+        await page.evaluate(async locale =>
         {
             const { desktopView } = await import('/remote-desktop.js');
+            const { uiIcon } = await import('/ui-icons.js');
+            await import('/ui-icon-sprite.js');
             const controller = new AbortController();
             window.notices = [];
             window.keyEvents = [];
             window.lastAction = '';
             const ctx = { signal: controller.signal,
 
-                t: en => en,
+                t: (en, ja) => locale === 'ja' ? ja : en,
 
                 say: value => window.notices.push(value),
 
-                icon: () => document.createElement('span'),
+                icon: uiIcon,
 
                 peers: async () => [{ hostId: 'remote', clusterId: 'test' }],
 
@@ -176,12 +182,147 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
                 } };
             window.desktop = await desktopView(document.querySelector('#desktop'), ctx);
             document.querySelector('.desktop-viewport').addEventListener('keydown', event => window.keyEvents.push({ code: event.code, repeat: event.repeat }));
+        }, language);
+        return { page, sent, errors, connections };
+    }
+
+    test(`${name}: 表示モードの短い名前と図柄を接続前後で揃え、読み上げとツールチップでは表示範囲を伝える`, { timeout: 30000 }, async context =>
+    {
+        const { page, errors } = await openDesktopAsync(context, { language: 'ja', viewport: { width: 1920, height: 1080 } });
+        const buttons = page.getByRole('group', { name: '表示モード' }).getByRole('button');
+        const names = ['全画面（映像のみ）', '全画面（操作欄付き）', 'ウィンドウ内で映像を最大化'];
+        for (const connected of [false, true])
+        {
+            if (connected)
+            {
+                await page.getByLabel('Host', { exact: true }).selectOption('remote');
+                await page.getByLabel('伝送プリセット', { exact: true }).selectOption('lan');
+                await page.getByRole('button', { name: '接続', exact: true }).click();
+                await page.waitForFunction(() => document.querySelector('.desktop-connection')?.textContent === '接続中');
+            }
+            assert.deepEqual(await buttons.allInnerTexts(), ['映像のみ', '操作欄付き', 'ウィンドウ内']);
+            const icons = await buttons.evaluateAll(items => items.map(item =>
+            {
+                const icon = item.querySelector('svg use');
+                const bounds = icon.getBBox();
+                return { name: item.getAttribute('aria-label'), title: item.title, shape: icon.getAttribute('href'), visible: 0 < bounds.width && 0 < bounds.height };
+            }));
+            assert.deepEqual(icons.map(item => item.name), names);
+            assert.deepEqual(icons.map(item => item.title), names);
+            assert.ok(icons.every(item => item.visible));
+            assert.equal(new Set(icons.map(item => item.shape)).size, 3);
+        }
+        await buttons.nth(1).click();
+        const exit = page.getByRole('button', { name: '全画面を解除' });
+
+        // Firefox では全画面にすると指定したウィンドウ幅から実際の画面幅に切り替わります。
+        // アイコンだけを表示する幅でも、解除ボタンの名前と操作は変わりません。
+        assert.equal(await exit.textContent(), '解除');
+        assert.equal(await exit.getAttribute('aria-pressed'), 'true');
+        assert.equal(await exit.innerText(), await page.evaluate(() => (1680) <= (innerWidth) && (620) <= (innerHeight)) ? '解除' : '');
+        await exit.click();
+        await page.waitForFunction(() => document.fullscreenElement === null);
+        assert.equal(await page.getByRole('button', { name: names[1] }).textContent(), '操作欄付き');
+        await buttons.nth(2).click();
+        const restore = page.getByRole('button', { name: '表示を元に戻す' });
+        assert.equal(await restore.innerText(), '元に戻す');
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.desktop.dispose());
+        assert.deepEqual(errors, []);
+    });
+
+    test(`${name}: ウィンドウ内で映像を最大化し、サイズ変更後も座標が合い、解除操作は送信しない`, { timeout: 30000 }, async context =>
+    {
+        const { page, sent, errors, connections } = await openDesktopAsync(context, { hasTouch: true });
+        const maximize = page.getByRole('button', { name: 'Maximize video in window', exact: true });
+        const restore = page.getByRole('button', { name: 'Restore normal view', exact: true });
+        const stage = page.locator('.desktop-viewport');
+        await page.evaluate(() =>
+        {
+            const shell = document.querySelector('.app-shell');
+            shell.insertAdjacentHTML('afterbegin', '<header class="topbar">Clutch-CS</header>');
+            shell.insertAdjacentHTML('beforeend', '<footer class="app-statusbar">WebUI</footer>');
         });
-        assert.equal(await (await desktopControlAsync(page, 'Video fullscreen')).isDisabled(), true);
+        assert.ok(await (await desktopControlAsync(page, 'Maximize video in window')).isDisabled());
+        await page.getByLabel('Host', { exact: true }).selectOption('remote');
+        await page.getByLabel('Transmission preset', { exact: true }).selectOption('lan');
+        await page.getByRole('button', { name: 'Connect', exact: true }).click();
+        await page.waitForFunction(() => document.querySelector('.desktop-connection')?.textContent === 'Connected');
+        await page.getByRole('button', { name: 'Full screen (with controls)', exact: true }).click();
+        await page.waitForFunction(() => document.fullscreenElement?.id === 'desktop');
+        await maximize.click();
+        await restore.waitFor();
+        assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+        assert.equal(await page.locator('.topbar:visible, .app-statusbar:visible, .desktop-rail:visible, .desktop-deck:visible').count(), 0);
+        for (const [width, height] of [[1056, 720], [390, 844]])
+        {
+            await page.setViewportSize({ width, height });
+            await page.waitForFunction(() =>
+            {
+                const rect = document.querySelector('.desktop-monitor canvas').getBoundingClientRect();
+                const scale = Math.min(innerWidth / 800, innerHeight / 1200);
+                return Math.abs(rect.width - 800 * scale) < 1 && Math.abs(rect.height - 1200 * scale) < 1;
+            });
+            assert.deepEqual(await stage.boundingBox(), { x: 0, y: 0, width, height });
+            const image = await stage.locator('.desktop-monitor canvas').boundingBox();
+            const start = sent.length;
+            await page.mouse.click(image.x + image.width / 4, image.y + image.height * 3 / 4);
+            while (!sent.slice(start).some(input => input[0] === 2 && input[5] === 0))
+            {
+                await setTimeout(10, undefined, { signal: context.signal });
+            }
+            const clicks = sent.slice(start).filter(input => input[0] === 2);
+            assert.deepEqual(clicks.map(input => input[5]), [1, 0]);
+            assert.ok(clicks.every(([, monitor, x, y]) => monitor === 0 && Math.abs(x - 200) <= 3 && Math.abs(y - 900) <= 3), JSON.stringify(clicks));
+        }
+        const before = sent.length;
+        await page.keyboard.press('Escape');
+        await maximize.waitFor();
+        assert.equal(await page.locator('.topbar:visible, .app-statusbar:visible').count(), 2);
+
+        // Enter で最大化すると、キーを離す前にボタンから映像へフォーカスが移ります。
+        await maximize.focus();
+        await page.keyboard.down('Enter');
+        await restore.waitFor();
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        await page.keyboard.press('Escape');
+        await maximize.tap();
+        await restore.tap();
+        await maximize.waitFor();
+        await maximize.click();
+        await restore.click();
+        await maximize.waitFor();
+        assert.equal(await maximize.getAttribute('aria-pressed'), 'false');
+        assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+        assert.equal(connections.length, 1);
+        assert.equal(sent.filter(input => input[0] === 6).length, 1);
+        assert.deepEqual(sent.slice(before).filter(input => [2, 4].includes(input[0])), []);
+        await maximize.click();
+        await restore.waitFor();
+        await page.keyboard.down('Enter');
+        await page.keyboard.down('Enter');
+        await page.keyboard.up('Enter');
+        const typed = await inputsAsync(sent, 3, context.signal);
+        assert.deepEqual(typed.map(input => input.slice(4)), [[13, 1], [13, 1], [13, 0]]);
+        await connections[0].close({ code: 1011, reason: 'Desktop.UpstreamDisconnected' });
+        await page.waitForFunction(() => document.querySelector('.desktop-connection')?.textContent === 'Connected' &&
+            !document.querySelector('[data-windowed-video]'));
+        await maximize.waitFor();
+        assert.equal(connections.length, 2);
+        assert.ok(await restore.isHidden());
+        await page.evaluate(() => window.desktop.dispose());
+        assert.deepEqual(errors, []);
+    });
+
+    test(`${name}: 接続前の全画面と長押し入力を保持し、映像だけの全画面は切断で解除する`, { timeout: 30000 }, async context =>
+    {
+        const { page, sent, errors, connections } = await openDesktopAsync(context);
+        assert.equal(await (await desktopControlAsync(page, 'Full screen (video only)')).isDisabled(), true);
         assert.equal(await page.getByLabel('Video codec', { exact: true }).inputValue(), 'vp9');
         assert.deepEqual(await page.getByLabel('Video codec', { exact: true }).locator('option').allTextContents(), ['VP9']);
-        await (await desktopControlAsync(page, 'Fullscreen')).click();
-        await page.waitForFunction(() => window.lastAction === 'Fullscreen');
+        await (await desktopControlAsync(page, 'Full screen (with controls)')).click();
+        await page.waitForFunction(() => window.lastAction === 'Full screen (with controls)');
         assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'desktop');
         assert.equal(sent.length, 0);
         await page.getByLabel('Host', { exact: true }).selectOption('remote');
@@ -250,12 +391,12 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
         await page.waitForFunction(() => window.lastAction === 'Disconnect');
         assert.equal(connections.length, 3);
         assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'desktop');
-        await (await desktopControlAsync(page, 'Exit fullscreen')).click();
+        await (await desktopControlAsync(page, 'Exit full screen')).click();
         await page.waitForFunction(() => document.fullscreenElement === null);
         await page.getByRole('button', { name: 'Connect', exact: true }).click();
         await page.waitForFunction(() => document.querySelector('button[aria-label="Show software keyboard"]')?.disabled === false);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
-        for (const [width, height] of [[1280, 720], [988, 660], [1239, 720], [844, 390], [667, 375], [481, 360], [390, 844]])
+        for (const [width, height] of [[1880, 1080], [1680, 1050], [1440, 900], [1280, 720], [1240, 720], [988, 660], [1239, 720], [844, 390], [667, 375], [481, 360], [390, 844], [320, 568]])
         {
             await page.setViewportSize({ width, height });
             await page.waitForFunction(() =>
@@ -272,6 +413,21 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
                     Boolean(document.elementFromPoint(image.left + image.width / 2, image.top + image.height / 2)?.closest('.desktop-monitor'));
             });
 
+            const modes = page.getByRole('group', { name: 'Display mode' }).getByRole('button');
+            assert.deepEqual(await modes.allInnerTexts(), (1680) <= (width) ? ['Video only', 'With controls', 'In window'] : ['', '', '']);
+            const buttons = await modes.evaluateAll(elements => elements.map(button =>
+            {
+                const rect = button.getBoundingClientRect();
+                return { label: button.getAttribute('aria-label'), left: rect.left, right: rect.right, top: rect.top,
+                    visible: button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)) };
+            }));
+            assert.deepEqual(buttons.map(item => item.label), ['Full screen (video only)', 'Full screen (with controls)', 'Maximize video in window']);
+            assert.ok(buttons.every((button, index) => button.visible && button.right <= width && button.top === buttons[0].top &&
+                (index === 0 || buttons[index - 1].right <= button.left)), width + 'px ' + JSON.stringify(buttons));
+            if (1240 <= width)
+            {
+                assert.ok(await page.locator('.desktop-toolbar').evaluate(element => element.scrollWidth <= element.clientWidth + 1), width + 'px');
+            }
             if (width === 667)
             {
                 const workspace = page.locator('.desktop-workspace');
@@ -337,8 +493,7 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
                 assert.deepEqual(await canvas.boundingBox(), whileOpen);
             }
         }
-        await page.locator('.desktop-deck > details > summary').click();
-        await (await desktopControlAsync(page, 'Video fullscreen')).click();
+        await page.getByRole('button', { name: 'Full screen (video only)', exact: true }).click();
         await page.waitForFunction(() => document.fullscreenElement?.className === 'desktop-viewport');
         await page.evaluate(() => window.desktop.dispose());
         await page.waitForFunction(() => document.fullscreenElement === null);

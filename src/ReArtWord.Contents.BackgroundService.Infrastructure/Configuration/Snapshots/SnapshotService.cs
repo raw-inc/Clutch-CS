@@ -203,7 +203,7 @@ public sealed class SnapshotService
             phase = "hook.restore.recovering";
             name = "snapshot.restore.recovering";
         }
-        await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, phase), name, DateTimeOffset.UtcNow,
+        await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, phase), name, DateTimeOffset.UtcNow,
             cluster.LocalPeerId, ContractJson.ToValue(new { request.OperationId, request.At, targets = request.Selections.Select(selection => selection.Target) }), CausationId: request.OperationId), CancellationToken.None).ConfigureAwait(false);
         SnapshotRestoreResult result = await RestoreCoreAsync(request, plan, recover, cancellationToken).ConfigureAwait(false);
         JsonElement? completed = null;
@@ -212,7 +212,7 @@ public sealed class SnapshotService
             completed = JsonSerializer.SerializeToElement(fixedMembers);
         }
         await journal.CompleteAsync("restore", request.OperationId, result, completed, CancellationToken.None).ConfigureAwait(false);
-        await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, "hook.restore.completed:" + ContractJson.Hash(result)),
+        await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(WorkflowStore.PhaseId(request.OperationId, "hook.restore.completed:" + ContractJson.Hash(result)),
             "snapshot.restore.completed", DateTimeOffset.UtcNow, cluster.LocalPeerId, ContractJson.ToValue(result), CausationId: request.OperationId), CancellationToken.None).ConfigureAwait(false);
         return result;
     }

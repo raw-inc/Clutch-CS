@@ -286,11 +286,12 @@ public sealed class FleetUpdateTests
         {
             string directory = root.FullName;
             FleetUpdateStatus input = Status([Target("only", "one")]);
-            FleetUpdateStore store = new(directory);
+            using FleetUpdateStore store = new(directory);
             FleetUpdateAttempt attempt = new(Guid.NewGuid(), PreviousInstanceId: input.Request.Targets[0].Peer.InstanceId, Problem: "stage: seal.Unknown");
             input = input with { Peers = [input.Peers[0] with { Attempts = [attempt] }] };
             await store.SaveAsync(input);
-            await new FleetUpdateStore(directory).RecoverAsync();
+            using FleetUpdateStore restarted = new(directory);
+            await restarted.RecoverAsync();
             FleetUpdateStatus result = (await store.ReadAsync(input.Request.OperationId))!;
             Assert.True(result.Completed);
             Assert.Equal(EOutcome.Unknown, result.Outcome);
@@ -315,7 +316,7 @@ public sealed class FleetUpdateTests
         {
             string directory = root.FullName;
             FleetUpdateStatus input = Status([Target("only", "one")]);
-            FleetUpdateStore store = new(directory);
+            using FleetUpdateStore store = new(directory);
             Contracts.Processes.ProcessIdentity identity = Infrastructure.Updates.Client.ClientUpdateFiles.Health("test").Process;
             input = input with { Client = new("Updating", false, EOutcome.Unknown, identity, DateTimeOffset.UtcNow) };
             await store.SaveAsync(input);
@@ -329,7 +330,8 @@ public sealed class FleetUpdateTests
             Assert.False(running.Completed);
             Assert.Equal("Starting", running.Client!.State);
             await files.SaveAsync("Completed", true, EOutcome.Succeeded);
-            FleetUpdateStatus result = (await new FleetUpdateStore(directory).ReadAsync(input.Request.OperationId))!;
+            using FleetUpdateStore restarted = new(directory);
+            FleetUpdateStatus result = (await restarted.ReadAsync(input.Request.OperationId))!;
             Assert.True(result.Completed);
             Assert.Equal(EOutcome.Succeeded, result.Outcome);
             Assert.Equal(Contracts.Serialization.ContractJson.Hash(input.Peers), Contracts.Serialization.ContractJson.Hash(result.Peers));
@@ -356,7 +358,7 @@ public sealed class FleetUpdateTests
                 Client = new(state, false, EOutcome.Unknown, null, DateTimeOffset.UtcNow)
             };
 
-            FleetUpdateStore store = new(directory);
+            using FleetUpdateStore store = new(directory);
             await store.SaveAsync(input);
             await store.RecoverAsync();
             FleetUpdateStatus result = (await store.ReadAsync(input.Request.OperationId))!;

@@ -374,6 +374,26 @@ for (const [name, engine, options] of [['Chrome', chromium, { channel: 'chrome' 
         await page.evaluate(() => window.desktop.dispose());
     });
 
+    test(`${name}: changing the video area is not a clipboard gesture, but the next pointer move is`, { timeout: 30000 }, async context =>
+    {
+        const browser = await engine.launch({ headless: true, ...options });
+        context.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+        const { messages } = await mountAsync(page, false);
+        const mode = page.getByRole('button', { name: 'Maximize video in window', exact: true });
+        await mode.click();
+        await page.waitForFunction(() => document.activeElement === document.querySelector('.desktop-viewport'));
+        assert.equal(await page.evaluate(() => window.clipboardReads), 0);
+        assert.equal(messages.some(message => message.kind === 16), false);
+        await page.locator('.desktop-viewport').hover({ position: { x: 100, y: 100 } });
+        await untilAsync(() => messages.some(message => message.kind === 16));
+        assert.equal(messages.find(message => message.kind === 16).text, 'initial client');
+        await page.keyboard.press('Escape');
+        await mode.waitFor();
+        assert.equal(await page.locator('button[aria-label="Clipboard synchronization"]').getAttribute('aria-pressed'), 'true');
+        await page.evaluate(() => window.desktop.dispose());
+    });
+
     test(`${name}: clipboard defaults ON, synchronizes on entry and preserves a manual OFF across reconnects`, { timeout: 30000 }, async context =>
     {
         const browser = await engine.launch({ headless: true, ...options });

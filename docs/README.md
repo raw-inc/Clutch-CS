@@ -24,8 +24,8 @@
 | アプリケーションを登録し、起動・監視する | [アプリケーションを管理する](guides/applications.md) |
 | IP、画面、電源、自動ログインなどを変更する | [PC の設定を変更する](guides/pc-management.md) |
 | PC 間、または手元の PC とファイルをコピーする | [ファイルを転送する](guides/file-transfer.md) |
-| 別の PC の画面を見て操作する | [画面を遠隔操作する](guides/remote-desktop.md) |
-| 別の PC でコマンドを実行する | [ターミナルを使う](guides/terminal.md) |
+| 別の PC の画面を見て操作する | [画面を遠隔操作する](guides/remote-desktop.md)・[全画面表示とウィンドウ内の最大化](guides/remote-desktop.md#映像を大きく表示する) |
+| 別の PC でコマンドを実行する | [ターミナルを使う](guides/terminal.md)・[管理 CLI で対話・一括実行する](guides/terminal.md#管理-cli-から操作する)・[ClientHost から呼び出す](guides/terminal.md#clienthost-の実行ファイルを使う場合) |
 | 通信内容を取得・検索する | [ネットワーク通信を調べる](guides/network-capture.md) |
 | 処理が失敗した理由や過去の記録を調べる | [ログを調べる](guides/logs.md) |
 | 共通設定・WFと必要なログをまとめて保存・復元する | [クラスターの設定を保存・復元する](guides/cluster-archive.md) |
@@ -53,7 +53,7 @@
 | ログ・履歴の保存期間、圧縮、同期 | [ログ・履歴の保存設定](reference/history-storage.md) |
 | サービス登録と起動確認の条件 | [サービス導入スクリプト](reference/service-installation.md) |
 | 診断コード・手動での復旧手順 | [手動復旧](reference/recovery.md) |
-| 更新予約、API、失敗時の復帰 | [更新の仕様](reference/update-process.md) |
+| 更新予約、API、失敗時の復帰 | [更新の仕様](reference/update-process.md)・[全体更新の進捗を確認する](reference/update-process.md#全体更新の進捗を確認する) |
 | コマンドと要求データの例 | [管理 CLI](reference/command-line.md) |
 
 実際の設定ファイルやワークフロー例は[サンプル一覧](../samples/README.md)から探せます。
@@ -68,5 +68,5 @@
 | JavaScript・CSS の検査を行う | [JavaScript の静的解析](development/javascript.md)・[CSS の静的解析](development/css.md) |
 | 負荷や障害時の動作を試験する | [性能・復旧試験](development/performance-tests.md) |
 | バージョンを更新する | [バージョン管理](development/versioning.md) |
-| 配布物と対応するソースを生成する | [配布物を作成する](development/distribution.md) |
+| 配布物と対応するソースを生成する | [配布物を作成する](development/distribution.md)・[公開せずに検証する](development/distribution.md#公開せずにciを手動実行する) |
 | 製品の目的と実装が守る条件を確認する | [製品の目的と機能範囲](reference/product-scope.md)・[機能要件](reference/requirements.md) |

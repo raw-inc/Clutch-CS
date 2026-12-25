@@ -81,34 +81,27 @@ internal sealed class TcpListenNode : ISourceNode
                 }
                 catch (InvalidOperationException)
                 {
-                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved"), cancellationToken).ConfigureAwait(false);
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved"), lifetime.Token).ConfigureAwait(false);
                     return NodeResult.Failure("network.binding.unresolved", "指定NICとIPを再選択してください。");
                 }
                 catch (SocketException)
                 {
-                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.listen.unavailable"), cancellationToken).ConfigureAwait(false);
-                    try
-                    {
-                        await Task.Delay(TimeSpan.FromMilliseconds(250), lifetime.Token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        return CommunicationSupport.Terminal(cancellationToken);
-                    }
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.listen.unavailable"), lifetime.Token).ConfigureAwait(false);
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), lifetime.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
-                    if (lifetime.IsCancellationRequested)
+                    if (CommunicationSupport.IsStopping(lifetime.Token, cancellationToken))
                     {
                         return CommunicationSupport.Terminal(cancellationToken);
                     }
-                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved", "同一NICと指定IPの回復を待機します。新IPへ自動変更しません。"), cancellationToken).ConfigureAwait(false);
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved", "同一NICと指定IPの回復を待機します。新IPへ自動変更しません。"), lifetime.Token).ConfigureAwait(false);
                 }
             }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (CommunicationSupport.IsStopping(lifetime.Token, cancellationToken))
         {
-            // 待受の復旧処理や状態通知の途中でも、停止要求に対応する終了結果を返します。
+            // 復旧状態の通知と再試行の待機も、待受と同じ停止要求で打ち切ります。
         }
         return CommunicationSupport.Terminal(cancellationToken);
     }

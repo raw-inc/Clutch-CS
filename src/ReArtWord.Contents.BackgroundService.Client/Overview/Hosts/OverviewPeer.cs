@@ -9,6 +9,12 @@ namespace ReArtWord.Contents.BackgroundService.Client.Overview.Hosts;
 public sealed record OverviewPeer(PeerInfo Peer, IReadOnlyList<ResourceSample> Samples, string? Problem = null, EPeerStatus? VerifiedStatus = null,
     DateTimeOffset? StatusCheckedAt = null, HistorySynchronizationStatus? HistorySynchronization = null)
 {
+    /// <summary>別の ClientHost からの応答を受けても、取得済みの確認期限は変わりません。</summary>
+    internal Contracts.Observability.ObservationAge? ConfirmationAge
+    {
+        get; init;
+    }
+
     /// <summary>同一Hostを複数クラスタから集約するときの照会先です。</summary>
     public string? ClusterId
     {

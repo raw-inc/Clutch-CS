@@ -108,7 +108,7 @@ internal static class WindowsProcessLaunch
 
     /// <summary>Win32 argvの引用符と末尾backslashをescapeします。</summary>
     /// <returns>一つのargv要素です。</returns>
-    private static string Quote(string value)
+    internal static string Quote(string value)
     {
         if (value.Length != 0 && value.All(character => !char.IsWhiteSpace(character) && character != '"'))
         {

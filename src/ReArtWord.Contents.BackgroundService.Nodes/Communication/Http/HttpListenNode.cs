@@ -65,7 +65,7 @@ internal sealed class HttpListenNode : ISourceNode
             {
                 try
                 {
-                    NodeResult result = await RunBindingAsync(context, () => Interlocked.Increment(ref received), cancellationToken).ConfigureAwait(false);
+                    NodeResult result = await RunBindingAsync(context, () => Interlocked.Increment(ref received), lifetime.Token, cancellationToken).ConfigureAwait(false);
                     string unavailable = "http.listen.unavailable";
                     if (!string.Equals(result.ReasonCode, unavailable, StringComparison.Ordinal))
                     {
@@ -74,32 +74,25 @@ internal sealed class HttpListenNode : ISourceNode
                 }
                 catch (Exception exception) when (exception is System.Net.Sockets.SocketException or IOException)
                 {
-                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved", "同一NICと指定IPの回復を待機します。"), cancellationToken).ConfigureAwait(false);
+                    await context.ReportStatusAsync(new(ESourceState.Unavailable, "network.binding.unresolved", "同一NICと指定IPの回復を待機します。"), lifetime.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
                     return CommunicationSupport.Terminal(cancellationToken);
                 }
-                try
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(250), lifetime.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    return CommunicationSupport.Terminal(cancellationToken);
-                }
+                await Task.Delay(TimeSpan.FromMilliseconds(250), lifetime.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+        catch (OperationCanceledException) when (CommunicationSupport.IsStopping(lifetime.Token, cancellationToken))
         {
-            // 待受の復旧処理や状態通知の途中でも、停止要求に対応する終了結果を返します。
+            // 復旧状態の通知と再試行の待機も、待受と同じ停止要求で打ち切ります。
         }
         return CommunicationSupport.Terminal(cancellationToken);
     }
 
     /// <summary>一つのbinding寿命でHTTPサーバーを所有します。</summary>
     /// <returns>正常終了または再待受が必要な結果です。</returns>
-    private async Task<NodeResult> RunBindingAsync(NodeSourceContext context, Func<int> incrementReceived, CancellationToken cancellationToken = default)
+    private async Task<NodeResult> RunBindingAsync(NodeSourceContext context, Func<int> incrementReceived, CancellationToken listenerToken, CancellationToken cancellationToken = default)
     {
         NodeSettings initial = new(context.Initial.Settings);
         LocalNetworkBinding binding = new(context.Initial.Settings, context.Initial.HostId);
@@ -245,19 +238,19 @@ internal sealed class HttpListenNode : ISourceNode
         {
             if (lease.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested && !context.IsStopRequested && !completed.IsCancellationRequested)
             {
-                await context.ReportStatusAsync(new(ESourceState.Unavailable, "http.listen.unavailable"), cancellationToken).ConfigureAwait(false);
+                await context.ReportStatusAsync(new(ESourceState.Unavailable, "http.listen.unavailable"), listenerToken).ConfigureAwait(false);
                 return NodeResult.Failure("http.listen.unavailable", "指定NICとIPの回復を待機します。");
             }
             return CommunicationSupport.Terminal(cancellationToken);
         }
         catch (HttpEndpointConflictException exception)
         {
-            await context.ReportStatusAsync(new(ESourceState.Failed, "http.endpoint.duplicate", exception.Message), cancellationToken).ConfigureAwait(false);
+            await context.ReportStatusAsync(new(ESourceState.Failed, "http.endpoint.duplicate", exception.Message), listenerToken).ConfigureAwait(false);
             return NodeResult.Failure("http.endpoint.duplicate", exception.Message, EOutcome.NotExecuted);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            await context.ReportStatusAsync(new(ESourceState.Unavailable, "http.listen.unavailable"), cancellationToken).ConfigureAwait(false);
+            await context.ReportStatusAsync(new(ESourceState.Unavailable, "http.listen.unavailable"), listenerToken).ConfigureAwait(false);
             return NodeResult.Failure("http.listen.unavailable", "HTTP待受を開始・維持できません。");
         }
         return CommunicationSupport.Terminal(cancellationToken);

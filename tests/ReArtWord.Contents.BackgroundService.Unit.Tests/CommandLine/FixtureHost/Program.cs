@@ -10,6 +10,11 @@ internal static class Program
     /// <returns>設定された実終了コードです。</returns>
     private static async Task<int> Main(string[] args)
     {
+        string terminal = "--terminal-fixture";
+        if (args.Length != 0 && string.Equals(args[0], terminal, StringComparison.Ordinal))
+        {
+            return await TerminalFixture.RunAsync(args[1..]).ConfigureAwait(false);
+        }
         string applicationSettings = Path.Combine(AppContext.BaseDirectory, "application-fixture.json");
         if (File.Exists(applicationSettings))
         {

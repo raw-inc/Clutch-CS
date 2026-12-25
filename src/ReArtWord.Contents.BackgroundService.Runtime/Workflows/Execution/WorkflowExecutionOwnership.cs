@@ -81,12 +81,12 @@ internal sealed class WorkflowExecutionOwnership(string peerId, Guid instanceId,
                 await current.CancelAsync(cancellationToken).ConfigureAwait(false);
             }
             await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-            await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "workflow.started", clock.GetUtcNow(), peerId,
+            await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "workflow.started", clock.GetUtcNow(), peerId,
                 ContractJson.ToValue(new { id, workflowId, revision }), workflowId, CausationId: id, Hooks: hooks), CancellationToken.None).ConfigureAwait(false);
             ExecutionReport result = await execute().ConfigureAwait(false);
             await WorkflowFailureLog.WriteAsync(log, peerId, result, hooks, containsPersonalData: containsPersonalData, parentExecutionId: parentId, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await ObserveAsync(result, schedule, CancellationToken.None).ConfigureAwait(false);
-            await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "workflow.completed", clock.GetUtcNow(), peerId,
+            await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "workflow.completed", clock.GetUtcNow(), peerId,
                 ContractJson.ToValue(ExecutionReportPresentation.Bound(result)), workflowId, CausationId: id, Hooks: hooks), CancellationToken.None).ConfigureAwait(false);
             return result;
         }
@@ -94,10 +94,9 @@ internal sealed class WorkflowExecutionOwnership(string peerId, Guid instanceId,
         {
             ExecutionReport unknown = new(id, workflowId, revision, EOutcome.Unknown, started, clock.GetUtcNow(), []);
             await WorkflowFailureLog.WriteAsync(log, peerId, unknown, hooks, error, containsPersonalData, parentId, CancellationToken.None).ConfigureAwait(false);
-            ExecutionResultView view = ExecutionReportPresentation.Bound(unknown) with { DetailReason = "workflow.resultUnknown" };
             await ObserveAsync(unknown, schedule, CancellationToken.None).ConfigureAwait(false);
-            await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "workflow.completed", clock.GetUtcNow(), peerId,
-                ContractJson.ToValue(view), workflowId, CausationId: id, Hooks: hooks), CancellationToken.None).ConfigureAwait(false);
+            await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "workflow.completed", clock.GetUtcNow(), peerId,
+                ContractJson.ToValue(ExecutionReportPresentation.Bound(unknown) with { DetailReason = "workflow.resultUnknown" }), workflowId, CausationId: id, Hooks: hooks), CancellationToken.None).ConfigureAwait(false);
             throw;
         }
         finally

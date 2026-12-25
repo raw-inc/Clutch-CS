@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -20,6 +21,8 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 /// <summary>実UDPと独立保存を持つPeerの停止・再起動を検証します。</summary>
 internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncDisposable
 {
+    private static TimeSpan WaitLimit => TimeSpan.FromSeconds(15);
+    private static TimeSpan CheckInterval => TimeSpan.FromMilliseconds(25);
     private readonly List<(PeerCluster Cluster, ManualSafetyService Safety)> owned = [];
     private readonly List<RepositoryRuntime> repositories = [];
     private readonly string root = Path.Combine(Path.GetTempPath(), "contents-safety-" + Guid.NewGuid().ToString("N"));
@@ -133,8 +136,51 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
     internal static Task WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)
     {
         // 履歴整理や離脱の前に届いた Ready ではなく、待機を始めてから双方が受け取った通知を使います。
-        System.Diagnostics.Stopwatch waiting = System.Diagnostics.Stopwatch.StartNew();
-        return WaitAsync(() => Matches(first) && Matches(second), cancellationToken);
+        Stopwatch waiting = Stopwatch.StartNew();
+        return WaitAsync(() => CurrentPair(first, second, waiting, firstStatus), cancellationToken);
+    }
+
+    /// <summary>再参加した Peer が相手の確定版を取り込んだことを、保存先を変更せずに確認します。</summary>
+    /// <returns>双方の現在の実体と、受信側の対象キーの版がそろうまでの待機です。</returns>
+    internal static async Task WaitForTransferAsync(PeerCluster sender, PeerCluster receiver, IDurableRepository destination,
+        (string Scope, string Key, string Version) expected, TimeSpan? limit = null, CancellationToken cancellationToken = default){
+        ArgumentException.ThrowIfNullOrEmpty(expected.Version);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(limit ?? WaitLimit);
+        Stopwatch waiting = Stopwatch.StartNew();
+        string? observed = null;
+        try
+        {
+            // 単独復旧した Peer は Ready のまま同期します。背景取得の件数がまだ登録されていない時点と
+            // 取得済みの時点は区別できないため、引き継ぐキーの版を直接確認します。
+            observed = await ReadVersionAsync().ConfigureAwait(false);
+            while (!string.Equals(observed, expected.Version, StringComparison.Ordinal) || !CurrentPair(sender, receiver, waiting, EPeerStatus.Ready))
+            {
+                await Task.Delay(CheckInterval, timeout.Token).ConfigureAwait(false);
+                observed = await ReadVersionAsync().ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail($"Transfer timed out: {expected.Scope}/{expected.Key}; expected={expected.Version}, observed={observed ?? "missing"}; "
+                + $"sender={Describe(sender)}; receiver={Describe(receiver)}");
+        }
+
+        async ValueTask<string?> ReadVersionAsync()
+            => (await destination.ReadAsync(expected.Scope, expected.Key, timeout.Token).ConfigureAwait(false))?.Version;
+
+        static string Describe(PeerCluster cluster)
+        {
+            string participants = string.Join(", ", cluster.GetPeers().Select(peer => $"{peer.PeerId}/{peer.InstanceId:N}={peer.Status}"));
+            return $"{cluster.LocalPeerId}/{cluster.LocalInstanceId:N} [{participants}] sync={cluster.SynchronizationProblem ?? "-"} history={cluster.HistorySynchronization}";
+        }
+    }
+
+    /// <summary>再起動前の同名 Peer や、待機を始める前に受信した参加通知を除きます。</summary>
+    /// <returns>現在の実体が互いの状態を確認できていれば true です。</returns>
+    private static bool CurrentPair(PeerCluster first, PeerCluster second, Stopwatch waiting, EPeerStatus firstStatus)
+    {
+        return Matches(first) && Matches(second);
 
         bool Matches(PeerCluster observer)
         {
@@ -163,10 +209,10 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
     public static async Task WaitAsync(Func<bool> condition, CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        timeout.CancelAfter(WaitLimit);
         while (!condition())
         {
-            await Task.Delay(25, timeout.Token).ConfigureAwait(false);
+            await Task.Delay(CheckInterval, timeout.Token).ConfigureAwait(false);
         }
     }
 

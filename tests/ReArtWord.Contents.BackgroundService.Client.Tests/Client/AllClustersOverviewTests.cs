@@ -297,7 +297,7 @@ public sealed class AllClustersOverviewTests
             {
                 PeerInfo peer = cluster.Peers[0];
                 return Task.FromResult(Json(new[] { new DashboardPeerSnapshot(cluster.ClusterId, peer, clock.GetUtcNow(), null,
-                    JsonSerializer.SerializeToElement(new PeerHealth(cluster.ClusterId, peer.PeerId, peer.InstanceId, EPeerStatus.Syncing, null), ContractJson.Options), []) }));
+                    JsonSerializer.SerializeToElement(new PeerHealth(cluster.ClusterId, peer.PeerId, peer.InstanceId, EPeerStatus.Syncing, null), ContractJson.Options), []) { ConfirmationAgeTicks = 0 } }));
             }
             return ResponseAsync(request, [cluster], Guid.NewGuid(), clock.GetUtcNow(), token);
         });
@@ -321,7 +321,7 @@ public sealed class AllClustersOverviewTests
         using ClientHttpHandler handler = new((request, token) => Task.FromResult(request.RequestUri!.AbsolutePath switch
         {
             "/client/dashboard/batch" => Json(new[] { new DashboardPeerSnapshot(cluster.ClusterId, peer, clock.GetUtcNow(), null,
-                JsonSerializer.SerializeToElement(health, ContractJson.Options), []) }),
+                JsonSerializer.SerializeToElement(health, ContractJson.Options), []) { ConfirmationAgeTicks = 0 } }),
             "/client/dashboard/health" => Json(health),
             _ => Json(new[] { cluster })
         }));
@@ -382,7 +382,7 @@ public sealed class AllClustersOverviewTests
                 JsonSerializer.SerializeToElement(new ServiceStatus(peer.PeerId, peer.InstanceId, peer.PeerId, EPeerStatus.Ready, cluster.Peers, [], [], null, JsonSerializer.SerializeToElement(new { })), ContractJson.Options),
                 JsonSerializer.SerializeToElement(new PeerHealth(cluster.ClusterId, peer.PeerId, peer.InstanceId, EPeerStatus.Ready, null), ContractJson.Options),
                 [new ResourceSample(Guid.NewGuid(), peer.PeerId, now, [new("cpu.usage", "machine", 25, "percent")], true, peer.InstanceId)],
-                new ExecutionHistoryPage([new(null, new(execution, "workflow", "revision", EOutcome.Succeeded, now.AddSeconds(-1), now, [], 0, 0))], null), new LogQueryResult([], null, true));
+                new ExecutionHistoryPage([new(null, new(execution, "workflow", "revision", EOutcome.Succeeded, now.AddSeconds(-1), now, [], 0, 0))], null), new LogQueryResult([], null, true)) { ConfirmationAgeTicks = 0 };
         }).ToArray());
     }
 

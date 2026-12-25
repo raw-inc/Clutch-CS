@@ -38,7 +38,6 @@ internal sealed class ProcessLifecyclePublisher(string peerId, IWorkflowEvents? 
             return;
         }
         DateTimeOffset now = clock.GetUtcNow();
-        ProcessLifecycleEvent detail = new(definition.Id, definition.DisplayName, kind, current.InstanceId, current.Identity, current.ExitCode, current.PlannedStop, now);
         string stoppedKind = "stopped", restartedKind = "restarted";
         bool stopped = string.Equals(kind, stoppedKind, StringComparison.Ordinal);
         bool automaticTransition = automatic || (string.Equals(kind, restartedKind, StringComparison.Ordinal) && !previous.LaunchPending);
@@ -49,8 +48,9 @@ internal sealed class ProcessLifecyclePublisher(string peerId, IWorkflowEvents? 
         }
         string message = kind switch { "started" => "Application.Started", "restarted" => "Application.Restarted", _ => "Application.Stopped" };
         await WriteAsync(definition, current, level, message, kind, automaticTransition, EOutcome.Succeeded, null, null, cancellationToken).ConfigureAwait(false);
-        if (events is not null)
+        if (events is not null && !events.TrySkipUnobserved())
         {
+            ProcessLifecycleEvent detail = new(definition.Id, definition.DisplayName, kind, current.InstanceId, current.Identity, current.ExitCode, current.PlannedStop, now);
             await events.PublishAsync(new WorkflowEvent(Guid.NewGuid(), "application." + kind, now, peerId, NodeValue.FromObject(detail)), cancellationToken).ConfigureAwait(false);
         }
     }

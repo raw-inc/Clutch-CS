@@ -176,6 +176,14 @@ internal static class CommunicationSupport
         return NetworkBindingSettings.Schema(JsonSerializer.SerializeToElement(root));
     }
 
+    /// <summary>待受の停止中に発生した取消と、通信経路だけの切断を区別します。</summary>
+    /// <returns>予定停止、件数上限または呼び出し元の取消で待受を終える場合は true です。</returns>
+    // CancelAsync は元のトークンを先に取消済みにし、連動先への通知は後から実行します。
+    // この間に状態通知や受信処理が中断されても、回線障害として再待受せず、取消例外も外へ漏らしません。
+    // https://learn.microsoft.com/dotnet/api/system.threading.cancellationtokensource.cancelasync
+    internal static bool IsStopping(CancellationToken lifetimeToken, CancellationToken cancellationToken)
+        => cancellationToken.IsCancellationRequested || lifetimeToken.IsCancellationRequested;
+
     /// <summary>終了要求と緊急取消を区別します。</summary>
     /// <returns>待受の終了結果です。</returns>
     internal static NodeResult Terminal(CancellationToken cancellationToken)

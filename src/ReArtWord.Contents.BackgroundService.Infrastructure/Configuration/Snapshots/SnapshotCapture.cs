@@ -73,7 +73,7 @@ internal sealed class SnapshotCapture(IDurableRepository repository, PeerCluster
         {
             return new SnapshotCaptureResult(new ConfigurationPhaseResult(EOutcome.Unknown, "Snapshot.StartUnconfirmed"), null);
         }
-        await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(operationId, "hook.capture.started"), "snapshot.capture.started", DateTimeOffset.UtcNow,
+        await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(WorkflowStore.PhaseId(operationId, "hook.capture.started"), "snapshot.capture.started", DateTimeOffset.UtcNow,
             cluster.LocalPeerId, ContractJson.ToValue(new { operationId, target }), CausationId: operationId), CancellationToken.None).ConfigureAwait(false);
         ClusterResponse response = await sender.SendAsync(kind, kind, operationId, target, peer, null, cancellationToken).ConfigureAwait(false);
         SnapshotCaptureResult result = new(new ConfigurationPhaseResult(response.Outcome, response.Reason), null);
@@ -85,7 +85,7 @@ internal sealed class SnapshotCapture(IDurableRepository repository, PeerCluster
             result = new SnapshotCaptureResult(saved, snapshot);
         }
         await journal.CompleteAsync(kind, operationId, result, CancellationToken.None).ConfigureAwait(false);
-        await WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(WorkflowStore.PhaseId(operationId, "hook.capture.completed"), "snapshot.capture.completed", DateTimeOffset.UtcNow,
+        await WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(WorkflowStore.PhaseId(operationId, "hook.capture.completed"), "snapshot.capture.completed", DateTimeOffset.UtcNow,
             cluster.LocalPeerId, ContractJson.ToValue(new { operationId, target, result.Result, snapshotId = result.Snapshot?.Id }), CausationId: operationId), CancellationToken.None).ConfigureAwait(false);
         return result;
     }

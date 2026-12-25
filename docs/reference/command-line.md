@@ -13,7 +13,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 
 ## コマンド一覧
 
-以下では実行ファイルを `contents-cli` と表記します。配布物の `files/cli/ReArtWord.Contents.BackgroundService.CommandLine.exe` に読み替えてください。URL はローカル ClientHost の待受に合わせて指定してください。CoreServiceに対する操作は `--cluster` と `--peer` の両方が必須です。`fleet` コマンドでは指定しません。別のピアへの自動切替はありません。本文は管理 API と同じ camelCase JSON オブジェクト、enum は camelCase 文字列です。
+以下では実行ファイルを `contents-cli` と表記します。配布物の `files/cli/ReArtWord.Contents.BackgroundService.CommandLine.exe` に読み替えてください。URL はローカル ClientHost の待受に合わせて指定してください。CoreService に対する操作は、独自の対象指定を使う `terminal` を除き `--cluster` と `--peer` の両方が必須です。`fleet` コマンドでは指定しません。別のピアへの自動切替はありません。本文は管理 API と同じ camelCase JSON オブジェクト、enum は camelCase 文字列です。
 
 `--body -` は標準入力、`--body path.json` は UTF-8 ファイルを読みます。
 
@@ -26,6 +26,7 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `cluster list` | 受信したクラスター・ピアの候補。クラスター・ピアの指定は不要 |
 | `request status` | `--id request-guid`。ClientHost が保持する元の要求の結果。クラスター・ピアの指定は不要 |
 | `status`, `catalog` | 本文なし |
+| [`terminal`](#terminal-操作) | 端末の共有、アプリの直接起動、計画に基づく一括実行。接続なしで `terminal --help` を表示可能 |
 | `archive export` | `--file path.zip`、任意の `--logs true`、`--operation-id`。完成したZIPを保存 |
 | `archive preview` | `--file path.zip`、`--mode merge\|replace`（省略時merge）、任意の `--operation-id`。追加・上書き・削除されるWFを確認 |
 | `archive import` | `--id operation-guid --confirmation token`。事前確認で返された操作IDと確認トークンを指定して復元 |
@@ -35,9 +36,10 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `workflow definition-chunk` | `--body` に `id`・`revision`・`effective`・`offset`・`length` を指定。最大65536 バイト断片 |
 | `execution list`, `execution query` | 最初のページ、または照会本文で次のページ。Report省略時Summary/DetailReasonを表示 |
 | `workflow get` | `--id workflow-id` |
+| `workflow impact` | `--id workflow-id` で反映前の差分を確認。GUID 形式の名前もワークフロー ID として扱います。 |
 | `workflow validate` | `--body definition.json` (WorkflowDefinitionそのもの) |
 | `workflow save` | `--body save.json` (definition, expectedRevision, activationPolicy) |
-| `workflow activate` | `--body activate.json`：`workflowId`・`revision`・`impactConfirmed` |
+| `workflow activate` | `--body activate.json`：`workflowId`・`revision`。確認付き反映では `impactConfirmed`・`impactToken` も指定 |
 | `workflow run` | `--body run.json`：`workflowId` は必須、`revision`・`entryNodeId`・`inputs` は任意 |
 | `workflow run-status`, `run-status` | `--id operation-guid` |
 | `workflow operation` | 保存結果の照会 `--id operation-guid` |
@@ -63,6 +65,11 @@ dotnet run --project src/ReArtWord.Contents.BackgroundService.CommandLine -- --u
 | `fleet reconcile` | `--id` で指定した更新の結果を再確認。更新処理は再実行しない |
 | `update start` | `--body update-request.json` (マニフェスト,payloadRoot,peerIds,failurePolicy等。variantsもそのまま送信) |
 | `update status` | `--id` で更新の全体・ピア別結果を照会 |
+| `update schedules` | 予約一覧を取得。空の一覧でも取得できれば終了コードは `0` |
+| `update schedule-save` | `--body reservation.json` で予約を作成・変更 |
+| `update schedule-cancel` | `--body cancellation.json` で開始前の予約を取消 |
+| `update schedule-status` | `--id` に更新本体の ID（GUID）を指定し、個別の予約を照会 |
+| `update schedule-operation` | `--id` に予約の保存・取消などの変更操作の ID（GUID）を指定し、その操作の結果を照会 |
 | `log query` | `--body log-query.json` (空オブジェクトも可) |
 | `operation status` | クラスター永続操作の照会 `--id operation-guid`。スナップショット全体結果の代替ではありません。 |
 
@@ -77,7 +84,7 @@ contents-cli --url http://127.0.0.1:5081 --cluster clutch-cluster --peer peer-a 
 
 秘密値をコマンド引数へ指定する形式はありません。環境変数名だけを指定するか、別プロセスから標準入力をリダイレクトします。標準入力の内容は改行を含めそのまま使用し、対話入力による端末echoを避けるためリダイレクト必須です。秘密設定のAPI応答本文は成功/失敗にかかわらず表示しません。環境変数の設定方法やパイプ元に秘密のリテラルを書くとshell履歴に残るため、既存の秘密管理機構から渡してください。
 
-通常出力は `{operationId,requestId,httpStatus,exitCode,response}` のJSONです。終了コードは 0=確認済、2=入力不正、3=HTTP error、4=業務失敗/未実行/一部成功/検索不完全、5=不明/処理中、6=送信前または読取時のAPI接続不能、130=読取取消またはタイムアウト。副作用要求の通信切断/timeoutは実施有無を断定できないため5です。HTTP202や一部phaseだけ成功を0にはしません。
+通常出力は `{operationId,requestId,httpStatus,exitCode,response}` のJSONです。終了コードは 0=確認済、2=入力不正、3=HTTP error、4=業務失敗/未実行/一部成功/検索不完全、5=不明/処理中、6=送信前または読取時のAPI接続不能、130=読取取消またはタイムアウト。副作用要求の通信切断/timeoutは実施有無を断定できないため5です。HTTP 202 は受付のみを示すため `5` です。通常更新と Fleet Update では、元の要求 ID を確認でき、かつ `completed: true` と `outcome: succeeded` がそろった場合にだけ `0` を返します。保存から反映まで複数の段階がある操作は、一部の成功だけでは `0` になりません。
 
 保存が成功して有効化が未実行の場合も4で各phaseを表示します。`status`の0は照会できたことを示し、全ピア Readyを保証しません。
 
@@ -120,13 +127,53 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 - [CoreService の前景起動](#coreservice-の前景起動)
 - [共通設定・診断・YAML の読込み](#共通設定診断yaml-の読込み)
 
+## Terminal 操作
+
+[操作例と引継ぎの手順](../guides/terminal.md#管理-cli-から操作する)を参照してください。管理 CLI のほか、Terminal 操作に限り、配布物の `files/client/Clutch-CS.ClientHost.exe`（Linux では拡張子なし）を使えます。`Clutch-CS.ClientHost.exe terminal <操作> --url <URL> ...` のように `terminal` を先頭に置きます。`terminal --help` では常駐プロセスを起動せずに使い方を確認できます。
+
+ローカルの ClientHost と同じ OS ユーザーで実行してください。Windows では手元の昇格状態も合わせてください。別のサービスアカウントで常駐している場合はこのローカル接続を利用できません。接続先の実行権限とは別の条件です。
+
+| コマンド | 対象・指定 |
+| --- | --- |
+| `terminal targets` | 単一・複数・全件。検出時刻、ピア、ホスト、実体 ID、経路、状態、指定例を表示 |
+| `terminal capabilities` | 1 ピア。実行ユーザーと権限、直接起動、PTY の可否を表示 |
+| `terminal shells` | 1 ピア。選択できるシェル名とパスを表示 |
+| `terminal open [--shell PATH]` | 1 ピア。共有シェルを起動 |
+| `terminal exec [-i] [-t] [-d] -- APP [ARG ...]` | 1 ピア。シェルを介さずにアプリを起動 |
+| `terminal list` | 単一・複数・全件。プロセスの終了と端末の接続状況を別々に表示 |
+| `terminal attach / detach / close --session-id GUID` | 1 ピア。引継ぎ、接続解除、確認後の終了。非対話で確認を求められた場合は、表示された対象を確認してから `--confirm` に `confirmation` の値を指定 |
+| `terminal preview -- APP [ARG ...]` | 単一・複数・全件。対象数は `--expect-count`、並列数は `--parallel`（1～16、既定 1）で指定 |
+| `terminal start --plan-id GUID [-d]` | `--cluster` と確認済みの計画だけを指定。同じホストへの複数回の起動には `--allow-same-host` が必要 |
+| `terminal status --operation-id GUID` | `--cluster` と開始時の操作 ID で照会。未確認の起動を再送しない |
+
+### 対象と実行条件
+
+- 1 クラスターごとに操作します。`--cluster studio --peer render-01 --peer render-02` または `--peer studio/render-01 --peer studio/render-02` のように指定します。`--cluster` がある場合はスラッシュもピア名の一部です。名前は大文字と小文字を区別し、カンマ分割やワイルドカード展開は行いません。
+- 全件の指定は `--cluster studio --all-peers` です。除外する場合は `--exclude-peer` を対象ごとに追加してください。除外後に 1 件になっても対話や直接起動には使用できません。
+- `--` 以降はアプリと引数です。作業場所は `--cwd`、ピアごとの実行上限は `--timeout`（秒、1～86400）で、`exec` または `preview` に指定してください。作業場所と実行ファイルは接続先で解決します。権限は `--privilege user`（既定）、`--admin`、`--system` から選びます。旧版の Core で実行条件を確認できなければ起動しません。
+- `exec` は標準入力を閉じて起動し、標準出力と標準エラーを分けて取得します。`-i` は入力と EOF を転送します。`-t` は PTY 表示だけ、`-it` は対話です。PTY では標準出力と標準エラーが同じ画面に表示されます。`-d` は入力も PTY も必要ない場合に限ります。`--json` は `open`、`attach`、PTY 表示と併用できません。
+
+### 結果の確認
+
+`exec` と `start` は `--operation-id` を指定できます。未指定なら送信前に発行し、標準エラーへ通知します。同じ計画を再度開始しても、最初の操作 ID が返ります。通信が切れた場合は別 ID で起動せず、元の ID で照会してください。ClientHost 再起動後も受付済みの操作を照会できます。未使用の計画は再作成してください。
+
+`--json` では標準出力に JSON だけを返します。実行結果は `operationId`、`planId`、`clusterId`、`outcome`、`exitCode`、`summary`、`results` を含みます。各ピアの `processExitCode` は CLI 自身の終了コードとは異なります。実行中・結果不明を含む場合は `5`、全件が確定して失敗・取消・未実行を含む場合は `4` です。`-d` の `0` は受付成功だけを示します。手元の待機中断（`130`）は接続先の停止を意味しません。
+
+非対話の出力は UTF-8 として、ピアごとに標準出力・標準エラーの先頭各 32 KiB を最大 1 時間、Core のメモリに保持します。件数や応答サイズの上限、Core の再起動などにより出力が欠けた場合は `truncated` と `reason` を確認してください。空の出力は `""`、未取得の出力は `null` です。コマンドの引数、キー入力、出力本文は操作の監査ログには記録しません。計画の確認画面と OS のプロセス一覧には引数が表示されるため、秘密値はコマンド引数に指定しないでください。
+
 ## 設定の反映・ログ保持・スクリプト解析
 
-反映前の実差分は `workflow impact --id <workflowId>` と `configuration impact` で取得します。確認付き反映では応答のtokenを `impactToken` として元の候補リビジョンと一緒に送ります。候補や比較元が変わった場合は再照会してください。
+ワークフローは `workflow impact --id <workflowId>`、共通設定は `configuration impact` で、候補版と現在の有効版の差分を確認できます。終了コード `0` は、指定した対象の差分を省略なく取得できたことを示します。保存や反映が済んだという意味ではありません。
 
-共通ログ保持は `log retention`／`log retention-set --body <JSON>`、自由記述の型解析は `script analyze --body <JSON>` です。更新予約は `update schedules|schedule-save|schedule-cancel|schedule-status|schedule-operation` を使用します。予約変更操作のIDと、更新本体のIDを分けて保持してください。
+- `response.truncated` が `true` の場合や、`response.differences` に `omitted: true` の項目がある場合は `4` です。反映前に元の定義で省略された内容を確認してください。
+- 対象が違う場合や、候補版・トークンなどの必須情報が欠けている場合は `5` です。初回反映時は有効版がないため、`effectiveRevision` が `null` でも差分を確認できます。
+- 確認付き反映では `response.savedRevision` と `response.token` をそれぞれ `revision` と `impactToken` に指定します。`unsavedCandidate: true` の場合は、候補版の保存を確認してから再照会してください。候補版や有効版が変わった場合も、改めて差分を確認してください。
 
-[更新予約](update-process.md)・[スクリプトの解析要求](nodes/scripting.md)に入力形式を示します。
+ログの保持設定は `log retention` で確認し、`log retention-set --body <JSON>` で変更します。照会の終了コード `0` は情報を取得できたことを示します。照会先のピアへの反映状況は `response.local` で確認してください。
+
+`script analyze --body <JSON>` は診断があれば `4`、診断がなく入出力の型を確認できれば `0` です。型情報が返らない場合は `5` ですが、`syntaxOnly: true` で構文だけを検査する場合は診断がなければ `0` です。
+
+[更新予約の照会と終了コード](update-process.md#日時を指定して更新する)・[スクリプトの解析要求](nodes/scripting.md)も参照してください。
 
 ## 共有状態の競合と離脱中のローカル変更
 
@@ -195,7 +242,8 @@ CLI は `launchId`・`processId`・`state:started` を出力し、終了後に�
 | --- | --- |
 | `configuration get` | 保存候補と現在有効な共通設定を取得 |
 | `configuration save` | `--body common-save.json`：operationId、settings、expectedRevision、activationPolicy |
-| `configuration activate` | `--body common-activate.json`：`operationId`・`revision`・`impactConfirmed` |
+| `configuration impact` | 共通設定の候補版と有効版の差分、確認用のトークンを取得 |
+| `configuration activate` | `--body common-activate.json`：`operationId`・`revision`。確認付き反映では `impactConfirmed`・`impactToken` も指定 |
 | `configuration status` | `--id operation-guid`：元の共通設定操作を読取照会 |
 | `resources get` / `resources history` | 現在のリソースと既存の保持履歴 |
 | `trace get` | 現在の通常／一時 Trace 方針・読込状態 |

@@ -21,9 +21,9 @@ public sealed class FleetUpdateStoreContentionTests
         string directory = Directory.CreateTempSubdirectory("fleet-publication-").FullName;
         try
         {
-            FleetUpdateStore first = new(directory);
+            using FleetUpdateStore first = new(directory);
             (Guid publisher, long start, long end) = await first.ReservePublicationAsync();
-            FleetUpdateStore restarted = new(directory);
+            using FleetUpdateStore restarted = new(directory);
             (Guid nextPublisher, long nextStart, long nextEnd) = await restarted.ReservePublicationAsync();
             Assert.Equal(publisher, nextPublisher);
             Assert.True(0 < start && start <= end && end < nextStart && nextStart <= nextEnd);
@@ -40,7 +40,7 @@ public sealed class FleetUpdateStoreContentionTests
     public async Task ContendedProgressWaitsBeforeDispatchingTheOriginalOperationAsync()
     {
         string directory = Path.Combine(Path.GetTempPath(), "contents-fleet-contention-" + Guid.NewGuid().ToString("N"));
-        FleetUpdateStore store = new(directory);
+        using FleetUpdateStore store = new(directory);
         FleetUpdateTarget target = new("cluster", new("peer", Guid.NewGuid(), "host", "127.0.0.1", 1234, EPeerStatus.Ready, 0, null, DateTimeOffset.UtcNow),
             new("loopback", "127.0.0.1", "127.255.255.255", 1234));
         ReleaseManifest manifest = new("new", RuntimeInformation.RuntimeIdentifier, "app", [new("app", 0, new string('0', 64))], ["old"], "new");

@@ -71,8 +71,7 @@ internal sealed class PeerListTelemetry(ManagementApi api)
                     && string.Equals(item.Peer.PeerId, row.Peer.PeerId, StringComparison.Ordinal) && item.Peer.InstanceId == row.Peer.InstanceId);
                 PeerHealth? health = snapshot?.Health?.Deserialize<PeerHealth>(Contracts.Serialization.ContractJson.Options);
                 if (health is not null && health.InstanceId == row.Peer.InstanceId && string.Equals(health.PeerId, row.Peer.PeerId, StringComparison.Ordinal)
-                    && string.Equals(health.ClusterId, row.Cluster, StringComparison.Ordinal) && snapshot?.CheckedAt is { } checkedAt
-                    && checkedAt <= now && now - checkedAt <= TimeSpan.FromSeconds(15)
+                    && string.Equals(health.ClusterId, row.Cluster, StringComparison.Ordinal) && snapshot?.ConfirmationAge?.Elapsed <= TimeSpan.FromSeconds(15)
                     && TimeSpan.Zero <= row.Peer.AgeAt(now) && row.Peer.AgeAt(now) <= TimeSpan.FromSeconds(15))
                 {
                     page[index] = row with { Health = health };

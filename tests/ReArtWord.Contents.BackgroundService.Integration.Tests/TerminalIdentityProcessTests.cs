@@ -33,13 +33,13 @@ public sealed class TerminalIdentityProcessTests
         Assert.Contains(await core.GetAsync<TerminalShell[]>("terminal.shells", timeout.Token).ConfigureAwait(true), item => string.Equals(item.Path, shell, StringComparison.OrdinalIgnoreCase));
         TerminalCapabilities available = await core.GetAsync<TerminalCapabilities>("terminal.capabilities", timeout.Token).ConfigureAwait(true);
         _ = await core.PostAsync<TerminalSettings>("terminal.settings.save", available.Settings! with { StrictUserToken = true }, timeout.Token).ConfigureAwait(true);
+        TerminalRequest request = await TerminalTestRequest.CreateAsync(core, shell, timeout.Token).ConfigureAwait(true);
         File.Delete(shell);
-        TerminalRequest request = new(Guid.NewGuid(), Guid.NewGuid(), Shell: shell);
         await Assert.ThrowsAsync<InvalidOperationException>(() => core.PostAsync<TerminalView>("terminal.create", request, timeout.Token)).ConfigureAwait(true);
         Assert.Empty(await core.GetAsync<TerminalView[]>("terminal.list", timeout.Token).ConfigureAwait(true));
     }
 
-    /// <summary>SYSTEM起動時も本人のプロファイルで通常・管理者を区別し、非管理者Coreは昇格を拒否します。</summary>
+    /// <summary>選択できる権限ではシェルの実行ユーザーを照合し、選べない権限では起動を拒否することを確認します。</summary>
     /// <returns>実通信とシェル内の権限確認です。</returns>
     [WindowsTheory]
     [InlineData(false)]
@@ -61,11 +61,25 @@ public sealed class TerminalIdentityProcessTests
         Assert.False(capabilities.Settings.StrictUserToken);
         _ = await core.PostAsync<TerminalSettings>("terminal.settings.save", capabilities.Settings with { StrictUserToken = strict }, timeout.Token).ConfigureAwait(true);
         capabilities = await core.GetAsync<TerminalCapabilities>("terminal.capabilities", timeout.Token).ConfigureAwait(true);
-        if (strict || !privileged || current.IsSystem)
+
+        // サービス起動ではログインの有無や利用者の権限によって取得できるトークンが異なります。
+        // SYSTEM が選べるのはログイン中の利用者がいない場合だけです。
+        Assert.True(capabilities.UserAvailable || capabilities.AdministratorAvailable);
+        if (!current.IsSystem)
         {
-            Assert.True(capabilities.UserAvailable);
+            Assert.Equal(privileged, capabilities.AdministratorAvailable);
+            Assert.False(capabilities.AdministratorUsesSystem);
+            if (!privileged)
+            {
+                Assert.True(capabilities.UserAvailable);
+            }
         }
-        Assert.Equal(privileged, capabilities.AdministratorAvailable);
+        if (capabilities.AdministratorUsesSystem)
+        {
+            Assert.True(current.IsSystem);
+            Assert.True(capabilities.AdministratorAvailable);
+            Assert.False(capabilities.UserAvailable);
+        }
         TerminalShell[] shells = await core.GetAsync<TerminalShell[]>("terminal.shells", timeout.Token).ConfigureAwait(true);
         TerminalShell shell = shells.First(item => item.Name is "pwsh" or "powershell");
         string? sid = null;
@@ -74,6 +88,8 @@ public sealed class TerminalIdentityProcessTests
             TerminalRequest request = new(Guid.NewGuid(), Guid.NewGuid(), Elevated: elevated, Shell: shell.Path);
             if (elevated && !capabilities.AdministratorAvailable || !elevated && !capabilities.UserAvailable)
             {
+                Assert.NotNull(elevated ? capabilities.AdministratorReason
+                                        : capabilities.UserReason);
                 await Assert.ThrowsAsync<InvalidOperationException>(() => core.PostAsync<TerminalView>("terminal.create", request, timeout.Token)).ConfigureAwait(true);
                 Assert.Empty(await core.GetAsync<TerminalView[]>("terminal.list", timeout.Token).ConfigureAwait(true));
                 continue;
@@ -98,18 +114,26 @@ public sealed class TerminalIdentityProcessTests
                 using JsonDocument identity = JsonDocument.Parse(output[start..(end + 1)]);
                 JsonElement user = identity.RootElement;
                 shellProcessId = user.GetProperty("pid").GetInt32();
-                Assert.False(user.GetProperty("system").GetBoolean());
+                bool system = elevated && capabilities.AdministratorUsesSystem;
+                Assert.Equal(system, user.GetProperty("system").GetBoolean());
                 Assert.Equal(elevated, user.GetProperty("admin").GetBoolean());
                 string level = "S-1-16-8192";
-                if (elevated)
+                if (system)
+                {
+                    level = "S-1-16-16384";
+                }
+                else if (elevated)
                 {
                     level = "S-1-16-12288";
                 }
                 Assert.Contains(level, user.GetProperty("integrity").GetString(), StringComparison.Ordinal);
-                Assert.DoesNotContain("systemprofile", user.GetProperty("profile").GetString()!, StringComparison.OrdinalIgnoreCase);
+                if (!system)
+                {
+                    Assert.DoesNotContain("systemprofile", user.GetProperty("profile").GetString()!, StringComparison.OrdinalIgnoreCase);
+                }
                 sid ??= user.GetProperty("sid").GetString();
                 Assert.Equal(sid, user.GetProperty("sid").GetString());
-                if (!current.IsSystem)
+                if (!current.IsSystem || system)
                 {
                     Assert.Equal(current.User!.Value, sid);
                 }

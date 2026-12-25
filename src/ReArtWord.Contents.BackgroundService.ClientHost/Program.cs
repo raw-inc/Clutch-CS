@@ -6,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Availability;
 using ReArtWord.Contents.BackgroundService.ClientHost.Management;
 using ReArtWord.Contents.BackgroundService.ClientHost.Management.Overview;
 using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
+using ReArtWord.Contents.BackgroundService.ClientHost.Terminal.Commands;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 
@@ -14,13 +15,20 @@ namespace ReArtWord.Contents.BackgroundService.ClientHost;
 /// <summary>Coreとは独立して終了できるBlazorクライアント配信Hostです。</summary>
 internal static class Program
 {
-    /// <summary>GUIとAPI中継だけを起動します。</summary>
-    /// <returns>正常終了は0、起動・稼働・停止時の異常は1です。</returns>
+    /// <summary>先頭が terminal の場合は起動中の ClientHost へ接続し、それ以外は Web 画面と管理 API を提供します。</summary>
+    /// <returns>Terminal は管理 CLI と同じ終了コード、常駐時は正常終了なら 0、異常終了なら 1 です。</returns>
     // 抑制理由: Main でホストの非同期終了を待ち、起動時と稼働中の例外を終了コードに変換します。
     [SuppressMessage("Reliability", "CA2007", Justification = "同期contextのないentrypointでawait usingによるHost終了を確認します。"),
      SuppressMessage("Design", "CA1031", Justification = "起動前後の障害を区別し、秘密を含み得る例外本文は表示しません。")]
     private static async Task<int> Main(string[] args)
     {
+        // 操作側は設定や host.lock を開きません。--state terminal のような保存先の指定とは区別します。
+        bool terminal = args is ["terminal", ..];
+        if (terminal)
+        {
+            return await ManagementTransport.Terminal.Commands.TerminalCli.RunAsync(args).ConfigureAwait(false);
+        }
+
         bool started = false;
         try
         {
@@ -71,6 +79,13 @@ internal static class Program
             builder.Services.AddSingleton(provider => new PeerManagementClient(provider.GetRequiredService<ObserverConnection>().FindObserver));
             builder.Services.AddSingleton<Files.SharedTransfers>();
             builder.Services.AddSingleton<Terminal.TerminalCatalog>();
+            builder.Services.AddSingleton<TerminalPeers>();
+            builder.Services.AddSingleton<TerminalLedger>();
+            builder.Services.AddSingleton<TerminalBatches>();
+            builder.Services.AddSingleton<TerminalSharing>();
+            builder.Services.AddSingleton<TerminalEndpoint>();
+            builder.Services.AddSingleton<TerminalLocalHost>();
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<TerminalLocalHost>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<Files.SharedTransfers>());
             builder.Services.AddHostedService(provider => provider.GetRequiredService<DashboardCache>());
             builder.Services.AddSingleton(_ => new ClientCommandLedger(options.StateDirectory));
@@ -97,6 +112,7 @@ internal static class Program
             DeviceManagement.DeviceRoutes.Map(app);
             Desktop.DesktopRoutes.Map(app);
             Terminal.TerminalRoutes.Map(app);
+            app.MapGet("/client/terminal/local", (HttpContext context, TerminalLocalHost terminal) => terminal.Discover(context));
             SignalScope.SignalScopeRoutes.Map(app);
             States.StateStreamRoutes.Map(app);
             Files.BrowserFileDownloads.Map(app);

@@ -2,7 +2,7 @@
 
 [ドキュメント一覧](../README.md)
 
-Terminal は、ピア上のシェルをブラウザーから操作する機能です。作成したセッションは CoreService が管理するため、ブラウザーを閉じてもシェルは動き続けます。
+Terminal は、ピア上のシェルや対話型アプリを操作する機能です。Web と[管理 CLI](#管理-cli-から操作する) で同じ端末を引き継げます。セッションは CoreService が管理するため、ブラウザーを閉じてもプロセスは動き続けます。
 
 Linux の 32 ビット Arm 版（`linux-arm`）には、シェルの起動に必要な `libporta_pty.so` が含まれていません。
 
@@ -99,6 +99,95 @@ CoreService が LocalSystem で動き、コンソールにログイン中のユ�
 - 接続先の変更、切断、貼り付け、ウィンドウからの移動時は Ctrl・Alt・Shift の選択を解除します。画面幅の変更では選択を維持します。
 
 補助キーは端末アプリケーションのカーソルキーモードに従います。OS 上で修飾キーを押したままにする操作ではありません。未接続など、入力できない状態ではボタンを無効にします。
+
+## 管理 CLI から操作する
+
+Windows の配布物のルートから PowerShell 7 で実行する例です。あらかじめローカルの ClientHost を起動し、接続先を監視するネットワークを選択してください。CLI は指定した URL の ClientHost にだけ接続します。接続できないときに別の待受を探したり、サーバーを起動したりはしません。
+
+```powershell
+$cli = '.\files\cli\ReArtWord.Contents.BackgroundService.CommandLine.exe'
+$url = 'http://127.0.0.1:5081/'
+$target = @('--url', $url, '--cluster', 'studio', '--peer', 'render-01')
+
+& $cli @target terminal capabilities
+& $cli @target terminal shells
+```
+
+`capabilities` では通常ユーザーと管理者の実行可否、実行アカウント、疑似端末（PTY）と直接起動の対応状況を確認できます。`shells` はシェル名と絶対パスの一覧です。同じ名前が複数ある場合はパスで指定してください。
+
+### ClientHost の実行ファイルを使う場合
+
+管理 CLI を配置していない PC では、ClientHost の実行ファイルからも同じ Terminal 操作ができます。**最初の引数に `terminal` を指定してください。** 常駐用の `--listen` と `--state` は使わず、起動中の ClientHost の URL を `--url` に指定します。
+
+次の 2 行は、同じピアでシェルを開く方法です。どちらか一方を実行してください。
+
+```powershell
+& $cli @target terminal open
+.\files\client\Clutch-CS.ClientHost.exe terminal open @target
+```
+
+Linux では、ClientHost を配置したディレクトリから次のように実行します。
+
+```sh
+./Clutch-CS.ClientHost terminal open --url http://127.0.0.1:5081/ --peer studio/render-01
+```
+
+手元では常駐中の ClientHost と同じ OS ユーザーを使い、Windows では昇格状態も合わせてください。同じ ClientHost に接続すれば、一方で開いた端末をもう一方から引き継いだり、元の操作 ID で結果を照会したりできます。
+
+### アプリを直接開いて質問に答える
+
+次の例では、接続先にある設定ツールを一度だけ起動します。「保存しますか？」などの質問にはそのままキーボードで回答してください。ツールが終了すると、最後の出力と終了コードが表示され、手元のプロンプトに戻ります。シェルを先に開く必要はありません。
+
+```powershell
+& $cli @target terminal exec -it --cwd 'C:\展示 設定' -- config-tool.exe
+& $cli @target terminal exec -it -- python -q
+```
+
+Python は `exit()` で終了できます。手元の端末で対話中の Ctrl+C はアプリに送られます。**プロセスを残して離れる**には Ctrl+] を押してください。操作中に通信が切れた場合は、起動し直す前に一覧を確認してください。
+
+```powershell
+& $cli @target terminal list
+& $cli @target terminal attach --session-id $sessionId
+& $cli @target terminal detach --session-id $sessionId
+& $cli @target terminal close --session-id $sessionId
+```
+
+`$sessionId` には一覧に表示されたセッション ID を指定してください。別の端末で操作中なら、引き継ぐ前に対象を確認します。`detach` は同じローカル利用者が CLI で開いている接続だけを解除します。`close` は対象を確認したうえでプロセスを終了します。確認中に接続先や所有者が変わった場合は再確認が必要です。接続し直すと直前の出力が再生されます。履歴の一部が失われている場合はその旨が表示されます。
+
+シェルを使い続ける場合は `terminal open`、シェルを選ぶ場合は `terminal open --shell <名前または絶対パス>` を使用してください。実行先の既定は通常ユーザーです。管理者実行は `--admin`、SYSTEM 実行は `--system` で指定します。引継ぎと終了でも対象に合わせて権限を指定してください。指定した権限が利用できなくても、別の権限でやり直すことはありません。
+
+### 複数の PC のバージョンを調べる
+
+1. `targets` で ClientHost が検出しているピアを確認します。
+2. `preview` で対象、除外したピア、ホストごとの実行回数、実行内容と権限を確認します。この時点では起動しません。
+
+```powershell
+& $cli --url $url --cluster studio --all-peers terminal targets
+$plan = & $cli --url $url --cluster studio --all-peers --exclude-peer render-02 terminal preview --expect-count 4 --parallel 2 --timeout 30 --json -- config-tool.exe --version | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $plan.planId) { throw '計画を作成できませんでした。' }
+$plan | ConvertTo-Json -Depth 8
+```
+
+3. 内容を確認したら、5 分以内に計画 ID を指定して開始してください。以下では受け付けた時点で手元に戻るように `-d` を指定しています。同じホスト上の複数ピアでそれぞれ起動する場合のみ、実行回数を確認して `--allow-same-host` を追加してください。
+
+```powershell
+$id = [guid]::NewGuid().ToString('D')
+$accepted = & $cli --url $url --cluster studio terminal start --plan-id $plan.planId --operation-id $id -d --json | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0) { $id = $accepted.operationId }
+```
+
+4. 元の操作 ID で結果を確認します。次の例は、起動できなかったピアや出力が不足したピアも、期待したバージョンとは異なるピアと一緒に表示します。
+
+```powershell
+$report = & $cli --url $url --cluster studio terminal status --operation-id $id --json | ConvertFrom-Json
+$code = $LASTEXITCODE
+if (-not $report.results) { throw "結果を取得できませんでした。CLI 終了コード $code" }
+$report.results |
+    Where-Object { $_.outcome -ne 'succeeded' -or $_.truncated -or $null -eq $_.stdout -or $_.stdout.Trim() -ne '2.4.0' } |
+    Format-Table peerId, hostId, outcome, processExitCode, stdout, reason
+```
+
+`--all-peers` は計画作成時に検出できた範囲です。後から参加したピアは追加されません。対象の実体、ホスト、経路、実行ユーザーや権限が変わっていた場合は、開始前なら全体を、開始後なら該当するピアの起動を見送ります。起動済みの処理は取り消しません。コマンドや制約の詳細は[管理 CLI の Terminal 操作](../reference/command-line.md#terminal-操作)を参照してください。
 
 ## セッションの上限と終了
 

@@ -61,6 +61,13 @@ internal sealed class TerminalConnection : IAsyncDisposable
     /// <summary>一接続の開始識別子です。</summary>
     internal Guid Id => request.ConnectionId;
 
+    /// <summary>接続を許可した時点の所有者です。</summary>
+    internal Guid Owner => request.Owner;
+
+    /// <summary>チケットの発行だけでは接続済みとしません。</summary>
+    internal bool Connected => Volatile.Read(ref connected);
+    private bool connected;
+
     /// <summary>管理輸送へ返す一回限りの許可です。</summary>
     internal TerminalTicket Ticket
     {
@@ -95,11 +102,13 @@ internal sealed class TerminalConnection : IAsyncDisposable
                 throw new InvalidDataException("Terminal ticket was rejected.");
             }
 
+            Volatile.Write(ref connected, true);
             await RelayAsync(stream, cancellationToken).ConfigureAwait(false);
         }
 
         finally
         {
+            Volatile.Write(ref connected, false);
             listener.Stop();
         }
     }
@@ -182,7 +191,10 @@ internal sealed class TerminalConnection : IAsyncDisposable
                 {
                     type = "closed",
                     reason = "exited",
-                    session = value.Session
+                    session = value.Session,
+                    session.TimedOut,
+                    session.State.ProcessExitCode,
+                    session.State.FinishedAt
                 }, cancellationToken).ConfigureAwait(false);
                 return;
             }
@@ -256,4 +268,3 @@ internal sealed class TerminalConnection : IAsyncDisposable
         }
     }
 }
-

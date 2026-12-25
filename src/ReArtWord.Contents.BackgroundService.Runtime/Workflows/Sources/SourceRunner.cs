@@ -213,7 +213,7 @@ internal sealed class SourceRunner
     /// <summary>待受の状態変化を、その起動元と通過済みHookを保持して通知します。</summary>
     /// <returns>状態通知の試行。</returns>
     private ValueTask PublishStatusAsync(SourceSession session, IReadOnlyList<WorkflowHookStep>? hooks, CancellationToken cancellationToken = default)
-        => WorkflowEventBoundary.PublishAsync(Events, new WorkflowEvent(Guid.NewGuid(), "source.status", clock.GetUtcNow(), peers.LocalPeerId,
+        => WorkflowEventBoundary.PublishAsync(Events, () => new WorkflowEvent(Guid.NewGuid(), "source.status", clock.GetUtcNow(), peers.LocalPeerId,
             Contracts.Serialization.ContractJson.ToValue(session.Info), session.Request.WorkflowId, session.Request.Node.Id, session.Request.CausationId, peers.LocalInstanceId, hooks), cancellationToken);
 
     /// <summary>高頻度の正常入力は明示trace時だけ記録し、失敗は常時記録します。</summary>

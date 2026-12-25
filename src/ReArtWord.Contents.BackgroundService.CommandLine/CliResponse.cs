@@ -1,26 +1,72 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Operational;
 
 namespace ReArtWord.Contents.BackgroundService.CommandLine;
 
 /// <summary>HTTP受付と業務完了を区別した終了コードです。</summary>
 internal static class CliResponse
 {
-    /// <summary>実在DTOの結果を成功・非成功・未確定へ分類します。</summary>
-    /// <returns>0は確認済、4は非成功または一部成功、5は未確定です。</returns>
-    internal static int Classify(string command, JsonElement response, int httpStatus)
+    /// <summary>HTTP の成否を確認した後、照会ごとの応答形式を優先して判定します。</summary>
+    /// <returns>0 は確認済み、3 は HTTP エラー、4 は非成功または一部成功、5 は未確定です。</returns>
+    internal static int Classify(string command, JsonElement response, int httpStatus, string? id = null, JsonObject? body = null)
     {
-        if (response.ValueKind == JsonValueKind.Null || response.ValueKind == JsonValueKind.Undefined)
+        if (httpStatus < 200 || 300 <= httpStatus)
+        {
+            return 3;
+        }
+        if (httpStatus == 202 || response.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
         {
             return 5;
         }
-        if (response.ValueKind != JsonValueKind.Object)
+        return command switch
         {
-            string keyList = "list";
-            string keyCatalog = "catalog";
-            string resourcesHistory = "resources history";
-            return string.Equals(command, resourcesHistory, StringComparison.Ordinal) || command.EndsWith(keyList, StringComparison.Ordinal) || string.Equals(command, keyCatalog, StringComparison.Ordinal) ? 0
-                                                                                                                                                                                                             : 5;
+            "workflow impact" => CliQueryResponse.Impact(response, id),
+            "configuration impact" => CliQueryResponse.Impact(response, ClusterOperationalState.TargetId),
+            "update schedules" => CliQueryResponse.Schedules(response),
+            "update schedule-status" => CliQueryResponse.ScheduleStatus(response, id),
+            "update schedule-operation" or "update schedule-save" or "update schedule-cancel" => CliQueryResponse.ScheduleChange(response),
+            "update start" or "update status" or "fleet start" or "fleet status" or "fleet reconcile" => CliQueryResponse.UpdateStatus(response),
+            "log retention" => CliQueryResponse.LogRetention(response),
+            "script analyze" => CliQueryResponse.ScriptAnalysisResult(response, body),
+            "catalog" or "resources history" or "cluster list" or "fleet list" => Collection(response),
+            "workflow list" or "workflow query" or "workflow detached" or "workflow detached-query" or "conflict list" or "conflict query"
+                or "execution list" or "execution query" or "snapshot list" or "snapshot query" => Collection(response, "entries"),
+            "workflow running" or "workflow running-query" => Collection(response, "items"),
+            "safety list" or "trace get" => LoadedStates(response),
+            _ when response.ValueKind == JsonValueKind.Object => ClassifyObject(command, response, httpStatus),
+            _ => 5,
+        };
+    }
+
+    /// <summary>空の一覧と、配列の欠落や不正な項目を区別します。</summary>
+    /// <returns>一覧を取得できれば 0、それ以外は 5。</returns>
+    private static int Collection(JsonElement response, string? key = null)
+    {
+        JsonElement items = response;
+        if (key is not null && (response.ValueKind != JsonValueKind.Object || !response.TryGetProperty(key, out items)))
+        {
+            return 5;
         }
+        bool valid = items.ValueKind == JsonValueKind.Array && items.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object);
+        return valid ? 0
+                     : 5;
+    }
+
+    /// <summary>安全設定や追跡設定の読み込みに失敗した場合は、空配列が返っても一覧を取得したことにはなりません。</summary>
+    /// <returns>読み込み済みの一覧なら 0、それ以外は 5。</returns>
+    private static int LoadedStates(JsonElement response)
+    {
+        string loaded = "loaded";
+        bool ready = response.ValueKind == JsonValueKind.Object && response.TryGetProperty(loaded, out JsonElement marker) && marker.ValueKind == JsonValueKind.True;
+        return ready ? Collection(response, "states")
+                     : 5;
+    }
+
+    /// <summary>操作の段階や結果を示す項目を確認します。</summary>
+    /// <returns>操作に対応する終了コードです。</returns>
+    private static int ClassifyObject(string command, JsonElement response, int httpStatus)
+    {
         string fleetPreview = "fleet preview";
         if (string.Equals(command, fleetPreview, StringComparison.Ordinal))
         {
@@ -79,18 +125,6 @@ internal static class CliResponse
         if (string.Equals(command, workflowGet, StringComparison.Ordinal) && response.TryGetProperty(detailReason, out JsonElement omitted) && omitted.ValueKind == JsonValueKind.String)
         {
             return 4;
-        }
-        string[] pages = ["workflow detached", "workflow detached-query", "conflict list", "conflict query", "workflow query", "execution list", "execution query", "snapshot list", "snapshot query"];
-        string[] activeRuns = ["workflow running", "workflow running-query"];
-        string itemsKey = "items";
-        if (activeRuns.Contains(command, StringComparer.Ordinal) && response.TryGetProperty(itemsKey, out JsonElement items) && items.ValueKind == JsonValueKind.Array)
-        {
-            return 0;
-        }
-        string entriesKey = "entries";
-        if (pages.Contains(command, StringComparer.Ordinal) && response.TryGetProperty(entriesKey, out JsonElement entries) && entries.ValueKind == JsonValueKind.Array)
-        {
-            return 0;
         }
         string conflictDetail = "conflict detail";
         string conflictKey = "conflict";
@@ -164,7 +198,7 @@ internal static class CliResponse
         string keyOutcome = "outcome";
         if (response.TryGetProperty(keyOutcome, out JsonElement outcome))
         {
-            return Outcome(outcome);
+            return CliQueryResponse.Outcome(outcome);
         }
         string keyValid = "valid";
         if (response.TryGetProperty(keyValid, out JsonElement valid))
@@ -197,20 +231,17 @@ internal static class CliResponse
                 string[] phases = ["saved", "shared", "snapshot", "activation"];
                 foreach (string phase in phases)
                 {
-                    int current = response.TryGetProperty(phase, out JsonElement part) && part.TryGetProperty(keyOutcome, out JsonElement state) ? Outcome(state)
-                                                                                                                                                 : 5;
+                    bool present = response.TryGetProperty(phase, out JsonElement part) && part.ValueKind == JsonValueKind.Object;
+                    int current = present && part.TryGetProperty(keyOutcome, out JsonElement state) ? CliQueryResponse.Outcome(state)
+                                                                                                    : 5;
                     code = Math.Max(code, current);
                 }
                 return code;
             }
         }
-        if (httpStatus == 202)
-        {
-            return 5;
-        }
         return command switch
         {
-            "status" or "catalog" or "workflow list" or "workflow get" or "network get" or "configuration get" or "resources get" or "log statistics" => 0,
+            "status" or "workflow get" or "network get" or "configuration get" or "resources get" or "log statistics" => 0,
             _ => 5,
         };
     }
@@ -244,7 +275,7 @@ internal static class CliResponse
         {
             return 5;
         }
-        int code = Outcome(outcome);
+        int code = CliQueryResponse.Outcome(outcome);
         if (code != 0)
         {
             return code;
@@ -290,21 +321,5 @@ internal static class CliResponse
             return MatchesOperation(json, expected);
         }
         return true;
-    }
-
-    /// <summary>HTTPで文字列化されたEOutcomeを確認します。</summary>
-    /// <returns>確認済成功以外はnonzeroです。</returns>
-    private static int Outcome(JsonElement value)
-    {
-        if (value.ValueKind != JsonValueKind.String)
-        {
-            return 5;
-        }
-        return value.GetString() switch
-        {
-            "succeeded" => 0,
-            "failed" or "notExecuted" or "cancelled" => 4,
-            _ => 5,
-        };
     }
 }

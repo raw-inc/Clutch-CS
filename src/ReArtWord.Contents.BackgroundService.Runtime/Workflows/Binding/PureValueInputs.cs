@@ -10,6 +10,8 @@ namespace ReArtWord.Contents.BackgroundService.Runtime.Workflows.Binding;
 /// <summary>起動契機と、非起動の純粋値によるデータ供給を分けます。</summary>
 internal static class PureValueInputs
 {
+    private static string PendingEvent => "input.eventPending";
+
     /// <summary>開始口が未到着の枝を除き、起動済みの処理に不足する入力を明示します。</summary>
     /// <returns>受信データを開始口へつなぐ既存配線も、非選択と入力不足に分けた結果です。</returns>
     internal static NodeResult MissingResult(NodeDefinition node, CompiledWorkflow workflow, IReadOnlyDictionary<string, NodeValue> inputs,
@@ -43,7 +45,7 @@ internal static class PureValueInputs
         if (!entry && !inputs.ContainsKey(trigger) && workflow.Incoming[node.Id].Any(wire => (!waiting || string.Equals(wire.ToPort, trigger, StringComparison.Ordinal))
             && !inputs.ContainsKey(wire.ToPort) && frames[wire.FromNode].AwaitingEvent))
         {
-            return NodeResult.Failure("input.eventPending", "合流事象の入力を待っています。この先行評価では処理を開始しません。", EOutcome.NotExecuted);
+            return NodeResult.Failure(PendingEvent, "合流事象の入力を待っています。この先行評価では処理を開始しません。", EOutcome.NotExecuted);
         }
         if (entry || received && !waiting)
         {
@@ -55,7 +57,13 @@ internal static class PureValueInputs
     /// <summary>実行先の利用可能性より先に、選択された経路か確認します。</summary>
     /// <returns>起動信号がない理由、または選択済みならnullです。</returns>
     internal static NodeResult? CheckActivation(NodeRegistry registry, NodeDefinition node, CompiledWorkflow workflow, Dictionary<string, ExecutionFrame> frames)
-    {
+        => CheckActivation(registry, node, workflow, frames, out _);
+
+    /// <summary>実行できない場合も、今回の入力を使って条件付きの値だけを読めるかを区別します。</summary>
+    /// <returns>補完前の未実行理由です。値の参照が可能でも、配送を許可するわけではありません。</returns>
+    internal static NodeResult? CheckActivation(NodeRegistry registry, NodeDefinition node, CompiledWorkflow workflow,
+        Dictionary<string, ExecutionFrame> frames, out bool canReadPending){
+        canReadPending = false;
         try
         {
             (IReadOnlyDictionary<string, NodeValue> inputs, bool received, bool missing) = Create(registry, node, string.Empty, workflow, frames, null);
@@ -63,7 +71,9 @@ internal static class PureValueInputs
             {
                 NodeResult reason = MissingResult(node, workflow, inputs, frames, false, received);
 
-                // データの一部が先に届いても、分岐が選択されていない場合や合流待ちの間は配送しません。
+                // データが先に届いても、開始信号待ちや非選択の枝は値の参照で迂回しません。
+                canReadPending = received && string.Equals(reason.ReasonCode, PendingEvent, StringComparison.Ordinal)
+                    && !workflow.Incoming[node.Id].Any(wire => wire.ToPort is "trigger");
                 if (!received || ExecutionResultReasons.IsExpectedSkip(reason.ReasonCode))
                 {
                     return reason;

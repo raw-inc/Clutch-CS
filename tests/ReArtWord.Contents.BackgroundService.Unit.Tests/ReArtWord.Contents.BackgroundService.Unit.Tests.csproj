@@ -12,6 +12,7 @@
     <Compile Include="../Shared/TestProcessDirectory.cs" Link="Shared/TestProcessDirectory.cs" />
     <Compile Include="../Shared/TestProcessHandles.cs" Link="Shared/TestProcessHandles.cs" />
     <Compile Include="../Shared/TestApplicationOutput.cs" Link="Shared/TestApplicationOutput.cs" />
+    <Compile Include="../Shared/ManagementCliProcess.cs" Link="Shared/ManagementCliProcess.cs" />
     <Compile Include="../Shared/ApplicationProcessFixture.cs" Link="Processes/ApplicationProcessFixture.cs" />
     <Compile Include="../Shared/PublishedFixtureFile.cs" Link="Processes/PublishedFixtureFile.cs" />
     <Compile Include="../Shared/TestDirectoryLink.cs" Link="Shared/TestDirectoryLink.cs" />
