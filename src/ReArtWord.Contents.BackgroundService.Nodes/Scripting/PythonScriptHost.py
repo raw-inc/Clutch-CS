@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import inspect
 import json
+import os
 import sys
 
 
@@ -81,7 +82,33 @@ def returns(statements):
                 yield from returns(handler.body)
 
 
+def check_modules(files):
+    """Validate project-relative dependencies without importing or evaluating the modules."""
+    for name, text in files.items():
+        tree = ast.parse(text, filename=name)
+        compile(tree, name, "exec")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or not node.level:
+                continue
+            parts = name.split("/")
+            if node.level > len(parts):
+                return f"{name}:{node.lineno}: relative import leaves the project"
+            base = parts[:-node.level]
+            modules = [node.module] if node.module else [alias.name for alias in node.names]
+            for module in modules:
+                path = "/".join(base + module.split("."))
+                if path + ".py" not in files and path + "/__init__.py" not in files:
+                    if not node.module and "/".join(base + ["__init__.py"]) in files:
+                        continue
+                    return f"{name}:{node.lineno}: missing module {path}.py"
+    return None
+
+
 def analyze(request):
+    if request.get("files") is not None:
+        issue = check_modules({"main.py": request["code"], **request["files"]})
+        if issue:
+            return {"diagnostics": [issue], "contract": None}
     module = ast.parse(request["code"], filename="script.py")
     if request.get("syntaxOnly"):
         return {"diagnostics": [], "contract": None}
@@ -169,7 +196,19 @@ def dictionary_value(value, kind, outbound=False):
 def execute(request):
     namespace = {"__name__": "contents_script"}
     with contextlib.redirect_stdout(sys.stderr):
-        exec(compile(request["code"], "script.py", "exec"), namespace)
+        if request.get("project"):
+            # Keep relative imports scoped to this one invocation, even with -I.
+            from types import ModuleType
+            root = os.path.join(os.path.dirname(sys.argv[2]), "clutch_node")
+            package = ModuleType("clutch_node")
+            package.__path__ = [root]
+            sys.modules[package.__name__] = package
+            module = ModuleType("clutch_node.main")
+            module.__package__ = package.__name__
+            module.__file__ = os.path.join(root, "main.py")
+            sys.modules[module.__name__] = module
+            namespace = vars(module)
+        exec(compile(request["code"], namespace.get("__file__", "script.py"), "exec"), namespace)
         function = namespace["run"]
         signature = inspect.signature(function)
         contract = request.get("contract") or {}
@@ -233,7 +272,7 @@ def main():
         encoded = json.dumps(response, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     except (SyntaxError, RecursionError) as error:
         failed = sys.argv[1] != "analyze"
-        response = {"diagnostics": ["Python syntax or nesting error at line " + str(getattr(error, "lineno", "unknown"))], "contract": None}
+        response = {"diagnostics": [f'{getattr(error, "filename", None) or "script.py"}:{getattr(error, "lineno", "unknown")}: Python syntax or nesting error'], "contract": None}
         encoded = json.dumps(response) if sys.argv[1] == "analyze" else json.dumps({"completed": False, "error": "script.executionFailed", "exception": exception_diagnostic(error)})
     except BaseException as error:
         failed = True

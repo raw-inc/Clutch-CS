@@ -77,7 +77,7 @@ internal sealed class WorkflowAvailability(IDurableRepository repository, PeerCl
             return null;
         }
         StoredWorkflow? saved = await ReadSavedAsync(request.Definition.Id, cancellationToken).ConfigureAwait(false);
-        if (saved is not null && saved.Definition.IsDashboard != request.Definition.IsDashboard)
+        if (saved is not null && !saved.Definition.SameKind(request.Definition))
         {
             return WorkflowDefinitionSaving.KindChangeResult(request.OperationId);
         }

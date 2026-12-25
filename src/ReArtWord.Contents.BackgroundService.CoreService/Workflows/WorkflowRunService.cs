@@ -80,6 +80,10 @@ internal sealed class WorkflowRunService : IAsyncDisposable
             return await ReadAsync(request.OperationId, cancellationToken).ConfigureAwait(false) ?? previous.Status;
         }
         CompiledWorkflow? plan = runtime.Sources.GetEffective(request.WorkflowId);
+        if (plan?.Definition.IsCustomNode == true)
+        {
+            return Refuse(request, "run.customNodeNotExecutable");
+        }
         if (plan?.Definition.IsDashboard == true)
         {
             return Refuse(request, "run.dashboardNotExecutable");

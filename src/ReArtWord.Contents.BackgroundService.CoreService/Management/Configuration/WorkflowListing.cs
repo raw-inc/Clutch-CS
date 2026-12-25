@@ -160,6 +160,6 @@ internal static class WorkflowListing
         }
         return new(id, name, workflow.Revision, runtime.Sources.GetEffective(workflow.Definition.Id)?.Revision,
             workflow.SavedAt, workflow.Definition.Nodes.Count, workflow.Definition.Enabled, ContractJson.Hash(workflow.Definition.Id), reason, workflow.ActivationPolicy, workflow.LocalOnly)
-            { IsSubworkflow = SubworkflowInterface.IsSubworkflow(workflow.Definition), IsDashboard = workflow.Definition.IsDashboard };
+            { IsSubworkflow = SubworkflowInterface.IsSubworkflow(workflow.Definition), IsDashboard = workflow.Definition.IsDashboard, IsCustomNode = workflow.Definition.IsCustomNode };
     }
 }

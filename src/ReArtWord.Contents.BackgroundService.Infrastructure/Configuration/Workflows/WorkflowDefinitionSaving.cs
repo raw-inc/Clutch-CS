@@ -45,7 +45,7 @@ internal sealed class WorkflowDefinitionSaving(IDurableRepository repository, Pe
         string revision = compilation.Workflow.Revision;
         DurableEntry? current = await repository.ReadAsync("workflows", request.Definition.Id, cancellationToken).ConfigureAwait(false);
         StoredWorkflow? old = current?.Value?.Json.Deserialize<StoredWorkflow>();
-        if (old is not null && old.Definition.IsDashboard != request.Definition.IsDashboard)
+        if (old is not null && !old.Definition.SameKind(request.Definition))
         {
             return KindChangeResult(request.OperationId);
         }
@@ -128,7 +128,7 @@ internal sealed class WorkflowDefinitionSaving(IDurableRepository repository, Pe
     internal static WorkflowSaveResult KindChangeResult(Guid operationId)
     {
         ConfigurationPhaseResult denied = new(EOutcome.NotExecuted, "Workflow.KindChangeNotAllowed");
-        return new(operationId, null, [new("workflow.kind", "WFDashboard and Workflow cannot be converted into each other.")], denied, denied, denied, denied);
+        return new(operationId, null, [new("workflow.kind", "The document kind cannot be changed.")], denied, denied, denied, denied);
     }
 
     /// <summary>復元内部保存は除き、利用者の保存操作だけ段階結果を更新します。</summary>

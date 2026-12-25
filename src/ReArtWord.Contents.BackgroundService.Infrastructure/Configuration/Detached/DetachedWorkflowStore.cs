@@ -52,7 +52,7 @@ internal sealed class DetachedWorkflowStore(IDurableRepository repository, PeerC
             return new(request.OperationId, null, compiled.Issues, localOnly, localOnly, localOnly, localOnly);
         }
         StoredWorkflow? current = await GetAsync(request.Definition.Id, cancellationToken).ConfigureAwait(false);
-        if (current is not null && current.Definition.IsDashboard != request.Definition.IsDashboard)
+        if (current is not null && !current.Definition.SameKind(request.Definition))
         {
             return WorkflowDefinitionSaving.KindChangeResult(request.OperationId);
         }

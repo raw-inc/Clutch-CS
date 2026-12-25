@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Scripting;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 
 namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting;
@@ -19,6 +20,26 @@ internal sealed class ScriptWorkspace : IDisposable
         else
         {
             Directory.CreateDirectory(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>仮想パスはホストのファイルと分離した一回限りのモジュール領域に展開します。</summary>
+    /// <returns>ファイルの書き込み完了を表します。</returns>
+    internal async Task WriteSourcesAsync(ScriptAnalysisRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.Files is null)
+        {
+            return;
+        }
+        if (!ScriptFiles.Valid(request))
+        {
+            throw new InvalidDataException("script.files.invalid");
+        }
+        foreach ((string name, string text) in request.Files.Append(new(ScriptFiles.Entry(request.Language), request.Code)))
+        {
+            string path = Path.Combine(root, "clutch_node", name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, text, new UTF8Encoding(false), cancellationToken).ConfigureAwait(false);
         }
     }
 

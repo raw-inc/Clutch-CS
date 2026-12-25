@@ -24,4 +24,11 @@ public sealed record PortDescriptor(
     {
         get; init;
     }
+
+    /// <summary>配置先で手入力を許可せず接続から受け取ります。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ConnectionOnly
+    {
+        get; init;
+    }
 }
