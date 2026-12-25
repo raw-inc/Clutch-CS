@@ -37,6 +37,10 @@ public static class CSharpScriptWorker
                 await CSharpSourceWorker.RunAsync(request, cancellationToken).ConfigureAwait(false);
                 return;
             }
+            if (request.Debug)
+            {
+                Debugging.CSharpPause.Install(Path.GetDirectoryName(requestPath)!);
+            }
             object? value = CSharpScriptInvocation.Invoke(request, cancellationToken);
             if (value is Task pending)
             {

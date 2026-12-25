@@ -1,0 +1,88 @@
+using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Scripting;
+using ReArtWord.Contents.BackgroundService.Nodes.Scripting;
+using ReArtWord.Contents.BackgroundService.Nodes.Scripting.Debugging;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Database;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
+using Xunit;
+
+namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Scripting;
+
+/// <summary>実際の子プロセスで、停止・ステップ操作が現在のテスト一回にだけ効くことを確認します。</summary>
+public sealed class CustomNodeTrialTests
+{
+    /// <summary>Roslyn の停止点が補助ファイルの行と変数を保持します。</summary>
+    /// <returns>C# ワーカーの試験です。</returns>
+    [Fact]
+    public async Task CSharpStepsAsync() => await DebugAsync("csharp").ConfigureAwait(true);
+
+    /// <summary>相対 import したモジュールでも Python の実行位置を返します。</summary>
+    /// <returns>Python ワーカーの試験です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_PYTHON")]
+    public async Task PythonStepsAsync() => await DebugAsync("python").ConfigureAwait(true);
+
+    /// <summary>別スレッドから Node.js の実行を停止・再開できます。</summary>
+    /// <returns>JavaScript ワーカーの試験です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_NODE")]
+    public async Task JavaScriptStepsAsync() => await DebugAsync("javascript").ConfigureAwait(true);
+
+    /// <summary>開始の重複・古い停止位置への再開を拒否し、別セッションは続行します。</summary>
+    /// <returns>入力と実行結果の照合です。</returns>
+    private static async Task DebugAsync(string language, CancellationToken cancellationToken = default)
+    {
+        WorkflowFixture fixture = CustomNodeTests.Create();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        ScriptTrials trials = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sessions = trials.ConfigureAwait(true);
+        ScriptAnalysisRequest code = CustomNodeTests.Request(language);
+        ScriptAnalysis analysis = await ScriptAnalysisService.AnalyzeAsync(code, cancellationToken).ConfigureAwait(true);
+        string helper = Assert.Single(code.Files!).Key;
+        Guid instance = fixture.Peers.LocalInstanceId;
+        ScriptTrialRequest request = new(Guid.NewGuid(), instance, new(code, "Test", ["level"], analysis),
+            new Dictionary<string, NodeValue>(StringComparer.Ordinal) { [ScriptInputPorts.Name("level")] = NodeValue.FromObject(5) }, [helper + ":2"]);
+        Assert.False(trials.Start(request, fixture.Registry, "a", Guid.NewGuid()));
+        Assert.True(trials.Start(request, fixture.Registry, "a", instance));
+        Assert.False(trials.Start(request, fixture.Registry, "a", instance));
+        Guid id = request.OperationId;
+        ScriptTrialState first = await WaitAsync(trials, id, false, cancellationToken).ConfigureAwait(true);
+        Assert.True(first.Pause is not null, JsonSerializer.Serialize(first));
+        Assert.Equal(helper, first.Pause.File);
+        Assert.Equal(2, first.Pause.Line);
+        Assert.Equal("5", first.Pause.Variables["n"]);
+        Assert.True(2 <= first.Pause.Stack.Count, JsonSerializer.Serialize(first.Pause));
+        Assert.True(trials.Control(new(id, first.Pause.Sequence, "step")));
+        ScriptTrialState second = await WaitAsync(trials, id, false, cancellationToken).ConfigureAwait(true);
+        Assert.NotNull(second.Pause);
+        Assert.Equal(3, second.Pause.Line);
+        Assert.Equal("5", second.Pause.Variables["result"]);
+        Assert.False(trials.Control(new(id, first.Pause.Sequence, "continue")));
+        Guid other = Guid.NewGuid();
+        Assert.True(trials.Start(request with { OperationId = other }, fixture.Registry, "a", instance));
+        Assert.NotNull((await WaitAsync(trials, other, false, cancellationToken).ConfigureAwait(true)).Pause);
+        Assert.True(trials.Control(new(other, 0, "stop")));
+        Assert.NotEqual(EOutcome.Succeeded, (await WaitAsync(trials, other, true, cancellationToken).ConfigureAwait(true)).Result!.Outcome);
+        Assert.True(trials.Control(new(id, second.Pause.Sequence, "continue")));
+        ScriptTrialState last = await WaitAsync(trials, id, false, cancellationToken).ConfigureAwait(true);
+        Assert.Equal(5, last.Result!.Outputs["value"].Json.GetInt32());
+    }
+
+    /// <summary>固定時間待たずに停止通知か終了を待ちます。試験を打ち切る上限は通常実行の期限に解析時間を加えます。</summary>
+    /// <returns>最初に確認できた停止または終了です。</returns>
+    private static async Task<ScriptTrialState> WaitAsync(ScriptTrials trials, Guid id, bool completion, CancellationToken cancellationToken = default)
+    {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(40));
+        while (!timeout.IsCancellationRequested)
+        {
+            ScriptTrialState state = trials.Read(id);
+            if (state.Result is not null || (!completion && state.Pause is not null))
+            {
+                return state;
+            }
+            await Task.Delay(40, timeout.Token).ConfigureAwait(true);
+        }
+        throw new TimeoutException();
+    }
+}

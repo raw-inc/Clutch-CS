@@ -90,6 +90,11 @@ async function executeAsync(request, inputPath)
     {
         await writeFile(scriptPath, request.code, 'utf8');
     }
+    if (request.debug)
+    {
+        const { attachDebuggerAsync } = await import('./javascript-debug.mjs');
+        await attachDebuggerAsync(root);
+    }
     bindPackages(request.packageDirectory, scriptPath, request.project);
     const module = await import(pathToFileURL(scriptPath).href);
     const defaults = new Set(analyzeCode({ code: request.code }).defaultArguments);

@@ -52,6 +52,11 @@ internal static class WorkflowManagement
         registry.ReadValue("previews.chunk", value => service.Previews.ReadChunk(ManagementRegistry.Body<NodePreviewChunkRequest>(value)));
         registry.Read("workflows.recipe-preview", async (value, cancellation) => await WorkflowRecipeInspection.ReadAsync(service, ManagementRegistry.Body<WorkflowRecipePreviewQuery>(value), cancellation).ConfigureAwait(false));
         WorkflowCompatibilityInspection compatibility = new(service.Workflows, service.SnapshotCatalog, service.Compiler, service.Registry, service.Sources.GetEffective, service.Cluster.LocalPeerId);
+        registry.Write("scripts.trial.start", (value, _) => Task.FromResult<object?>(service.Scripts.Trials.Start(
+            ManagementRegistry.Body<Contracts.Scripting.ScriptTrialRequest>(value), service.Registry, service.Cluster.LocalPeerId, service.Cluster.LocalInstanceId)));
+        registry.ReadValue("scripts.trial.read", value => service.Scripts.Trials.Read(ManagementRegistry.OperationId(value)));
+        registry.Write("scripts.trial.control", (value, _) => Task.FromResult<object?>(service.Scripts.Trials.Control(
+            ManagementRegistry.Body<Contracts.Scripting.ScriptTrialCommand>(value))));
         registry.Read("scripts.analyze", async (value, cancellation) =>
         {
             Contracts.Scripting.ScriptAnalysisRequest request = ManagementRegistry.Body<Contracts.Scripting.ScriptAnalysisRequest>(value);

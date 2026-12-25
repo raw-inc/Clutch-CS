@@ -6,6 +6,7 @@ import inspect
 import json
 import os
 import sys
+import time
 
 
 def annotation(node):
@@ -193,6 +194,54 @@ def dictionary_value(value, kind, outbound=False):
     return result
 
 
+def install_debugger(root):
+    """Trace only modules in this trial, not imports or the shared workflow runner."""
+    base = os.path.dirname(root)
+    with open(os.path.join(base, "breakpoints.json"), encoding="utf-8") as source:
+        points = set(json.load(source))
+    step = not points
+    sequence = 0
+
+    def local_name(frame):
+        path = frame.f_code.co_filename
+        return path[len(root) + 1:].replace(os.sep, "/") if path.startswith(root + os.sep) else None
+
+    def trace(frame, event, arg):
+        nonlocal step, sequence
+        name = local_name(frame)
+        if not name:
+            return None
+        if event != "line" or (not step and f"{name}:{frame.f_lineno}" not in points):
+            return trace
+        sequence += 1
+        variables = {}
+        for key, value in frame.f_locals.items():
+            if not key.startswith("__") and type(value) in (str, int, bool, float, type(None)):
+                variables[key[:80]] = str(value)[:256]
+            if len(variables) == 24:
+                break
+        stack = []
+        current = frame
+        while current and len(stack) < 16:
+            path = local_name(current)
+            if path:
+                stack.append(f"{current.f_code.co_name[:80]} · {path}:{current.f_lineno}")
+            current = current.f_back
+        temporary = os.path.join(base, "pause.tmp")
+        with open(temporary, "w", encoding="utf-8") as target:
+            json.dump(dict(sequence=sequence, file=name, line=frame.f_lineno, variables=variables, stack=stack), target, ensure_ascii=False)
+        os.replace(temporary, os.path.join(base, "pause.json"))
+        next_line = os.path.join(base, f"step-{sequence}")
+        resume = os.path.join(base, f"continue-{sequence}")
+        while not os.path.exists(next_line) and not os.path.exists(resume):
+            time.sleep(0.025)
+        step = os.path.exists(next_line)
+        os.unlink(next_line if step else resume)
+        return trace
+
+    sys.settrace(trace)
+
+
 def execute(request):
     namespace = {"__name__": "contents_script"}
     with contextlib.redirect_stdout(sys.stderr):
@@ -208,6 +257,8 @@ def execute(request):
             module.__file__ = os.path.join(root, "main.py")
             sys.modules[module.__name__] = module
             namespace = vars(module)
+            if request.get("debug"):
+                install_debugger(root)
         exec(compile(request["code"], namespace.get("__file__", "script.py"), "exec"), namespace)
         function = namespace["run"]
         signature = inspect.signature(function)

@@ -148,7 +148,12 @@ internal sealed class ScriptNode : IActionNode
 
     /// <summary>実行先でも再検査し、引数と結果を同じ型契約で確認します。</summary>
     /// <returns>確認できた結果または副作用不明です。</returns>
-    public async ValueTask<NodeResult> ExecuteAsync(NodeExecutionContext context, CancellationToken cancellationToken = default)
+    public ValueTask<NodeResult> ExecuteAsync(NodeExecutionContext context, CancellationToken cancellationToken = default)
+        => new(RunAsync(context, null, cancellationToken));
+
+    /// <summary>単体デバッグ時にだけ、子プロセスとこの試験の制御経路を接続します。</summary>
+    /// <returns>通常実行と同じ形式の結果です。</returns>
+    internal async Task<NodeResult> RunAsync(NodeExecutionContext context, Debugging.ScriptPauseChannel? channel, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         bool dispatched = false;
@@ -194,6 +199,11 @@ internal sealed class ScriptNode : IActionNode
             NodeSettings settings = new(context.Settings);
             int maximum = settings.ReadInt32("maxBytes", 1048576);
             using ScriptWorkspace workspace = new();
+            if (channel is not null)
+            {
+                await channel.PrepareAsync(workspace.DirectoryPath, cancellationToken).ConfigureAwait(false);
+            }
+            bool debug = channel is not null;
             if (python || javascript)
             {
                 await workspace.WriteSourcesAsync(request, cancellationToken).ConfigureAwait(false);
@@ -204,7 +214,7 @@ internal sealed class ScriptNode : IActionNode
             {
                 executable = environment.PythonExecutable ?? environment.RuntimeExecutable ?? request.PythonPath ?? string.Empty;
                 string runner = await workspace.WritePythonHostAsync(cancellationToken).ConfigureAwait(false);
-                string input = await workspace.WriteAsync(new { request.Code, project = request.Files is not null, arguments = supplied, contract, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
+                string input = await workspace.WriteAsync(new { request.Code, debug, project = request.Files is not null, arguments = supplied, contract, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
                 command = ["-I", runner, "execute", input];
             }
             else
@@ -213,24 +223,28 @@ internal sealed class ScriptNode : IActionNode
                 {
                     executable = environment.Info?.NodePath ?? environment.RuntimeExecutable ?? request.NodePath ?? string.Empty;
                     string runner = await workspace.WriteJavaScriptHostAsync(cancellationToken).ConfigureAwait(false);
-                    string input = await workspace.WriteAsync(new { request.Code, project = request.Files is not null, arguments = supplied, argumentNames = contract.Arguments.Keys.ToArray(), contract.VariadicArgument, packageDirectory = environment.NpmDirectory, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
+                    string input = await workspace.WriteAsync(new { request.Code, debug, project = request.Files is not null, arguments = supplied, argumentNames = contract.Arguments.Keys.ToArray(), contract.VariadicArgument, packageDirectory = environment.NpmDirectory, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
                     command = [runner, "execute", input];
                 }
                 else
                 {
-                    (ScriptAnalysis analysis, byte[]? assembly) = CSharpScriptCompiler.Project(request, environment);
+                    (ScriptAnalysis analysis, byte[]? assembly) = CSharpScriptCompiler.Project(request, environment, debug);
                     if (assembly is null || analysis.Contract is null)
                     {
                         return NodeResult.Failure("script.compilationFailed", "コードのコンパイルを完了できません。", EOutcome.NotExecuted);
                     }
                     string assemblyPath = await workspace.WriteAssemblyAsync(assembly, cancellationToken).ConfigureAwait(false);
-                    string input = await workspace.WriteAsync(new CSharpWorkerRequest(assemblyPath, JsonSerializer.SerializeToElement(supplied), environment.Assemblies, environment.NativeLibraries, maximum), maximum, cancellationToken).ConfigureAwait(false);
+                    string input = await workspace.WriteAsync(new CSharpWorkerRequest(assemblyPath, JsonSerializer.SerializeToElement(supplied), environment.Assemblies, environment.NativeLibraries, maximum, Debug: debug), maximum, cancellationToken).ConfigureAwait(false);
                     executable = host.Executable;
                     command = [.. host.PrefixArguments, "--script-worker", input];
                 }
             }
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(settings.ReadInt32("timeoutMs", 30000));
+
+            // デバッグでは人が停止位置を調べる間も含めて既存の実行上限（10 分）を適用します。
+            // 切断時の子プロセス停止は、これより短い試験セッションの生存期限が担当します。
+            timeout.CancelAfter(debug ? 600000
+                                      : settings.ReadInt32("timeoutMs", 30000));
             cancellationToken.ThrowIfCancellationRequested();
             dispatched = true;
             long memory = settings.ReadInt32("maxMemoryMb", 256) * 1048576L;

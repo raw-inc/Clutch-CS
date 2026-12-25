@@ -85,7 +85,7 @@ internal sealed class ScriptWorkspace : IDisposable
     internal async Task<string> WriteJavaScriptHostAsync(CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(Path.Combine(root, "vendor"));
-        foreach (string name in new[] { "javascript-host.mjs", "javascript-contract.mjs", "javascript-types.mjs", "javascript-annotations.mjs", "acorn.mjs" })
+        foreach (string name in new[] { "javascript-host.mjs", "javascript-debug.mjs", "javascript-contract.mjs", "javascript-types.mjs", "javascript-annotations.mjs", "acorn.mjs" })
         {
             using Stream resource = typeof(ScriptWorkspace).Assembly.GetManifestResourceStream("Contents." + name) ?? throw new InvalidOperationException("script.hostMissing");
             string directory = root;
