@@ -17,6 +17,47 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Scripting;
 /// <summary>複数ファイルで構成する定義の保存形式から、配置ごとの実ワーカーへの引き渡しまでを確認します。</summary>
 public sealed class CustomNodeTests
 {
+    /// <summary>入口が同じでも補助ファイルが欠けていれば、成功した解析を使い回しません。</summary>
+    /// <returns>入口と補助ファイルそれぞれの診断です。</returns>
+    [Fact]
+    public async Task MissingAndBrokenCSharpFilesAreLocatedAsync()
+        => await CheckInvalidFilesAsync("csharp", "static class Helper {\n    static void Broken( { }").ConfigureAwait(true);
+
+    /// <summary>相対 import の参照切れと補助ファイルの構文エラーを実行前に区別します。</summary>
+    /// <returns>入口と補助ファイルそれぞれの診断です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_PYTHON")]
+    public async Task MissingAndBrokenPythonFilesAreLocatedAsync()
+        => await CheckInvalidFilesAsync("python", "def apply(n):\n    return (").ConfigureAwait(true);
+
+    /// <summary>相対 import と参照先の構文を、モジュールを評価せずに検証します。</summary>
+    /// <returns>入口と補助ファイルそれぞれの診断です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_NODE")]
+    public async Task MissingAndBrokenJavaScriptFilesAreLocatedAsync()
+        => await CheckInvalidFilesAsync("javascript", "export function apply(n) {\n    const a = ;\n}").ConfigureAwait(true);
+
+    /// <summary>ファイルの削除と構文エラーを正常な解析の前後に挟み、誤ったキャッシュの再利用を検出します。</summary>
+    /// <returns>三通りのファイル構成と復元後の照合です。</returns>
+    private static async Task CheckInvalidFilesAsync(string language, string invalid, CancellationToken cancellationToken = default)
+    {
+        ScriptAnalysisRequest valid = Request(language);
+        ScriptAnalysis original = await ScriptAnalysisService.AnalyzeAsync(valid, cancellationToken).ConfigureAwait(true);
+        Assert.NotNull(original.Contract);
+        ScriptAnalysisRequest missing = valid with { Files = new Dictionary<string, string>(StringComparer.Ordinal) };
+        ScriptAnalysis first = await ScriptAnalysisService.AnalyzeAsync(missing, cancellationToken).ConfigureAwait(true);
+        Assert.Null(first.Contract);
+        Assert.NotEqual(original.Fingerprint, first.Fingerprint);
+        Assert.Contains(first.Diagnostics, message => message.Contains(ScriptFiles.Entry(language), StringComparison.Ordinal));
+        string file = Assert.Single(valid.Files!).Key;
+        ScriptAnalysisRequest broken = valid with { Files = new Dictionary<string, string>(StringComparer.Ordinal) { [file] = invalid } };
+        ScriptAnalysis second = await ScriptAnalysisService.AnalyzeAsync(broken, cancellationToken).ConfigureAwait(true);
+        Assert.Null(second.Contract);
+        Assert.NotEqual(first.Fingerprint, second.Fingerprint);
+        Assert.Contains(second.Diagnostics, message => message.Contains(file, StringComparison.Ordinal) && message.Contains('2', StringComparison.Ordinal));
+        ScriptAnalysis restored = await ScriptAnalysisService.AnalyzeAsync(valid, cancellationToken).ConfigureAwait(true);
+        Assert.NotNull(restored.Contract);
+        Assert.Equal(original.Fingerprint, restored.Fingerprint);
+    }
+
     /// <summary>入口と補助ファイルの型、既定値、別々の配置での上書きを確認します。</summary>
     /// <returns>C# のコンパイルと実行です。</returns>
     [Fact]

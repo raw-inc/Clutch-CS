@@ -41,7 +41,7 @@ internal sealed class ScriptPauseChannel(IReadOnlyList<string> breakpoints)
                 throw new InvalidDataException("script.debug.outputLimit");
             }
             ScriptPause? pause = JsonSerializer.Deserialize<ScriptPause>(input, ContractJson.Options);
-            if (pause is not null && resumed < pause.Sequence)
+            if (pause is { File: not null, Variables: not null, Stack: not null } && 0 < pause.Line && resumed < pause.Sequence)
             {
                 return pause;
             }

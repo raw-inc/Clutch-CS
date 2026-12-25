@@ -10,6 +10,20 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting.Debugging;
 /// <summary>試験の一回だけを所有し、ワークフローの実行・待受・他の試験から独立して停止します。</summary>
 public sealed class ScriptTrials : IAsyncDisposable
 {
+    /// <summary>試験には Workflow の実行ログがないため、呼び出しラッパーの内側の例外を要求元へ返します。</summary>
+    /// <returns>例外の型とメッセージを含む短い診断です。</returns>
+    internal static string Describe(Runtime.Observability.ExceptionDiagnostic error)
+    {
+        for (int depth = 0; depth < 8 && error.InnerExceptions is [{ } cause, ..]; depth++)
+        {
+            error = cause;
+        }
+        string description = string.IsNullOrEmpty(error.Message) ? error.Type
+                                                                 : error.Type + ": " + error.Message;
+        return description.Length <= 512 ? description
+                                         : description[..512] + "…";
+    }
+
     private readonly Lock gate = new();
     private readonly Dictionary<Guid, Trial> trials = [];
     private readonly CancellationTokenSource shutdown = new();
@@ -24,12 +38,21 @@ public sealed class ScriptTrials : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(registry);
-        if (request.OperationId == Guid.Empty || request.InstanceId != instance || instance == Guid.Empty
+        if (request.Project is null || request.Inputs is null || request.Inputs.Values.Any(value => value is null)
+            || request.OperationId == Guid.Empty || request.InstanceId != instance || instance == Guid.Empty
             || 128 < request.Breakpoints?.Count || request.Breakpoints?.Any(item => string.IsNullOrEmpty(item) || 144 < item.Length) == true)
         {
             return false;
         }
-        NodeDefinition script = request.Project.Bind(new("trial", CustomNodeProject.DefinitionType, default, request.Inputs));
+        NodeDefinition script;
+        try
+        {
+            script = request.Project.Bind(new("trial", CustomNodeProject.DefinitionType, default, request.Inputs));
+        }
+        catch (Exception exception) when (exception is FormatException or ArgumentException or InvalidOperationException or JsonException)
+        {
+            return false;
+        }
         if (registry.Find(script.Type) is not ScriptNode implementation || implementation.Validate(script).Count != 0
             || request.Project.Analysis!.Contract!.Arguments.Any(item => !item.Value.Optional && !request.Inputs.ContainsKey(ScriptInputPorts.Name(item.Key))))
         {
@@ -61,9 +84,10 @@ public sealed class ScriptTrials : IAsyncDisposable
         NodeResult result;
         try
         {
-            result = await Task.Run(() => implementation.RunAsync(context, trial.Channel, active.Token), active.Token).ConfigureAwait(false);
+            result = await Task.Run(() => implementation.RunAsync(context, trial.Channel, true, active.Token), active.Token).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or IOException or ArgumentException or JsonException or FormatException)
+        catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or IOException or ArgumentException or JsonException or FormatException
+            or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             result = NodeResult.Failure("script.trial.unconfirmed", "テスト結果を確認できませんでした。", EOutcome.Unknown);
         }

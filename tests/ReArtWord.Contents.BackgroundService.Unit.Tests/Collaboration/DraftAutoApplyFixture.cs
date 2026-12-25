@@ -70,7 +70,7 @@ internal sealed class DraftAutoApplyFixture : IAsyncDisposable
     {
         await peers.StartAsync("a", true, cancellationToken: cancellationToken).ConfigureAwait(false);
         await ManualSafetyFixture.WaitAsync(() => peers.Peers["a"].GetPeers().Any(peer => peer.Status == EPeerStatus.Ready), cancellationToken).ConfigureAwait(false);
-        Store = new(Repository, peers.Peers["a"], new WorkflowCompiler(new NodeRegistry([new PassNode()])))
+        Store = new(Repository, peers.Peers["a"], new WorkflowCompiler(new NodeRegistry([new PassNode(), .. Nodes.Scripting.ScriptingNodeRegistration.Create(new("unused", []))])))
         {
             GetEffective = id => effective.GetValueOrDefault(id),
             ActivateHandler = (workflow, token) =>
