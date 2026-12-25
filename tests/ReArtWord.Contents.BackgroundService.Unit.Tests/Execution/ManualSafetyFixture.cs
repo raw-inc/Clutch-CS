@@ -65,7 +65,7 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
         ClusterOptions options = new(clusterId, id, id, "127.0.0.1", "127.255.255.255", networkPort ?? port, 1, fresh, root);
 
         // 通信途絶の試験用に短縮した周期では、履歴整理などで通知が遅れただけでも相手が脱落します。
-        // 明示的な離脱と再参加を検証するときは、死活判定も要求の期限も Core の既定値を使います。
+        // 共有保存の完了や明示的な離脱・再参加が前提の試験では、Core の既定値を使います。
         if (!useCoreTimings)
         {
             options = options with
@@ -168,12 +168,14 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
 
         async ValueTask<string?> ReadVersionAsync()
             => (await destination.ReadAsync(expected.Scope, expected.Key, timeout.Token).ConfigureAwait(false))?.Version;
+    }
 
-        static string Describe(PeerCluster cluster)
-        {
-            string participants = string.Join(", ", cluster.GetPeers().Select(peer => $"{peer.PeerId}/{peer.InstanceId:N}={peer.Status}"));
-            return $"{cluster.LocalPeerId}/{cluster.LocalInstanceId:N} [{participants}] sync={cluster.SynchronizationProblem ?? "-"} history={cluster.HistorySynchronization}";
-        }
+    /// <summary>共有保存や引き継ぎの失敗時に、両側が認識していた実体と同期状態を照合するための情報です。</summary>
+    /// <returns>この Peer から見た参加者と同期の診断です。</returns>
+    internal static string Describe(PeerCluster cluster)
+    {
+        string participants = string.Join(", ", cluster.GetPeers().Select(peer => $"{peer.PeerId}/{peer.InstanceId:N}={peer.Status}"));
+        return $"{cluster.LocalPeerId}/{cluster.LocalInstanceId:N} [{participants}] sync={cluster.SynchronizationProblem ?? "-"} history={cluster.HistorySynchronization}";
     }
 
     /// <summary>再起動前の同名 Peer や、待機を始める前に受信した参加通知を除きます。</summary>
