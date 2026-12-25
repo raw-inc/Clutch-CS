@@ -11,6 +11,8 @@ test('terminal native fullscreen modes, controls, resize and Core policy', { tim
 {
     const peer = { clusterId: 'fixture', peerId: 'peer', hostId: 'host', instanceId: 'one' };
     const sessions = [];
+    const standard = { name: 'pwsh', path: 'C:/pwsh.exe' };
+    let shellChoices = [standard];
     let settings = { strictUserToken: false, version: null };
     const operations = [];
     const server = createServer(async(req, res) =>
@@ -32,7 +34,7 @@ test('terminal native fullscreen modes, controls, resize and Core policy', { tim
                     break;
                 case '/client/terminal/sessions':value = [{ clusterId: peer.clusterId, peer, sessions, confirmed: true }];
                     break;
-                case '/api/terminal/shells':value = [{ name: 'pwsh', path: 'C:/pwsh.exe' }];
+                case '/api/terminal/shells':value = shellChoices;
                     break;
                 case '/api/terminal/capabilities':value = { userAvailable: true, administratorAvailable: false, administratorReason: 'CoreAdministratorRequired', settings };
                     break;
@@ -128,6 +130,32 @@ window.inputs=[];window.WebSocket=class{
         const [shell, path, start] = await Promise.all([page.locator('.terminal-shell').boundingBox(), page.locator('.terminal-shell-path').boundingBox(), button('ユーザー実行').boundingBox()]);
         assert.ok(shell && path && start && shell.y + shell.height <= path.y && path.y + path.height <= start.y);
         await page.setViewportSize({ width: 1280, height: 800 });
+    });
+    await t.test('Store 版の起動口が無効になったらシェルを選び直すまで起動しない', async() =>
+    {
+        const alias = { name: 'pwsh', path: 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe' };
+        const packageShell = { name: 'pwsh', path: 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.7.0.0_x64__8wekyb3d8bbwe\\pwsh.exe' };
+        shellChoices = [standard, alias, packageShell];
+        const selector = page.locator('.terminal-shell');
+        await button('Peer 一覧を更新').click();
+        await selector.selectOption(alias.path);
+        assert.match(await selector.locator('option:checked').textContent(), /通常ユーザー専用/);
+        assert.ok(await button('管理者実行').isDisabled());
+        assert.ok(await button('ユーザー実行').isEnabled());
+        shellChoices = [standard, packageShell];
+        await button('セッション更新').click();
+        await selector.locator('option:checked').filter({ hasText: '選び直してください' }).waitFor({ state: 'attached' });
+        assert.ok(await button('ユーザー実行').isDisabled());
+        await selector.selectOption(packageShell.path);
+        assert.match(await page.locator('.terminal-shell-path').textContent(), /アプリ実行エイリアス/);
+        await page.setViewportSize({ width: 390, height: 844 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await selector.selectOption(standard.path);
+        shellChoices = [standard];
+        await button('Peer 一覧を更新').click();
+        await selector.locator('option:checked').filter({ hasText: '既定' }).waitFor({ state: 'attached' });
+        assert.equal(await selector.inputValue(), standard.path);
     });
     await t.test('広い画面では起動操作と端末操作を同じ高さに置く', { skip: 'シェルの見出しを起動欄の上に置くため、欄の上端を揃える旧レイアウトの検証を終了します。' }, async() =>
     {

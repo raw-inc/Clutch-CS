@@ -87,6 +87,16 @@ internal sealed class TerminalEndpoint(TerminalPeers peers, TerminalSharing shar
         {
             case "shells":
                 TerminalShell[] shells = await peers.SendAsync<TerminalShell[]>(target, "terminal.shells", new { }, true, cancellationToken).ConfigureAwait(false);
+                string? userPath = shells.FirstOrDefault(item => TerminalShell.IsUserAlias(item.Path))?.Path;
+                if (userPath is not null || shells.Any(item => TerminalShell.IsStorePackage(item.Path)))
+                {
+                    string hint = "Check the user's PowerShell app execution alias on the target PC, or install standard PowerShell 7.";
+                    if (userPath is not null)
+                    {
+                        hint = "Use the app execution alias with --shell for user sessions only, not the versioned package path.";
+                    }
+                    return TerminalReply.Create(0, new { target, shells, storePowerShell = new { userPath, hint } });
+                }
                 return TerminalReply.Create(0, new { target, shells });
             case "capabilities":
                 return await CapabilitiesAsync(target, cancellationToken).ConfigureAwait(false);

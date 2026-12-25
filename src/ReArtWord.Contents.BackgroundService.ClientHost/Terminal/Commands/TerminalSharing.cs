@@ -51,11 +51,17 @@ internal sealed class TerminalSharing(TerminalPeers peers)
         TerminalShell[] catalog = await peers.SendAsync<TerminalShell[]>(target, "terminal.shells", new { }, true, cancellationToken).ConfigureAwait(false);
         if (shell is not null)
         {
-            TerminalShell[] candidates = catalog.Where(item => string.Equals(item.Name, shell, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(item.Path, shell, StringComparison.Ordinal)).ToArray();
+            bool elevated = target.Principal!.Privilege is not "user";
+            if (elevated && TerminalShell.IsUserAlias(shell))
+            {
+                throw new ArgumentException("PowerShell app execution aliases require a user session. Choose an installed shell for administrator or SYSTEM sessions.");
+            }
+            TerminalShell[] candidates = catalog.Where(item => (!elevated || !TerminalShell.IsUserAlias(item.Path))
+                && (string.Equals(item.Name, shell, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.Path, shell, StringComparison.Ordinal))).ToArray();
             if (candidates.Length != 1)
             {
-                throw new ArgumentException("Select one absolute path from terminal shells.");
+                throw new ArgumentException("Refresh terminal shells and select one absolute path. For Store PowerShell, check the user's app execution alias.");
             }
             shell = candidates[0].Path;
         }
