@@ -81,7 +81,9 @@ public sealed class TerminalIdentityProcessTests
             Assert.False(capabilities.UserAvailable);
         }
         TerminalShell[] shells = await core.GetAsync<TerminalShell[]>("terminal.shells", timeout.Token).ConfigureAwait(true);
-        TerminalShell shell = shells.First(item => item.Name is "pwsh" or "powershell");
+
+        // 両権限の比較には、ユーザー専用の Store 版ではなく Windows 標準のシェルを使います。
+        TerminalShell shell = shells.First(item => item.Name is "powershell");
         string? sid = null;
         foreach (bool elevated in new[] { false, true })
         {

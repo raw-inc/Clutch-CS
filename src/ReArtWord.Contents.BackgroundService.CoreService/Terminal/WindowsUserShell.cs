@@ -57,6 +57,14 @@ internal static class WindowsUserShell
         {
             throw new InvalidOperationException("The interactive user changed before the terminal started.");
         }
+
+        // エイリアスはユーザーごとに変わります。Core での選択後にログオン状態や
+        // 登録が変わっていないか、実際に起動に使うトークンでも確認します。
+        if (app is null && TerminalShell.IsUserAlias(shell)
+            && (elevated || !string.Equals(WindowsPowerShellAlias.Read(user, userSid), shell, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException("The PowerShell alias is no longer available for this user.");
+        }
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
         if (identity.IsSystem)
         {
