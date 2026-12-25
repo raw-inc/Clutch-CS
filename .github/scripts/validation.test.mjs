@@ -18,6 +18,21 @@ test('selected passing tests and skipped stages do not report a failure', () => 
     assert.equal(validationReport({ unit_tests: { outcome: 'success' }, integration_tests: { outcome: 'skipped' } }).failed, false);
 });
 
+test('stopping after a failed suite preserves the failure and does not count later tests as passed', () => {
+    const report = validationReport({
+        platform_tests: { outcome: 'success' },
+        unit_tests: { outcome: 'failure', conclusion: 'failure' },
+        client_tests: { outcome: 'skipped' }
+    });
+    const outcomes = Object.fromEntries(report.results.map(result => [result.id, result.outcome]));
+    assert.equal(report.failed, true);
+    assert.equal(outcomes.platform_tests, 'success');
+    assert.equal(outcomes.unit_tests, 'failure');
+    assert.equal(outcomes.client_tests, 'skipped');
+    assert.equal(outcomes.integration_tests, 'skipped');
+    assert.equal(outcomes.install_tests, 'skipped');
+});
+
 test('unavailable media tools are skipped without erasing independent test failures', () => {
     const media_tools = { outcome: 'success', outputs: { available: 'false' } };
     const report = validationReport({ media_tools, unit_tests: { outcome: 'success' } });
