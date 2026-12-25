@@ -103,8 +103,8 @@ internal static class WindowsUserShell
 
     /// <summary>Win32 STARTUPINFOをゼロ初期化し、既存のコンソールとジョブを継承します。</summary>
     /// <returns>待機したプロセスの終了コードです。</returns>
-    private static int Start(SafeAccessTokenHandle token, string shell, string directory, IntPtr environment,
-        NamedPipeClientStream ready, bool serviceDesktop, TerminalApplication? app){
+    private static int Start(SafeAccessTokenHandle token, string shell, string directory, IntPtr environment, NamedPipeClientStream ready, bool serviceDesktop, TerminalApplication? app)
+    {
         int size = 68;
         if (Environment.Is64BitProcess)
         {

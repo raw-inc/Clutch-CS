@@ -25,11 +25,20 @@ internal sealed class TerminalSharing(TerminalPeers peers)
                 TerminalSessionState[] sessions = await SessionsAsync(target, token).ConfigureAwait(false);
                 rows[index] = new
                 {
-                    target, confirmed = true,
+                    target,
+                    confirmed = true,
                     sessions = sessions.Select(item => new
                     {
-                        item.Session.SessionId, application = item.Session.Shell, item.Session.StartedAt, item.Session.Exited, item.Session.Elevated,
-                        item.Session.System, item.Principal, connected = item.ConnectionId.HasValue, item.ProcessExitCode, item.FinishedAt,
+                        item.Session.SessionId,
+                        application = item.Session.Shell,
+                        item.Session.StartedAt,
+                        item.Session.Exited,
+                        item.Session.Elevated,
+                        item.Session.System,
+                        item.Principal,
+                        connected = item.ConnectionId.HasValue,
+                        item.ProcessExitCode,
+                        item.FinishedAt,
                     }),
                 };
             }
@@ -94,8 +103,16 @@ internal sealed class TerminalSharing(TerminalPeers peers)
         }
         var display = new
         {
-            command.Action, target.ClusterId, target.PeerId, target.HostId, target.InstanceId, view.SessionId,
-            application = view.Shell, view.StartedAt, current.Principal, connected = current.ConnectionId.HasValue,
+            command.Action,
+            target.ClusterId,
+            target.PeerId,
+            target.HostId,
+            target.InstanceId,
+            view.SessionId,
+            application = view.Shell,
+            view.StartedAt,
+            current.Principal,
+            connected = current.ConnectionId.HasValue,
         };
 
         string fingerprint = ContractJson.Hash(new { display, view.Owner, current.ConnectionId, actor });
