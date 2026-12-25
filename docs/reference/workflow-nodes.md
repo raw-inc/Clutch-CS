@@ -46,7 +46,7 @@
 
 ![操作モードの WFDashboard。音声同期や照明制御など、複数のワークフローの操作ボタンを並べた例](../images/wf-dashboard.png)
 
-`/editor?experimental=true` でワークフロー追加の「新規」を右クリックすると、「新しいWorkflowを作成」「新しいWFDashboardを作成」を選べます。[試験的な機能の常時有効化](../guides/web-client.md#試験的な機能を有効にする)でも同じ操作を利用できます。WFDashboardは同じクラスター内の保存済みワークフロー・サブワークフローにあるPreview、Progress、Button、ToggleButton、値、同時実行制限を参照する操作画面です。
+`/editor?experimental=true` で「新規」の横の矢印を押すか、「新規」を右クリックし、「新しいWFDashboardを作成」を選んでください。[試験的な機能の常時有効化](../guides/web-client.md#試験的な機能を有効にする)でも同じ操作を利用できます。WFDashboardは同じクラスター内の保存済みワークフロー・サブワークフローにあるPreview、Progress、Button、ToggleButton、値、同時実行制限を参照する操作画面です。
 
 作成後にワークフローとWFDashboardの種類を相互変換することはできません。作成済みのWFDashboardは通常表示からも利用できます。
 
@@ -176,6 +176,8 @@ JSONのフィールドにBase64画像が入るAPIでは、HTTPリクエストの
 「音声生成」と「テキスト生成」からサービスごとのレシピを選択してください。API入力の組立て、接続先、必須・任意項目、生成物の扱いは [AI・メディアの利用説明](nodes/ai-media.md) を参照してください。「動画生成」「画像生成」は現在レシピなしです。
 
 ## サブワークフロー
+
+複数のソースファイルを使った処理を一つのノードとして再利用する場合は、[CustomNode](../guides/custom-nodes.md) を使えます。
 
 サブワークフローは、複数ノードと配線をまとめた再利用レシピです。親ワークフローでは一つのノードとして表示し、実行時には配置ごとの内部ノードと配線へ展開します。「SubWorkflowに分離」で作った定義、または「SubWorkflow 入力」(`subworkflow.input`)／「SubWorkflow 出力」(`subworkflow.output`)がある定義をサブワークフローとして扱います。
 
