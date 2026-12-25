@@ -35,7 +35,15 @@ internal sealed class CSharpPause(string directory, HashSet<string> points)
             Dictionary<string, string> variables = new(StringComparer.Ordinal);
             for (int i = 0; i < names.Length; i++)
             {
-                string formatted = Convert.ToString(values[i], CultureInfo.InvariantCulture) ?? "null";
+                // object 型の引数には利用者の型も渡せます。表示だけで ToString の副作用を起こさないようにします。
+                string formatted = values[i] switch
+                {
+                    null => "null",
+                    bool or byte or sbyte or char or short or ushort or int or uint or long or ulong or float or double or decimal or string =>
+                        Convert.ToString(values[i], CultureInfo.InvariantCulture) ?? "null",
+                    _ => "…",
+                };
+
                 variables[names[i]] = formatted.Length <= 256 ? formatted
                                                               : formatted[..256] + "…";
             }

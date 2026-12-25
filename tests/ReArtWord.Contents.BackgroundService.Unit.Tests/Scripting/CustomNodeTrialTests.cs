@@ -13,6 +13,35 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Scripting;
 /// <summary>実際の子プロセスで、停止・ステップ操作が現在のテスト一回にだけ効くことを確認します。</summary>
 public sealed class CustomNodeTrialTests
 {
+    /// <summary>停止位置の値を表示するために利用者の ToString を実行してはいけません。</summary>
+    /// <returns>変数を読み取った後も元の処理が完了することの確認です。</returns>
+    [Fact]
+    public async Task ReadingLocalsDoesNotInvokeUserFormattingAsync()
+    {
+        WorkflowFixture fixture = CustomNodeTests.Create();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        ScriptTrials trials = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sessions = trials.ConfigureAwait(true);
+        ScriptAnalysisRequest source = new("csharp", "public static int Run()\n{\n    object probe = new Probe();\n    return probe is Probe ? 1 : 0;\n}",
+            Files: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Probe.cs"] = "class Probe { public override string ToString() => throw new System.Exception(); }",
+            });
+
+        ScriptAnalysis analysis = await ScriptAnalysisService.AnalyzeAsync(source).ConfigureAwait(true);
+        Assert.Empty(analysis.Diagnostics);
+        Guid id = Guid.NewGuid();
+        Guid instance = fixture.Peers.LocalInstanceId;
+        ScriptTrialRequest request = new(id, instance, new(source, "Test", [], analysis), new Dictionary<string, NodeValue>(StringComparer.Ordinal), ["Main.cs:4"]);
+        Assert.True(trials.Start(request, fixture.Registry, "a", instance));
+        ScriptTrialState stopped = await WaitAsync(trials, id, false).ConfigureAwait(true);
+        Assert.NotNull(stopped.Pause);
+        Assert.Equal("…", stopped.Pause.Variables["probe"]);
+        Assert.True(trials.Control(new(id, stopped.Pause.Sequence, "continue")));
+        ScriptTrialState end = await WaitAsync(trials, id, true).ConfigureAwait(true);
+        Assert.Equal(1, end.Result!.Outputs["value"].Json.GetInt32());
+    }
+
     /// <summary>Roslyn の停止点が補助ファイルの行と変数を保持します。</summary>
     /// <returns>C# ワーカーの試験です。</returns>
     [Fact]
