@@ -30,14 +30,15 @@ public sealed class ConfigurationMergeRetentionTests
     [Fact]
     public async Task IndependentEditsAfterRetirementCanRunOnRejoinAsync()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2)).ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(true);
         WorkflowDefinition original = Definition();
         DurableReceipt saved = await fixture.Peers["a"].ReplicateAsync(Guid.NewGuid(), [new("workflows", original.Id, null, NodeValue.FromObject(Stored(original)))]).ConfigureAwait(true);
-        Assert.Equal(EOutcome.Succeeded, saved.Outcome);
+        Assert.True(saved.Outcome == EOutcome.Succeeded, saved.ToString());
+        await fixture.AssertSharedSaveAsync("a", saved.OperationId).ConfigureAwait(true);
         await Task.WhenAll(fixture.Repositories.Values.Select(RetireAsync)).ConfigureAwait(true);
         await fixture.StopAsync("b").ConfigureAwait(true);
         await fixture.StartAsync("b", networkPort: LargeSynchronizationTests.Port()).ConfigureAwait(true);

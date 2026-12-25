@@ -103,7 +103,7 @@ public sealed class ClusterConflictTests
     [Fact]
     public async Task DivergentWorkflowDoesNotStopIndependentWorkflow()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
@@ -111,7 +111,8 @@ public sealed class ClusterConflictTests
         WorkflowDefinition original = new("changed", "base", [], []);
         StoredWorkflow initial = Stored(original);
         DurableReceipt saved = await fixture.Peers["a"].ReplicateAsync(Guid.NewGuid(), [new("workflows", original.Id, null, NodeValue.FromObject(initial))]);
-        Assert.Equal(EOutcome.Succeeded, saved.Outcome);
+        Assert.True(saved.Outcome == EOutcome.Succeeded, saved.ToString());
+        await fixture.AssertSharedSaveAsync("a", saved.OperationId);
         await fixture.StopAsync("b");
         using UdpClient probe = new(new IPEndPoint(IPAddress.Loopback, 0));
         int partition = ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
@@ -137,7 +138,7 @@ public sealed class ClusterConflictTests
         ConflictResolveRequest request = new(Guid.NewGuid(), conflict.Id, conflict.Candidates.Select(item => item.Version).ToArray(), conflict.Candidates[0].Version);
         ConflictResolveResult result = await first.Conflicts.ResolveAsync(request);
         Assert.Equal(EOutcome.Succeeded, result.Shared.Outcome);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(peer => peer.GetPeers().Count(item => item.Status == EPeerStatus.Ready) == 2));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         Assert.Empty(await second.Conflicts.GetAsync());
         Assert.Equal(EOutcome.Succeeded, (await first.ExecuteAsync("changed")).Outcome);
         Assert.Equal(ContractJson.Hash(result), ContractJson.Hash(await first.Conflicts.ResolveAsync(request)));

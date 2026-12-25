@@ -257,15 +257,12 @@ public sealed class DetachedWorkflowTests
     private static async Task AssertSharedAsync(ManualSafetyFixture fixture, WorkflowSaveResult result, string workflowId)
     {
         Assert.True(result.Shared.Outcome == EOutcome.Succeeded, result.Shared.ToString());
-        DurableEntry? members = await fixture.Repositories["a"].ReadAsync("cluster:replication-members", result.OperationId.ToString("N")).ConfigureAwait(false);
-        PeerInfo[] confirmed = Assert.IsType<DurableEntry>(members).Value!.Json.Deserialize<PeerInfo[]>()!;
-        Assert.Equal(fixture.Peers.Values.Select(peer => peer.LocalInstanceId).Order(), confirmed.Select(peer => peer.InstanceId).Order());
+        await fixture.AssertSharedSaveAsync("a", result.OperationId).ConfigureAwait(false);
         foreach (IDurableRepository repository in fixture.Repositories.Values)
         {
             DurableEntry? entry = await repository.ReadAsync("workflows", workflowId).ConfigureAwait(false);
             StoredWorkflow saved = Assert.IsType<DurableEntry>(entry).Value!.Json.Deserialize<StoredWorkflow>()!;
             Assert.Equal(result.Revision, saved.Revision);
-            Assert.Equal(EOutcome.Succeeded, (await repository.ReadReceiptAsync(result.OperationId).ConfigureAwait(false))?.Outcome);
         }
     }
 

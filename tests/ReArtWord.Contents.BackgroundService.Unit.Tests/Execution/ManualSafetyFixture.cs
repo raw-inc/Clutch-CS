@@ -65,7 +65,7 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
         ClusterOptions options = new(clusterId, id, id, "127.0.0.1", "127.255.255.255", networkPort ?? port, 1, fresh, root);
 
         // 通信途絶の試験用に短縮した周期では、履歴整理などで通知が遅れただけでも相手が脱落します。
-        // 明示的な離脱と再参加を検証するときは、死活判定も要求の期限も Core の既定値を使います。
+        // 共有保存の完了や明示的な離脱・再参加が前提の試験では、Core の既定値を使います。
         if (!useCoreTimings)
         {
             options = options with
@@ -131,6 +131,20 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
         return result;
     }
 
+    /// <summary>共有成功の前提を、保存開始時の参加者と各保存先に残った操作結果で確認します。</summary>
+    /// <returns>片側だけで成功した保存を引き継ぎ試験の起点にしないための確認です。</returns>
+    internal async Task AssertSharedSaveAsync(string owner, Guid operationId, CancellationToken cancellationToken = default)
+    {
+        DurableEntry? members = await Repositories[owner].ReadAsync("cluster:replication-members", operationId.ToString("N"), cancellationToken).ConfigureAwait(false);
+        PeerInfo[] confirmed = Assert.IsType<DurableEntry>(members).Value!.Json.Deserialize<PeerInfo[]>()!;
+        Assert.Equal(Peers.Values.Select(peer => peer.LocalInstanceId).Order(), confirmed.Select(peer => peer.InstanceId).Order());
+        foreach ((string id, IDurableRepository repository) in Repositories)
+        {
+            DurableReceipt? receipt = await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+            Assert.True(receipt?.Outcome == EOutcome.Succeeded, $"operation={operationId:N}, peer={id}, result={receipt?.Outcome}, reason={receipt?.Reason}; {Describe(Peers[id])}");
+        }
+    }
+
     /// <summary>片側にだけ残った参加記録や、再起動前の同名 Peer を数えて次の操作に進まないようにします。</summary>
     /// <returns>双方が現在の起動実体と参加状態を確認するまでの待機です。</returns>
     internal static Task WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)
@@ -168,12 +182,14 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncD
 
         async ValueTask<string?> ReadVersionAsync()
             => (await destination.ReadAsync(expected.Scope, expected.Key, timeout.Token).ConfigureAwait(false))?.Version;
+    }
 
-        static string Describe(PeerCluster cluster)
-        {
-            string participants = string.Join(", ", cluster.GetPeers().Select(peer => $"{peer.PeerId}/{peer.InstanceId:N}={peer.Status}"));
-            return $"{cluster.LocalPeerId}/{cluster.LocalInstanceId:N} [{participants}] sync={cluster.SynchronizationProblem ?? "-"} history={cluster.HistorySynchronization}";
-        }
+    /// <summary>共有保存や引き継ぎの失敗時に、両側が認識していた実体と同期状態を照合するための情報です。</summary>
+    /// <returns>この Peer から見た参加者と同期の診断です。</returns>
+    internal static string Describe(PeerCluster cluster)
+    {
+        string participants = string.Join(", ", cluster.GetPeers().Select(peer => $"{peer.PeerId}/{peer.InstanceId:N}={peer.Status}"));
+        return $"{cluster.LocalPeerId}/{cluster.LocalInstanceId:N} [{participants}] sync={cluster.SynchronizationProblem ?? "-"} history={cluster.HistorySynchronization}";
     }
 
     /// <summary>再起動前の同名 Peer や、待機を始める前に受信した参加通知を除きます。</summary>
