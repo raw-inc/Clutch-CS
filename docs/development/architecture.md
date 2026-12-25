@@ -112,7 +112,9 @@ Snapshot の初回配送では、相手の起動実体が対応する本文形�
 
 ## Terminal の実装とブラウザー試験
 
-OS固有の収集処理はInfrastructureの`TerminalShellDiscovery`、起動時一覧の保持・要求の検証とPTY寿命はCoreServiceのTerminal、HTTP中継はClientHost、候補の選択と表示はGUIが担当します。GUIはCoreService実体ごとに取得結果を保持し、共有セッションの定期更新でShellを再収集しません。CoreService再起動による実体変更では新しい一覧を取得します。CoreService再起動時は共有セッションも終了します。
+`TerminalShellDiscovery` が CoreService 起動時に標準のシェルを収集します。Windows の Store 版 PowerShell は実行ユーザーごとに起動口が異なるため、CoreService はシェル一覧の照会時に通常ユーザーのトークンでアプリ実行エイリアスを確認します。起動時にも同じユーザーとパスを照合し、管理者・SYSTEM のシェル候補には使いません。`terminal exec` と `terminal preview` はシェル一覧からの選択とは別に、指定した実行ファイルと引数をそのまま扱います。
+
+WebUI は CoreService の実体ごとに選択を保持します。セッションの定期照会だけでは一覧を取り直さず、手動更新、ユーザー権限の利用可否やトークン設定の変更、個人用エイリアスを含む Peer の再選択時に候補を更新します。CoreService の再起動時は既存のセッションが終了し、再起動後の一覧を取得します。
 
 管理 CLI と ClientHost の Terminal 操作は、引数解析から終了コードの判定まで `ManagementTransport/Terminal/Commands` を共有します。ClientHost は先頭の引数が `terminal` のときだけ、設定の読込みや `host.lock` の取得より前にこの処理へ移ります。どちらもループバック上の常駐プロセスから接続先の名前を取得し、同じ OS ユーザーに制限した名前付きパイプで要求を渡します。接続先で使用する権限は手元の権限から推測せず、CoreService で起動直前に照合します。シェルと PTY アプリは Web と同じセッションを使い、接続の引継ぎとプロセスの終了を区別します。
 

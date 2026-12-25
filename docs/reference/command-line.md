@@ -148,6 +148,7 @@ POST/PUT は `X-Contents-Request` を送信前に一度固定します。業務 
 
 ### 対象と実行条件
 
+- `terminal shells` は Store 版 PowerShell の候補がある場合に `storePowerShell` も返します。`userPath` は接続先の通常ユーザー専用の絶対パスです。未登録・無効などで確認できない場合は `hint` を参照してください。`open --shell` でこのパスを指定する場合は `--admin` や `--system` を併用できません。[起動例](../guides/terminal.md#管理-cli-から操作する)を参照してください。
 - 1 クラスターごとに操作します。`--cluster studio --peer render-01 --peer render-02` または `--peer studio/render-01 --peer studio/render-02` のように指定します。`--cluster` がある場合はスラッシュもピア名の一部です。名前は大文字と小文字を区別し、カンマ分割やワイルドカード展開は行いません。
 - 全件の指定は `--cluster studio --all-peers` です。除外する場合は `--exclude-peer` を対象ごとに追加してください。除外後に 1 件になっても対話や直接起動には使用できません。
 - `--` 以降はアプリと引数です。作業場所は `--cwd`、ピアごとの実行上限は `--timeout`（秒、1～86400）で、`exec` または `preview` に指定してください。作業場所と実行ファイルは接続先で解決します。権限は `--privilege user`（既定）、`--admin`、`--system` から選びます。旧版の Core で実行条件を確認できなければ起動しません。
