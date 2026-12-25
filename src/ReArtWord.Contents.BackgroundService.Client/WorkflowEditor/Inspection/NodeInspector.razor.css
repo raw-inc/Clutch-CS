@@ -76,3 +76,9 @@
 .destructive-action {
     justify-content: start;
 }
+
+.open-definition {
+    display: flex;
+    width: 100%;
+    margin-block: 10px;
+}

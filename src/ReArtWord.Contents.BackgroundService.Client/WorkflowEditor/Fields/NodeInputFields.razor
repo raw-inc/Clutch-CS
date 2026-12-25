@@ -19,7 +19,14 @@
     }
     var connected = Model.Draft.Document.Wires.Any(wire => wire.ToNode == Node.Id && wire.ToPort == port.Name);
     var value = connected ? preview.Input(Node,port.Name) : Node.Inputs?.GetValueOrDefault(port.Name);
-    var binary = port.ValueKind == EPortValueKind.Binary || value?.Kind == EValueKind.Binary;
+    var binary = port.ValueKind == EPortValueKind.Binary || value?.Kind == EValueKind.Binary || port.DataType?.Type=="binary";
+    @if(port.ConnectionOnly && !connected)
+    {
+        <div class="@(Inline ? "node-inline-field" : null)"><strong>@Ui.PortName(Node.Type,port.Name,false) @(port.Required?"*":"")</strong> <small class="connection-only">@Ui["custom.connectionOnly"]</small>
+        @if(value is not null && !Inline){<button type="button" @onclick="()=>CommitAsync(port.Name,string.Empty,false,JsonValueKind.Undefined)">@Ui["Remove unused input"]</button>}
+        </div>
+        continue;
+    }
     @if(port.IsLegacy)
     {
         <div class="small @(Inline ? "node-inline-legacy" : null)" title="@Ui["This existing input only keeps the start dependency; its value is not used. Use the trigger input for new connections."]">
@@ -30,7 +37,7 @@
         continue;
     }
     var actualKind = (Inline||connected) && !binary && value is not null ? value.Json.ValueKind : JsonValueKind.Undefined;
-    var expected=Contracts.Scripting.ScriptSettings.PortType(configured,port.Name,false)??OscPorts.PortType(configured,port.Name)??BuiltinInputTypes.Expected(Node.Type,port.Name)??value?.DataType;
+    var expected=Contracts.Scripting.ScriptSettings.PortType(configured,port.Name,false)??OscPorts.PortType(configured,port.Name)??BuiltinInputTypes.Expected(Node.Type,port.Name)??(Contracts.Scripting.CustomNodeProject.IsCall(Node.Type)?port.DataType:null)??value?.DataType;
     var declaredKind=expected?.Type switch { "string" or "path"=>JsonValueKind.String,"integer" or "number" or "int64"=>JsonValueKind.Number,"boolean"=>JsonValueKind.True,_=>actualKind };
     var kind = connected ? declaredKind : focusedKinds.GetValueOrDefault(port.Name,declaredKind);
     var key = Node.Id + "/inputs/" + port.Name;

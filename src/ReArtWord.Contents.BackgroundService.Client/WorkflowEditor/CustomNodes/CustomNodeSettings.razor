@@ -1,0 +1,83 @@
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Documents
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Fields
+@using ReArtWord.Contents.BackgroundService.Contracts.Scripting
+@inject EditorDocument Model
+
+<section class="node-options">
+    <h3><UiIcon Name="settings" />@Ui["custom.settings"] <button disabled="@(Contract is null)" type="button" @onclick="()=>preview=!preview"><UiIcon Name="nodes" />@Ui[preview?"custom.back":"custom.preview"]</button></h3>
+    @if(preview && Contract is {} contract)
+    {
+        <div class="preview-area">
+            <div class="preview-node">
+                <h4>@Model.Draft.Document.Name<small>CustomNode · @Project.Category</small></h4>
+                <div class="preview-ports">
+                    <div>
+                        @foreach(var pair in contract.Arguments)
+                        {
+                            <span>@pair.Key
+                                <small>@Ui["port.type."+pair.Value.Type] · @Ui[pair.Value.Optional?"custom.optional":"custom.required"]</small>
+                                <small>@Ui[Project.ConnectionOnly.Contains(pair.Key)?"custom.connectionOnly":"custom.allow"]</small>
+                            </span>
+                        }
+                        <span>@Ui["Execution PCs"]</span>
+                        <span>@Ui["port.common.in.trigger"]</span>
+                    </div>
+                    <div>
+                        <span>value<small>@Ui["port.type."+contract.Result.Type]</small></span>
+                        <span>@Ui["port.common.out.$completed"]</span>
+                        <span>@Ui["port.common.out.$succeeded"]</span>
+                        <span>@Ui["port.common.out.result"]</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <label>@Ui["custom.displayName"]<input disabled="@Locked" maxlength="128" value="@Model.Draft.Document.Name" @onchange="e=>Model.Change(item=>item with {Name=e.Value?.ToString()??string.Empty})" /></label>
+        <div class="pair">
+            <label>@Ui["custom.language"]<input readonly value="@CustomNodeTemplates.LanguageName(Project.Source.Language)" /></label>
+            <label>@Ui["custom.category"]<input disabled="@Locked" maxlength="64" value="@Project.Category" @onchange="e=>Changed.InvokeAsync(Project with {Category=e.Value?.ToString()??string.Empty})" /></label>
+        </div>
+        <div class="entry"><span>@Ui["custom.entry"]</span><code>@Entry › @(Project.Source.Language=="csharp"?"Run":"run")</code></div>
+        @if(Project.Source.Language!="csharp")
+        {
+            <details class="manual"><summary>@Ui["custom.manual"]</summary>
+                @if(suggestions is not null)
+                {
+                    var manual = ManualTypes;
+                    <small>@Ui["Statically inferred types take precedence. Unknown types use any; optionally choose a more specific type and analyze again."]</small>
+                    @foreach(var argument in suggestions.Arguments.Keys.Cast<string?>().Append(null))
+                    {
+                        <label>@(argument??Ui["Return type"])
+                            <select disabled="@(Locked||Model.ReadInput(InputKey) is not null)" value="@ScriptTypeChoices.Read(manual,argument)" @onchange="e=>SelectTypeAsync(argument,e,UiCancellation)">
+                                <option value="">@Ui["Infer from code"]</option>
+                                @foreach(var type in ScriptTypeChoices.Names){<option value="@type">@Ui["port.type."+type]</option>}
+                            </select>
+                        </label>
+                    }
+                }
+                <label>@Ui["custom.manualHint"]<textarea disabled="@Locked" spellcheck="false" rows="3" value="@Manual" @onchange="e=>ManualAsync(e,UiCancellation)"></textarea></label>
+                @if(Model.ReadInput(InputKey) is not null){<p class="error">@Ui["custom.invalidContract"]</p>}
+            </details>
+        }
+        @if(Contract is {} defined)
+        {
+            <h4>@Ui["custom.inputPorts"] <small>@defined.Arguments.Count</small><small class="trailing">@Ui["custom.mode"]</small></h4>
+            @foreach(var field in defined.Arguments)
+            {
+                <div class="port-choice"><span><code>@field.Key</code><small>@Ui["port.type."+field.Value.Type] · @Ui[field.Value.Optional?"custom.optional":"custom.required"]</small></span>
+                <select aria-label="@Ui.Format("custom.modeFor",field.Key)" disabled="@Locked" value="@(Project.ConnectionOnly.Contains(field.Key)?"wired":"both")" @onchange='e=>SetConnectionAsync(field.Key,e.Value?.ToString()=="wired",UiCancellation)'>
+                    <option value="wired">@Ui["custom.connectionOnly"]</option><option value="both">@Ui["custom.allow"]</option>
+                </select></div>
+            }
+            @foreach(string obsolete in Project.ConnectionOnly.Except(defined.Arguments.Keys,StringComparer.Ordinal))
+            {
+                <div class="port-choice"><span>@obsolete<small>@Ui["custom.missing"]</small></span>
+                <button disabled="@Locked" @onclick="()=>SetConnectionAsync(obsolete,false,UiCancellation)">@Ui["custom.forget"]</button></div>
+            }
+            <h4>@Ui["custom.outputPorts"] <small>1</small></h4>
+            <div class="port-choice"><span><code>value</code></span><small>@Ui["port.type."+defined.Result.Type]</small></div>
+        }
+    }
+</section>

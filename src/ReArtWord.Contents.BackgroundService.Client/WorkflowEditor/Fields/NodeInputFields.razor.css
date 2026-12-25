@@ -8,3 +8,9 @@
     font-size: 12px;
     line-height: 1.4;
 }
+
+.connection-only {
+    color: var(--muted);
+    margin-inline-start: 6px;
+    font-size: 12px;
+}

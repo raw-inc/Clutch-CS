@@ -19,6 +19,9 @@ public sealed record CustomNodeProject(ScriptAnalysisRequest Source, string Cate
     /// <summary>配置時にはソースを複製せず、定義 ID だけを保存します。</summary>
     public static string CallPrefix => "custom.call:";
 
+    /// <summary>リストの絞り込みでは、利用者のカテゴリと組み込みカテゴリを区別します。</summary>
+    public static string CategoryPrefix => "CustomNode / ";
+
     /// <summary>配置ノードの種類を生成します。</summary>
     /// <returns>定義を参照する識別子です。</returns>
     public static string CallType(string id) => CallPrefix + Uri.EscapeDataString(id);
@@ -54,7 +57,7 @@ public sealed record CustomNodeProject(ScriptAnalysisRequest Source, string Cate
     {
         ArgumentNullException.ThrowIfNull(placement);
         if (Source is null || Source.Files is null || !ScriptFiles.Valid(Source) || string.IsNullOrWhiteSpace(Category) || 64 < Category.Length
-            || ConnectionOnly is null || Analysis?.Contract?.Arguments is not { } arguments || Analysis.Diagnostics is not { Count: 0 }
+            || ConnectionOnly is null || Analysis?.Contract?.Result is null || Analysis.Contract.Arguments is not { } arguments || Analysis.Diagnostics is not { Count: 0 }
             || ConnectionOnly.Any(name => string.IsNullOrWhiteSpace(name) || !arguments.ContainsKey(name)))
         {
             throw new FormatException("custom.invalid");
@@ -87,9 +90,10 @@ public sealed record CustomNodeProject(ScriptAnalysisRequest Source, string Cate
     {
         ArgumentNullException.ThrowIfNull(definition);
         NodeDefinition script = Bind(definition.Nodes[0]);
-        NodeDescriptor descriptor = new(CallType(definition.Id), definition.Name, "CustomNode", Category,
+        NodeDescriptor descriptor = new(CallType(definition.Id), definition.Name, CategoryPrefix + Category, Category,
             ENodeKind.Action, EExecutionLocation.ExplicitPeer, [], [new("value") { DataType = Analysis!.Contract!.Result }], ["success"],
-            JsonSerializer.Deserialize<JsonElement>("""{"type":"object","properties":{}}""")) { HasAsyncCompletion = true };
+            JsonSerializer.Deserialize<JsonElement>("""{"type":"object","properties":{}}"""))
+        { HasAsyncCompletion = true };
         NodeDescriptor typed = ScriptInputPorts.Resolve(descriptor, script);
         return typed with
         {

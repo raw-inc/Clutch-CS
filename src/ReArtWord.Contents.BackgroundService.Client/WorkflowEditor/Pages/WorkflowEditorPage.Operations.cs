@@ -29,7 +29,7 @@ public sealed partial class WorkflowEditorPage
         if (result.Saved.Outcome == EOutcome.Succeeded && result.Shared.Outcome == EOutcome.Succeeded && string.Equals(result.Revision, Model.Draft.BaseRevision, StringComparison.Ordinal))
         {
             await EditorSavedCache.WriteAsync(Storage, Model.ClusterId, Model.PeerId, new StoredWorkflow(Model.Draft.Base, result.Revision!, DateTimeOffset.UtcNow, activation), cancellationToken).ConfigureAwait(true);
-            await RefreshListAsync().ConfigureAwait(true);
+            await RefreshListAsync(Model.Draft.Document.IsCustomNode).ConfigureAwait(true);
         }
     }
 
@@ -256,6 +256,10 @@ public sealed partial class WorkflowEditorPage
         ConfigurationPhaseResult? result = await Api.PostAsync<ConfigurationPhaseResult>("/api/v2/workflows/activate", new ActivationRequest(Guid.NewGuid(), Model.Draft.Document.Id, Model.Draft.BaseRevision!, true, activationImpact.Token), lifetime.Token).ConfigureAwait(true);
         message = () => Ui.Format("Activation: {0} · {1}", Ui[result?.Outcome.ToString() ?? "Unconfirmed"], result?.Reason);
         activationOpen = false;
+        if (result?.Outcome == EOutcome.Succeeded && Model.Draft.Document.IsCustomNode)
+        {
+            await RefreshListAsync(true).ConfigureAwait(true);
+        }
     }).ConfigureAwait(true);
 
     /// <summary>変更前保護を保存後の取得結果と分けて表示します。</summary>

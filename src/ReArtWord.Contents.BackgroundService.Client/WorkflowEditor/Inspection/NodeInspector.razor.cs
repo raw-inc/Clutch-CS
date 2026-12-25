@@ -12,6 +12,13 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Inspection;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razor が生成する公開 partial 宣言と同じコンポーネント型を構成するため。")]
 public sealed partial class NodeInspector
 {
+    /// <summary>配置した CustomNode の元の定義を開きます。</summary>
+    [Parameter]
+    public EventCallback<string> OpenDefinition
+    {
+        get; set;
+    }
+
     /// <summary>詳細欄からの押下もキャンバスと同じ手動実行へ渡します。</summary>
     [Parameter]
     public EventCallback<string> ButtonPressed

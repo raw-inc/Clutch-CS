@@ -217,6 +217,13 @@ public sealed partial class EditorWorkflowTabs
         get; set;
     }
 
+    /// <summary>言語と名前を選んだ後に、専用のタブを開きます。</summary>
+    [Parameter]
+    public EventCallback<Contracts.Workflow.WorkflowDefinition> NewCustomNode
+    {
+        get; set;
+    }
+
     /// <summary>元の草稿を保持してWFDashboardを作成します。</summary>
     [Parameter]
     public EventCallback NewDashboard
@@ -279,7 +286,7 @@ public sealed partial class EditorWorkflowTabs
             recipeTabs.Add(recipe.Id);
         }
         layoutNeedsSave |= retained.Prune(Items, SelectedId, ListConfirmed && draftsConfirmed && !HasMore);
-        tabs = retained.Update(Items, SelectedId, SelectedName, Dirty, LocalOnly, SubworkflowInterface.IsSubworkflow(Model.Draft.Document), Model.Draft.Document.IsDashboard);
+        tabs = retained.Update(Items, SelectedId, SelectedName, Dirty, LocalOnly, SubworkflowInterface.IsSubworkflow(Model.Draft.Document), Model.Draft.Document.IsDashboard, Model.Draft.Document.IsCustomNode);
     }
 
     /// <summary>クリックしたタブを固定してメニューを開きます。</summary>

@@ -20,6 +20,10 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Pages;
 /// <summary>草稿のノード配置・検証・取込と書出しを管理します。</summary>
 public sealed partial class WorkflowEditorPage
 {
+    /// <summary>追加候補だけを制限し、実験設定を解除しても配置済みの端子は表示します。</summary>
+    private IReadOnlyList<NodeDescriptor> AvailableNodes => ExperimentalEnabled ? catalog
+                                                                                : catalog.Where(item => !Contracts.Scripting.CustomNodeProject.IsCall(item.Type)).ToArray();
+
     /// <summary>共同編集の一覧でキャンバスと同じノード名を表示します。</summary>
     /// <returns>現在の草稿にないノードは元のIDを返します。</returns>
     private string SelectedNodeName(string id)
@@ -124,9 +128,17 @@ public sealed partial class WorkflowEditorPage
         }
     }
 
-    /// <summary>編集中の定義を切り替えず、実効配置を別画面で表示します。</summary>
-    private void PreviewRecipe(string node)
+    /// <summary>配置したノードから処理の定義を開きます。</summary>
+    /// <returns>通常のレシピは表示のみ、コード定義は既存タブへ移動します。</returns>
+    private async Task PreviewRecipeAsync(string node, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        NodeDefinition? selected = Model.Draft.Document.Nodes.FirstOrDefault(item => string.Equals(item.Id, node, StringComparison.Ordinal));
+        if (selected is not null && Contracts.Scripting.CustomNodeProject.IsCall(selected.Type))
+        {
+            await OpenWorkflowAsync(SubworkflowInterface.Target(selected.Type)!).ConfigureAwait(true);
+            return;
+        }
         if (Model.ClusterId is null)
         {
             return;
@@ -228,7 +240,9 @@ public sealed partial class WorkflowEditorPage
             settings["bodyFormat"] = "auto";
         }
 
-        string? id = descriptor.Type.Replace('.', '-') + "-" + Guid.NewGuid().ToString("N")[..5];
+        string prefix = Contracts.Scripting.CustomNodeProject.IsCall(descriptor.Type) ? "custom"
+                                                                                      : descriptor.Type.Replace('.', '-');
+        string id = prefix + "-" + Guid.NewGuid().ToString("N")[..5];
         NodeDefinition? node = new NodeDefinition(id, descriptor.Type, JsonSerializer.SerializeToElement(settings),
             Position: position ?? new(60 + (Model.Draft.Document.Nodes.Count % 3) * 390, 65 + (Model.Draft.Document.Nodes.Count / 3) * 420),
             StartOnLoad: descriptor.Kind == ENodeKind.Source, ContractVersion: descriptor.ContractVersion);

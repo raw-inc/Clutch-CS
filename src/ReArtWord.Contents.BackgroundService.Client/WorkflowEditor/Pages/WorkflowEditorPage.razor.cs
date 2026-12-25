@@ -274,7 +274,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
                     }
                     bool sharedContext = !LocalContext && string.Equals(Model.ClusterId, Api.SelectedClusterId, StringComparison.Ordinal)
                         && string.Equals(Model.PeerId, Api.SelectedPeerId, StringComparison.Ordinal);
-                    await Activity.RefreshAsync(Model.ClusterId, Model.Draft, Connection.Current?.Peers ?? [], EffectiveView.HighlightRunning && sharedContext && !Model.Draft.Document.IsDashboard, lifetime.Token).ConfigureAwait(true);
+                    await Activity.RefreshAsync(Model.ClusterId, Model.Draft, Connection.Current?.Peers ?? [], EffectiveView.HighlightRunning && sharedContext && !Model.Draft.Document.IsDashboard && !Model.Draft.Document.IsCustomNode, lifetime.Token).ConfigureAwait(true);
                     if (++presenceTicks < 10)
                     {
                         if (sharedContext)
@@ -299,7 +299,7 @@ public sealed partial class WorkflowEditorPage : IAsyncDisposable
                     if (Connection.Connected && string.Equals(Model.ClusterId, Api.SelectedClusterId, StringComparison.Ordinal) && Connection.Current is { } observed)
                     {
                         await LivePolicy.RefreshAsync(Model.ClusterId!, observed.Coordinator ?? observed.PeerId, Model.Draft.Document.Id, readSettings: ExperimentalEnabled && viewOptionsOpen, knownEnabled: observed.LiveWorkflowUpdates, cancellationToken: lifetime.Token).ConfigureAwait(true);
-                        if (!Model.Draft.Document.IsDashboard)
+                        if (!Model.Draft.Document.IsDashboard && !Model.Draft.Document.IsCustomNode)
                         {
                             await RuntimeDiagnostics.RefreshAsync(Model.ClusterId!, observed.Peers, lifetime.Token).ConfigureAwait(true);
                             await Previews.RefreshAsync(Model.ClusterId!, Model.Draft.Document, observed.Peers, lifetime.Token).ConfigureAwait(true);

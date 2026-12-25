@@ -15,8 +15,7 @@ namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Fields;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Razorが生成する公開宣言に合わせます。")]
 public sealed partial class ScriptCodeField
 {
-    private static readonly string[] typeNames = ["any", "boolean", "byte", "integer", "int64", "number", "decimal", "char", "string", "path", "array", "object"];
-    private static IReadOnlyList<string> TypeNames => typeNames;
+    private static IReadOnlyList<string> TypeNames => ScriptTypeChoices.Names;
     private bool busy;
     private bool pending;
     private bool typeRefreshAttempted;
@@ -279,23 +278,7 @@ public sealed partial class ScriptCodeField
         RememberTypeSuggestions();
         problem = null;
         JsonObject settings = Settings;
-        JsonObject manual = settings["manualContract"] as JsonObject ?? new();
-        JsonObject arguments = manual["arguments"] as JsonObject ?? new();
-        JsonNode? selected = null;
-        if (!string.IsNullOrEmpty(type))
-        {
-            selected = new JsonObject { ["type"] = type };
-        }
-        if (argument is null)
-        {
-            manual["result"] = selected;
-        }
-        else
-        {
-            arguments[argument] = selected;
-        }
-        manual["arguments"] = arguments.DeepClone();
-        settings["manualContract"] = manual.DeepClone();
+        settings["manualContract"] = ScriptTypeChoices.Choose(settings["manualContract"], argument, type);
         Model.ChangeNode(NodeId, node => node with { Settings = JsonSerializer.SerializeToElement(settings) });
     }
 
@@ -321,13 +304,5 @@ public sealed partial class ScriptCodeField
 
     /// <summary>推定と明示選択を区別します。</summary>
     /// <returns>明示した型名か空文字です。</returns>
-    private string ManualType(string? argument)
-    {
-        JsonNode? manual = Settings["manualContract"];
-        if (argument is null)
-        {
-            return manual?["result"]?["type"]?.GetValue<string>() ?? string.Empty;
-        }
-        return manual?["arguments"]?[argument]?["type"]?.GetValue<string>() ?? string.Empty;
-    }
+    private string ManualType(string? argument) => ScriptTypeChoices.Read(Settings["manualContract"], argument);
 }
