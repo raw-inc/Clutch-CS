@@ -94,6 +94,7 @@ public sealed partial class CustomNodeWorkspace
     private static readonly int[] layouts = [1, 2, 4, 6];
     private CustomNodeEditorSession session = null!;
     private CustomNodeTrialClient trials = null!;
+    private CustomNodeTestSuite tests = null!;
     private string? requestedPeer, problem, dragged, original, packageProblem;
     private string pending = string.Empty;
     private bool saving, hideFiles, hideInspector, hideOutput, fileDialog, deleting;
@@ -110,16 +111,17 @@ public sealed partial class CustomNodeWorkspace
     /// <summary>新しいタブのテスト値は空から始めます。</summary>
     protected override void OnInitialized()
     {
-        session = new(Model, Api);
+        tests = new(Storage, Model.ClusterId, Model.Draft.Document.Id);
+        session = new(Model, Api, tests);
         trials = new(Api);
         session.Sync();
     }
 
-    /// <summary>初回のみ、選択先で解決したパッケージを取得します。</summary>
+    /// <summary>実行先のライブラリと、このブラウザーに残したケースを別々に読み込みます。</summary>
     /// <returns>参照一覧の取得です。</returns>
     // 抑制理由: Blazor の初期化コールバックで UiCancellation を使用します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "Blazor の初期化コールバックで UiCancellation を使用します。")]
-    protected override Task OnInitializedAsync() => PackagesAsync(UiCancellation);
+    protected override Task OnInitializedAsync() => Task.WhenAll(PackagesAsync(UiCancellation), tests.LoadAsync(UiCancellation));
 
     /// <summary>共同編集や復元で置き換わった文書を反映します。</summary>
     protected override void OnParametersSet() => session.Sync();
@@ -154,14 +156,16 @@ public sealed partial class CustomNodeWorkspace
 
     /// <summary>入力途中のファイルを確定し、選んだ Peer でのみ契約を確認します。</summary>
     /// <returns>保存、検証、または試験の終了です。</returns>
-    private async Task ExecuteAsync(string action, CancellationToken cancellationToken = default)
+    private async Task ExecuteAsync(string action, Guid? caseId = null, CancellationToken cancellationToken = default)
     {
         if (Locked)
         {
             return;
         }
         problem = null;
-        bool testing = action is "test" or "debug";
+        bool suite = action is "cases";
+        bool testing = suite || action is "test" or "debug";
+        saving = true;
         try
         {
             if (!await session.FlushAsync(cancellationToken).ConfigureAwait(true))
@@ -173,7 +177,6 @@ public sealed partial class CustomNodeWorkspace
             {
                 return;
             }
-            saving = true;
             bool save = action is "save";
             if (!save || Project.Analysis?.Contract is null)
             {
@@ -198,6 +201,14 @@ public sealed partial class CustomNodeWorkspace
             if (testing && Target is { } selected && Model.ClusterId is { } cluster)
             {
                 hideOutput = false;
+                if (suite)
+                {
+                    // 途中の共同編集で、ケースごとに異なるコードが実行されないようにします。
+                    CustomNodeProject version = Project;
+                    await tests.RunAsync(version.Analysis!.Contract!, selected.PeerId, caseId, (values, token) =>
+                        trials.ExecuteAsync(version, cluster, selected, values, null, StateHasChanged, token), StateHasChanged, cancellationToken).ConfigureAwait(true);
+                    return;
+                }
                 output = "results";
                 string[]? points = action switch { "debug" => Breakpoints, _ => null };
                 await trials.RunAsync(Project, cluster, selected, points, OnPause, cancellationToken).ConfigureAwait(true);
@@ -245,6 +256,15 @@ public sealed partial class CustomNodeWorkspace
     {
         try
         {
+            bool stop = action is "stop";
+            if (stop && tests.Active is not null)
+            {
+                tests.Stop();
+                if (!trials.Running)
+                {
+                    return;
+                }
+            }
             if (!await trials.ControlAsync(action, cancellationToken).ConfigureAwait(true))
             {
                 problem = Ui["custom.controlFailed"];

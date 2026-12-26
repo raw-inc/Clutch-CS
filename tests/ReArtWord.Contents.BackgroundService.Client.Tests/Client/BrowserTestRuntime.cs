@@ -108,10 +108,23 @@ internal sealed class BrowserTestRuntime : IJSRuntime
             return new(WriteOperationAsync<TValue>((string)args[0]!, (string)args[1]!, cancellationToken));
         }
         string read = "contentsBrowser.read";
-        string remove = "contentsEditorStore.removeIfUnchanged";
+        string remove = "contentsEditorStore.removeIfUnchanged", replace = "contentsEditorStore.write";
         string write = "contentsBrowser.write";
         string language = "contentsBrowser.language";
         string key = (string)args[0]!;
+        if (string.Equals(identifier, replace, StringComparison.Ordinal))
+        {
+            if (FailWrites)
+            {
+                throw new JSException("quota");
+            }
+            if (!string.Equals(Local.GetValueOrDefault(key), (string?)args[2], StringComparison.Ordinal))
+            {
+                return ValueTask.FromResult((TValue)(object)false);
+            }
+            Local[key] = (string)args[1]!;
+            return ValueTask.FromResult((TValue)(object)true);
+        }
         if (string.Equals(identifier, remove, StringComparison.Ordinal))
         {
             bool matches = string.Equals(Local.GetValueOrDefault(key), (string)args[1]!, StringComparison.Ordinal);

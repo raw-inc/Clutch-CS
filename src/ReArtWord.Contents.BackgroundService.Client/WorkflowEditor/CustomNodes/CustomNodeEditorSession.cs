@@ -11,7 +11,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.CustomNodes;
 
 /// <summary>編集中の文書と実行先を固定し、別タブや別の版に検査結果を持ち越しません。</summary>
-internal sealed class CustomNodeEditorSession(EditorDocument model, ManagementApi api)
+internal sealed class CustomNodeEditorSession(EditorDocument model, ManagementApi api, CustomNodeTestSuite? tests = null)
 {
     private WorkflowDefinition? document;
     private CustomNodeProject? project;
@@ -56,6 +56,7 @@ internal sealed class CustomNodeEditorSession(EditorDocument model, ManagementAp
                 return;
             }
             project = candidate;
+            tests?.Observe(candidate.Source);
             Tabs.Sync(candidate.Source);
         }
         catch (Exception exception) when (exception is JsonException or FormatException)

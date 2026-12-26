@@ -375,3 +375,29 @@ test('CustomNode の未確定入力、停止点、カーソルをタブの切替
     await page.evaluate(() => window.source.dispose());
     assert.equal(await area.count(), 0);
 });
+
+test('CustomNode のテスト結果を再読込でき、別タブの新しい入力を上書きしない', async context =>
+{
+    const profile = await browser.newContext();
+    context.after(() => profile.close());
+    const first = await profile.newPage(), second = await profile.newPage();
+    const key = 'contents.editor.tests.v1.fixture';
+    for (const page of [first, second])
+    {
+        await page.goto(origin);
+        await page.addScriptTag({ url: '/editor-store.js' });
+        await page.addScriptTag({ url: '/browser.js' });
+    }
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.owns(k), key), true);
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.write(k, 'first', null), key), true);
+    const original = await second.evaluate(k => window.contentsBrowser.read(k), key);
+    assert.equal(original, 'first');
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.write(k, 'edited', 'first'), key), true);
+    const changed = await second.evaluate(([k, prior]) => window.contentsEditorStore.write(k, 'late', prior), [key, original]);
+    assert.equal(changed, false);
+    await second.reload();
+    await second.addScriptTag({ url: '/editor-store.js' });
+    await second.addScriptTag({ url: '/browser.js' });
+    assert.equal(await second.evaluate(k => window.contentsBrowser.read(k), key), 'edited');
+    assert.equal(await second.evaluate(k => localStorage.getItem(k), key), null);
+});

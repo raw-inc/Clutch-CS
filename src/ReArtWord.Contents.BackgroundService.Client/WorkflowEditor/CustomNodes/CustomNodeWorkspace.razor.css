@@ -415,6 +415,21 @@ h3,
     background: var(--nested);
 }
 
+.output-area.test-area {
+    height: clamp(275px, 43cqh, 440px);
+    max-height: 65%;
+}
+
+.test-area .output-scroll {
+    display: flex;
+    flex-direction: column;
+}
+
+.changed-flag {
+    color: var(--warn);
+    font-size: 11px;
+}
+
 .output-tabs {
     padding: 0 9px;
     gap: 4px;

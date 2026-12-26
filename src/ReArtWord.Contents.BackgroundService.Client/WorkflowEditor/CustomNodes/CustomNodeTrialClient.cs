@@ -5,7 +5,6 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Scripting;
-using ReArtWord.Contents.BackgroundService.Contracts.Values;
 
 namespace ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.CustomNodes;
 
@@ -47,13 +46,34 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
     /// <returns>終了した試験の状態です。切断後に別の実体では再実行しません。</returns>
     internal async Task RunAsync(CustomNodeProject project, string clusterId, PeerInfo target, string[]? points, Action changed, CancellationToken cancellationToken = default)
     {
-        Dictionary<string, NodeValue> values = Arguments(project.Analysis!.Contract!);
+        Dictionary<string, NodeValue> values = CustomNodeTestValues.Arguments(project.Analysis!.Contract!, Inputs);
+        Latest = null;
+        ScriptTrialState state = await ExecuteAsync(project, clusterId, target, values, points, changed, cancellationToken).ConfigureAwait(true);
+        NodeResult result = state.Result!;
+        string key = "value";
+        string output = result.Outputs.TryGetValue(key, out NodeValue? value) ? Display(value)
+                                                                              : result.Message ?? result.ReasonCode ?? result.Route;
+        string arguments = string.Join(", ", values.Select(pair => ScriptInputPorts.Argument(pair.Key) + " = " + Display(pair.Value)));
+        Latest = new(result.Outcome, target.PeerId, arguments, output);
+        history.Insert(0, Latest);
+        if (12 < history.Count)
+        {
+            history.RemoveAt(history.Count - 1);
+        }
+    }
+
+    /// <summary>単発試験と保存済みケースで同じ開始・停止経路を使い、比較には表示用に省略する前の値を渡します。</summary>
+    /// <returns>選択した実体が返した終了結果です。</returns>
+    internal async Task<ScriptTrialState> ExecuteAsync(CustomNodeProject project, string clusterId, PeerInfo target, IReadOnlyDictionary<string, NodeValue> values, string[]? points, Action changed, CancellationToken cancellationToken = default)
+    {
+        if (Running)
+        {
+            throw UiError.InvalidOperation("custom.rejected");
+        }
         cluster = clusterId;
         peer = target.PeerId;
         id = Guid.NewGuid();
-        Latest = null;
         ScriptTrialRequest request = new(id, target.InstanceId, project, values, points);
-        string arguments = string.Join(", ", values.Select(pair => ScriptInputPorts.Argument(pair.Key) + " = " + Display(pair.Value)));
         try
         {
             changed();
@@ -70,18 +90,9 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
                 {
                     throw UiError.InvalidOperation("custom.unconfirmed");
                 }
-                if (state.Result is { } result)
+                if (state.Result is not null)
                 {
-                    string key = "value";
-                    string output = result.Outputs.TryGetValue(key, out NodeValue? value) ? Display(value)
-                                                                                          : result.Message ?? result.ReasonCode ?? result.Route;
-                    Latest = new(result.Outcome, peer, arguments, output);
-                    history.Insert(0, Latest);
-                    if (12 < history.Count)
-                    {
-                        history.RemoveAt(history.Count - 1);
-                    }
-                    return;
+                    return state;
                 }
                 if (Pause?.Sequence != state.Pause?.Sequence)
                 {
@@ -89,6 +100,7 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
                     changed();
                 }
             }
+            throw UiError.InvalidOperation("custom.unconfirmed");
         }
         finally
         {
@@ -115,29 +127,6 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
         {
             Sending = false;
         }
-    }
-
-    /// <summary>仮の値を型付き端子へ変換します。未入力は既定値のある引数だけ省略します。</summary>
-    /// <returns>通常のノードと同じ個別入力です。</returns>
-    private Dictionary<string, NodeValue> Arguments(ScriptContract contract)
-    {
-        Dictionary<string, NodeValue> values = new(StringComparer.Ordinal);
-        foreach ((string name, ValueTypeDefinition type) in contract.Arguments)
-        {
-            string raw = Inputs.GetValueOrDefault(name) ?? string.Empty;
-            if (raw.Length == 0 && type.Optional)
-            {
-                continue;
-            }
-            NodeValue value = type.Type switch
-            {
-                "binary" => NodeValue.FromBytes(Convert.FromBase64String(raw)),
-                "string" or "char" or "path" => NodeValue.FromObject(raw),
-                _ => NodeValue.FromJson(JsonSerializer.Deserialize<JsonElement>(raw)),
-            };
-            values.Add(ScriptInputPorts.Name(name), value);
-        }
-        return values;
     }
 
     /// <summary>単体テストの出力が大きくても、結果一覧の描画量を制限します。</summary>

@@ -5,6 +5,7 @@
 @using ReArtWord.Contents.BackgroundService.Contracts.Execution
 @inject EditorDocument Model
 @inject ManagementApi Api
+@inject BrowserStorage Storage
 @inject ConnectionState Connection
 
 @if(!session.Readable)
@@ -24,13 +25,13 @@
         <h2>@Model.Draft.Document.Name</h2>
         <small class="muted">● @Ui[Model.Draft.BaseRevision is null?"New · unsaved":Model.Draft.Dirty?"Unsaved":Model.Draft.LocalOnly?"Saved locally · not shared":"Saved and shared"]</small>
         <div class="custom-actions">
-            <button type="button" disabled="@(Locked||Model.HasInvalidInputs)" @onclick='()=>ExecuteAsync("check",UiCancellation)'><UiIcon Name="check" />@Ui["Validate"]</button>
+            <button type="button" disabled="@(Locked||Model.HasInvalidInputs)" @onclick='()=>ExecuteAsync("check",cancellationToken:UiCancellation)'><UiIcon Name="check" />@Ui["Validate"]</button>
             @if(!Local&&!Apply&&Model.Draft.BaseRevision is not null)
             {
                 <button type="button" disabled="@Locked" @onclick="Activate">@Ui["Activate saved version"]</button>
             }
             <div class="split-button">
-                <button class="primary" disabled="@(Locked||Model.HasInvalidInputs||Model.Draft.Conflicts.Count!=0)" @onclick='()=>ExecuteAsync("save",UiCancellation)'><UiIcon Name="save" />@Ui[Local?"Save locally":Apply?"Save & apply":"Save"]</button>
+                <button class="primary" disabled="@(Locked||Model.HasInvalidInputs||Model.Draft.Conflicts.Count!=0)" @onclick='()=>ExecuteAsync("save",cancellationToken:UiCancellation)'><UiIcon Name="save" />@Ui[Local?"Save locally":Apply?"Save & apply":"Save"]</button>
                 <button type="button" class="primary icon-button" disabled="@Locked" aria-label="@Ui["Save settings"]" @onclick="SaveOptions"><UiIcon Name="chevron" /></button>
             </div>
             <button type="button" disabled="@Locked" class="icon-button" aria-label="@Ui["More actions"]" @onclick="Tools"><UiIcon Name="more" /></button>
@@ -127,16 +128,29 @@
             </div>
             @if(!hideOutput)
             {
-                <section class="output-area">
+                <section class="output-area @(output=="cases"?"test-area":null)">
                     <div class="output-tabs">
-                        @foreach(string key in (trials.Pause is not null?new[]{"locals","results","problems","points"}:new[]{"results","problems","points"}))
+                        @foreach(string key in (trials.Pause is not null?new[]{"locals","results","cases","problems","points"}:new[]{"results","cases","problems","points"}))
                         {
-                            <button type="button" class="quiet" aria-pressed="@(key==output?"true":"false")" @onclick="()=>output=key">@Ui["custom."+key] @if(key=="points"){<small>@Breakpoints.Length</small>}else if(key=="problems"){<small>@(Project.Analysis?.Diagnostics.Count??0)</small>}</button>
+                            <button type="button" class="quiet" aria-pressed="@(key==output?"true":"false")" @onclick="()=>output=key">@Ui["custom."+key]
+                                @if(key=="cases" && tests.Cases.Count!=0)
+                                {
+                                    <small>@tests.Cases.Count</small>
+                                    @if(tests.HasChanges){<span class="changed-flag" title="@Ui["custom.sourceChanged"]" aria-label="@Ui["custom.sourceChanged"]">@Ui["custom.changedFlag"]</span>}
+                                }
+                                else if(key=="points"){<small>@Breakpoints.Length</small>}else if(key=="problems"){<small>@(Project.Analysis?.Diagnostics.Count??0)</small>}</button>
                         }
                         <button type="button" class="icon-button quiet" aria-label="@Ui["Close"]" @onclick="()=>hideOutput=true"><UiIcon Name="down" /></button>
                     </div>
                     <div class="output-scroll">
-                        @if(output=="locals" && trials.Pause is {} stopped)
+                        @if(output=="cases")
+                        {
+                            <CascadingValue Value="tests" IsFixed="true">
+                                <CustomNodeTestPanel Contract="Contract" Locked="Locked" CanRun="CanRun" Peer="@(Target?.PeerId)"
+                                    Run='id=>ExecuteAsync("cases",id,UiCancellation)' Stop='()=>ControlAsync("stop",UiCancellation)' Check='()=>ExecuteAsync("check",cancellationToken:UiCancellation)' />
+                            </CascadingValue>
+                        }
+                        else if(output=="locals" && trials.Pause is {} stopped)
                         {
                             <div class="locals"><table><thead><tr><th>@Ui["Name"]</th><th>@Ui["Value"]</th></tr></thead><tbody>
                                 @foreach(var pair in stopped.Variables){<tr><td><code>@pair.Key</code></td><td><code>@pair.Value</code></td></tr>}
@@ -205,8 +219,8 @@
                         }
                         else
                         {
-                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("test",UiCancellation)'><UiIcon Name="play" />@Ui["custom.run"]</button>
-                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("debug",UiCancellation)'><UiIcon Name="code" />@Ui["custom.debug"]</button>
+                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("test",cancellationToken:UiCancellation)'><UiIcon Name="play" />@Ui["custom.run"]</button>
+                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("debug",cancellationToken:UiCancellation)'><UiIcon Name="code" />@Ui["custom.debug"]</button>
                         }
                     </div>
                     @if(trials.Pause is {} pause){<div class="return-value paused"><UiIcon Name="pause" /><code>@pause.File : @pause.Line</code></div>}
