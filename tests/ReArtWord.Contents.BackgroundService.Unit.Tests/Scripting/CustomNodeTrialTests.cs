@@ -59,6 +59,33 @@ public sealed class CustomNodeTrialTests
         Assert.Equal(expected, state.ExceptionType);
     }
 
+    /// <summary>応答が失われた場合は再照会でき、明示的な受領後も同じ ID で二重実行しません。</summary>
+    /// <returns>実際の子プロセスで受領前後の再照会・重複判定を確認します。</returns>
+    [Fact]
+    public async Task AcknowledgingAResultReleasesOnlyThatResultAndKeepsTheOperationIdAsync()
+    {
+        WorkflowFixture fixture = CustomNodeTests.Create();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        ScriptTrials trials = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sessions = trials.ConfigureAwait(true);
+        ScriptAnalysisRequest source = CustomNodeTests.Request("csharp");
+        ScriptAnalysis analysis = await ScriptAnalysisService.AnalyzeAsync(source).ConfigureAwait(true);
+        Guid id = Guid.NewGuid(), instance = fixture.Peers.LocalInstanceId;
+        ScriptTrialRequest first = new(id, instance, new(source, "Test", [], analysis),
+            new Dictionary<string, NodeValue>(StringComparer.Ordinal) { [ScriptInputPorts.Name("level")] = NodeValue.FromObject(5) });
+        Assert.True(trials.Start(first, fixture.Registry, "a", instance));
+        Assert.NotNull((await WaitAsync(trials, id, true).ConfigureAwait(true)).Result);
+        Assert.Equal(5, trials.Read(id).Result!.Outputs["value"].Json.GetInt32());
+        ScriptTrialRequest next = first with { OperationId = Guid.NewGuid(), ReceivedSessionId = id };
+        Assert.False(trials.Start(next, fixture.Registry, "a", Guid.NewGuid()));
+        Assert.NotNull(trials.Read(id).Result);
+        Assert.True(trials.Start(next, fixture.Registry, "a", instance));
+        Assert.Throws<KeyNotFoundException>(() => trials.Read(id));
+        Assert.False(trials.Control(new(id, 0, "stop")));
+        Assert.False(trials.Start(first, fixture.Registry, "a", instance));
+        Assert.Equal(5, (await WaitAsync(trials, next.OperationId, true).ConfigureAwait(true)).Result!.Outputs["value"].Json.GetInt32());
+    }
+
     /// <summary>停止位置の値を表示するために利用者の ToString を実行してはいけません。</summary>
     /// <returns>変数を読み取った後も元の処理が完了することの確認です。</returns>
     [Fact]

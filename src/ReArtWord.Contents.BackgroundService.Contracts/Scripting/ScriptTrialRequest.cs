@@ -8,4 +8,6 @@ namespace ReArtWord.Contents.BackgroundService.Contracts.Scripting;
 /// <param name="Project">テストするコードの版です。</param>
 /// <param name="Inputs">仮の引数です。配置先の入力値は変更しません。</param>
 /// <param name="Breakpoints">停止するファイル名と行の組です。未指定なら通常のテスト、空なら最初の実行行で止まります。</param>
-public sealed record ScriptTrialRequest(Guid OperationId, Guid InstanceId, CustomNodeProject Project, IReadOnlyDictionary<string, NodeValue> Inputs, IReadOnlyList<string>? Breakpoints = null);
+/// <param name="ReceivedSessionId">同じ実体で前回の結果を受信できた場合、その試験の識別子です。</param>
+public sealed record ScriptTrialRequest(Guid OperationId, Guid InstanceId, CustomNodeProject Project, IReadOnlyDictionary<string, NodeValue> Inputs, IReadOnlyList<string>? Breakpoints = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? ReceivedSessionId = null);

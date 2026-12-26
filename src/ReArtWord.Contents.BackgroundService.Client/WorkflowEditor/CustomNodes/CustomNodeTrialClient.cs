@@ -14,6 +14,7 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
     private readonly List<TrialResult> history = [];
     private string? cluster, peer;
     private Guid id;
+    private (Guid Instance, Guid Session)? received;
 
     internal Dictionary<string, string> Inputs
     {
@@ -73,7 +74,9 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
         cluster = clusterId;
         peer = target.PeerId;
         id = Guid.NewGuid();
-        ScriptTrialRequest request = new(id, target.InstanceId, project, values, points);
+        Guid? prior = received is { } last && last.Instance == target.InstanceId ? last.Session
+                                                                                 : null;
+        ScriptTrialRequest request = new(id, target.InstanceId, project, values, points, prior);
         try
         {
             changed();
@@ -92,6 +95,7 @@ internal sealed class CustomNodeTrialClient(ManagementApi api)
                 }
                 if (state.Result is not null)
                 {
+                    received = (target.InstanceId, id);
                     return state;
                 }
                 if (Pause?.Sequence != state.Pause?.Sequence)

@@ -71,7 +71,19 @@ public sealed class ScriptTrials : IAsyncDisposable
         NodeExecutionContext context = new(request.OperationId, request.OperationId, "custom-trial", request.Project.Analysis.Fingerprint, script.Id, peer, script.Settings, request.Inputs, TimeProvider.System);
         using (gate.EnterScope())
         {
-            if (closing || 32 <= trials.Count || trials.ContainsKey(request.OperationId) || 4 <= trials.Values.Count(item => item.Result is null))
+            if (closing || trials.ContainsKey(request.OperationId) || 4 <= trials.Values.Count(item => item.Lifetime is not null))
+            {
+                return false;
+            }
+
+            // 連続実行では受信済みの結果だけで 32 件の枠を使い切ります。照会への応答は途中で
+            // 失われ得るため、次の要求で受領を確認して初めて枠を返し、二重実行を防ぐ ID は残します。
+            if (request.ReceivedSessionId is { } received && trials.TryGetValue(received, out Trial? previous) && previous.ResultRead)
+            {
+                previous.Result = null;
+                previous.ExceptionType = null;
+            }
+            if (32 <= trials.Values.Count(item => item.Lifetime is not null || item.Result is not null))
             {
                 return false;
             }
@@ -79,13 +91,13 @@ public sealed class ScriptTrials : IAsyncDisposable
                                                                       : new(request.Breakpoints);
             Trial trial = new(channel);
             trials.Add(request.OperationId, trial);
-            trial.Completion = ExecuteAsync(implementation, context, trial, shutdown.Token);
+            trial.Completion = RetainAsync(request.OperationId, ExecuteAsync(implementation, context, trial, shutdown.Token), shutdown.Token);
             return true;
         }
     }
 
-    /// <summary>実行と結果保持を一つのタスクで所有し、終了時には全セッションを待ち合わせます。</summary>
-    /// <returns>実行と結果保持の終了です。</returns>
+    /// <summary>コードや入力を含む実行コンテキストは、結果の照会待ちへ持ち越しません。</summary>
+    /// <returns>一回の実行結果の確定です。</returns>
     private async Task ExecuteAsync(ScriptNode implementation, NodeExecutionContext context, Trial trial, CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource active = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -106,12 +118,17 @@ public sealed class ScriptTrials : IAsyncDisposable
             trial.Result = result;
             trial.Lifetime = null;
         }
+    }
 
-        // WebUI が最後の結果を取得する猶予を設け、変数や実行結果は永続化しません。
+    /// <summary>応答が届かなかった場合の再照会と、受領後に同じ開始要求が届いた場合の重複判定を保護します。</summary>
+    /// <returns>実行終了から照会期限までの待機です。</returns>
+    private async Task RetainAsync(Guid id, Task running, CancellationToken cancellationToken = default)
+    {
+        await running.ConfigureAwait(false);
         await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         using (gate.EnterScope())
         {
-            trials.Remove(context.ExecutionId);
+            trials.Remove(id);
         }
     }
 
@@ -124,9 +141,14 @@ public sealed class ScriptTrials : IAsyncDisposable
             Trial trial = trials[id];
             if (trial.Result is not null)
             {
+                trial.ResultRead = true;
                 return new(id, null, trial.Result, trial.ExceptionType);
             }
-            trial.Lifetime!.CancelAfter(Lease);
+            if (trial.Lifetime is null)
+            {
+                throw new KeyNotFoundException();
+            }
+            trial.Lifetime.CancelAfter(Lease);
             return new(id, trial.Channel?.Read(), null);
         }
     }
@@ -138,14 +160,14 @@ public sealed class ScriptTrials : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(command);
         using (gate.EnterScope())
         {
-            if (!trials.TryGetValue(command.SessionId, out Trial? trial) || trial.Result is not null)
+            if (!trials.TryGetValue(command.SessionId, out Trial? trial) || trial.Lifetime is null)
             {
                 return false;
             }
             switch (command.Action)
             {
                 case "stop":
-                    trial.Lifetime!.Cancel();
+                    trial.Lifetime.Cancel();
                     return true;
                 case "step":
                 case "continue":
@@ -183,6 +205,11 @@ public sealed class ScriptTrials : IAsyncDisposable
     private sealed record Trial(ScriptPauseChannel? Channel)
     {
         internal CancellationTokenSource? Lifetime
+        {
+            get; set;
+        }
+
+        internal bool ResultRead
         {
             get; set;
         }
