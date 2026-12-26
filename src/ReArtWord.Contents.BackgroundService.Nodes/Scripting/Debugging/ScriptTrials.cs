@@ -10,13 +10,23 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting.Debugging;
 /// <summary>試験の一回だけを所有し、ワークフローの実行・待受・他の試験から独立して停止します。</summary>
 public sealed class ScriptTrials : IAsyncDisposable
 {
-    /// <summary>試験には Workflow の実行ログがないため、呼び出しラッパーの内側の例外を要求元へ返します。</summary>
+    /// <summary>期待する例外の判定に、表示用に短縮したメッセージや実行環境のエラーを使わないようにします。</summary>
     /// <returns>例外の型とメッセージを含む短い診断です。</returns>
-    internal static string Describe(Runtime.Observability.ExceptionDiagnostic error)
+    internal static string Describe(Runtime.Observability.ExceptionDiagnostic error, JsonElement response, Action<string> onThrown)
     {
-        for (int depth = 0; depth < 8 && error.InnerExceptions is [{ } cause, ..]; depth++)
+        string property = "thrown";
+        if (response.TryGetProperty(property, out JsonElement origin) && origin.ValueKind == JsonValueKind.String)
         {
-            error = cause;
+            switch (origin.GetString())
+            {
+                case "invoke" when error.InnerExceptions is [{ } cause, ..]:
+                    error = cause;
+                    onThrown(error.Type);
+                    break;
+                case "entry":
+                    onThrown(error.Type);
+                    break;
+            }
         }
         string description = string.IsNullOrEmpty(error.Message) ? error.Type
                                                                  : error.Type + ": " + error.Message;
@@ -84,7 +94,7 @@ public sealed class ScriptTrials : IAsyncDisposable
         NodeResult result;
         try
         {
-            result = await Task.Run(() => implementation.RunAsync(context, trial.Channel, true, active.Token), active.Token).ConfigureAwait(false);
+            result = await Task.Run(() => implementation.RunAsync(context, trial.Channel, name => trial.ExceptionType = name, active.Token), active.Token).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is OperationCanceledException or InvalidOperationException or IOException or ArgumentException or JsonException or FormatException
             or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
@@ -114,7 +124,7 @@ public sealed class ScriptTrials : IAsyncDisposable
             Trial trial = trials[id];
             if (trial.Result is not null)
             {
-                return new(id, null, trial.Result);
+                return new(id, null, trial.Result, trial.ExceptionType);
             }
             trial.Lifetime!.CancelAfter(Lease);
             return new(id, trial.Channel?.Read(), null);
@@ -173,6 +183,11 @@ public sealed class ScriptTrials : IAsyncDisposable
     private sealed record Trial(ScriptPauseChannel? Channel)
     {
         internal CancellationTokenSource? Lifetime
+        {
+            get; set;
+        }
+
+        internal string? ExceptionType
         {
             get; set;
         }

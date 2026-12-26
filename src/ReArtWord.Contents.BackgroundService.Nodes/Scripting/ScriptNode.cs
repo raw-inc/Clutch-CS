@@ -149,11 +149,11 @@ internal sealed class ScriptNode : IActionNode
     /// <summary>実行先でも再検査し、引数と結果を同じ型契約で確認します。</summary>
     /// <returns>確認できた結果または副作用不明です。</returns>
     public ValueTask<NodeResult> ExecuteAsync(NodeExecutionContext context, CancellationToken cancellationToken = default)
-        => new(RunAsync(context, null, false, cancellationToken));
+        => new(RunAsync(context, null, null, cancellationToken));
 
     /// <summary>単体デバッグ時にだけ、子プロセスとこの試験の制御経路を接続します。</summary>
     /// <returns>通常実行と同じ形式の結果です。</returns>
-    internal async Task<NodeResult> RunAsync(NodeExecutionContext context, Debugging.ScriptPauseChannel? channel, bool trial, CancellationToken cancellationToken = default)
+    internal async Task<NodeResult> RunAsync(NodeExecutionContext context, Debugging.ScriptPauseChannel? channel, Action<string>? onThrown, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         bool dispatched = false;
@@ -270,9 +270,9 @@ internal sealed class ScriptNode : IActionNode
                 if (response.RootElement.TryGetProperty(exceptionProperty, out JsonElement details)
                     && details.Deserialize<Runtime.Observability.ExceptionDiagnostic>(ContractJson.Options) is { } diagnostic)
                 {
-                    if (trial)
+                    if (onThrown is not null)
                     {
-                        return NodeResult.Failure("script.executionFailed", Debugging.ScriptTrials.Describe(diagnostic));
+                        return NodeResult.Failure("script.executionFailed", Debugging.ScriptTrials.Describe(diagnostic, response.RootElement, onThrown));
                     }
                     await Runtime.Observability.NodeExecutionLog.WriteExceptionAsync(context, "script.executionFailed", diagnostic, CancellationToken.None).ConfigureAwait(false);
                 }

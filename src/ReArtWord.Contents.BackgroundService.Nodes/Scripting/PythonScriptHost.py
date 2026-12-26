@@ -276,9 +276,13 @@ def execute(request):
         bound.apply_defaults()
         if variadic:
             bound.arguments[variadic] = rest
-        result = function(*bound.args, **bound.kwargs)
-        if inspect.isawaitable(result):
-            result = asyncio.run(result)
+        # Import, argument binding and result conversion failures do not count as expected exceptions.
+        try:
+            result = function(*bound.args, **bound.kwargs)
+            if inspect.isawaitable(result):
+                result = asyncio.run(result)
+        except BaseException as error:
+            return {"completed": False, "error": "script.executionFailed", "thrown": "entry", "exception": exception_diagnostic(error)}
     return {"completed": True, "value": dictionary_value(result, contract.get("result"), True)}
 
 
@@ -320,6 +324,7 @@ def main():
     failed = False
     try:
         response = analyze(request) if sys.argv[1] == "analyze" else execute(request)
+        failed = response.get("completed") is False
         encoded = json.dumps(response, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     except (SyntaxError, RecursionError) as error:
         failed = sys.argv[1] != "analyze"

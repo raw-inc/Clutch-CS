@@ -13,6 +13,52 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Scripting;
 /// <summary>実際の子プロセスで、停止・ステップ操作が現在のテスト一回にだけ効くことを確認します。</summary>
 public sealed class CustomNodeTrialTests
 {
+    /// <summary>反射のラッパーと利用者の内側の例外のどちらも期待型に使いません。</summary>
+    /// <returns>同期・非同期の入口で実際に投げた型です。</returns>
+    [Theory]
+    [InlineData("public static int Run() => throw new System.ArgumentException(\"gain\", new System.Exception());")]
+    [InlineData("public static async System.Threading.Tasks.Task<int> Run() { await System.Threading.Tasks.Task.Yield(); throw new System.ArgumentException(\"gain\"); }")]
+    public async Task ReportsCSharpEntryExceptionAsync(string code)
+        => await CheckExceptionAsync("csharp", code, "System.ArgumentException").ConfigureAwait(true);
+
+    /// <summary>関数内の例外と、呼び出す前のモジュール初期化失敗を区別します。</summary>
+    /// <returns>Python の例外発生箇所の判定です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_PYTHON")]
+    public async Task ReportsOnlyPythonEntryExceptionsAsync()
+    {
+        await CheckExceptionAsync("python", "def run() -> int:\n    raise ValueError('gain')", "ValueError").ConfigureAwait(true);
+        await CheckExceptionAsync("python", "raise ValueError('gain')\ndef run() -> int:\n    return 1", null).ConfigureAwait(true);
+    }
+
+    /// <summary>Promise の失敗を取得し、モジュール初期化中の同じ型の例外を除外します。</summary>
+    /// <returns>JavaScript の例外発生箇所の判定です。</returns>
+    [ExternalRuntimeFact("CONTENTS_TEST_NODE")]
+    public async Task ReportsOnlyJavaScriptEntryExceptionsAsync()
+    {
+        await CheckExceptionAsync("javascript", "export async function run() { throw new RangeError('gain'); }", "RangeError").ConfigureAwait(true);
+        await CheckExceptionAsync("javascript", "throw new RangeError('gain'); export function run() { return 1; }", null).ConfigureAwait(true);
+    }
+
+    /// <summary>試験用の子プロセスから戻った型を、エラーメッセージとは独立に確認します。</summary>
+    /// <returns>到着した一回の結果の照合です。</returns>
+    private static async Task CheckExceptionAsync(string language, string code, string? expected, CancellationToken cancellationToken = default)
+    {
+        WorkflowFixture fixture = CustomNodeTests.Create();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        ScriptTrials trials = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sessions = trials.ConfigureAwait(true);
+        ScriptAnalysisRequest source = CustomNodeTests.Request(language) with { Code = code };
+        ScriptAnalysis analysis = await ScriptAnalysisService.AnalyzeAsync(source, cancellationToken).ConfigureAwait(true);
+        Assert.Empty(analysis.Diagnostics);
+        Guid id = Guid.NewGuid(), instance = fixture.Peers.LocalInstanceId;
+        ScriptTrialRequest request = new(id, instance, new(source, "Test", [], analysis), new Dictionary<string, NodeValue>(StringComparer.Ordinal));
+        Assert.True(trials.Start(request, fixture.Registry, "a", instance));
+        ScriptTrialState state = await WaitAsync(trials, id, true, cancellationToken).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Failed, state.Result!.Outcome);
+        Assert.Equal("script.executionFailed", state.Result.ReasonCode);
+        Assert.Equal(expected, state.ExceptionType);
+    }
+
     /// <summary>停止位置の値を表示するために利用者の ToString を実行してはいけません。</summary>
     /// <returns>変数を読み取った後も元の処理が完了することの確認です。</returns>
     [Fact]
