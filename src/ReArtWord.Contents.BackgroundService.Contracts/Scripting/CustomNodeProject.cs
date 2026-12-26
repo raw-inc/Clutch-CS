@@ -19,9 +19,6 @@ public sealed record CustomNodeProject(ScriptAnalysisRequest Source, string Cate
     /// <summary>配置時にはソースを複製せず、定義 ID だけを保存します。</summary>
     public static string CallPrefix => "custom.call:";
 
-    /// <summary>リストの絞り込みでは、利用者のカテゴリと組み込みカテゴリを区別します。</summary>
-    public static string CategoryPrefix => "CustomNode / ";
-
     /// <summary>配置ノードの種類を生成します。</summary>
     /// <returns>定義を参照する識別子です。</returns>
     public static string CallType(string id) => CallPrefix + Uri.EscapeDataString(id);
@@ -90,7 +87,8 @@ public sealed record CustomNodeProject(ScriptAnalysisRequest Source, string Cate
     {
         ArgumentNullException.ThrowIfNull(definition);
         NodeDefinition script = Bind(definition.Nodes[0]);
-        NodeDescriptor descriptor = new(CallType(definition.Id), definition.Name, CategoryPrefix + Category, Category,
+        string language = Source.Language switch { "csharp" => "C#", "python" => "Python", "javascript" => "JavaScript", _ => Source.Language };
+        NodeDescriptor descriptor = new(CallType(definition.Id), definition.Name, Category.Trim(), "CustomNode · " + language,
             ENodeKind.Action, EExecutionLocation.ExplicitPeer, [], [new("value") { DataType = Analysis!.Contract!.Result }], ["success"],
             JsonSerializer.Deserialize<JsonElement>("""{"type":"object","properties":{}}"""))
         { HasAsyncCompletion = true };

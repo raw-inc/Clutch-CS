@@ -1,6 +1,10 @@
 using System.Text.Json.Nodes;
 using ReArtWord.Contents.BackgroundService.Client.Services;
 using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Fields;
+using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Catalog;
+using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
+using ReArtWord.Contents.BackgroundService.Contracts.Values;
+using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.CustomNodes;
 using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Documents;
 using ReArtWord.Contents.BackgroundService.Contracts.Scripting;
@@ -12,6 +16,26 @@ namespace ReArtWord.Contents.BackgroundService.Client.Tests.Client;
 /// <summary>ファイルを別の領域に移しても、コードや停止位置が別ファイルに移らないことを確認します。</summary>
 public sealed class CustomNodeEditorTests
 {
+    /// <summary>通常カタログとクイック追加で、利用者の分類が一つの最上位グループになります。</summary>
+    [Fact]
+    public void GroupCustomNodesByTheirOwnCategory()
+    {
+        ScriptAnalysisRequest source = new("csharp", "public static int Run() => 1;", Files: new Dictionary<string, string>(StringComparer.Ordinal));
+        ScriptContract ports = new(new Dictionary<string, ValueTypeDefinition>(StringComparer.Ordinal), new("integer"));
+        CustomNodeProject project = new(source, "Lighting", [], new(ContractJson.Hash(source), ports, []));
+        NodeDescriptor first = project.Describe(project.Document("light", "Light"));
+        NodeDescriptor second = project.Describe(project.Document("dimmer", "Dimmer"));
+        NodeDescriptor other = first with { Category = "Audio", DisplayName = "Sound", Type = CustomNodeProject.CallType("sound") };
+        NodeDescriptor[] catalog = [first, second, other];
+        IReadOnlyList<CatalogGroup> groups = CatalogPresentation.Groups(catalog, ECatalogLayout.Category, item => item.DisplayName, "ja");
+        Assert.Equal(2, groups.Count);
+        CatalogGroup lighting = Assert.Single(groups, item => string.Equals(item.Category, "Lighting", StringComparison.Ordinal));
+        Assert.Equal("Lighting", lighting.Label);
+        Assert.Equal([second, first], lighting.Items);
+        Assert.Equal(lighting.Items, NodeQuickSearch.Find(catalog, string.Empty, "Lighting", item => item.DisplayName, item => item.Description, "ja"));
+        Assert.Empty(NodeQuickSearch.Find(catalog, string.Empty, "CustomNode / Lighting", item => item.DisplayName, item => item.Description, "ja"));
+    }
+
     /// <summary>別の型を選び直しても構造化した引数と以前の草稿は書き換えません。</summary>
     [Fact]
     public void SelectingTypesPreservesNestedDefinitionsAndThePreviousDraft()

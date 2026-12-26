@@ -100,6 +100,7 @@ public sealed class CustomNodeTests
         WorkflowDefinition definition = project.Document("light", "Level");
         await fixture.Sources.ApplyAsync(SubworkflowTests.Compile(fixture, definition));
         NodeDescriptor descriptor = Assert.Single(fixture.Registry.Descriptors, item => CustomNodeProject.IsCall(item.Type));
+        Assert.Equal("Lighting", descriptor.Category);
         Assert.True(descriptor.Inputs[0].ConnectionOnly);
         Assert.False(descriptor.Inputs[1].ConnectionOnly);
         WorkflowDefinition parent = new("parent", "Parent", [Call("test", 2)], []);

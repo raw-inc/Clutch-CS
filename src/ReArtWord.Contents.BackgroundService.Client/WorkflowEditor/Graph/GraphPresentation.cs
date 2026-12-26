@@ -11,7 +11,7 @@ internal static class GraphPresentation
     private static readonly (string Name, string Label, string Key)[] categories =
     [
         ("Communication", "Communication", "communication"), ("Control", "Control", "control"), ("Data", "Data conversion", "data"),
-        ("SubWorkflows", "SubWorkflows", "control"), ("CustomNode", "CustomNode", "scripting"),
+        ("SubWorkflows", "SubWorkflows", "control"),
         ("Values", "Values & types", "values"), ("Math", "Math", "math"), ("State", "State", "state"), ("File system", "Files", "files"), ("Processes", "Processes", "processes"),
         ("Scheduling", "Time and scheduling", "scheduling"), ("Resources", "Resource monitoring", "resources"), ("Execution", "Execution PCs", "execution"),
         ("Media", "Media", "media"), ("AI", "AI", "ai"), ("AudioGeneration", "Audio generation", "audio-generation"),
@@ -23,8 +23,7 @@ internal static class GraphPresentation
     /// <returns>未知分類は末尾の順です。</returns>
     internal static int CategoryOrder(string name)
     {
-        string category = CategoryRoot(name);
-        int index = Array.FindIndex(categories, item => string.Equals(item.Name, category, StringComparison.Ordinal));
+        int index = Array.FindIndex(categories, item => string.Equals(item.Name, name, StringComparison.Ordinal));
         return index < 0 ? categories.Length
                          : index;
     }
@@ -35,16 +34,7 @@ internal static class GraphPresentation
 
     /// <summary>任意の分類名をCSSへ直接埋めません。</summary>
     /// <returns>既知分類キーかunknownです。</returns>
-    internal static string CategoryKey(string name)
-    {
-        string category = CategoryRoot(name);
-        return categories.FirstOrDefault(item => string.Equals(item.Name, category, StringComparison.Ordinal)).Key ?? "unknown";
-    }
-
-    /// <summary>個別のカテゴリに分けても同じ色と並び順を使います。</summary>
-    /// <returns>表示設定を共有する分類名です。</returns>
-    private static string CategoryRoot(string name) => name.StartsWith(Contracts.Scripting.CustomNodeProject.CategoryPrefix, StringComparison.Ordinal) ? "CustomNode"
-                                                                                                                                                       : name;
+    internal static string CategoryKey(string name) => categories.FirstOrDefault(item => string.Equals(item.Name, name, StringComparison.Ordinal)).Key ?? "unknown";
 
     /// <summary>共通ポートの役割と、設定なしで分かる値の種類を表示します。</summary>
     /// <returns>値型または共通ポートの役割です。</returns>
