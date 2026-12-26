@@ -33,14 +33,20 @@
     padding-block: 4px;
 }
 
+.tests-panel input,
+.tests-panel select {
+    line-height: 1.25;
+}
+
 .tests-panel input {
     width: 100%;
     padding-inline: 8px;
     font-family: Consolas, "Gen Interface JP", monospace;
 }
 
-.tests-panel select {
-    padding-inline: 8px 26px;
+.test-kind {
+    flex: none;
+    padding-inline: 8px 30px;
 }
 
 .test-peer {
@@ -88,6 +94,9 @@
 }
 
 .case-table {
+    --case-label-height: 15px;
+    --case-label-gap: 3px;
+
     margin: 0;
     border-collapse: separate;
     border-spacing: 0;
@@ -136,6 +145,17 @@
     width: 84px;
 }
 
+.test-row:has(.case-inputs label) td:nth-child(-n+3) {
+    vertical-align: top;
+    align-self: start;
+}
+
+@container test-panel (width >= 675px) {
+    .test-row:has(.case-inputs label) .expectation {
+        padding-top: calc(var(--case-label-height) + var(--case-label-gap));
+    }
+}
+
 .case-inputs {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 85px), 1fr));
@@ -144,22 +164,17 @@
 
 .case-inputs label {
     display: grid;
-    gap: 3px;
+    gap: var(--case-label-gap);
     margin: 0;
     min-width: 0;
     color: var(--muted);
-    font: 12px/1.25 Consolas, "Gen Interface JP", monospace;
+    font: 12px/var(--case-label-height) Consolas, "Gen Interface JP", monospace;
 }
 
 .case-inputs label span {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-.test-kind {
-    flex: none;
-    width: 92px;
 }
 
 .test-expected {
@@ -218,26 +233,24 @@
 }
 
 @container test-panel (width < 920px) {
-    .expectation {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 4px;
-    }
-
-    .test-kind {
-        width: 100%;
-    }
-
     .local-note {
         display: none;
     }
 
     .case-table th:nth-child(2) {
-        width: 26%;
+        width: 27%;
     }
 
     .case-table th:nth-child(3) {
-        width: 22%;
+        width: 28%;
+    }
+
+    .case-table th:nth-child(5) {
+        width: 92px;
+    }
+
+    .case-inputs {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 74px), 1fr));
     }
 }
 
@@ -277,19 +290,12 @@
         grid-column: 2;
     }
 
-    .expectation {
-        flex-direction: row;
-    }
-
-    .test-kind {
-        width: 84px;
-    }
-
     .case-table td[data-field]::before {
         content: attr(data-field);
         display: block;
         font-size: 11px;
-        margin-bottom: 4px;
+        line-height: var(--case-label-height);
+        margin-bottom: var(--case-label-gap);
         color: var(--muted);
     }
 
