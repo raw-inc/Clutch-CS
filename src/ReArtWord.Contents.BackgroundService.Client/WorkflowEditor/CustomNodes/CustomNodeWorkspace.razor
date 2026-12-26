@@ -1,0 +1,245 @@
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Documents
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Navigation
+@using ReArtWord.Contents.BackgroundService.Contracts.Cluster
+@using ReArtWord.Contents.BackgroundService.Contracts.Scripting
+@using ReArtWord.Contents.BackgroundService.Contracts.Execution
+@inject EditorDocument Model
+@inject ManagementApi Api
+@inject BrowserStorage Storage
+@inject ConnectionState Connection
+
+@if(!session.Readable)
+{
+    <div class="empty">
+        <p class="error">@Ui["script.files.invalid"]</p>
+        <button type="button" @onclick="ToggleList">@Ui["List"]</button>
+        <button type="button" @onclick="Tools">@Ui["Workflow actions"]</button>
+    </div>
+    return;
+}
+<section class="custom-workspace" aria-label="CustomNodeEditor">
+    <div class="custom-heading">
+        <button type="button" class="quiet" @onclick="ToggleList"><UiIcon Name="panel" />@Ui["List"]</button>
+        <span class="custom-kind"><UiIcon Name="code" />CustomNodeEditor</span>
+        <small class="experimental">Experimental</small>
+        <h2>@Model.Draft.Document.Name</h2>
+        <small class="muted">● @Ui[Model.Draft.BaseRevision is null?"New · unsaved":Model.Draft.Dirty?"Unsaved":Model.Draft.LocalOnly?"Saved locally · not shared":"Saved and shared"]</small>
+        <div class="custom-actions">
+            <button type="button" disabled="@(Locked||Model.HasInvalidInputs)" @onclick='()=>ExecuteAsync("check",cancellationToken:UiCancellation)'><UiIcon Name="check" />@Ui["Validate"]</button>
+            @if(!Local&&!Apply&&Model.Draft.BaseRevision is not null)
+            {
+                <button type="button" disabled="@Locked" @onclick="Activate">@Ui["Activate saved version"]</button>
+            }
+            <div class="split-button">
+                <button class="primary" disabled="@(Locked||Model.HasInvalidInputs||Model.Draft.Conflicts.Count!=0)" @onclick='()=>ExecuteAsync("save",cancellationToken:UiCancellation)'><UiIcon Name="save" />@Ui[Local?"Save locally":Apply?"Save & apply":"Save"]</button>
+                <button type="button" class="primary icon-button" disabled="@Locked" aria-label="@Ui["Save settings"]" @onclick="SaveOptions"><UiIcon Name="chevron" /></button>
+            </div>
+            <button type="button" disabled="@Locked" class="icon-button" aria-label="@Ui["More actions"]" @onclick="Tools"><UiIcon Name="more" /></button>
+        </div>
+    </div>
+    @if(!Experimental)
+    {
+        <p class="notice">@Ui["custom.disabled"]</p>
+    }
+    @if(Model.HasInvalidInputs)
+    {
+        <p class="notice error" role="alert">@Ui[Model.ReadInput("custom.contract") is null?"script.files.invalid":"custom.invalidContract"]</p>
+    }
+    @if(problem is not null && !fileDialog)
+    {
+        <div class="notice error" role="alert">@problem <button type="button" class="quiet" @onclick="()=>problem=null">@Ui["Close"]</button></div>
+    }
+    <div class="custom-tools">
+        <button type="button" class="quiet" aria-pressed="@(hideFiles?"false":"true")" @onclick="()=>hideFiles=!hideFiles"><UiIcon Name="folder" />@Ui["custom.sources"]</button>
+        <span class="language-tag">@CustomNodeTemplates.LanguageName(Project.Source.Language)</span>
+        <select aria-label="@Ui["custom.layout"]" value="@Tabs.Count" @onchange="Layout">
+            @foreach(int number in layouts){<option value="@number">@Ui["custom.layout"+number]</option>}
+        </select>
+        <button type="button" class="icon-button quiet" title="@Ui["custom.focus"]" aria-label="@Ui["custom.focus"]" @onclick="()=>{hideFiles=hideInspector=hideOutput=!(hideFiles&&hideInspector);return ToggleList.InvokeAsync();}"><UiIcon Name="fullscreen" /></button>
+        <div class="custom-actions">
+            <button type="button" class="quiet" aria-pressed="@(hideOutput?"false":"true")" @onclick="()=>hideOutput=!hideOutput"><UiIcon Name="terminal" />@Ui["custom.results"]</button>
+            <button type="button" class="quiet" aria-pressed="@(hideInspector?"false":"true")" @onclick="()=>hideInspector=!hideInspector"><UiIcon Name="panel" />@Ui["Inspector"]</button>
+        </div>
+    </div>
+    <div class="custom-body">
+        @if(!hideFiles)
+        {
+            <aside class="source-tree">
+                <h3>@Ui["custom.sources"] <small>@session.Paths.Count()</small>
+                    <button type="button" class="quiet icon-button" disabled="@Locked" title="@Ui["custom.newFile"]" aria-label="@Ui["custom.newFile"]" @onclick="()=>EditPath(null,false)"><UiIcon Name="add" /></button>
+                </h3>
+                <div class="tree-files">
+                    @foreach(var folder in session.Paths.GroupBy(path=>System.IO.Path.GetDirectoryName(path)??string.Empty,StringComparer.Ordinal))
+                    {
+                        @if(folder.Key.Length!=0){<h4><UiIcon Name="folder" />@folder.Key.Replace('\\','/')</h4>}
+                        @foreach(string path in folder)
+                        {
+                            <div class="source-row @(Tabs.Current?.Path==path?"current":null)" @key="path">
+                                <button type="button" class="quiet" draggable="true" @ondragstart="()=>dragged=path" @ondragend="()=>dragged=null" @onclick="()=>Tabs.Open(path)" title="@path">
+                                    <span class="language-tag">@System.IO.Path.GetExtension(path)</span><span>@System.IO.Path.GetFileName(path)</span>
+                                </button>
+                                @if(path==session.Entry){<small>@Ui["custom.main"]</small>}
+                                else if(!Locked)
+                                {
+                                    <button type="button" class="icon-button quiet file-action" aria-label="@Ui.Format("custom.rename",path)" title="@Ui.Format("custom.rename",path)" @onclick="()=>EditPath(path,false)"><UiIcon Name="more" /></button>
+                                    <button type="button" class="icon-button quiet file-action" aria-label="@Ui.Format("custom.remove",path)" title="@Ui.Format("custom.remove",path)" @onclick="()=>EditPath(path,true)"><UiIcon Name="trash" /></button>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+                <section class="references">
+                    <h3>@Ui["custom.libraries"] <small>@(session.Environment?.Installed.Count??0)</small>
+                    <button type="button" class="icon-button quiet" title="@Ui["Refresh"]" aria-label="@Ui["Refresh"]" disabled="@Locked" @onclick="()=>PackagesAsync(UiCancellation)"><UiIcon Name="refresh" /></button></h3>
+                    <p>@(Project.Source.Language switch {"csharp"=>".NET 11 · NuGet","python"=>"Python · pip",_=>"Node.js · npm"})</p>
+                    @if(packageProblem is not null){<p class="error">@packageProblem</p>}
+                    else if(session.Environment is {} environment)
+                    {
+                        @foreach(var package in environment.Installed){<div class="package"><UiIcon Name="code" />@package.Id <small>@package.Version</small></div>}
+                        <small>@Ui["custom.packagesCurrent"] · @AbbreviatedRevision(environment.Revision)</small>
+                    }
+                    else{<p class="muted small">@Ui["custom.noPackages"]</p>}
+                    @if(Project.Analysis?.PackageEnvironmentId is string revision){<small>@Ui["custom.packagesBound"] · @AbbreviatedRevision(revision)</small>}
+                </section>
+            </aside>
+        }
+        <div class="custom-center">
+            <div class="docks docks-@Tabs.Count">
+                @for(int i=0;i<Tabs.Count;i++)
+                {
+                    int pane=i;
+                    <div class="dock-header @(Tabs.Selected==pane?"selected":null)" data-pane="@pane" @ondragover:preventDefault @ondrop="()=>Drop(pane)" @onclick="()=>Tabs.Selected=pane">
+                        @foreach(var tab in Tabs.Opened.Where(item=>item.Pane==pane))
+                        {
+                            <div class="file-tab @(Tabs.Position(tab)==pane?"active":null)" draggable="true" @ondragstart="()=>dragged=tab.Path" @ondragend="()=>dragged=null" @key="tab.Path">
+                                <button type="button" class="quiet" @onclick="()=>Tabs.Open(tab.Path)" title="@tab.Path"><span class="language-tag">@System.IO.Path.GetExtension(tab.Path)</span>@System.IO.Path.GetFileName(tab.Path)</button>
+                                <button type="button" class="quiet icon-button" aria-label="@Ui.Format("custom.closeTab",tab.Path)" @onclick="()=>Tabs.Close(tab)"><UiIcon Name="close" /></button>
+                            </div>
+                        }
+                        @if(!Tabs.Opened.Any(item=>item.Pane==pane)){<button type="button" class="quiet" @onclick="()=>hideFiles=false">@Ui["custom.drop"]</button>}
+                    </div>
+                }
+                @foreach(var tab in Tabs.Opened)
+                {
+                    <CustomCodeBuffer @key="tab.Path" @ref="tab.Buffer" Name="@tab.Path" Code="@session.Code(tab.Path)" Language="@Project.Source.Language" ReadOnly="Locked" Pane="@Tabs.Position(tab)" Points="tab.Points"
+                        Markers="lines=>{tab.Points.Clear();tab.Points.AddRange(lines);}" Changed="text=>{session.Edit(tab.Path,text);trials.Reset();}" Focused="()=>Tabs.Selected=tab.Pane"
+                        Stopped="@(trials.Pause?.File==tab.Path?trials.Pause.Line:0)" />
+                }
+            </div>
+            @if(!hideOutput)
+            {
+                <section class="output-area @(output=="cases"?"test-area":null)">
+                    <div class="output-tabs">
+                        @foreach(string key in (trials.Pause is not null?new[]{"locals","results","cases","problems","points"}:new[]{"results","cases","problems","points"}))
+                        {
+                            <button type="button" class="quiet" aria-pressed="@(key==output?"true":"false")" @onclick="()=>output=key">@Ui["custom."+key]
+                                @if(key=="cases" && tests.Cases.Count!=0)
+                                {
+                                    <small>@tests.Cases.Count</small>
+                                    @if(tests.HasChanges){<span class="changed-flag" title="@Ui["custom.sourceChanged"]" aria-label="@Ui["custom.sourceChanged"]">@Ui["custom.changedFlag"]</span>}
+                                }
+                                else if(key=="points"){<small>@Breakpoints.Length</small>}else if(key=="problems"){<small>@(Project.Analysis?.Diagnostics.Count??0)</small>}</button>
+                        }
+                        <button type="button" class="icon-button quiet" aria-label="@Ui["Close"]" @onclick="()=>hideOutput=true"><UiIcon Name="down" /></button>
+                    </div>
+                    <div class="output-scroll">
+                        @if(output=="cases")
+                        {
+                            <CascadingValue Value="tests" IsFixed="true">
+                                <CustomNodeTestPanel Contract="Contract" Locked="Locked" CanRun="CanRun" Peer="@(Target?.PeerId)"
+                                    Run='id=>ExecuteAsync("cases",id,UiCancellation)' Stop='()=>ControlAsync("stop",UiCancellation)' Check='()=>ExecuteAsync("check",cancellationToken:UiCancellation)' />
+                            </CascadingValue>
+                        }
+                        else if(output=="locals" && trials.Pause is {} stopped)
+                        {
+                            <div class="locals"><table><thead><tr><th>@Ui["Name"]</th><th>@Ui["Value"]</th></tr></thead><tbody>
+                                @foreach(var pair in stopped.Variables){<tr><td><code>@pair.Key</code></td><td><code>@pair.Value</code></td></tr>}
+                            </tbody></table><div><h4>@Ui["custom.stack"]</h4>@foreach(string line in stopped.Stack){<code>@line</code>}</div></div>
+                        }
+                        else if(output=="points")
+                        {
+                            @if(Breakpoints.Length==0){<p>@Ui["custom.pointHint"]</p>}
+                            @foreach(string point in Breakpoints){<button type="button" class="quiet" @onclick="()=>Tabs.Open(point.Split(':')[0])">● @point</button>}
+                        }
+                        else if(output=="problems")
+                        {
+                            @if(Project.Analysis?.Diagnostics is {Count:>0} messages)
+                            {
+                                @foreach(string diagnostic in messages){<p class="error">@Ui[diagnostic]</p>}
+                            }
+                            else{<p>@Ui[Project.Analysis is null?"custom.checkFirst":"custom.noErrors"]</p>}
+                        }
+                        else if(trials.History.Count==0){<p>@Ui["custom.hint"]</p>}
+                        else
+                        {
+                            <table><thead><tr><th>@Ui["custom.result"]</th><th>@Ui["custom.inputs"]</th><th>@Ui["custom.output"]</th><th>Peer</th></tr></thead><tbody>
+                            @foreach(var row in trials.History){<tr><td class="@(row.Outcome==EOutcome.Succeeded?"passed":"error")">@Ui[row.Outcome.ToString()]</td><td><code>@row.Arguments</code></td><td><code>@row.Value</code></td><td>@row.Peer</td></tr>}
+                            </tbody></table>
+                        }
+                    </div>
+                </section>
+            }
+            <div class="code-status"><span>@(Tabs.Current?.Path)</span><span>@Ui[Project.Analysis is null?"custom.unchecked":Project.Analysis.Contract is null?"custom.problems":"custom.noErrors"]</span>
+                <button type="button" class="quiet" disabled="@Locked" @onclick="Collaborate">@Ui["Collaboration"] @if(Model.Draft.Conflicts.Count>0){<span>@Model.Draft.Conflicts.Count</span>}</button>
+                <span>@CustomNodeTemplates.LanguageName(Project.Source.Language)</span>
+            </div>
+            <div class="custom-notices"><EditorNotifications /></div>
+        </div>
+        @if(!hideInspector)
+        {
+            <aside class="custom-inspector">
+                <section class="trial">
+                    <h3><UiIcon Name="play" />@Ui["custom.test"] <small>@(trials.Pause is not null?Ui["custom.paused"]:trials.Running?Ui["custom.running"]:trials.Latest is {} last?Ui[last.Outcome.ToString()]:"")</small></h3>
+                    <label class="trial-target">@Ui["custom.peer"]
+                        <select value="@(requestedPeer??Model.PeerId)" disabled="@Locked" @onchange="e=>ChooseAsync(e,UiCancellation)">
+                            @foreach(var peer in Peers){<option value="@peer.PeerId">@peer.PeerId · @Ui[peer.Status.ToString()]</option>}
+                        </select>
+                    </label>
+                    @if(Contract is {} ports)
+                    {
+                        <h4>@Ui["custom.inputs"]</h4>
+                        <div class="test-inputs">
+                        @foreach(var field in ports.Arguments)
+                        {
+                            <label><span><code>@field.Key</code> <small>@Ui["port.type."+field.Value.Type]</small></span>
+                            <input aria-label="@field.Key" disabled="@Locked" placeholder="@(field.Value.Optional?Ui["custom.optional"]:field.Value.Type=="binary"?"Base64":Ui["custom.required"])" value="@trials.Inputs.GetValueOrDefault(field.Key)" @oninput="e=>{trials.Inputs[field.Key]=e.Value?.ToString()??string.Empty;trials.Reset();}" /></label>
+                        }
+                        </div>
+                    }
+                    else{<p class="small muted">@Ui["custom.checkFirst"]</p>}
+                    <div class="trial-actions">
+                        @if(trials.Running)
+                        {
+                            @if(trials.Pause is not null)
+                            {
+                                <button class="primary" disabled="@trials.Sending" @onclick='()=>ControlAsync("continue",UiCancellation)'><UiIcon Name="play" />@Ui["custom.continue"]</button>
+                                <button disabled="@trials.Sending" @onclick='()=>ControlAsync("step",UiCancellation)'><UiIcon Name="arrow-right" />@Ui["custom.step"]</button>
+                            }
+                            <button class="danger" disabled="@trials.Sending" @onclick='()=>ControlAsync("stop",UiCancellation)'><UiIcon Name="stop-filled" />@Ui["custom.stop"]</button>
+                        }
+                        else
+                        {
+                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("test",cancellationToken:UiCancellation)'><UiIcon Name="play" />@Ui["custom.run"]</button>
+                            <button type="button" disabled="@(!CanRun||Contract is null)" @onclick='()=>ExecuteAsync("debug",cancellationToken:UiCancellation)'><UiIcon Name="code" />@Ui["custom.debug"]</button>
+                        }
+                    </div>
+                    @if(trials.Pause is {} pause){<div class="return-value paused"><UiIcon Name="pause" /><code>@pause.File : @pause.Line</code></div>}
+                    else if(trials.Latest is { Outcome: not EOutcome.Succeeded } failure)
+                    {
+                        <div class="return-value failed" role="alert">@failure.Value</div>
+                    }
+                    else{<div class="return-value">@Ui["custom.output"] <code>value</code><strong>@(trials.Latest?.Value??"—")</strong></div>}
+                </section>
+                <CustomNodeSettings Project="Project" Locked="Locked" Changed="value=>{session.Change(value);trials.Reset();}" />
+            </aside>
+        }
+    </div>
+</section>
+<Modal Open="@fileDialog" Title="@(deleting?Ui["custom.deleteTitle"]:Ui["custom.fileTitle"])" Close="()=>fileDialog=false" Compact="true">
+    <ChildContent>
+        @if(deleting){<p>@Ui.Format("custom.confirmDelete",original??string.Empty)</p>}
+        else{<label>@Ui["custom.path"]<input @bind="pending" @bind:event="oninput" maxlength="128" /></label><small>@Ui.Format("custom.pathHint",System.IO.Path.GetExtension(session.Entry))</small>}
+        @if(problem is not null){<p class="error">@problem</p>}
+    </ChildContent>
+    <Actions><button class="@(deleting?"danger":"primary")" @onclick="CommitFile">@Ui[deleting?"Delete":"Apply"]</button></Actions>
+</Modal>

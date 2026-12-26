@@ -92,6 +92,10 @@ public sealed record SubworkflowInterface(IReadOnlyList<SubworkflowField> Inputs
     public static string? Target(string type)
     {
         ArgumentNullException.ThrowIfNull(type);
+        if (Scripting.CustomNodeProject.IsCall(type))
+        {
+            return Uri.UnescapeDataString(type[Scripting.CustomNodeProject.CallPrefix.Length..]);
+        }
         return type.StartsWith(CallPrefix, StringComparison.Ordinal) ? Uri.UnescapeDataString(type[CallPrefix.Length..])
                                                                      : null;
     }

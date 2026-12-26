@@ -55,7 +55,9 @@ public sealed class DraftAutoApply(WorkflowStore workflows, CollaborationService
         }
         foreach (DraftView draft in drafts)
         {
-            if (draft.Conflicts.Count != 0 || draft.Validation.Count != 0 || draft.Definition.Nodes.Count == 0 && draft.BaseRevision is null)
+            // コードの検証で解析結果を草稿に書き戻しても、配置先の処理は切り替えません。
+            // 複数の Workflow が同時に参照するため、定義の反映は作成者が明示したときに限ります。
+            if (draft.Definition.IsCustomNode || draft.Conflicts.Count != 0 || draft.Validation.Count != 0 || draft.Definition.Nodes.Count == 0 && draft.BaseRevision is null)
             {
                 candidates.TryRemove(draft.WorkflowId, out _);
                 continue;

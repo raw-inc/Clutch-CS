@@ -11,6 +11,10 @@ public static class SubworkflowRecipeDescriptor
     public static NodeDescriptor Create(WorkflowDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition.IsCustomNode)
+        {
+            return Scripting.CustomNodeProject.Read(definition).Describe(definition);
+        }
         SubworkflowInterface contract = SubworkflowInterface.Read(definition);
         return new(SubworkflowInterface.CallType(definition.Id), definition.Name, "SubWorkflows", "Reuse this node group in the containing workflow.",
             ENodeKind.Action, EExecutionLocation.Independent, contract.Inputs.Select(field => SubworkflowInterface.Port(field, true)).ToArray(),

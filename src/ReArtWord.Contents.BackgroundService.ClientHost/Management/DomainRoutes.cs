@@ -24,6 +24,9 @@ internal static class DomainRoutes
         ManagementFacade.MapRoute(app, "POST", "/api/workflows/recipe-preview", "workflows.recipe-preview", readOnly: true, body: true);
         ManagementFacade.MapRoute(app, "GET", "/health", "health", readOnly: true);
         ManagementFacade.MapRoute(app, "POST", "/api/host/power", "host.power", body: true);
+        ManagementFacade.MapRoute(app, "POST", "/api/scripts/trials/start", "scripts.trial.start", body: true);
+        ManagementFacade.MapRoute(app, "GET", "/api/scripts/trials/{id:guid}", "scripts.trial.read", readOnly: true, id: "id");
+        ManagementFacade.MapRoute(app, "POST", "/api/scripts/trials/control", "scripts.trial.control", body: true);
         ManagementFacade.MapRoute(app, "POST", "/api/scripts/analyze", "scripts.analyze", readOnly: true, body: true);
         ManagementFacade.MapRoute(app, "POST", "/api/scripts/runtimes/list", "scripts.runtimes.list", readOnly: true, body: true);
         ManagementFacade.MapRoute(app, "POST", "/api/scripts/runtimes/change", "scripts.runtimes.change", body: true);

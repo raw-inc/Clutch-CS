@@ -9,7 +9,12 @@ internal static class EditorDraftNavigation
 {
     /// <summary>現在の草稿を保管してから、新規文書を表示します。</summary>
     /// <returns>同じ編集世代で作成できたかです。</returns>
-    internal static async Task<bool> CreateAsync(EditorDocument model, bool dashboard, CancellationToken cancellationToken = default)
+    internal static Task<bool> CreateAsync(EditorDocument model, bool dashboard, CancellationToken cancellationToken = default)
+        => CreateAsync(model, dashboard, null, cancellationToken);
+
+    /// <summary>新規のコード定義も、前の文書を保持できた場合だけ開きます。</summary>
+    /// <returns>文書の作成結果です。</returns>
+    internal static async Task<bool> CreateAsync(EditorDocument model, bool dashboard, WorkflowDefinition? custom, CancellationToken cancellationToken = default)
     {
         int generation = model.Generation;
         await model.PersistAsync(cancellationToken).ConfigureAwait(false);
@@ -21,7 +26,14 @@ internal static class EditorDraftNavigation
         {
             throw new InvalidOperationException(model.StorageProblem);
         }
-        model.New(dashboard);
+        if (custom is not null)
+        {
+            model.Import(custom);
+        }
+        else
+        {
+            model.New(dashboard);
+        }
         return true;
     }
 

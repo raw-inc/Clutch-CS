@@ -8,7 +8,7 @@
     position: fixed;
     z-index: 81;
     display: grid;
-    min-width: 240px;
+    width: min(265px, calc(100vw - 16px));
     gap: 4px;
     padding: 7px;
     background: var(--raised);
@@ -18,6 +18,7 @@
 }
 
 .creation-menu button {
+    justify-content: flex-start;
     text-align: left;
     padding: 8px 12px;
 }

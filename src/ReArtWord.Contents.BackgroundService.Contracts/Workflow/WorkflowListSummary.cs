@@ -31,4 +31,11 @@ public sealed record WorkflowListSummary(string? Id, string Name, string SavedRe
     {
         get; init;
     }
+
+    /// <summary>専用のコードエディタで開く定義です。</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsCustomNode
+    {
+        get; init;
+    }
 }

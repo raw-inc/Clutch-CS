@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Snapshots;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -45,7 +46,7 @@ internal sealed class WorkflowDefinitionSaving(IDurableRepository repository, Pe
         string revision = compilation.Workflow.Revision;
         DurableEntry? current = await repository.ReadAsync("workflows", request.Definition.Id, cancellationToken).ConfigureAwait(false);
         StoredWorkflow? old = current?.Value?.Json.Deserialize<StoredWorkflow>();
-        if (old is not null && old.Definition.IsDashboard != request.Definition.IsDashboard)
+        if (old is not null && !old.Definition.SameKind(request.Definition))
         {
             return KindChangeResult(request.OperationId);
         }
@@ -55,6 +56,15 @@ internal sealed class WorkflowDefinitionSaving(IDurableRepository repository, Pe
             return new WorkflowSaveResult(request.OperationId, revision, [], conflict, notExecuted, notExecuted, notExecuted);
         }
         EActivationPolicy policy = WorkflowActivationPolicy.Resolve(getEffective(request.Definition.Id)?.Definition, request.Definition, request.ActivationPolicy);
+        if (request.Definition.IsCustomNode && allowAutoActivation && policy == EActivationPolicy.Auto)
+        {
+            WorkflowDefinition? previous = getEffective(request.Definition.Id)?.Definition ?? old?.Definition;
+            IReadOnlyList<ValidationIssue> impacts = await CustomNodeDependencies.CheckAsync(repository, previous, request.Definition, cancellationToken).ConfigureAwait(false);
+            if (impacts.Count != 0)
+            {
+                return new(request.OperationId, null, impacts, notExecuted, notExecuted, notExecuted, notExecuted);
+            }
+        }
         StoredWorkflow workflow = new(request.Definition, revision, DateTimeOffset.UtcNow, policy);
         List<DurableMutation> mutations = [new("workflows", request.Definition.Id, current?.Version, NodeValue.FromObject(workflow))];
         DurableMutation? guard = await editProtection.GuardAsync(request.Definition.Id, old?.Definition, request.Definition, restoreOwner, cancellationToken).ConfigureAwait(false);
@@ -128,7 +138,7 @@ internal sealed class WorkflowDefinitionSaving(IDurableRepository repository, Pe
     internal static WorkflowSaveResult KindChangeResult(Guid operationId)
     {
         ConfigurationPhaseResult denied = new(EOutcome.NotExecuted, "Workflow.KindChangeNotAllowed");
-        return new(operationId, null, [new("workflow.kind", "WFDashboard and Workflow cannot be converted into each other.")], denied, denied, denied, denied);
+        return new(operationId, null, [new("workflow.kind", "The document kind cannot be changed.")], denied, denied, denied, denied);
     }
 
     /// <summary>復元内部保存は除き、利用者の保存操作だけ段階結果を更新します。</summary>

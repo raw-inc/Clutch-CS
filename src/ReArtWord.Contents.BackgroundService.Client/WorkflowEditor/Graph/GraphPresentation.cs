@@ -100,6 +100,10 @@ internal static class GraphPresentation
             EPortValueKind.PcSelection => new(name, "pc-selection", "port.type.pc-selection", "port.description.pc-selection"),
             _ => new(name, "unknown", "port.type.unknown", "port.description.unknown"),
         };
+        if (descriptor is not null && Contracts.Scripting.CustomNodeProject.IsCall(descriptor.Type) && port?.DataType is not null)
+        {
+            return presentation.WithType(port.DataType);
+        }
         if (outbound && descriptor is not null && port is not null)
         {
             string value = "value";

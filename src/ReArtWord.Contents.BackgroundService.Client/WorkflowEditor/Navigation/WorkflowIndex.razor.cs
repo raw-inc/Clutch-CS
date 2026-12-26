@@ -64,7 +64,7 @@ public sealed partial class WorkflowIndex
     {
         string term = query.Trim();
         IEnumerable<WorkflowListSummary> items = Items.Where(item =>
-            (state.Length == 0 || (!item.IsDashboard && item.Enabled == (state.Equals("on", StringComparison.Ordinal)))) &&
+            (state.Length == 0 || (!item.IsCustomNode && !item.IsDashboard && item.Enabled == (state.Equals("on", StringComparison.Ordinal)))) &&
             (item.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || item.Id?.Contains(term, StringComparison.OrdinalIgnoreCase) == true));
         return sort switch
         {

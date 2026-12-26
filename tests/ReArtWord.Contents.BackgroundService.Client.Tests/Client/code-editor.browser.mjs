@@ -326,3 +326,78 @@ test('the code editor indicates clipped text at the correct horizontal edge', as
     await page.waitForSelector('.script-editor-surface[data-scroll-before]:not([data-scroll-after])');
     assert.equal(await page.locator('textarea').inputValue(), source);
 });
+
+test('CustomNode の未確定入力、停止点、カーソルをタブの切替で失わない', async context =>
+{
+    const page = await browser.newPage();
+    context.after(() => page.close());
+    await page.goto(origin);
+    await page.evaluate(async () =>
+    {
+        await import('/scroll-area.js');
+        const { attachSource } = await import('/custom-source.js');
+        const input = document.querySelector('textarea');
+        input.value = 'first\nsecond\nthird';
+        const marker = document.createElement('input');
+        marker.type = 'hidden';
+        input.after(marker);
+        window.changes = [];
+        input.addEventListener('change', () => window.changes.push(input.value));
+        window.source = attachSource(input, marker, 'csharp');
+    });
+    const gutter = page.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: '2' });
+    await gutter.click();
+    assert.equal(await page.locator('input').inputValue(), '2');
+    const area = page.locator('.cm-content');
+    await area.focus();
+    const keyboard = page.keyboard;
+    await keyboard.press('Control+Home');
+    await keyboard.press('Enter');
+    await keyboard.insertText('照明');
+    assert.equal(await page.locator('input').inputValue(), '3');
+    await page.evaluate(() =>
+    {
+        window.source.sync('first\nsecond\nthird', [3], 0, false);
+    });
+    await page.locator('#next').focus();
+    const edited = '\n照明first\nsecond\nthird';
+    assert.equal(await page.evaluate(() => window.changes.at(-1)), edited);
+    await page.evaluate(() =>
+    {
+        const pane = document.querySelector('.code-input');
+        pane.hidden = true;
+        pane.style.gridArea = '2 / 2';
+        pane.hidden = false;
+    });
+    await area.focus();
+    await keyboard.insertText('操作');
+    assert.equal(await page.evaluate(() => window.source.read()), edited.replace('照明', '照明操作'));
+    await page.evaluate(() => window.source.dispose());
+    assert.equal(await area.count(), 0);
+});
+
+test('CustomNode のテスト結果を再読込でき、別タブの新しい入力を上書きしない', async context =>
+{
+    const profile = await browser.newContext();
+    context.after(() => profile.close());
+    const first = await profile.newPage(), second = await profile.newPage();
+    const key = 'contents.editor.tests.v1.fixture';
+    for (const page of [first, second])
+    {
+        await page.goto(origin);
+        await page.addScriptTag({ url: '/editor-store.js' });
+        await page.addScriptTag({ url: '/browser.js' });
+    }
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.owns(k), key), true);
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.write(k, 'first', null), key), true);
+    const original = await second.evaluate(k => window.contentsBrowser.read(k), key);
+    assert.equal(original, 'first');
+    assert.equal(await first.evaluate(k => window.contentsEditorStore.write(k, 'edited', 'first'), key), true);
+    const changed = await second.evaluate(([k, prior]) => window.contentsEditorStore.write(k, 'late', prior), [key, original]);
+    assert.equal(changed, false);
+    await second.reload();
+    await second.addScriptTag({ url: '/editor-store.js' });
+    await second.addScriptTag({ url: '/browser.js' });
+    assert.equal(await second.evaluate(k => window.contentsBrowser.read(k), key), 'edited');
+    assert.equal(await second.evaluate(k => localStorage.getItem(k), key), null);
+});

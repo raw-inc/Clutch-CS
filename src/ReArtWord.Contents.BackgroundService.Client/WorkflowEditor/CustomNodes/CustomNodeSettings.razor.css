@@ -1,0 +1,182 @@
+.node-options {
+    padding: 14px 18px 20px;
+    font-size: 13px;
+    min-height: 0;
+}
+
+.node-options h3,
+.node-options h4,
+.entry,
+.port-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.node-options h3 {
+    font-size: 14px;
+    margin: 0 0 14px;
+}
+
+.node-options h3 button {
+    margin-left: auto;
+    font-size: 11.5px;
+    min-height: 28px;
+    padding: 3px 8px;
+}
+
+.node-options label {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.node-options input,
+.node-options select {
+    font-size: 13px;
+    min-width: 0;
+    width: 100%;
+}
+
+.node-options small {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 10px;
+}
+
+.entry {
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 13px;
+    flex-wrap: wrap;
+}
+
+.entry code {
+    color: var(--ink);
+}
+
+.manual {
+    margin-top: 14px;
+    overflow-wrap: anywhere;
+}
+
+.manual summary {
+    cursor: pointer;
+    color: var(--accent);
+}
+
+.manual label {
+    margin-top: 10px;
+}
+
+.manual textarea {
+    width: 100%;
+    font-family: Consolas, monospace;
+}
+
+.node-options h4 {
+    font-size: 13px;
+    margin: 15px 0 6px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.trailing {
+    margin-left: auto;
+}
+
+.port-choice {
+    min-height: 44px;
+    overflow-wrap: anywhere;
+}
+
+.port-choice + .port-choice {
+    border-top: 1px solid var(--soft-line);
+}
+
+.port-choice > span {
+    display: grid;
+    gap: 1px;
+    flex: 1;
+    padding: 6px 0;
+}
+
+.port-choice::before,
+.preview-ports span::before {
+    content: '';
+    display: block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent);
+    background: var(--paper);
+}
+
+.port-choice select {
+    width: 44%;
+    font-size: 12px;
+}
+
+.preview-area {
+    background: radial-gradient(var(--edge) 1px, transparent 1px) var(--paper);
+    background-size: 18px 18px;
+    padding: 24px 16px;
+    border-radius: var(--radius-control);
+}
+
+.preview-node {
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-control);
+    background: var(--panel);
+    overflow-wrap: anywhere;
+}
+
+.preview-node h4 {
+    display: grid;
+    margin: 0;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    padding: 10px 11px;
+    gap: 3px;
+    background: var(--raised);
+    border: 0;
+}
+
+.preview-ports {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    padding: 12px 0;
+}
+
+.preview-ports span {
+    display: grid;
+    position: relative;
+    gap: 2px;
+    padding: 4px 12px;
+}
+
+.preview-ports span::before {
+    position: absolute;
+    top: 9px;
+    left: -6px;
+}
+
+.preview-ports div + div {
+    text-align: right;
+}
+
+.preview-ports div + div span::before {
+    left: auto;
+    right: -6px;
+}

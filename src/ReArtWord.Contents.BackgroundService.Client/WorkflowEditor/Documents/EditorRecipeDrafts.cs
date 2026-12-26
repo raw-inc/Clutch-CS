@@ -33,7 +33,7 @@ internal sealed class EditorRecipeDrafts(EditorDocument model, BrowserStorage st
             return;
         }
         drafts.Clear();
-        drafts.AddRange(retained.Where(draft => SubworkflowInterface.IsSubworkflow(draft.Document)));
+        drafts.AddRange(retained.Where(draft => !draft.Document.IsCustomNode && SubworkflowInterface.IsSubworkflow(draft.Document)));
     }
 
     /// <summary>親の編集前に子草稿の書込みを確認し、競合時は元の選択を残します。</summary>

@@ -11,10 +11,11 @@ const protocol = process.stdout.write.bind(process.stdout);
 const analysisMode = 'analyze';
 
 /** 通常のnpm解決規則を使い、管理外のnode_modulesへの暗黙の代替を拒否します。 */
-function bindPackages(directory, scriptPath)
+function bindPackages(directory, scriptPath, project)
 {
     const anchor = directory ? pathToFileURL(join(directory, 'entry.mjs')).href : null;
     const scriptUrl = pathToFileURL(scriptPath).href;
+    const projectUrl = new URL('.', scriptUrl).href;
     registerHooks({
         /** パッケージのexports・推移依存をNode.js自身のresolverへ委ねます。
          * @returns 今回の固定構成内で解決したモジュールです。
@@ -26,7 +27,12 @@ function bindPackages(directory, scriptPath)
             {
                 throw new Error('script.javascriptPackageUnavailable');
             }
-            const resolution = nextResolve(specifier, bare && context.parentURL === scriptUrl ? { ...context, parentURL: anchor } : context);
+            const local = context.parentURL === scriptUrl || project && context.parentURL?.startsWith(projectUrl);
+            const resolution = nextResolve(specifier, bare && local ? { ...context, parentURL: anchor } : context);
+            if (project && local && specifier.startsWith('.') && !resolution.url.startsWith(projectUrl))
+            {
+                throw new Error('script.moduleOutsideProject');
+            }
             if (bare && !isBuiltin(resolution.url))
             {
                 const path = relative(join(directory, 'node_modules'), fileURLToPath(resolution.url));
@@ -73,14 +79,23 @@ function validateResult(value, ancestors = new Set())
 }
 
 /** 一回分のES Moduleを読み込み、Promiseの完了まで待ちます。
- * @returns JSONへそのまま渡せる利用者の返却値です。
+ * @returns 返却値または入口関数の例外です。
  */
 async function executeAsync(request, inputPath)
 {
     process.stdout.write = process.stderr.write.bind(process.stderr);
-    const scriptPath = join(fileURLToPath(new URL('.', pathToFileURL(inputPath))), 'script.mjs');
-    await writeFile(scriptPath, request.code, 'utf8');
-    bindPackages(request.packageDirectory, scriptPath);
+    const root = fileURLToPath(new URL('.', pathToFileURL(inputPath)));
+    const scriptPath = request.project ? join(root, 'clutch_node', 'main.mjs') : join(root, 'script.mjs');
+    if (!request.project)
+    {
+        await writeFile(scriptPath, request.code, 'utf8');
+    }
+    if (request.debug)
+    {
+        const { attachDebuggerAsync } = await import('./javascript-debug.mjs');
+        await attachDebuggerAsync(root);
+    }
+    bindPackages(request.packageDirectory, scriptPath, request.project);
     const module = await import(pathToFileURL(scriptPath).href);
     const defaults = new Set(analyzeCode({ code: request.code }).defaultArguments);
     const argumentsList = [];
@@ -96,9 +111,17 @@ async function executeAsync(request, inputPath)
             argumentsList.push(supplied === null && defaults.has(name) ? undefined : supplied);
         }
     }
-    const value = await module.run(...argumentsList);
+    let value;
+    try
+    {
+        value = await module.run(...argumentsList);
+    }
+    catch (error)
+    {
+        return { completed: false, error: 'script.executionFailed', thrown: 'entry', exception: exceptionDiagnostic(error) };
+    }
     validateResult(value);
-    return value;
+    return { completed: true, value };
 }
 
 /** ローカル変数やソース全文を収集せず、親プロセスのログ保護境界へ診断を渡します。
@@ -166,15 +189,16 @@ async function mainAsync()
         }
         const request = JSON.parse(await readFile(process.argv[3], 'utf8'));
         maximumDiagnosticBytes = Math.max(1024, request.maximumDiagnosticBytes ?? maximumDiagnosticBytes);
-        response = mode === analysisMode ? analyzeCode(request) : { completed: true, value: await executeAsync(request, process.argv[3]) };
+        response = mode === analysisMode ? analyzeCode(request) : await executeAsync(request, process.argv[3]);
     }
     catch (error)
     {
         response = mode === analysisMode ? { contract: null, diagnostics: ['script.javascriptAnalysisUnavailable'] } : { completed: false, error: 'script.executionFailed', exception: exceptionDiagnostic(error) };
-        if ((maximumDiagnosticBytes) < (Buffer.byteLength(JSON.stringify(response), 'utf8')))
-        {
-            response.exception = { type: 'ScriptError', message: '[diagnostic omitted: output limit]', stackTrace: null, hResult: 0, innerExceptions: [], truncated: true };
-        }
+    }
+    if (response.exception && (maximumDiagnosticBytes) < (Buffer.byteLength(JSON.stringify(response), 'utf8')))
+    {
+        response = { completed: false, error: 'script.executionFailed', exception:
+            { type: 'ScriptError', message: '[diagnostic omitted: output limit]', stackTrace: null, hResult: 0, innerExceptions: [], truncated: true } };
     }
     await new Promise(resolve =>
     {

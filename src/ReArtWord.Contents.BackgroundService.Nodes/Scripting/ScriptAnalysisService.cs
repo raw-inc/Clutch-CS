@@ -25,6 +25,10 @@ public static class ScriptAnalysisService
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(environment);
+        if (!ScriptFiles.Valid(request))
+        {
+            return new(ContractJson.Hash(request), null, ["script.files.invalid"]);
+        }
         string csharp = "csharp";
         if (string.Equals(request.Language, csharp, StringComparison.Ordinal))
         {
@@ -32,7 +36,7 @@ public static class ScriptAnalysisService
             {
                 return CSharpScriptCompiler.AnalyzeSyntax(request);
             }
-            return CSharpScriptCompiler.Analyze(request.Code, environment, request.Continuous);
+            return CSharpScriptCompiler.Project(request, environment).Analysis;
         }
         string fingerprint = ContractJson.Hash(request);
         string key = fingerprint + ":" + environment.Info?.Revision + ":" + environment.RuntimeExecutable;

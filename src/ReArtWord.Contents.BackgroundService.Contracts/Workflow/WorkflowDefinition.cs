@@ -27,6 +27,14 @@ public sealed record WorkflowDefinition(
     TraceSelection? TraceSelection = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<EWorkflowChangeKind, EActivationPolicy>? ActivationRules = null)
 {
+    /// <summary>保存済みの種類を設定から判定し、既存文書には新たな値を追加しません。</summary>
+    [JsonIgnore]
+    public bool IsCustomNode => Nodes is [{ } node] && string.Equals(node.Type, Scripting.CustomNodeProject.DefinitionType, StringComparison.Ordinal);
+
+    /// <summary>文書の更新で、操作盤やコード定義が実行グラフに変わることを防ぎます。</summary>
+    /// <returns>同じ種類の文書なら true です。</returns>
+    public bool SameKind(WorkflowDefinition other) => other is not null && IsDashboard == other.IsDashboard && IsCustomNode == other.IsCustomNode;
+
     /// <summary>公開入出力がゼロでも再利用定義であることを明示できます。</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsRecipe

@@ -15,7 +15,7 @@ public static class WorkflowChangeInspection
         AddChange(changes, EWorkflowChangeKind.Appearance,
             before is null || !Same(before.Name, after.Name));
         AddChange(changes, EWorkflowChangeKind.Structure,
-            before is null || before.IsDashboard != after.IsDashboard || !Same(before.Wires, after.Wires));
+            before is null || !before.SameKind(after) || !Same(before.Wires, after.Wires));
         AddChange(changes, EWorkflowChangeKind.Execution,
             before is null || before.Enabled != after.Enabled || before.WaitForListenerAssignmentOnRejoin != after.WaitForListenerAssignmentOnRejoin);
         AddChange(changes, EWorkflowChangeKind.Diagnostics,
