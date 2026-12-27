@@ -19,7 +19,7 @@ public sealed class UdpTransport : IAsyncDisposable
     private int interfaceIndex;
     private UdpClient? sender;
     private readonly Lock bindingGate = new();
-    private readonly UdpClient receiver;
+    private readonly DatagramReceiver receiver;
     private readonly FragmentAssembler assembler;
     private LocalNetworkBinding? binding;
     private readonly CancellationTokenSource stopping = new();
@@ -29,6 +29,13 @@ public sealed class UdpTransport : IAsyncDisposable
 
     /// <summary>指定IPv4だけから送信する通信を構成します。</summary>
     public UdpTransport(DatagramTransportOptions options, Guid instanceId, TimeProvider clock)
+        : this(options, instanceId, clock, null)
+    {
+    }
+
+    /// <summary>通常の通信と、ネットワーク分類の変化を再現する試験で受信経路を共用します。</summary>
+    internal UdpTransport(DatagramTransportOptions options, Guid instanceId, TimeProvider clock,
+        Func<string, CancellationToken, ValueTask<NetworkProfile?>>? observe)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(clock);
@@ -40,15 +47,9 @@ public sealed class UdpTransport : IAsyncDisposable
         {
             throw new ArgumentException("明示したIPv4 interfaceが必要です。", nameof(options));
         }
-        receiver = new UdpClient(AddressFamily.InterNetwork);
-
-        // 分割配送と返信のburstを小さいOS既定キューで失わないよう、受信待機を有限に確保します。
-        receiver.Client.ReceiveBufferSize = 1024 * 1024;
-        receiver.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-        receiver.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.PacketInformation, true);
-        receiver.Client.Bind(new IPEndPoint(IPAddress.Any, options.Port));
+        receiver = new(options.Port, address, clock, observe);
         assembler = new FragmentAssembler(options.MaximumMessageBytes, clock, new DatagramRecipient(options.SenderId, instanceId, options.ClusterId));
-        receiveTask = new Lazy<Task>(() => ReceiveAsync(stopping.Token));
+        receiveTask = new Lazy<Task>(() => receiver.RunAsync(InterfaceId, ReceiveAsync, stopping.Token));
     }
 
     /// <summary>受信した完全メッセージの処理です。</summary>
@@ -261,14 +262,14 @@ public sealed class UdpTransport : IAsyncDisposable
 
     /// <summary>不正・他クラスタ・別宛先パケットを除き受信します。</summary>
     /// <returns>受信ループの終了。</returns>
-    private async Task ReceiveAsync(CancellationToken cancellationToken = default)
+    private async Task ReceiveAsync(UdpClient socket, CancellationToken cancellationToken = default)
     {
         byte[] buffer = new byte[20000];
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
-                SocketReceiveMessageFromResult datagram = await receiver.Client.ReceiveMessageFromAsync(buffer.AsMemory(), SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), cancellationToken).ConfigureAwait(false);
+                SocketReceiveMessageFromResult datagram = await socket.Client.ReceiveMessageFromAsync(buffer.AsMemory(), SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), cancellationToken).ConfigureAwait(false);
                 ValidateBinding();
                 if (datagram.PacketInformation.Interface != interfaceIndex || datagram.SocketFlags.HasFlag(SocketFlags.Truncated))
                 {
@@ -314,7 +315,7 @@ public sealed class UdpTransport : IAsyncDisposable
                         handlers.TryAdd(invocation, Task.Run(async () =>
                         {
                             await registered.Task.ConfigureAwait(false);
-                            await HandleAsync(invocation, message, address, cancellationToken).ConfigureAwait(false);
+                            await HandleAsync(invocation, message, address, stopping.Token).ConfigureAwait(false);
                         }, CancellationToken.None));
 
                         registered.SetResult();

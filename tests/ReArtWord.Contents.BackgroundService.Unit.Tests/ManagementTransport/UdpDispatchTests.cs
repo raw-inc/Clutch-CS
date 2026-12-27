@@ -282,6 +282,79 @@ public sealed class UdpDispatchTests
         await pair.Receiver.StopAsync(timeout.Token).ConfigureAwait(true);
     }
 
+    /// <summary>送受信の両端で待受を張り直しても、実行中の要求は一度だけ処理し、元の依頼に応答します。</summary>
+    /// <returns>同じ実体への再送と、待受の更新後に届いた応答の照合結果です。</returns>
+    [Fact]
+    public async Task PendingRequestAndHandlerSurviveNetworkReclassificationAsync()
+    {
+        // 2 回目の分類確認は、初回の張り直しと次の受信ループ開始を終えた後にしか来ません。
+        Guid network = Guid.NewGuid();
+        int sending = 0, receiving = 0;
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource rebound = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+        async ValueTask<NetworkProfile?> ObserveAsync(bool sender, CancellationToken token)
+        {
+            await started.Task.WaitAsync(token).ConfigureAwait(false);
+            if (sender)
+            {
+                Interlocked.Increment(ref sending);
+            }
+            else
+            {
+                Interlocked.Increment(ref receiving);
+            }
+            if (2 <= Volatile.Read(ref sending) && 2 <= Volatile.Read(ref receiving))
+            {
+                rebound.TrySetResult();
+            }
+            return new(network, 1);
+        }
+
+        TransportPair pair = await TransportPair.CreateAsync(TimeSpan.FromSeconds(20), (_, token) => ObserveAsync(true, token), (_, token) => ObserveAsync(false, token)).ConfigureAwait(true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = pair.ConfigureAwait(true);
+        int handled = 0;
+        using UdpClient broadcast = new(new IPEndPoint(IPAddress.Loopback, 0)) { EnableBroadcast = true };
+        IPEndPoint destination = new(IPAddress.Parse("127.255.255.255"), pair.Port);
+        TaskCompletionSource acknowledged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        string body = new('x', 8192);
+        pair.Sender.Received = (_, _, _) =>
+        {
+            started.TrySetResult();
+            return Task.CompletedTask;
+        };
+
+        pair.Receiver.Received = async (message, _, token) =>
+        {
+            Interlocked.Increment(ref handled);
+            WireMessage reply = WireMessage.Reply(message, "receiver", pair.ReceiverId, JsonSerializer.SerializeToElement(body));
+            byte[][] packets = DatagramEncoding.Encode(reply, 4194304);
+
+            // 先頭断片の後に同じソケットで目印を送り、送信側がそれを受信してから両端の分類を確定します。
+            await broadcast.SendAsync(packets[0], destination, token).ConfigureAwait(false);
+            WireMessage marker = reply with { Id = Guid.NewGuid(), Kind = "marker", ReplyTo = null, Body = JsonSerializer.SerializeToElement(0) };
+            await broadcast.SendAsync(DatagramEncoding.Encode(marker, 4194304).Single(), destination, token).ConfigureAwait(false);
+            await rebound.Task.WaitAsync(token).ConfigureAwait(false);
+            foreach (byte[] packet in packets.Skip(1))
+            {
+                await broadcast.SendAsync(packet, destination, token).ConfigureAwait(false);
+            }
+
+            // 確認応答を受け取るまでは処理中とし、応答と行き違いになった再送も同じ要求として扱います。
+            await acknowledged.Task.WaitAsync(token).ConfigureAwait(false);
+        };
+
+        pair.Receiver.Start();
+        pair.Sender.Start();
+        WireMessage request = pair.ToReceiver("rebind");
+        WireMessage? result = await pair.Sender.RequestAsync(request, pair.ReceiverId, timeout.Token).ConfigureAwait(true);
+        acknowledged.TrySetResult();
+        Assert.NotNull(result);
+        Assert.Equal(request.Id, result.ReplyTo);
+        Assert.Equal(body, result.Body.GetString());
+        Assert.Equal(1, Volatile.Read(ref handled));
+    }
+
     /// <summary>外部NIC設定を変更しない二つのループバック endpointです。</summary>
     private sealed class TransportPair(int port, string cluster, Guid senderId, Guid receiverId, UdpTransport sender, UdpTransport receiver) : IAsyncDisposable
     {
@@ -289,7 +362,7 @@ public sealed class UdpDispatchTests
         /// <returns>動的ポートと実ループバックNICを使用する通信相手です。</returns>
         // 抑制理由: 成功時は戻り値が所有し、構築失敗時はfinallyで両方を解放します。
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "成功時はTransportPairへ所有権を移し、失敗時はfinallyで両方を解放します。")]
-        internal static async Task<TransportPair> CreateAsync(TimeSpan? requestTimeout = null)
+        internal static async Task<TransportPair> CreateAsync(TimeSpan? requestTimeout = null, Func<string, CancellationToken, ValueTask<NetworkProfile?>>? observeSender = null, Func<string, CancellationToken, ValueTask<NetworkProfile?>>? observeReceiver = null)
         {
             using Socket reservation = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
             reservation.Bind(new IPEndPoint(IPAddress.Any, 0));
@@ -298,12 +371,12 @@ public sealed class UdpDispatchTests
             string network = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id;
             string cluster = Guid.NewGuid().ToString("N");
             Guid senderId = Guid.NewGuid(), receiverId = Guid.NewGuid();
-            UdpTransport sender = new(new("sender", "127.0.0.1", "127.255.255.255", port, cluster) { RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(10) }, senderId, TimeProvider.System);
+            UdpTransport sender = new(new("sender", "127.0.0.1", "127.255.255.255", port, cluster) { RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(10) }, senderId, TimeProvider.System, observeSender);
             UdpTransport? receiver = null;
             bool transferred = false;
             try
             {
-                receiver = new(new("receiver", "127.0.0.1", "127.255.255.255", port, cluster), receiverId, TimeProvider.System);
+                receiver = new(new("receiver", "127.0.0.1", "127.255.255.255", port, cluster), receiverId, TimeProvider.System, observeReceiver);
                 sender.Initialize(network);
                 receiver.Initialize(network);
                 TransportPair pair = new(port, cluster, senderId, receiverId, sender, receiver);
