@@ -180,17 +180,9 @@ public sealed class InstallationPlatform : IInstallationPlatform
             }
         }
 
-        // 配置元が一致するprocessが残る場合、未知のPIDを強制終了せず入替を中止します。
-        string expectedExecutable = Path.Combine(record.Settings.Root, "core", record.CoreEntryPoint);
-        foreach (Process candidate in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(record.CoreEntryPoint)))
+        if (InstallationProcesses.InUse(StartupRegistration.ForCore(record).Executable))
         {
-            using (candidate)
-            {
-                if (string.Equals(ProcessExecutable.GetPath(candidate), expectedExecutable, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new IOException("A process still uses this installation. Close it and retry Repair.");
-                }
-            }
+            throw new IOException("A process still uses this installation. Close it and retry Repair.");
         }
         await InstallationProcesses.StopClientAsync(record, cancellationToken).ConfigureAwait(false);
     }
