@@ -59,6 +59,14 @@ macOSのplistは `RunAtLoad=true`、`KeepAlive={SuccessfulExit:false}`、`Thrott
 
 実行境界を差し替えた試験では、本物のOSサービス登録やSCM回復を行いません。
 
+## CoreService の停止と再起動
+
+CoreService は停止時に、実行結果やファイル予約の保存処理を終えてから、クラスターへの生存通知と管理通信を停止します。Windows でサービスが「停止済み」と表示されても、停止待ちの期限に達した場合などは、旧プロセスがまだ終了処理を続けていることがあります。
+
+同じデータ保存先を使う次の CoreService は、旧プロセスやオフラインの履歴保守が保存先を解放するまで、最長 30 秒待ちます。解放されなければ、データベースを開かず、クラスターにも参加せずに起動を中止します。保存先にある `history-runtime.lock` は削除しないでください。ファイルが残っていても、使用中とは限りません。
+
+起動できない場合は、同じ設定の CoreService や履歴保守が動作していないか確認してください。別の保存先から同じ Peer ID の CoreService が同時に参加した場合は、従来どおり `Conflict` として扱います。
+
 ## RemoteDesktopのトレイ表示設定
 
 Windowsのユーザー別トレイ設定をデプロイ時に変更する補助スクリプトを同梱しています。Windowsの公開APIによる強制表示ではなく、`HKEY_USERS\<ユーザーSID>\Control Panel\NotifyIconSettings` 内の既存登録に対する `IsPromoted=1` の設定です。Windowsの内部仕様に依存し、OS更新やポリシーによる挙動の違いがあります。

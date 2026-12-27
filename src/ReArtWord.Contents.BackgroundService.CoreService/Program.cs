@@ -80,7 +80,12 @@ internal static class Program
             }
             string configurationPath = ConfigurationPath(args);
             CommonConfiguration configuration = CommonConfigurationReader.Read(await File.ReadAllTextAsync(configurationPath).ConfigureAwait(false), Path.GetDirectoryName(configurationPath)!);
-            using FileStream historyUsage = Infrastructure.Persistence.History.HistoryRuntimeLease.Acquire(configuration.DataDirectory);
+            using FileStream? historyUsage = await Infrastructure.Persistence.History.HistoryRuntimeLease.TryAcquireCoreAsync(configuration.DataDirectory).ConfigureAwait(false);
+            if (historyUsage is null)
+            {
+                await Console.Error.WriteLineAsync("保存先が使用中のため、CoreService を起動できません。以前の CoreService や履歴保守が終了したことを確認してください。").ConfigureAwait(false);
+                return 1;
+            }
             using RepositoryRuntime persistence = await RepositoryFactory.CreateRuntimeAsync(configuration.DataDirectory, configuration.Cluster.PeerId, configuration.Persistence).ConfigureAwait(false);
             IDurableRepository repository = persistence.Repository;
             SecretStore secrets = new(repository);
@@ -97,6 +102,12 @@ internal static class Program
             builder.Logging.ClearProviders();
             builder.Services.AddWindowsService(options => options.ServiceName = configuration.Updates.ServiceName ?? "ReArtWord.Contents.BackgroundService");
             builder.Services.AddSystemd();
+
+            // WindowsServiceLifetime は ApplicationStopped または停止期限の到達で SCM に停止を報告します。
+            // DI の破棄まで通信を残すと、後続の Core が旧実体の生存通知を受けて同名競合になります。
+            // 常駐処理は登録と逆の順で停止するため、最後に通信を閉じる処理を最初に登録します。
+            // https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.Hosting.WindowsServices/src/WindowsServiceLifetime.cs#L137-L146
+            builder.Services.AddHostedService(provider => provider.GetRequiredService<ServiceRuntime>().Shutdown);
             if (OperatingSystem.IsWindows())
             {
                 builder.Services.AddHostedService(provider =>
