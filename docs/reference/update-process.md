@@ -74,6 +74,8 @@ rollbackFailurePolicy = "excludeFailed"
 
 クラスター管理・稼働確認・正常終了の確認は、既存 UDP オブザーバーと明示 NIC／local address／ブロードキャスト／共通 UDP ポートを使います。CoreService に HTTP 待受はありません。OS サービスとして導入した場合は `windowsService` / `systemd` / `launchd` と登録済み `serviceName` を指定し、サービス manager に停止と起動を要求します。権限不足・停止未確認を成功扱いしません。
 
+更新・切戻しで停止対象のプロセスが終了しても、同じ配置から別の CoreService や ClientHost が起動しているときはファイルを入れ替えません。Windows の修復・アンインストールでも、サービスの停止表示に加えて停止前のプロセスが終了したことを確認します。終了を確認できないときは、ファイルを残して処理を中断します。
+
 起動確認にはプロセス開始だけでなく、ピアの再発見と双方向の同期も含まれます。既定値は120秒です。既存設定で明示した値は維持され、開始済みのジョブには設定変更が遡及しません。
 
 旧版復元後も確認期限に達した `update.rollbackHealthUnconfirmed` は、自動で成功や復帰済みへ変換しません。旧版の Ready と版・実体を別途確認できた場合は、installation 外の Updater に `--confirm-restoration <確認JSONの絶対パス>` を渡せます。

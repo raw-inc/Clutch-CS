@@ -111,8 +111,16 @@ internal sealed class UpdateTestScope : IDisposable
     {
         await ReleaseVerifier.CopyAsync(manifest, payload, Options.InstallationRoot!, cancellationToken).ConfigureAwait(false);
         await LocalUpdateExecutor.WriteManifestAsync(manifest, Options.InstallationRoot!, cancellationToken).ConfigureAwait(false);
-        ProcessStartInfo start = new(DotnetPath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Options.InstallationRoot! };
-        start.ArgumentList.Add(Path.Combine(Options.InstallationRoot!, manifest.EntryPoint));
+        string entry = Path.Combine(Options.InstallationRoot!, manifest.EntryPoint);
+        string extension = ".dll";
+        bool managed = entry.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+        string executable = managed ? DotnetPath
+                                    : entry;
+        ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Options.InstallationRoot! };
+        if (managed)
+        {
+            start.ArgumentList.Add(entry);
+        }
         start.ArgumentList.Add(Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
         start.ArgumentList.Add("fixture-peer");
         ProcessIdentity identity = owned.Own(Process.Start(start) ?? throw new IOException("The update fixture did not start."));

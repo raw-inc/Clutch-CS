@@ -65,6 +65,10 @@ public static class ClientUpdateExecutor
                 return await files.SaveAsync("Failed", true, EOutcome.NotExecuted, "The original ClientHost did not exit; its files were not changed.", cancellationToken).ConfigureAwait(false);
             }
             stopped = true;
+            if (InstallationProcesses.InUse(Path.Combine(files.Installation, previous.EntryPoint)))
+            {
+                return await files.SaveAsync("Unconfirmed", true, EOutcome.Unknown, "Another ClientHost is using this installation. Its files were retained.", cancellationToken).ConfigureAwait(false);
+            }
             if (OperatingSystem.IsWindows() && service)
             {
                 WindowsInstallationSecurity.ProtectTree(files.Installation, perUser: false);
@@ -95,7 +99,8 @@ public static class ClientUpdateExecutor
             }
 
             // 自分が起動した新版の停止だけを確認し、他プロセスや不明な状態を強制的に入れ替えません。
-            if (process is not null && !await ClientUpdateStartup.StopAsync(job, process, cancellationToken).ConfigureAwait(false))
+            if (process is not null && !await ClientUpdateStartup.StopAsync(job, process, cancellationToken).ConfigureAwait(false)
+                || InstallationProcesses.InUse(Path.Combine(files.Installation, job.Manifest.EntryPoint)))
             {
                 return await files.SaveAsync("Unconfirmed", true, EOutcome.Unknown, "The new ClientHost could not be stopped for restoration.", cancellationToken).ConfigureAwait(false);
             }

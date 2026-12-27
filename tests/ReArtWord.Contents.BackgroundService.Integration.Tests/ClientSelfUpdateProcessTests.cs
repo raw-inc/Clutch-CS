@@ -97,6 +97,38 @@ public sealed class ClientSelfUpdateProcessTests
         Assert.False(Directory.Exists(new ClientUpdateFiles(job).Backup));
     }
 
+    /// <summary>停止待ちの途中で同じ配置から別の ClientHost が起動しても、その実体は止めずに入替を中断します。</summary>
+    /// <returns>稼働中の実体と旧プログラムの保持です。</returns>
+    [Fact]
+    public Task AnotherClientUsingTheInstallationBlocksReplacementAsync()
+        => UpdateTestWorkspace.RunAsync(VerifyAnotherClientAsync);
+
+    /// <summary>同じ実行ファイルを使う、接続先と状態保存先が異なる二つの実体を照合します。</summary>
+    /// <returns>元実体の終了後も別の実体が利用可能なことの確認です。</returns>
+    private static async Task VerifyAnotherClientAsync(string root)
+    {
+        ClientUpdateInstallation scope = new(root);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = scope.ConfigureAwait(true);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(90));
+        await scope.InitializeAsync(timeout.Token).ConfigureAwait(true);
+        ClientUpdateInstallation other = new(Path.Combine(root, "other"));
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable otherLifetime = other.ConfigureAwait(true);
+        await other.StartClientAsync(Path.Combine(scope.Installed, scope.Manifest.EntryPoint), timeout.Token).ConfigureAwait(true);
+        ClientUpdateHealth otherHealth = await other.HealthAsync(timeout.Token).ConfigureAwait(true);
+        ClientUpdateJob job = await scope.PrepareAsync(scope.Manifest, cancellationToken: timeout.Token).ConfigureAwait(true);
+        Process updater = scope.StartUpdater(job);
+        await CorePeer.WaitAsync(async token => string.Equals((await ClientUpdateFiles.ReadAsync(scope.State, job.OperationId, token).ConfigureAwait(true))?.State,
+            "WaitingForExit", StringComparison.Ordinal), timeout.Token).ConfigureAwait(true);
+        await scope.StopOriginalAsync(timeout.Token).ConfigureAwait(true);
+        await ProcessCompletion.WaitAsync(updater, timeout.Token).ConfigureAwait(true);
+        ClientUpdateProgress result = (await ClientUpdateFiles.ReadAsync(scope.State, job.OperationId, timeout.Token).ConfigureAwait(true))!;
+        Assert.Equal(EOutcome.Unknown, result.Outcome);
+        Assert.Equal("Unconfirmed", result.State);
+        Assert.Equal(otherHealth.Process, (await other.HealthAsync(timeout.Token).ConfigureAwait(true)).Process);
+        Assert.Equal("old", (await LocalUpdateExecutor.ReadManifestAsync(scope.Installed, timeout.Token).ConfigureAwait(true)).ReleaseId);
+        Assert.False(Directory.Exists(new ClientUpdateFiles(job).Backup));
+    }
+
     /// <summary>全体更新APIでCore復帰後にClientHostが自己終了し、再接続後も同じ結果を返します。</summary>
     /// <returns>実UDP・HTTP・複数プロセスと再起動履歴の確認です。</returns>
     [Fact]

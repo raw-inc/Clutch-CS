@@ -102,6 +102,51 @@ public sealed class ProcessStopHandleTests
         }
     }
 
+    /// <summary>サービスが停止を返した後も、同じ配置の旧プロセスの終了シグナルを待ちます。</summary>
+    /// <param name="cancel">停止待ちを取り消す場合は、元のプロセスを強制終了しません。</param>
+    /// <returns>停止が遅れた場合のファイル解放と、別配置の除外です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ServiceStopDoesNotImplyCoreExitAsync(bool cancel)
+    {
+        using MediaTestFiles files = new();
+        using ApplicationProcessFixture application = new();
+        File.Delete(Path.Combine(application.Root, "application-fixture.json"));
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        string entry = application.Definition.ExecutablePath;
+        using Process process = await ProcessFileFixture.StartAsync(Path.Combine(files.Root, "held.txt"), entry, limit.Token).ConfigureAwait(true);
+        try
+        {
+            bool serviceStopped = false;
+            using CancellationTokenSource wait = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
+            ValueTask pending = new(InstallationProcesses.WaitForServiceExitAsync(entry, _ =>
+            {
+                serviceStopped = true;
+                return Task.CompletedTask;
+            }, wait.Token));
+            Assert.True(serviceStopped);
+            Assert.False(pending.IsCompleted);
+            Assert.True(InstallationProcesses.InUse(entry));
+            Assert.False(InstallationProcesses.InUse(Path.Combine(files.Root, Path.GetFileName(entry))));
+            if (cancel)
+            {
+                await wait.CancelAsync().ConfigureAwait(true);
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await pending.ConfigureAwait(true)).ConfigureAwait(true);
+                Assert.False(ProcessCompletion.HasExited(process));
+                return;
+            }
+            await ProcessFileFixture.StopAsync(process).ConfigureAwait(true);
+            await pending.ConfigureAwait(true);
+            AssertReleased(process, files.Root);
+            Assert.False(InstallationProcesses.InUse(entry));
+        }
+        finally
+        {
+            await ProcessFileFixture.StopAsync(process).ConfigureAwait(true);
+        }
+    }
+
     /// <summary>開始時刻が違う同じPIDへの停止を拒否し、待機の取消でも強制終了しません。</summary>
     /// <returns>所有と取消の境界の確認です。</returns>
     [Fact]

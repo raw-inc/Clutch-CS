@@ -132,15 +132,7 @@ public static class WebClientStartup
     /// <summary>同じ実行物が動作中なら二重起動しません。</summary>
     private static void StartUser(StartupRegistration registration)
     {
-        bool running = false;
-        foreach (Process candidate in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(registration.Executable)))
-        {
-            using (candidate)
-            {
-                running |= string.Equals(ProcessExecutable.GetPath(candidate), registration.Executable, StringComparison.OrdinalIgnoreCase);
-            }
-        }
-        if (running)
+        if (InstallationProcesses.InUse(registration.Executable))
         {
             return;
         }

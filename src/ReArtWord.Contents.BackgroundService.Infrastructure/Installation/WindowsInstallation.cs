@@ -36,7 +36,11 @@ internal static class WindowsInstallation
 
     /// <summary>所有するサービスの停止を確認します。</summary>
     /// <returns>停止完了です。</returns>
-    internal static Task StopAsync(InstallationRecord record, CancellationToken cancellationToken = default) => new WindowsStartup().StopAsync(StartupRegistration.ForCore(record), cancellationToken);
+    internal static Task StopAsync(InstallationRecord record, CancellationToken cancellationToken = default)
+    {
+        StartupRegistration registration = StartupRegistration.ForCore(record);
+        return InstallationProcesses.WaitForServiceExitAsync(registration.Executable, token => new WindowsStartup().StopAsync(registration, token), cancellationToken);
+    }
 
     /// <summary>所有する起動登録と通信許可を解除します。</summary>
     /// <returns>解除完了です。</returns>
