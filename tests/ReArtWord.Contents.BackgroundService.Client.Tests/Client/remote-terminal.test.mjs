@@ -593,6 +593,61 @@ test('shell catalog is cached by Core instance and the chosen shell is pinned on
     assert.equal(f.claimed.shell, 'C:/cmd.exe');
 });
 
+test('the Store alias is a user-only choice; a package path is distinct and remains explicit', async t =>
+{
+    const f = await fixtureAsync(t);
+    await f.mounting;
+    const alias = 'C:\\Users\\demo\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe';
+    const binary = 'C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.0.0_x64__8wekyb3d8bbwe\\pwsh.exe';
+    f.setShellRead(() => [{ name: 'cmd', path: 'C:\\Windows\\System32\\cmd.exe' }, { name: 'pwsh', path: alias }, { name: 'pwsh', path: binary }]);
+    await f.button('host-a / peer-a').onclick();
+    const choice = all(f.root).find(item => item.tag === 'select');
+    const hint = all(f.root).find(item => item.className === 'terminal-shell-path');
+    assert.match(choice.children[1].textContent, /Store.*user only/);
+    assert.match(choice.children[2].textContent, /package/);
+    choice.value = binary;
+    choice.onchange();
+    assert.match(hint.textContent, /Store.*user only/);
+    assert.equal(f.button('Administrator').disabled, false);
+    choice.value = alias;
+    choice.onchange();
+    assert.equal(hint.textContent, alias);
+    assert.equal(f.button('Administrator').disabled, true);
+    await f.button('Administrator').onclick();
+    assert.equal(f.calls.filter(item => item.path.endsWith('/create')).length, 0);
+    await f.button('User session').onclick();
+    assert.equal(f.claimed.shell, alias);
+    assert.equal(f.claimed.elevated, false);
+});
+
+test('manual refresh after a user switch requires a fresh choice and preserves the existing session', async t =>
+{
+    const f = await fixtureAsync(t);
+    await f.mounting;
+    const first = 'C:\\Users\\first\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe';
+    const second = 'C:\\Users\\second\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe';
+    f.setShellRead(() => [{ name: 'pwsh', path: first }]);
+    await f.button('host-a / peer-a').onclick();
+    await f.button('User session').onclick();
+    f.setShellRead(() => [{ name: 'pwsh', path: second }]);
+    await f.button('Refresh sessions').onclick();
+    const choice = all(f.root).find(item => item.tag === 'select');
+    assert.equal(choice.value, '');
+    assert.equal(choice.disabled, false);
+    assert.equal(f.button('User session').disabled, true);
+    await f.button('User session').onclick();
+    assert.equal(f.calls.filter(item => item.path.endsWith('/create')).length, 1);
+    assert.equal(f.claimed.shell, first);
+    choice.value = second;
+    choice.onchange();
+    assert.equal(f.button('User session').disabled, false);
+    assert.equal(f.claimed.shell, first);
+    f.setCapabilityRead(async() => ({ userAvailable: false, administratorAvailable: true, administratorUsesSystem: true }));
+    await f.tick();
+    assert.equal(f.button('SYSTEM session').disabled, true);
+    assert.equal(f.button('User session').disabled, true);
+});
+
 test('late shell responses cannot replace the newly selected peer catalog', async t =>
 {
     const f = await fixtureAsync(t);

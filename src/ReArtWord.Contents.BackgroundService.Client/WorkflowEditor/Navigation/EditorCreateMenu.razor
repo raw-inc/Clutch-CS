@@ -1,9 +1,19 @@
-<button class="quiet" type="button" disabled="@Busy" @onclick="New" @oncontextmenu="Show" @oncontextmenu:preventDefault="Experimental" title="@Ui[Experimental?"Right-click to create a Workflow or WFDashboard":"Retain this draft and create a workflow"]">@Ui["+ New"]</button>
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.CustomNodes
+<button class="quiet" type="button" disabled="@Busy" @onclick="New" @oncontextmenu="Show" @oncontextmenu:preventDefault="Experimental" title="@Ui[Experimental?"custom.newHint":"Retain this draft and create a workflow"]">@Ui["+ New"]</button>
+@if(Experimental)
+{
+    <button class="quiet icon-button choose-kind" type="button" disabled="@Busy" title="@Ui["custom.newHint"]" aria-label="@Ui["custom.newHint"]" aria-expanded="@(open?"true":"false")" @onclick="Show" @oncontextmenu="Show" @oncontextmenu:preventDefault><UiIcon Name="chevron" /></button>
+}
 @if(open)
 {
     <div class="creation-shade" @onclick="()=>open=false" @oncontextmenu="()=>open=false" @oncontextmenu:preventDefault="true"></div>
     <div @ref="menu" class="creation-menu" role="menu" tabindex="-1" style="@MenuStyle" @onkeydown="Key" @oncontextmenu:preventDefault="true">
-        <button type="button" role="menuitem" disabled="@Busy" @onclick="()=>CreateAsync(false,UiCancellation)">@Ui["Create new Workflow"]</button>
-        <button type="button" role="menuitem" disabled="@Busy" @onclick="()=>CreateAsync(true,UiCancellation)">@Ui["Create new WFDashboard"]</button>
+        <button type="button" role="menuitem" disabled="@Busy" @onclick="()=>CreateAsync(false,UiCancellation)"><UiIcon Name="nodes" />@Ui["Create new Workflow"]</button>
+        <button type="button" role="menuitem" disabled="@Busy" @onclick="()=>CreateAsync(true,UiCancellation)"><UiIcon Name="dashboard" />@Ui["Create new WFDashboard"]</button>
+        <button type="button" role="menuitem" disabled="@Busy" @onclick="()=>{open=false;creating=true;}"><UiIcon Name="code" />CustomNodeEditor <small>Experimental</small></button>
     </div>
+}
+@if(creating && Experimental)
+{
+    <NewCustomNodeDialog Close="()=>creating=false" Create="NewCustomNode" />
 }

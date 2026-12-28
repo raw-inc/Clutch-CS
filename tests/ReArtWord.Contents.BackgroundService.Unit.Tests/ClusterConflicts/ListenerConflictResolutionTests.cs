@@ -24,7 +24,7 @@ public sealed class ListenerConflictResolutionTests
     public async Task ExplicitChoiceConfirmsTheCurrentInstancesOnceAsync()
     {
         using MediaTestFiles files = new();
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
@@ -32,7 +32,7 @@ public sealed class ListenerConflictResolutionTests
         ClusterConflictTests.ConflictRuntime right = new(fixture, "b");
         await using ConfiguredAsyncDisposable leftLifetime = left.ConfigureAwait(true);
         await using ConfiguredAsyncDisposable rightLifetime = right.ConfigureAwait(true);
-        await ManualSafetyFixture.WaitAsync(() => fixture.Peers.Values.All(cluster => cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2));
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         PeerInfo[] members = fixture.Peers["a"].GetPeers().ToArray();
         PeerInfo active = members.Single(peer => peer.PeerId is "a");
         PeerInfo stale = members.Single(peer => peer.PeerId is "b") with { InstanceId = Guid.NewGuid() };

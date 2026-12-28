@@ -9,6 +9,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Local;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Updates;
@@ -16,6 +17,25 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Updates;
 /// <summary>実プロセス停止・実リリース入替・実UDP 稼働確認を確認します。</summary>
 public sealed class LocalUpdateTests
 {
+    /// <summary>停止対象の PID が同じでも起動時刻が違えば、現役の実体を終了せず配置を維持します。</summary>
+    /// <returns>Windows の実行ファイルから起動した更新対象の生存、版と起動実体の一致です。</returns>
+    [WindowsFact]
+    public async Task ReusedPidDoesNotPermitReplacingARunningCoreAsync()
+    {
+        using UpdateTestScope scope = new();
+        (ReleaseManifest oldManifest, string oldPayload) = await scope.PackageAsync("v1", true).ConfigureAwait(true);
+        ReleaseManifest application = oldManifest with { EntryPoint = Path.ChangeExtension(oldManifest.EntryPoint, ".exe") };
+        (Guid instance, Contracts.Processes.ProcessIdentity running) = await scope.StartOriginalAsync(application, oldPayload).ConfigureAwait(true);
+        (ReleaseManifest manifest, string payload) = await scope.PackageAsync("v2", true).ConfigureAwait(true);
+        Contracts.Processes.ProcessIdentity previous = running with { StartedAt = running.StartedAt.AddMinutes(-1) };
+        LocalUpdateJob job = scope.Job(manifest, payload, Guid.NewGuid(), previous);
+        UpdatePeerResult result = await LocalUpdateExecutor.ExecuteAsync(job).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Unknown, result.Outcome);
+        Assert.Equal("update.stopNotConfirmed", result.Reason);
+        Assert.Equal(instance, (await scope.HealthAsync().ConfigureAwait(true)).GetProperty("instanceId").GetGuid());
+        Assert.Equal("v1", (await LocalUpdateExecutor.ReadManifestAsync(scope.Options.InstallationRoot!).ConfigureAwait(true)).ReleaseId);
+    }
+
     /// <summary>新リリースの新実体がreadyになるまで成功にしません。</summary>
     /// <returns>検証が終了するまでの非同期処理。</returns>
     [Fact]

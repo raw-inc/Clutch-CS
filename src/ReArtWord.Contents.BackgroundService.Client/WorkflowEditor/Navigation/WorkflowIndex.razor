@@ -21,8 +21,8 @@
         {
             <button @key="item.IdentifierHash" type="button" disabled="@(Busy||item.Id is null)" aria-current="@(SelectedId==item.Id?"true":null)" data-enabled="@(item.Enabled?"true":"false")" @onclick="()=>Open.InvokeAsync(item.Id)">
                 <span>@item.Name</span>
-                <small>@item.Id · @Ui.Format(item.IsDashboard?"{0} cards":"{0} nodes",item.NodeCount)
-                    @if(!item.IsDashboard){<span> · @Ui[item.Enabled?"Automatic execution on":"Automatic execution off"]</span>}
+                <small>@item.Id · @(item.IsCustomNode?"CustomNode":Ui.Format(item.IsDashboard?"{0} cards":"{0} nodes",item.NodeCount))
+                    @if(!item.IsDashboard&&!item.IsCustomNode){<span> · @Ui[item.Enabled?"Automatic execution on":"Automatic execution off"]</span>}
                 </small>
             </button>
         }

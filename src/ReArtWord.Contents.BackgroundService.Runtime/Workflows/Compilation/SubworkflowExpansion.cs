@@ -83,8 +83,19 @@ internal sealed class SubworkflowExpansion(NodeRegistry registry, string workflo
             if (SubworkflowInterface.Target(node.Type) is { } target)
             {
                 WorkflowDefinition child = Resolve(node, target);
-                groups[node.Id] = Visit(child, copy.Id, copy);
-                continue;
+                if (!child.IsCustomNode)
+                {
+                    if (Contracts.Scripting.CustomNodeProject.IsCall(node.Type))
+                    {
+                        throw new FormatException("custom.target");
+                    }
+                    groups[node.Id] = Visit(child, copy.Id, copy);
+                    continue;
+                }
+
+                // 一つのスクリプトに置き換えるため、呼び出し側の ID と配線をそのまま使えます。
+                personal |= child.ContainsPersonalData;
+                copy = CustomNodeCompiler.Expand(definition, node, copy, child);
             }
             if (SubworkflowInterface.IsBoundary(node.Type) && instance is not null)
             {
@@ -142,6 +153,10 @@ internal sealed class SubworkflowExpansion(NodeRegistry registry, string workflo
         WorkflowDefinition? captured = SubworkflowInterface.Captured(node);
         if (captured is not null)
         {
+            if (captured.IsCustomNode || Contracts.Scripting.CustomNodeProject.IsCall(node.Type))
+            {
+                throw new FormatException("custom.captured");
+            }
             if (!string.Equals(captured.Id, target, StringComparison.Ordinal))
             {
                 throw new FormatException("Recipe target mismatch.");

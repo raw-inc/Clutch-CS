@@ -39,7 +39,7 @@ internal sealed class EditorWorkflowTabState
         {
             WorkflowDefinition definition = draft.Document;
             owned.Add(definition.Id);
-            retained[definition.Id] = new(definition.Id, definition.Name, draft.Dirty, draft.LocalOnly, SubworkflowInterface.IsSubworkflow(definition), definition.IsDashboard);
+            retained[definition.Id] = new(definition.Id, definition.Name, draft.Dirty, draft.LocalOnly, SubworkflowInterface.IsSubworkflow(definition), definition.IsDashboard, definition.IsCustomNode);
         }
     }
 
@@ -119,12 +119,12 @@ internal sealed class EditorWorkflowTabState
 
     /// <summary>現在の草稿と観測一覧をまとめ、次ページで未保存tabを失いません。</summary>
     /// <returns>本文は元Editorに残したままの表示用tabです。</returns>
-    internal IReadOnlyList<EditorWorkflowTab> Update(IReadOnlyList<WorkflowListSummary> items, string id, string name, bool dirty, bool localOnly, bool isSubworkflow = false, bool isDashboard = false)
+    internal IReadOnlyList<EditorWorkflowTab> Update(IReadOnlyList<WorkflowListSummary> items, string id, string name, bool dirty, bool localOnly, bool isSubworkflow = false, bool isDashboard = false, bool isCustomNode = false)
     {
         if (!string.IsNullOrEmpty(id))
         {
             owned.Add(id);
-            retained[id] = new(id, name, dirty, localOnly, isSubworkflow, isDashboard);
+            retained[id] = new(id, name, dirty, localOnly, isSubworkflow, isDashboard, isCustomNode);
         }
         List<EditorWorkflowTab> tabs = [];
         foreach (WorkflowListSummary item in items)
@@ -132,10 +132,10 @@ internal sealed class EditorWorkflowTabState
             if (item.Id is not null)
             {
                 EditorWorkflowTab tab = owned.Contains(item.Id) ? retained[item.Id]
-                                                                : new(item.Id, item.Name, false, item.LocalOnly, item.IsSubworkflow, item.IsDashboard);
+                                                                : new(item.Id, item.Name, false, item.LocalOnly, item.IsSubworkflow, item.IsDashboard, item.IsCustomNode);
                 if (!tab.Dirty && !string.Equals(item.Id, id, StringComparison.Ordinal))
                 {
-                    tab = tab with { Name = item.Name, LocalOnly = item.LocalOnly, IsSubworkflow = item.IsSubworkflow, IsDashboard = item.IsDashboard };
+                    tab = tab with { Name = item.Name, LocalOnly = item.LocalOnly, IsSubworkflow = item.IsSubworkflow, IsDashboard = item.IsDashboard, IsCustomNode = item.IsCustomNode };
                 }
                 retained[item.Id] = tab;
                 tabs.Add(tab);

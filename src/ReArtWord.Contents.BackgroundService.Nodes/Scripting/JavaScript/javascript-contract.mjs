@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import { parse } from './vendor/acorn.mjs';
 import { inferType, mergeTypes, bodyNodes } from './javascript-types.mjs';
 import { readAnnotations } from './javascript-annotations.mjs';
@@ -96,11 +97,45 @@ function returnType(entry, argumentsByName)
     return mergeTypes(nodes.filter(node => node.type === 'ReturnStatement').map(node => inferType(node.argument, bindings)));
 }
 
+/** 相対 import と再エクスポートは同じ版の構成だけから解決します。解析時には import しません。
+ * @returns 不足したファイルまたは構文エラーです。
+ */
+function projectError(request)
+{
+    const files = new Map([['main.mjs', request.code], ...Object.entries(request.files)]);
+    for (const [name, code] of files)
+    {
+        let tree;
+        try
+        {
+            tree = parse(code, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
+        }
+        catch (error)
+        {
+            return `${name}: ${error.message}`;
+        }
+        for (const statement of tree.body)
+        {
+            const specifier = statement.source?.value;
+            if (specifier?.startsWith('.') && !files.has(posix.join(posix.dirname(name), specifier)))
+            {
+                return `${name}:${statement.loc.start.line}: missing module ${specifier}`;
+            }
+        }
+    }
+    return null;
+}
+
 /** import・関数・型推定対象の式を実行せず、構文と入出力だけを確認します。
  * @returns WorkflowEditorの型契約・未確定候補・構文診断です。
  */
 export function analyzeCode(request)
 {
+    const issue = request.files && projectError(request);
+    if (issue)
+    {
+        return { contract: null, diagnostics: [issue] };
+    }
     let program;
     const comments = [];
     try

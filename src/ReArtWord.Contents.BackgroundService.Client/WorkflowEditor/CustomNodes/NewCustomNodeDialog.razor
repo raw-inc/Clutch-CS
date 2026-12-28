@@ -1,0 +1,24 @@
+@using ReArtWord.Contents.BackgroundService.Contracts.Scripting
+<Modal Open="true" Compact="true" Title="@Ui["custom.newTitle"]" Close="Close">
+    <ChildContent>
+        <div class="creation-fields">
+            <label>@Ui["custom.displayName"]<input maxlength="128" @bind="name" @bind:event="oninput" /></label>
+            <label>@Ui["custom.category"]<input maxlength="64" @bind="category" @bind:event="oninput" /></label>
+        </div>
+        <h3>@Ui["custom.language"]</h3>
+        <div class="languages" role="group" aria-label="@Ui["custom.language"]">
+            @foreach (string option in languages)
+            {
+                <button type="button" aria-pressed="@(language==option?"true":"false")" @onclick="()=>language=option">
+                    <code>@System.IO.Path.GetExtension(ScriptFiles.Entry(option))</code>
+                    @CustomNodeTemplates.LanguageName(option)
+                    @if(language==option){<UiIcon Name="check" />}
+                </button>
+            }
+        </div>
+        <div class="entry-info"><UiIcon Name="file" /><span class="muted">@Ui["custom.entryFile"]</span><code>@ScriptFiles.Entry(language)</code><span class="muted">@Ui["custom.entry"]</span><code>@(language=="csharp"?"Run":"run")</code></div>
+    </ChildContent>
+    <Actions>
+        <button class="primary" type="button" disabled="@Invalid" @onclick="()=>CreateAsync(UiCancellation)"><UiIcon Name="code" />@Ui["custom.create"]</button>
+    </Actions>
+</Modal>

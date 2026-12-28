@@ -1,5 +1,6 @@
 @using ReArtWord.Contents.BackgroundService.Client.Components
 @using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Catalog
+@using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.CustomNodes
 @using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Collaboration
 @using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Diagnostics
 @using ReArtWord.Contents.BackgroundService.Client.WorkflowEditor.Documents
@@ -29,12 +30,16 @@ else
 <main class="studio @(shelfClosed && Model.HasDocument && !Model.Draft.Document.IsDashboard ? "shelf-closed" : null)">
     <div class="editor-shelf">
         <EditorClusterTabs TargetChanged="EditorTargetChanged" />
-        <EditorWorkflowTabs @key="(Model.StorageOwner,Model.ClusterId,Model.PeerId)" Find="()=>searchOpen=true" DraftRecipes="Recipes.Unsaved" @ref="workflowTabs" Items="workflows" SelectedId="@Model.Draft.Document.Id" SelectedName="@Model.Draft.Document.Name" Dirty="@(Model.Draft.Dirty||Model.HasInvalidInputs)" LocalOnly="Model.Draft.LocalOnly" ListConfirmed="@(!referencesOffline)" HasMore="@(workflowCursor is not null)" Busy="busy" Hide="HideWorkflowAsync" Delete="RequestDeleteWorkflowAsync" Open="OpenWorkflowAsync" FocusError="JumpToErrorAsync" New="NewWorkflowAsync" NewDashboard="()=>NewDashboardAsync(lifetime.Token)" Experimental="ExperimentalEnabled" Next="NextWorkflowsAsync" />
+        <EditorWorkflowTabs @key="(Model.StorageOwner,Model.ClusterId,Model.PeerId)" Find="()=>searchOpen=true" DraftRecipes="Recipes.Unsaved" @ref="workflowTabs" Items="workflows" SelectedId="@Model.Draft.Document.Id" SelectedName="@Model.Draft.Document.Name" Dirty="@(Model.Draft.Dirty||Model.HasInvalidInputs)" LocalOnly="Model.Draft.LocalOnly" ListConfirmed="@(!referencesOffline)" HasMore="@(workflowCursor is not null)" Busy="busy" Hide="HideWorkflowAsync" Delete="RequestDeleteWorkflowAsync" Open="OpenWorkflowAsync" FocusError="JumpToErrorAsync" New="NewWorkflowAsync" NewDashboard="()=>NewDashboardAsync(lifetime.Token)" NewCustomNode="document=>CreateDocumentAsync(false,document,lifetime.Token)" Experimental="ExperimentalEnabled" Next="NextWorkflowsAsync" />
     </div>
     @if(!Model.HasDocument)
     {
         <section class="workflow-empty"><h1>@Ui["Choose a workflow"]</h1><p>@Ui["Use Open workflow to restore hidden tabs."]</p><div class="toolbar"><button @onclick="()=>documentsOpen=true">@Ui["Open workflow"]</button><button @onclick="NewWorkflowAsync">@Ui["New workflow"]</button></div><WorkflowIndex Items="workflows" Busy="busy" Open="OpenWorkflowAsync" HasMore="@(workflowCursor is not null)" Next="NextWorkflowsAsync" />
         <div class="editor-empty-notifications"><EditorNotifications /></div></section>
+    }
+    else if(Model.Draft.Document.IsCustomNode)
+    {
+        <CustomNodeWorkspace @key="(Model.ClusterId, Model.PeerId, Model.Draft.Document.Id)" Busy="busy" Experimental="ExperimentalEnabled" ToggleList="()=>shelfClosed=!shelfClosed" Save="()=>SaveAsync()" Validate="ValidateAsync" Tools="()=>documentToolsOpen=true" SaveOptions="()=>saveOptionsOpen=true" Activate="()=>{activationImpact=null;activationOpen=true;}" Collaborate="()=>collaborationOpen=true" Apply="@(activation==EActivationPolicy.Auto)" Local="LocalContext" />
     }
     else if(Model.Draft.Document.IsDashboard)
     {
@@ -81,7 +86,7 @@ else
     <EditorRestoreProtection Changed="StateHasChanged" />
     @if(referencesOffline){<p class="notice">@Ui["Offline · showing the last catalog and saved workflow list. Local drafts remain editable."]</p>}
     <div class="workspace @(!catalogOpen?"catalog-hidden":string.Empty) @(!inspectorOpen?"inspector-hidden":string.Empty)" inert="@busy">
-        <aside class="library" hidden="@(!catalogOpen)"><NodeCatalog Visible="catalogOpen" Catalog="catalog" Add="AddNode" Close="()=>catalogOpen=false" DragStarted="BeginCatalogDrag" DragEnded="EndCatalogDrag" /></aside>
+        <aside class="library" hidden="@(!catalogOpen)"><NodeCatalog Visible="catalogOpen" Catalog="AvailableNodes" Add="AddNode" Close="()=>catalogOpen=false" DragStarted="BeginCatalogDrag" DragEnded="EndCatalogDrag" /></aside>
         <div class="canvas-pane">
             <EditorNavigator @ref="navigator" CompactCanvasChanged="AdjustCompactPanels" CanvasHost="canvasContainer" Catalog="catalog" ZoomChanged="value=>zoom=value" Disabled="@(busy||dragging)" InitialNodeId="@(string.Equals(initialWorkflow,Model.Draft.Document.Id,StringComparison.Ordinal)?initialNode:null)">
                 <Participants>
@@ -130,7 +135,7 @@ else
                 <Notifications><EditorNotifications /></Notifications>
             </EditorNavigator>
             <section @ref="canvasContainer" class="canvas-container" tabindex="0" @ondragover:preventDefault="true" @ondrop="DropNodeAsync">
-            <NodeGraph Inspect="InspectNode" TracePaths="tracePaths" ToggleStates="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id)" ButtonPressed="RunCoreAsync" PreviewRequested="PreviewRecipe" ExtractRequested="ExtractSubworkflowAsync" @ref="graph" Catalog="catalog" SelectionChanged="StateHasChanged" OverlapChanged="value=>nodesOverlap=value" EditCode="OpenCodeEditor" DragChanged="value=>dragging=value" ShowDetails="viewOptions.ShowNodeFields" Zoom="zoom" ZoomChanged="value=>zoom=value" View="EffectiveView" />
+            <NodeGraph Inspect="InspectNode" TracePaths="tracePaths" ToggleStates="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id)" ButtonPressed="RunCoreAsync" PreviewRequested="id=>PreviewRecipeAsync(id,lifetime.Token)" ExtractRequested="ExtractSubworkflowAsync" @ref="graph" Catalog="catalog" SelectionChanged="StateHasChanged" OverlapChanged="value=>nodesOverlap=value" EditCode="OpenCodeEditor" DragChanged="value=>dragging=value" ShowDetails="viewOptions.ShowNodeFields" Zoom="zoom" ZoomChanged="value=>zoom=value" View="EffectiveView" />
             @if(Model.Draft.Document.Nodes.Count==0){<div class="canvas-empty"><button @onclick="()=>catalogOpen=true"><UiIcon Name="add" /><span class="control-label">@Ui["Add node"]</span></button></div>}
             </section>
             @if(tracePaths && Model.Selection.Nodes.Count == 1 && Model.SelectedNode is {} selected)
@@ -151,7 +156,7 @@ else
                 </nav>
             }
         </div>
-        <NodeQuickAdd CanvasHost="canvasContainer" Catalog="catalog" Disabled="@(busy||Model.Locks.Whole(Model.Draft.Document.Id))" Add="AddAtAsync" />
+        <NodeQuickAdd CanvasHost="canvasContainer" Catalog="AvailableNodes" Disabled="@(busy||Model.Locks.Whole(Model.Draft.Document.Id))" Add="AddAtAsync" />
         <aside class="inspector" hidden="@(!inspectorOpen)">
             <div class="inspector-heading">
                 <h2>@(Model.SelectedWire is not null?Ui["Connection"]:Model.SelectedNode is not null?Ui["Selected node"]:Ui["Workflow settings"])</h2>
@@ -162,7 +167,7 @@ else
                 }
             </div>
             <clutch-scroll-area><div class="inspector-content">
-            @if(Model.SelectedNode is not null){<NodeInspector ToggleState="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id).GetValueOrDefault(Model.SelectedNode)" ButtonPressed="RunCoreAsync" @key="Model.SelectedNode" Visible="inspectorOpen" Catalog="catalog" InvalidChanged="value=>invalid=value" />}else{<WorkflowInspector Visible="inspectorOpen" Routes="@(inspectorOpen?AllRoutes:[])" Catalog="catalog" />}
+            @if(Model.SelectedNode is not null){<NodeInspector OpenDefinition="OpenWorkflowAsync" ToggleState="@ToggleStates.Find(Model.ClusterId,Model.Draft.Document.Id).GetValueOrDefault(Model.SelectedNode)" ButtonPressed="RunCoreAsync" @key="Model.SelectedNode" Visible="inspectorOpen" Catalog="catalog" InvalidChanged="value=>invalid=value" />}else{<WorkflowInspector Visible="inspectorOpen" Routes="@(inspectorOpen?AllRoutes:[])" Catalog="catalog" />}
             </div></clutch-scroll-area>
         </aside>
     </div>
@@ -242,7 +247,7 @@ else
     </div>
     <h3>@Ui["Execution and diagnostics"]</h3>
     <div class="action-list">
-        @if (!Model.Draft.Document.IsDashboard)
+        @if (!Model.Draft.Document.IsDashboard && !Model.Draft.Document.IsCustomNode)
         {
             <button disabled="@(Model.SelectedNode is null||busy)" @onclick="RunSelectedAsync"><UiIcon Name="play" /><span class="control-label">@Ui["Run from selected node"]</span></button>
             <button @onclick="()=>{documentToolsOpen=false;compatibilityOpen=true;}"><UiIcon Name="info" /><span class="control-label">@Ui["Check compatibility"]</span></button>
@@ -255,6 +260,10 @@ else
 <Modal Open="compatibilityOpen" Title="@Ui["Behavior contract compatibility"]" Close="()=>compatibilityOpen=false"><CompatibilityPanel @key="(Model.Draft.Document.Id,Api.SelectedClusterId,Api.SelectedPeerId)" WorkflowId="@Model.Draft.Document.Id" /></Modal>
 <Modal Open="saveOptionsOpen" Title="@Ui["Save settings"]" Close="()=>saveOptionsOpen=false">
     <label>@Ui["Activation after saving"]<select aria-label="@Ui["Activation after saving"]" @bind="activation"><option value="@EActivationPolicy.Auto">@Ui["Activate after saving"]</option><option value="@EActivationPolicy.Explicit">@Ui["Save without activation"]</option><option value="@EActivationPolicy.ConfirmImpact">@Ui["Confirm impact before activation"]</option></select></label><p class="muted small">@Ui["Applies to the next save."]</p>
+    @if(Model.Draft.Document.IsCustomNode && Model.Draft.BaseRevision is not null)
+    {
+        <button type="button" disabled="@(busy||LocalContext)" @onclick="()=>{activationImpact=null;saveOptionsOpen=false;activationOpen=true;}">@Ui["Activate saved version"]</button>
+    }
     <EditorAvailabilityNotice WorkflowId="@Model.Draft.Document.Id" />
     <p class="small muted">@Ui["Force saving can overwrite another saved revision."]</p>
     <button class="danger" disabled="@(busy||LocalContext)" @onclick="()=>{saveOptionsOpen=false;forceSaveOpen=true;}"><UiIcon Name="warning" /><span class="control-label">@Ui["Force save current draft"]</span></button>

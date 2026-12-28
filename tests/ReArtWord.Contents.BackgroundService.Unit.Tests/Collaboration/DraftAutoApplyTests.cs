@@ -6,6 +6,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Collaboration;
+using ReArtWord.Contents.BackgroundService.Contracts.Scripting;
+using ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Collaboration;
@@ -13,6 +15,30 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Collaboration;
 /// <summary>共有草稿の自動反映が既定で停止し、明示設定後も通常保存の境界を守ることを確認します。</summary>
 public sealed class DraftAutoApplyTests
 {
+    /// <summary>共同編集の安定待機を過ぎても、検証直後のコードを稼働中の配置へ配りません。</summary>
+    /// <returns>共有草稿と保存版が独立していることの確認です。</returns>
+    [Fact]
+    public async Task AnalyzedCustomNodeStillNeedsExplicitPublicationAsync()
+    {
+        DraftAutoApplyFixture fixture = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
+        await fixture.StartAsync();
+        fixture.Policy.Enabled = true;
+        ScriptAnalysisRequest code = Scripting.CustomNodeTests.Request("csharp");
+        CustomNodeProject project = new(code, "Lighting", [], await ScriptAnalysisService.AnalyzeAsync(code));
+        WorkflowDefinition original = project.Document("dimmer", "Dimmer");
+        WorkflowSaveResult saved = await fixture.Store.SaveAsync(new(Guid.NewGuid(), original, null));
+        Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
+        DraftView view = (await fixture.Collaboration.GetDraftAsync(original.Id))!;
+        DraftView shared = await fixture.Collaboration.ApplyChangesAsync(DraftAutoApplyFixture.Change(view, original with { Name = "Edited" }));
+        Assert.Empty(shared.Validation);
+        await fixture.Apply.TickAsync();
+        fixture.Clock.Advance(TimeSpan.FromSeconds(3));
+        await fixture.Apply.TickAsync();
+        Assert.Equal(saved.Revision, (await fixture.Store.GetAsync(original.Id))!.Revision);
+        Assert.Equal("Edited", (await fixture.Collaboration.GetDraftAsync(original.Id))!.Definition.Name);
+    }
+
     /// <summary>日時だけが前後しても2秒の安定待機を省略・延長せず、同じ変更を一度だけ反映します。</summary>
     /// <returns>実保存と実UDPを通した安定待機です。</returns>
     [Theory]

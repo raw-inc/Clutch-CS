@@ -1,41 +1,88 @@
-using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Terminal;
 
 namespace ReArtWord.Contents.BackgroundService.CoreService.Terminal;
 
-/// <summary>起動時のShell候補を固定し、セッション作成の選択を検証します。</summary>
+/// <summary>Core 起動時のシェル一覧と、今回の通常ユーザーだけが使える起動口を区別します。</summary>
 internal sealed class TerminalShellCatalog
 {
-    /// <summary>収集結果をCore実体が所有する不変の契約値にします。</summary>
+    private readonly Dictionary<string, int> aliasSlots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly int extraSlot;
+
+    /// <summary>サービスの PATH に含まれる個人用エイリアスは、固定候補として信頼しません。</summary>
     internal TerminalShellCatalog(IReadOnlyList<string> paths)
     {
-        Shells = Array.AsReadOnly(paths.Select(path => new TerminalShell(Path.GetFileNameWithoutExtension(path), path)).ToArray());
+        List<TerminalShell> entries = [];
+        foreach (string path in paths)
+        {
+            if (TerminalShell.IsUserAlias(path))
+            {
+                aliasSlots.TryAdd(path, entries.Count);
+                continue;
+            }
+            entries.Add(new(Path.GetFileNameWithoutExtension(path), path));
+        }
+        Shells = entries.AsReadOnly();
+
+        // PATH にないエイリアスを追加しても、既定のシェルは変更しません。
+        int package = entries.FindIndex(item => TerminalShell.IsStorePackage(item.Path));
+        extraSlot = 0 < package ? package
+                                : entries.Count;
     }
 
-    /// <summary>先頭を既定とする、Core実体の寿命中に変化しない一覧です。</summary>
+    /// <summary>管理者・SYSTEM にも提示できる起動時の候補です。</summary>
     internal IReadOnlyList<TerminalShell> Shells
     {
         get;
     }
 
-    /// <summary>起動時に確認した同じShellだけを選び、OSの再探索は行いません。</summary>
-    /// <returns>要求に対応する実行ファイルの絶対パスです。</returns>
-    internal string Resolve(string? requested)
+    /// <summary>現在の利用者に登録された起動口を、上限内で一度だけ追加します。</summary>
+    /// <returns>セッション間で利用者の情報を共有しない、今回の候補一覧です。</returns>
+    internal IReadOnlyList<TerminalShell> ForUser(string? alias)
     {
+        if (alias is null || !TerminalShell.IsUserAlias(alias))
+        {
+            return Shells;
+        }
+        List<TerminalShell> items = Shells.Take(63).ToList();
+        int slot = aliasSlots.GetValueOrDefault(alias, extraSlot);
+        items.Insert(Math.Min(slot, items.Count), new("pwsh", alias));
+        return items;
+    }
+
+    /// <summary>通常ユーザーの起動に限り、選択されたエイリアスを実行アカウントで再確認します。</summary>
+    /// <returns>今回起動するシェルの絶対パスです。</returns>
+    internal string SelectShell(TerminalRequest request, TerminalPrincipal principal)
+    {
+        string? alias = null;
+        string user = "user";
+        if (OperatingSystem.IsWindows() && !request.Elevated && string.Equals(principal.Privilege, user, StringComparison.Ordinal)
+            && (request.Shell is null || TerminalShell.IsUserAlias(request.Shell)))
+        {
+            alias = WindowsPowerShellAlias.Find(principal.Strict, principal.Identity);
+        }
+        return Resolve(request.Shell, alias);
+    }
+
+    /// <summary>明示した候補がなくなった場合は、同名の別ファイルや既定シェルに置き換えません。</summary>
+    /// <returns>確認した絶対パスです。</returns>
+    internal string Resolve(string? requested, string? alias = null)
+    {
+        IReadOnlyList<TerminalShell> items = ForUser(alias);
         if (requested is null)
         {
-            if (Shells.Count == 0)
+            if (items.Count == 0)
             {
                 throw new InvalidOperationException("No executable shell was found at Core startup.");
             }
-            return Shells[0].Path;
+            return items[0].Path;
         }
-        StringComparison comparison = StringComparison.Ordinal;
-        if (OperatingSystem.IsWindows())
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase
+                                                                  : StringComparison.Ordinal;
+        TerminalShell? selected = items.FirstOrDefault(shell => string.Equals(shell.Path, requested, comparison));
+        if (selected is null && TerminalShell.IsUserAlias(requested))
         {
-            comparison = StringComparison.OrdinalIgnoreCase;
+            throw new ArgumentException("Select a user session and check the PowerShell app execution alias on this PC. Refresh the shell list.", nameof(requested));
         }
-        return Shells.FirstOrDefault(shell => string.Equals(shell.Path, requested, comparison))?.Path
-            ?? throw new ArgumentException("Select a shell from this Core's startup catalog.", nameof(requested));
+        return selected?.Path ?? throw new ArgumentException("Select a shell from this Core's catalog.", nameof(requested));
     }
 }

@@ -27,7 +27,7 @@ function languageSupport(language)
 /** ネイティブ入力をBlazorとの境界として保ち、編集履歴とIMEを専用エディターへ委ねます。
  * @returns 画面更新と破棄のための所有ハンドルです。
  */
-export function attachEditor(input, preview, language)
+export function attachEditor(input, preview, language, source = null)
 {
     const host = document.createElement('clutch-scroll-area');
     host.className = 'script-editor-surface';
@@ -70,7 +70,7 @@ export function attachEditor(input, preview, language)
      * @returns 一つのコード欄の編集状態です。
      */
     const state = (text, selection = 0) => EditorState.create({ doc: text, selection: EditorSelection.cursor(selection), extensions: [
-        lineNumbers(), drawSelection(), highlightSpecialChars(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
+        source?.gutter ?? lineNumbers(), drawSelection(), highlightSpecialChars(), history(), indentOnInput(), bracketMatching(), closeBrackets(),
         syntaxHighlighting(codeHighlight), EditorState.tabSize.of(4),
         indentation.of(indentUnit.of(unit)), mode.of(languageSupport(language)),
         permission.of([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -97,6 +97,7 @@ export function attachEditor(input, preview, language)
                 input.value = update.state.doc.toString();
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 scheduleAnalysis();
+                source?.changed(update);
             }
         }),
         EditorView.domEventHandlers({
@@ -104,11 +105,13 @@ export function attachEditor(input, preview, language)
             blur()
             {
                 cancelAnalysis();
+                source?.flush();
                 input.dispatchEvent(new FocusEvent('blur'));
             } })
     ] });
 
     const view = new EditorView({ state: state(input.value, input.selectionStart ?? 0), parent: host });
+    source?.ready(view);
     const port = view.scrollDOM, gutters = view.dom.querySelector('.cm-gutters');
     const cueInsets = new ResizeObserver(() =>
     {

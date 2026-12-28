@@ -10,6 +10,26 @@ namespace ReArtWord.Contents.BackgroundService.CoreService.Terminal;
 /// <summary>PTY補助プロセスの起動と、ユーザーシェルの実際の作成成功を区別します。</summary>
 internal static class TerminalStartup
 {
+    /// <summary>対話シェルの初期表示と作業フォルダーを指定します。</summary>
+    /// <returns>疑似端末の起動設定です。</returns>
+    internal static PtyOptions ShellOptions(string shell)
+    {
+        // Porta.Pty 2.2.2 の Windows 版は非同期 I/O の場合だけ、プロセス終了時に
+        // 疑似コンソールを閉じます。同期 I/O では最終出力の後も EOF を受け取れず、
+        // アプリが終了しても共有端末が実行中のまま残ることを実機で確認しました。
+        // https://github.com/tomlm/Porta.Pty/tree/016b6ea14d18aa1f44537aaf78e7c145dae88c76
+        return new()
+        {
+            App = shell,
+            UseAsyncIo = OperatingSystem.IsWindows(),
+            Cwd = Execution.TerminalPaths.Home(),
+            Cols = 100,
+            Rows = 30,
+            Name = "xterm-256color",
+            CommandLine = [],
+        };
+    }
+
     /// <summary>権限切替が必要なWindowsでは認証した補助プロセスの作成結果を待ちます。</summary>
     /// <returns>起動確認済みのPTYです。失敗した一回は回収します。</returns>
     // 抑制理由: 成功時だけPTYの所有権を呼出元へ移し、失敗時はfinallyで回収します。

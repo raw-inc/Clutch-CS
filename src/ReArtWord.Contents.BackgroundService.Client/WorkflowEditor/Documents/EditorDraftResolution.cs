@@ -24,9 +24,9 @@ internal static class EditorDraftResolution
     /// <summary>同じ文書IDの種類を編集や取込で変更しません。</summary>
     internal static void CheckKind(WorkflowDefinition current, WorkflowDefinition next)
     {
-        if (string.Equals(current.Id, next.Id, StringComparison.Ordinal) && current.IsDashboard != next.IsDashboard)
+        if (string.Equals(current.Id, next.Id, StringComparison.Ordinal) && !current.SameKind(next))
         {
-            throw Localization.UiError.InvalidOperation("WFDashboard and Workflow cannot be converted into each other.");
+            throw Localization.UiError.InvalidOperation("The document kind cannot be changed.");
         }
     }
 

@@ -17,6 +17,12 @@ internal sealed class ScriptServices : IAsyncDisposable
         Installer = new(dataDirectory, Runtimes);
     }
 
+    /// <summary>この Core で開始したノード単体テストとデバッグの寿命を管理します。</summary>
+    internal Nodes.Scripting.Debugging.ScriptTrials Trials
+    {
+        get;
+    } = new();
+
     /// <summary>保存済みスクリプトが固定するパッケージ構成です。</summary>
     internal ScriptPackageStore Packages
     {
@@ -63,6 +69,7 @@ internal sealed class ScriptServices : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "IAsyncDisposableの固定署名です。")]
     public async ValueTask DisposeAsync()
     {
+        await Trials.DisposeAsync().ConfigureAwait(false);
         await Management.DisposeAsync().ConfigureAwait(false);
         await Installer.DisposeAsync().ConfigureAwait(false);
         Runtimes.Dispose();

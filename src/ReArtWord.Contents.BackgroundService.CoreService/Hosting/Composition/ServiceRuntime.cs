@@ -39,7 +39,6 @@ namespace ReArtWord.Contents.BackgroundService.CoreService.Hosting.Composition;
 internal sealed class ServiceRuntime : IAsyncDisposable
 {
     private readonly RuntimeWorkflowActivation activation;
-    private volatile bool stopping;
     private readonly ServiceReadiness readiness;
 
     /// <summary>一つのPeerで所有するサービス群を作成します。</summary>
@@ -132,6 +131,7 @@ internal sealed class ServiceRuntime : IAsyncDisposable
         SnapshotCatalog = new SnapshotCatalog(repository, cluster);
         Cluster.RemoteExecutionHandler = Executor.ExecuteAsync;
         Cluster.UpdateHostGroups(configuration.HostGroups);
+        Shutdown = new(() => RuntimeShutdown.DrainAsync(this));
         readiness = new ServiceReadiness(this);
         Cluster.ReadinessCheck = readiness.CheckAsync;
         Cluster.LocalDetachedExecutionAllowed = request => DetachedManagementPolicy.AllowsRequest(request, configuration.Detached);
@@ -350,38 +350,38 @@ internal sealed class ServiceRuntime : IAsyncDisposable
     /// <summary>参加準備と初回共有設定導入を同じ状態で確認します。</summary>
     internal ServiceReadiness Readiness => readiness;
 
+    /// <summary>ホストの停止と破棄で共有する終了処理です。</summary>
+    internal RuntimeShutdown Shutdown
+    {
+        get;
+    }
+
     /// <summary>再起動時にも保留を解除するまで通常実行を開始しません。</summary>
     /// <returns>保留理由、または通常実行可能なnullです。</returns>
-    private string? MaintenanceReason() => readiness.MaintenanceReason(stopping);
+    private string? MaintenanceReason() => readiness.MaintenanceReason(Shutdown.Stopping);
 
     /// <summary>待受と一件処理の停止を確認して所有資源を解放します。</summary>
     /// <returns>ランタイムの終了です。</returns>
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        ManagementStarted = false;
-        stopping = true;
-        await Scripts.DisposeAsync().ConfigureAwait(false);
-        foreach (Guid id in Executor.Running)
+        try
         {
-            await Executor.RequestCancellationAsync(id).ConfigureAwait(false);
+            await Shutdown.StopAsync().ConfigureAwait(false);
         }
-        await ((IAsyncDisposable)Sources).DisposeAsync().ConfigureAwait(false);
-        await Concurrency.DisposeAsync().ConfigureAwait(false);
-        await ExecutionJournal.FlushAsync().ConfigureAwait(false);
-        ScheduledInputs.Dispose();
-        await FileTransactions.PrepareStopAsync().ConfigureAwait(false);
-        await Cluster.StopAsync().ConfigureAwait(false);
-        readiness.Dispose();
-        Conflicts.Dispose();
-        Processes.Dispose();
-        Resources.Dispose();
-        Maintenance.Dispose();
-        ManualSafety.Dispose();
-        Operational.Dispose();
-        Trace.Dispose();
-        Persistence.Dispose();
-        FileTransactions.Dispose();
-        activation.Dispose();
-        ExecutionJournal.Dispose();
+        finally
+        {
+            readiness.Dispose();
+            Conflicts.Dispose();
+            Processes.Dispose();
+            Resources.Dispose();
+            Maintenance.Dispose();
+            ManualSafety.Dispose();
+            Operational.Dispose();
+            Trace.Dispose();
+            Persistence.Dispose();
+            FileTransactions.Dispose();
+            activation.Dispose();
+            ExecutionJournal.Dispose();
+        }
     }
 }

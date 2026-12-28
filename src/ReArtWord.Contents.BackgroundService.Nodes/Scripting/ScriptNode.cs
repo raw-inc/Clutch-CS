@@ -24,7 +24,6 @@ internal sealed class ScriptNode : IActionNode
 {
     private readonly bool python;
     private readonly bool javascript;
-    private readonly bool continuous;
     private readonly ScriptHostCommand host;
     private readonly ScriptPackageStore? packages;
     private readonly ScriptRuntimeRegistry? runtimes;
@@ -35,7 +34,6 @@ internal sealed class ScriptNode : IActionNode
         python = string.Equals(language, "python", StringComparison.Ordinal);
         javascript = string.Equals(language, "javascript", StringComparison.Ordinal);
         this.host = host;
-        this.continuous = continuous;
         this.packages = packages;
         this.runtimes = runtimes;
         string type = "script." + language;
@@ -49,6 +47,7 @@ internal sealed class ScriptNode : IActionNode
             {"type":"object","required":["code","analysis"],"properties":{
             "inputMode":{"x-runtime-input":false,"x-script-metadata":true,"type":"string","enum":["individual","object"],"default":"individual"},
             "code":{"x-runtime-input":false,"type":"string","minLength":1,"maxLength":65536,"x-script-code":true},
+            "files":{"type":"object","x-connectable":false,"x-runtime-input":false,"x-script-metadata":true},
             "analysis":{"x-runtime-input":false,"type":"object","x-script-metadata":true},"manualContract":{"x-runtime-input":false,"type":"object","x-script-metadata":true},"pythonPath":{"x-runtime-input":false,"type":"string"},"nodePath":{"x-runtime-input":false,"type":"string"},
             "timeoutMs":{"type":"integer","minimum":1,"maximum":600000,"default":30000},
             "maxBytes":{"type":"integer","minimum":1024,"maximum":16777216,"default":1048576},
@@ -93,6 +92,11 @@ internal sealed class ScriptNode : IActionNode
         }
         try
         {
+            ScriptAnalysisRequest request = ScriptSettings.Request(definition.Type, definition.Settings);
+            if (!ScriptFiles.Valid(request))
+            {
+                return [new("script.files.invalid", "補助ファイルの名前・サイズを確認してください。", definition.Id)];
+            }
             ScriptAnalysisService.Validate(confirmed.Contract, allowBinary: !python && !javascript);
             if (confirmed.PackageEnvironmentId is not null && !ScriptPackageRules.Revision(confirmed.PackageEnvironmentId))
             {
@@ -128,7 +132,7 @@ internal sealed class ScriptNode : IActionNode
             // 共有定義の保存元と実行先は別Peerになり得ます。固定構成の意味検査は解析APIと実行先で行います。
             if (!python && !javascript && confirmed.PackageEnvironmentId is null)
             {
-                ScriptAnalysis actual = CSharpScriptCompiler.Analyze(ScriptSettings.Request(definition.Type, definition.Settings).Code, continuous: continuous);
+                ScriptAnalysis actual = CSharpScriptCompiler.Project(request, ScriptPackageEnvironment.Empty).Analysis;
                 if (actual.Contract is null || !ScriptSettings.Matches(confirmed.Contract, actual.Contract, legacyBinary: confirmed.ValueProtocolVersion == 0))
                 {
                     return [new("script.contractMismatch", "専用Analyzerの入出力契約と保存された解析が一致しません。", definition.Id)];
@@ -144,7 +148,12 @@ internal sealed class ScriptNode : IActionNode
 
     /// <summary>実行先でも再検査し、引数と結果を同じ型契約で確認します。</summary>
     /// <returns>確認できた結果または副作用不明です。</returns>
-    public async ValueTask<NodeResult> ExecuteAsync(NodeExecutionContext context, CancellationToken cancellationToken = default)
+    public ValueTask<NodeResult> ExecuteAsync(NodeExecutionContext context, CancellationToken cancellationToken = default)
+        => new(RunAsync(context, null, null, cancellationToken));
+
+    /// <summary>単体デバッグ時にだけ、子プロセスとこの試験の制御経路を接続します。</summary>
+    /// <returns>通常実行と同じ形式の結果です。</returns>
+    internal async Task<NodeResult> RunAsync(NodeExecutionContext context, Debugging.ScriptPauseChannel? channel, Action<string>? onThrown, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
         bool dispatched = false;
@@ -190,13 +199,22 @@ internal sealed class ScriptNode : IActionNode
             NodeSettings settings = new(context.Settings);
             int maximum = settings.ReadInt32("maxBytes", 1048576);
             using ScriptWorkspace workspace = new();
+            if (channel is not null)
+            {
+                await channel.PrepareAsync(workspace.DirectoryPath, cancellationToken).ConfigureAwait(false);
+            }
+            bool debug = channel is not null;
+            if (python || javascript)
+            {
+                await workspace.WriteSourcesAsync(request, cancellationToken).ConfigureAwait(false);
+            }
             string executable;
             IReadOnlyList<string> command;
             if (python)
             {
                 executable = environment.PythonExecutable ?? environment.RuntimeExecutable ?? request.PythonPath ?? string.Empty;
                 string runner = await workspace.WritePythonHostAsync(cancellationToken).ConfigureAwait(false);
-                string input = await workspace.WriteAsync(new { request.Code, arguments = supplied, contract, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
+                string input = await workspace.WriteAsync(new { request.Code, debug, project = request.Files is not null, arguments = supplied, contract, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
                 command = ["-I", runner, "execute", input];
             }
             else
@@ -205,24 +223,28 @@ internal sealed class ScriptNode : IActionNode
                 {
                     executable = environment.Info?.NodePath ?? environment.RuntimeExecutable ?? request.NodePath ?? string.Empty;
                     string runner = await workspace.WriteJavaScriptHostAsync(cancellationToken).ConfigureAwait(false);
-                    string input = await workspace.WriteAsync(new { request.Code, arguments = supplied, argumentNames = contract.Arguments.Keys.ToArray(), contract.VariadicArgument, packageDirectory = environment.NpmDirectory, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
+                    string input = await workspace.WriteAsync(new { request.Code, debug, project = request.Files is not null, arguments = supplied, argumentNames = contract.Arguments.Keys.ToArray(), contract.VariadicArgument, packageDirectory = environment.NpmDirectory, maximumDiagnosticBytes = maximum }, maximum, cancellationToken).ConfigureAwait(false);
                     command = [runner, "execute", input];
                 }
                 else
                 {
-                    (ScriptAnalysis analysis, byte[]? assembly) = CSharpScriptCompiler.Emit(request.Code, environment);
+                    (ScriptAnalysis analysis, byte[]? assembly) = CSharpScriptCompiler.Project(request, environment, debug);
                     if (assembly is null || analysis.Contract is null)
                     {
                         return NodeResult.Failure("script.compilationFailed", "コードのコンパイルを完了できません。", EOutcome.NotExecuted);
                     }
                     string assemblyPath = await workspace.WriteAssemblyAsync(assembly, cancellationToken).ConfigureAwait(false);
-                    string input = await workspace.WriteAsync(new CSharpWorkerRequest(assemblyPath, JsonSerializer.SerializeToElement(supplied), environment.Assemblies, environment.NativeLibraries, maximum), maximum, cancellationToken).ConfigureAwait(false);
+                    string input = await workspace.WriteAsync(new CSharpWorkerRequest(assemblyPath, JsonSerializer.SerializeToElement(supplied), environment.Assemblies, environment.NativeLibraries, maximum, Debug: debug), maximum, cancellationToken).ConfigureAwait(false);
                     executable = host.Executable;
                     command = [.. host.PrefixArguments, "--script-worker", input];
                 }
             }
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(settings.ReadInt32("timeoutMs", 30000));
+
+            // デバッグでは人が停止位置を調べる間も含めて既存の実行上限（10 分）を適用します。
+            // 切断時の子プロセス停止は、これより短い試験セッションの生存期限が担当します。
+            timeout.CancelAfter(debug ? 600000
+                                      : settings.ReadInt32("timeoutMs", 30000));
             cancellationToken.ThrowIfCancellationRequested();
             dispatched = true;
             long memory = settings.ReadInt32("maxMemoryMb", 256) * 1048576L;
@@ -248,6 +270,10 @@ internal sealed class ScriptNode : IActionNode
                 if (response.RootElement.TryGetProperty(exceptionProperty, out JsonElement details)
                     && details.Deserialize<Runtime.Observability.ExceptionDiagnostic>(ContractJson.Options) is { } diagnostic)
                 {
+                    if (onThrown is not null)
+                    {
+                        return NodeResult.Failure("script.executionFailed", Debugging.ScriptTrials.Describe(diagnostic, response.RootElement, onThrown));
+                    }
                     await Runtime.Observability.NodeExecutionLog.WriteExceptionAsync(context, "script.executionFailed", diagnostic, CancellationToken.None).ConfigureAwait(false);
                 }
                 return NodeResult.Failure("script.executionFailed", "スクリプトが例外で終了しました。実行Peerのログで例外診断を確認してください。");

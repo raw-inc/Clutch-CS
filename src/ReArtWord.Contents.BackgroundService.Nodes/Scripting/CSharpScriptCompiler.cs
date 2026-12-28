@@ -49,14 +49,20 @@ public static class CSharpScriptCompiler
 
     /// <summary>確認済みの型契約とアセンブリを同じ有限キャッシュに保持し、受信ごとに再出力しません。</summary>
     /// <returns>利用者コードをロードせずに準備した実行用バイト列です。</returns>
-    private static (ScriptAnalysis Analysis, byte[]? Assembly) EmitCompilation(CSharpCompilation compilation, ScriptAnalysis analysis)
+    private static (ScriptAnalysis Analysis, byte[]? Assembly) EmitCompilation(CSharpCompilation compilation, ScriptAnalysis analysis, bool debug)
     {
         if (analysis.Contract is null || analysis.Diagnostics.Count != 0)
         {
             return (analysis, null);
         }
         using MemoryStream stream = new();
-        EmitResult emitted = compilation.Emit(stream);
+        EmitOptions? emitOptions = null;
+        if (debug)
+        {
+            compilation = Debugging.CSharpStepPoints.Instrument(compilation);
+            emitOptions = new(debugInformationFormat: DebugInformationFormat.Embedded);
+        }
+        EmitResult emitted = compilation.Emit(stream, options: emitOptions);
         if (!emitted.Success)
         {
             return (analysis with { Contract = null, Diagnostics = Messages(emitted.Diagnostics) }, null);
@@ -67,10 +73,22 @@ public static class CSharpScriptCompiler
     /// <summary>共通の意味検査を行い、有限個だけコンパイル結果を保持します。</summary>
     /// <returns>利用者コードをロードしないコンパイル状態です。</returns>
     private static Lazy<(ScriptAnalysis Analysis, byte[]? Assembly)> Compile(string code, ScriptPackageEnvironment environment, bool continuous)
+        => Compile(new("csharp", code, Continuous: continuous), environment);
+
+    /// <summary>補助ファイルとパッケージを含めた版に対してのみ解析結果とアセンブリを再利用します。</summary>
+    /// <returns>実行プロセスへ渡すバイト列と入出力契約です。</returns>
+    internal static (ScriptAnalysis Analysis, byte[]? Assembly) Project(ScriptAnalysisRequest request, ScriptPackageEnvironment environment, bool debug = false)
+        => Compile(request, environment, debug).Value;
+
+    /// <summary>入口だけを WorkflowScript で包み、補助クラスは独立したコンパイル単位として扱います。</summary>
+    /// <returns>構文と型検査が完了した版の出力です。</returns>
+    private static Lazy<(ScriptAnalysis Analysis, byte[]? Assembly)> Compile(ScriptAnalysisRequest request, ScriptPackageEnvironment environment, bool debug = false)
     {
-        string fingerprint = ContractJson.Hash(new ScriptAnalysisRequest("csharp", code, Continuous: continuous));
-        string key = fingerprint + ":" + environment.Info?.Revision;
-        if (string.IsNullOrWhiteSpace(code) || 65536 < code.Length)
+        string code = request.Code;
+        bool continuous = request.Continuous;
+        string fingerprint = ContractJson.Hash(request);
+        string key = fingerprint + ":" + environment.Info?.Revision + ":" + debug;
+        if (string.IsNullOrWhiteSpace(code) || 65536 < code.Length || !ScriptFiles.Valid(request))
         {
             return new(() => (new(fingerprint, null, ["script.codeRequiredOrTooLarge"]), null));
         }
@@ -81,9 +99,18 @@ public static class CSharpScriptCompiler
                 return existing;
             }
         }
-        string source = Source(code);
-        SyntaxTree tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp14));
-        CSharpCompilation compilation = CSharpCompilation.Create("WorkflowScript_" + fingerprint, [tree], PackageReferences(environment),
+        string entry = "script.cs";
+        if (request.Files is not null)
+        {
+            entry = ScriptFiles.Entry(request.Language);
+        }
+        CSharpParseOptions options = new(LanguageVersion.CSharp14);
+        List<SyntaxTree> trees = [CSharpSyntaxTree.ParseText(Source(code, entry), options, entry, System.Text.Encoding.UTF8)];
+        if (request.Files is not null)
+        {
+            trees.AddRange(request.Files.OrderBy(file => file.Key, StringComparer.Ordinal).Select(file => CSharpSyntaxTree.ParseText(file.Value, options, file.Key, System.Text.Encoding.UTF8)));
+        }
+        CSharpCompilation compilation = CSharpCompilation.Create("WorkflowScript_" + fingerprint, trees, PackageReferences(environment),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: false));
         string[] diagnostics = Messages(compilation.GetDiagnostics());
         ScriptContract? contract = null;
@@ -98,7 +125,7 @@ public static class CSharpScriptCompiler
             }
         }
         ScriptAnalysis analysis = new(fingerprint, contract, diagnostics, PackageEnvironmentId: environment.Info?.Revision, ValueProtocolVersion: 1);
-        Lazy<(ScriptAnalysis Analysis, byte[]? Assembly)> prepared = new(() => EmitCompilation(compilation, analysis), LazyThreadSafetyMode.ExecutionAndPublication);
+        Lazy<(ScriptAnalysis Analysis, byte[]? Assembly)> prepared = new(() => EmitCompilation(compilation, analysis, debug), LazyThreadSafetyMode.ExecutionAndPublication);
         using (gate.EnterScope())
         {
             if (cache.TryGetValue(key, out Lazy<(ScriptAnalysis Analysis, byte[]? Assembly)>? existing))
@@ -116,7 +143,7 @@ public static class CSharpScriptCompiler
 
     /// <summary>利用者のusingをラッパークラスの外へ置き、元コードの診断行を保ちます。</summary>
     /// <returns>名前空間参照と単一エントリーポイントを持つC#ソースです。</returns>
-    private static string Source(string code)
+    private static string Source(string code, string entry)
     {
         SyntaxTree parsed = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.CSharp14, kind: SourceCodeKind.Script));
         char[] body = code.ToCharArray();
@@ -124,7 +151,7 @@ public static class CSharpScriptCompiler
         foreach (UsingDirectiveSyntax directive in parsed.GetCompilationUnitRoot().Usings)
         {
             int line = parsed.GetLineSpan(directive.Span).StartLinePosition.Line + 1;
-            imports.Append(System.Globalization.CultureInfo.InvariantCulture, $"#line {line} \"script.cs\"\n{directive}\n");
+            imports.Append(System.Globalization.CultureInfo.InvariantCulture, $"#line {line} \"{entry}\"\n{directive}\n");
             for (int index = directive.SpanStart; index < directive.Span.End; index++)
             {
                 if (body[index] is not ('\r' or '\n'))
@@ -133,7 +160,7 @@ public static class CSharpScriptCompiler
                 }
             }
         }
-        return imports + """
+        return imports + $$"""
             #line default
             #nullable enable
             using System;
@@ -143,7 +170,7 @@ public static class CSharpScriptCompiler
             using System.Runtime.CompilerServices;
             using System.Threading.Tasks;
             public static class WorkflowScript {
-            #line 1 "script.cs"
+            #line 1 "{{entry}}"
             """ + "\n" + new string(body) + "\n}";
     }
 

@@ -154,7 +154,7 @@ public sealed class UiText
             return Format(outbound ? "Pressed value {0}"
                                    : "Value on press {0}", valueIndex);
         }
-        if (!outbound && nodeType is not null && Contracts.Scripting.ScriptSettings.IsScript(nodeType) && Contracts.Scripting.ScriptInputPorts.Argument(port) is { } scriptArgument)
+        if (!outbound && nodeType is not null && (Contracts.Scripting.ScriptSettings.IsScript(nodeType) || Contracts.Scripting.CustomNodeProject.IsCall(nodeType)) && Contracts.Scripting.ScriptInputPorts.Argument(port) is { } scriptArgument)
         {
             return scriptArgument;
         }

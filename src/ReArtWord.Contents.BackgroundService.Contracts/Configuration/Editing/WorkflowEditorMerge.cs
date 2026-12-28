@@ -15,9 +15,9 @@ public static class WorkflowEditorMerge
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(request);
-        if (original.IsDashboard != current.IsDashboard || current.IsDashboard != request.Edited.IsDashboard)
+        if (!original.SameKind(current) || !current.SameKind(request.Edited))
         {
-            return new(null, [], [new("workflow.kind", "WFDashboard and Workflow cannot be converted into each other.")], null);
+            return new(null, [], [new("workflow.kind", "The document kind cannot be changed.")], null);
         }
         if (new[] { original, current, request.Edited }.Any(definition => definition.Nodes.Select(node => node.Id).Distinct(StringComparer.Ordinal).Count() != definition.Nodes.Count || definition.Wires.Select(wire => (wire.FromNode, wire.FromPort, wire.ToNode, wire.ToPort)).Distinct().Count() != definition.Wires.Count))
         {

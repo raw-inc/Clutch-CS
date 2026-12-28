@@ -20,6 +20,7 @@
 
 | やりたいこと | ページ |
 | --- | --- |
+| コードを複数のワークフローで使う | [CustomNode を作る（試験的な機能）](guides/custom-nodes.md) |
 | PC の稼働状態、設定の保存・反映状況を確認する | [クラスターを管理する](guides/cluster-management.md) |
 | アプリケーションを登録し、起動・監視する | [アプリケーションを管理する](guides/applications.md) |
 | IP、画面、電源、自動ログインなどを変更する | [PC の設定を変更する](guides/pc-management.md) |

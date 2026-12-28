@@ -104,6 +104,58 @@ test('高負荷通知が空、1 件、複数件のいずれでも、その下の
     }
 });
 
+test('CustomNode のテストで入力値と期待値の欄を同じ高さに揃え、狭い画面では上下に並べる', async context =>
+{
+    const page = await browser.newPage();
+    context.after(() => page.close());
+    const scope = styles.scopes['WorkflowEditor/CustomNodes/CustomNodeTestPanel'];
+    await page.setContent(`
+        <div class="tests-panel"><div class="case-scroll"><table class="case-table">
+            <thead><tr><th>#</th><th>入力値</th><th>期待値</th><th>実測値</th><th>判定</th><th></th></tr></thead>
+            <tbody><tr class="test-row">
+                <th>1</th>
+                <td><div class="case-inputs">
+                    <label><span>level</span><input value="0.5"></label>
+                    <label><span>gain</span><input value="-1"></label>
+                </div></td>
+                <td data-field="期待値"><div class="expectation">
+                    <select class="test-kind"><option>例外</option></select>
+                    <input class="test-expected" value="ArgumentException">
+                </div></td>
+                <td data-field="実測値"><code class="actual">System.ArgumentException: gain</code></td>
+                <td>一致</td><td></td>
+            </tr></tbody>
+        </table></div></div>`);
+    await page.locator('body *').evaluateAll((elements, name) =>
+    {
+        for (const element of elements)
+        {
+            element.setAttribute(name, '');
+        }
+    }, scope);
+    await page.addStyleTag({ content: styles.css });
+
+    for (const width of [1080, 760, 560, 390])
+    {
+        await page.setViewportSize({ width, height: 800 });
+        const [level, gain, kind, expected] = await page.locator('input, select').evaluateAll(fields =>
+            fields.map(field => field.getBoundingClientRect().toJSON()));
+        assert.equal(kind.top, expected.top);
+        assert.equal(kind.bottom, expected.bottom);
+        assert.ok(kind.right <= expected.left && expected.right <= width);
+        if (width === 390)
+        {
+            assert.ok(gain.bottom <= expected.top);
+        }
+        else
+        {
+            assert.equal(level.top, expected.top);
+            assert.equal(level.bottom, expected.bottom);
+            assert.ok(gain.right <= kind.left);
+        }
+    }
+});
+
 test('設定取得中は一周で二度加減速し、動きを減らす設定では文言と静止した図を保つ', async context =>
 {
     const page = await browser.newPage();

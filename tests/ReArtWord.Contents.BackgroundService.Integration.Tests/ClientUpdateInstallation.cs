@@ -61,7 +61,14 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
         Manifest = await ManifestAsync(Payload, "ClientHost", cancellationToken).ConfigureAwait(false);
         await ReleaseVerifier.CopyAsync(Manifest, Payload, Installed, cancellationToken).ConfigureAwait(false);
         await LocalUpdateExecutor.WriteManifestAsync(Manifest with { ReleaseId = "old" }, Installed, cancellationToken).ConfigureAwait(false);
-        ProcessStartInfo start = new(Path.Combine(Installed, Manifest.EntryPoint)) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Installed };
+        await StartClientAsync(Path.Combine(Installed, Manifest.EntryPoint), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>指定した配置の ClientHost を、この試験専用の接続先と状態保存先で起動します。</summary>
+    /// <returns>起動したプロセス自身からの応答確認です。</returns>
+    internal async Task StartClientAsync(string executable, CancellationToken cancellationToken = default)
+    {
+        ProcessStartInfo start = new(executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(executable)! };
         foreach (string argument in new[] { "--listen", Http.BaseAddress!.AbsoluteUri, "--state", State })
         {
             start.ArgumentList.Add(argument);

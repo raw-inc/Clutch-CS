@@ -1,0 +1,144 @@
+@using ReArtWord.Contents.BackgroundService.Contracts.Scripting
+<div class="tests-panel" @onkeydown:stopPropagation>
+    <div class="tests-toolbar">
+        <strong role="status" class="match-count">@if(PreviousOnly){@Ui.Format("custom.previousCount",Tests.Cases.Count(item=>item.Result?.Matched==true),Tests.Cases.Count)}else{@Ui.Format("custom.testCount",Matched,Tests.Cases.Count)}</strong>
+        <button class="test-add" type="button" disabled="@(Disabled||Contract is null)" @onclick="()=>Tests.EditAsync(new(Guid.NewGuid(),new Dictionary<string,string>(StringComparer.Ordinal)),cancellationToken:UiCancellation)">
+            <UiIcon Name="add" /> @Ui["custom.testAdd"]
+        </button>
+        @if(Tests.StorageProblem is null && Tests.Loaded)
+        {
+            <small class="local-note">@Ui["custom.testStorage"]</small>
+        }
+        <span class="test-peer" title="@Peer">@Ui.Format("custom.testPeer",Peer??"—")</span>
+        @if(Tests.Active.HasValue)
+        {
+            <button type="button" class="danger" disabled="@Tests.Stopping" @onclick="Stop"><UiIcon Name="stop-filled" />@Ui[Tests.Stopping?"custom.testPending":"custom.stop"]</button>
+        }
+        else if(Contract is null && Tests.Cases.Count==0)
+        {
+            <button type="button" disabled="@(!CanRun)" @onclick="Check"><UiIcon Name="check" />@Ui["Validate"]</button>
+        }
+        else
+        {
+            <button type="button" class="test-run primary" disabled="@(!Runnable||Tests.Cases.Count==0)" @onclick="()=>Run.InvokeAsync(null)"><UiIcon Name="play" />@Ui[Contract is null?"custom.checkAndRun":"custom.testRun"]</button>
+        }
+    </div>
+    @if(Tests.StorageProblem is {} problem)
+    {
+        <div role="alert" class="test-message">
+            @Ui[problem]
+            @if(problem=="custom.testWriteFailed")
+            {
+                <button type="button" disabled="@Locked" @onclick="()=>Tests.SaveAsync(UiCancellation)">@Ui["custom.testRetry"]</button>
+            }
+            else
+            {
+                <button type="button" disabled="@Locked" @onclick="()=>Tests.LoadAsync(UiCancellation)">@Ui["custom.testReload"]</button>
+            }
+        </div>
+    }
+    @if(Tests.Cases.Count==0)
+    {
+        <p class="test-empty">@Ui[Contract is null?"custom.testReady":"custom.testHint"]</p>
+    }
+    else
+    {
+        <div class="case-scroll">
+            <table class="case-table">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">@Ui["custom.testInputs"]</th>
+                        <th scope="col">@Ui["custom.testExpected"]</th>
+                        <th scope="col">@Ui["custom.testActual"]</th>
+                        <th scope="col">@Ui["custom.testMatch"]</th>
+                        <th scope="col"><span class="sr-only">@Ui["Actions"]</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for(int i=0;i<Tests.Cases.Count;i++)
+                    {
+                        int number=i+1;
+                        CustomNodeTestCase item=Tests.Cases[i];
+                        string status=Tests.Status(item);
+                        bool stale=status is "custom.sourceChanged" or "custom.caseChanged" or "custom.testInvalid";
+                        <tr @key="item.Id" class="test-row" data-state="@status">
+                            <th scope="row">@number</th>
+                            <td>
+                                <div class="case-inputs">
+                                    @if(Contract is not null)
+                                    {
+                                        @foreach(var argument in Contract.Arguments)
+                                        {
+                                            <label>
+                                                <span title="@argument.Key">@argument.Key</span>
+                                                <input type="text" spellcheck="false" disabled="@Disabled" aria-label="@Ui.Format("custom.testField",number,argument.Key)"
+                                                    value="@item.Inputs.GetValueOrDefault(argument.Key)" placeholder="@(argument.Value.Optional?Ui["custom.optional"]:Hint(argument.Value))"
+                                                    @onchange="e=>Tests.EditAsync(item.WithInput(argument.Key,e.Value?.ToString()),cancellationToken:UiCancellation)" />
+                                            </label>
+                                        }
+                                        @if(Contract.Arguments.Count==0){<span class="muted">@Ui["custom.testNoArguments"]</span>}
+                                    }
+                                    @foreach(string name in item.Inputs.Keys.Where(name=>Contract?.Arguments.ContainsKey(name)!=true))
+                                    {
+                                        <label><span>@name</span><input readonly value="@item.Inputs[name]" /></label>
+                                        @if(Contract is not null)
+                                        {
+                                            <button type="button" disabled="@Disabled" title="@Ui.Format("custom.testInputRemoved",name)" aria-label="@Ui.Format("custom.testInputRemoved",name)"
+                                                @onclick="()=>Tests.EditAsync(item.WithInput(name,null),cancellationToken:UiCancellation)"><UiIcon Name="close" />@name</button>
+                                        }
+                                    }
+                                </div>
+                            </td>
+                            <td data-field="@Ui["custom.testExpected"]">
+                                <div class="expectation">
+                                    <select class="test-kind" disabled="@Disabled" aria-label="@Ui.Format("custom.testField",number,Ui["custom.testExpected"])"
+                                        value="@(item.Throws?"exception":"value")" @onchange='e=>Tests.EditAsync(item with {Throws=e.Value?.ToString()=="exception"},cancellationToken:UiCancellation)'>
+                                        <option value="value">@Ui["custom.testValue"]</option>
+                                        <option value="exception">@Ui["custom.testException"]</option>
+                                    </select>
+                                    @if(item.Throws)
+                                    {
+                                        <input class="test-expected" spellcheck="false" disabled="@Disabled" value="@item.ExceptionType" placeholder="@Ui["custom.testAnyException"]"
+                                            aria-label="@Ui.Format("custom.testField",number,Ui["custom.testExceptionType"])" @onchange="e=>Tests.EditAsync(item with {ExceptionType=e.Value?.ToString()??string.Empty},cancellationToken:UiCancellation)" />
+                                    }
+                                    else
+                                    {
+                                        <input class="test-expected" spellcheck="false" disabled="@Disabled" value="@item.Expected" placeholder="@(Contract is null?null:Hint(Contract.Result))"
+                                            aria-label="@Ui.Format("custom.testField",number,Ui["custom.testValue"])" @onchange="e=>Tests.EditAsync(item with {Expected=e.Value?.ToString()??string.Empty},cancellationToken:UiCancellation)" />
+                                    }
+                                </div>
+                            </td>
+                            <td data-field="@Ui["custom.testActual"]">
+                                @if(item.Result is {} result && Tests.Active!=item.Id)
+                                {
+                                    <code class="actual">@(result.Actual.Length==0?"—":result.Actual)</code>
+                                    <small class="test-time" title="@FormatTime(result.TestedAt)">@result.Peer · @FormatTime(result.TestedAt,"MM/dd HH:mm:ss")</small>
+                                }
+                                else{<span class="muted">—</span>}
+                            </td>
+                            <td>
+                                <strong class="test-status" title="@(stale?Ui["custom.testStale"]:null)">@Ui[status]</strong>
+                                @if(stale && item.Result is {} previous)
+                                {
+                                    <small class="previous">@Ui.Format("custom.testPrevious",Ui[previous.Matched switch { true=>"custom.passed",false=>"custom.failed",_=>"custom.noVerdict" }])</small>
+                                }
+                            </td>
+                            <td>
+                                <div class="test-actions">
+                                    <button type="button" class="icon-button" disabled="@(!Runnable)" aria-label="@Ui.Format("custom.testRunRow",number)" title="@Ui.Format("custom.testRunRow",number)" @onclick="()=>Run.InvokeAsync(item.Id)"><UiIcon Name="play" /></button>
+                                    <button type="button" class="icon-button quiet" disabled="@Disabled" aria-label="@Ui.Format("custom.testDelete",number)" title="@Ui.Format("custom.testDelete",number)" @onclick="()=>Confirm(item,number)"><UiIcon Name="trash" /></button>
+                                </div>
+                            </td>
+                        </tr>
+                        @if(status=="custom.testInvalid"){<tr><td colspan="6" class="error">@Ui["custom.testInvalidHint"]</td></tr>}
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<Modal Open="@(removing is not null)" Title="@Ui["custom.testRemoveTitle"]" Close="()=>removing=null" Compact="true">
+    <ChildContent><p>@Ui.Format("custom.testRemoveQuestion",removingNumber)</p></ChildContent>
+    <Actions><button type="button" class="danger" disabled="@Disabled" @onclick="()=>RemoveAsync(UiCancellation)">@Ui["Delete"]</button></Actions>
+</Modal>

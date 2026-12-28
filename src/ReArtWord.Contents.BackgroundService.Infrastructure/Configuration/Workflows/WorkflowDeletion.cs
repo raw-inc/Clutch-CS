@@ -84,6 +84,10 @@ internal sealed class WorkflowDeletion(WorkflowStore store, IDurableRepository r
         {
             return Failure(request, EOutcome.NotExecuted, "Workflow.RevisionConflict");
         }
+        if ((await CustomNodeDependencies.CheckAsync(repository, saved.Definition, null, cancellationToken).ConfigureAwait(false)) is [var issue, ..])
+        {
+            return Failure(request, EOutcome.NotExecuted, issue.Message);
+        }
         DurableEntry? active = await repository.ReadAsync("workflow.activation", request.WorkflowId, cancellationToken).ConfigureAwait(false);
         DurableMutation? guard = await new SnapshotEditProtection(repository, cluster).GuardAsync(request.WorkflowId, saved.Definition, null, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (guard is null)

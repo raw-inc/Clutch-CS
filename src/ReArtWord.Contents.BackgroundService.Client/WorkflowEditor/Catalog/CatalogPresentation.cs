@@ -47,7 +47,16 @@ internal static class CatalogPresentation
 
     /// <summary>実行契約を変更せず値・型だけ専用アイコンで区別します。</summary>
     /// <returns>共通SVGアイコン名です。</returns>
-    internal static string Icon(NodeDescriptor item) => Kind(item) switch
+    internal static string Icon(NodeDescriptor item) => item.Category switch
+    {
+        _ when Contracts.Scripting.CustomNodeProject.IsCall(item.Type) => "code",
+        "SubWorkflows" => "subworkflow",
+        _ => StandardIcon(item),
+    };
+
+    /// <summary>組み込みノードは入力を待つかどうかで区別します。</summary>
+    /// <returns>カタログのアイコン名です。</returns>
+    private static string StandardIcon(NodeDescriptor item) => Kind(item) switch
     {
         0 => "values",
         1 => "play",

@@ -9,4 +9,5 @@ namespace ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 /// <param name="NativeLibraries">実行先OS向けのネイティブ資産です。</param>
 /// <param name="MaximumDiagnosticBytes">失敗診断も既存の出力量制限以内に収めます。</param>
 /// <param name="SourcePipe">継続実行の出力と取消を運ぶ、親プロセスが所有するローカルpipeです。</param>
-public sealed record CSharpWorkerRequest(string AssemblyPath, JsonElement Arguments, IReadOnlyList<string>? Assemblies = null, IReadOnlyList<string>? NativeLibraries = null, int MaximumDiagnosticBytes = 1048576, string? SourcePipe = null);
+/// <param name="Debug">試験用子プロセスでのみ停止操作を受け付けます。</param>
+public sealed record CSharpWorkerRequest(string AssemblyPath, JsonElement Arguments, IReadOnlyList<string>? Assemblies = null, IReadOnlyList<string>? NativeLibraries = null, int MaximumDiagnosticBytes = 1048576, string? SourcePipe = null, bool Debug = false);

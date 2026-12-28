@@ -88,6 +88,47 @@ public sealed class ScheduleRetentionTests
         Assert.True((await restartedInputs.ReadAsync(input.Id, false).ConfigureAwait(true))!.Value.Record.CancellationRequested);
     }
 
+    /// <summary>引き継ぎ先が別の書き込みを準備中なら、元担当だけで取消を確定しません。</summary>
+    /// <returns>両者の入力と配送許可が取り消し前のままであることを確認します。</returns>
+    [Fact]
+    public async Task CancellationRemainsUnconfirmedWhenStandbyHasReservedTheInputAsync()
+    {
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        await fixture.StartAsync("a", true).ConfigureAwait(true);
+        await fixture.StartAsync("c").ConfigureAwait(true);
+        PeerCluster owner = fixture.Peers["a"];
+        await ManualSafetyFixture.WaitForPairAsync(owner, fixture.Peers["c"]).ConfigureAwait(true);
+        ScheduleCursorStore schedules = new(owner, fixture.Repositories["a"]);
+        using ScheduledInputStore inputs = schedules.Inputs;
+        RemoteExecutionRequest source = Source(owner);
+        ScheduleCursor cursor = await schedules.ReadAsync(source, "timeline", DateTimeOffset.UnixEpoch).ConfigureAwait(true);
+        ScheduleInputSnapshot input = Input(source, cursor.Key);
+        Assert.Equal(EOutcome.Succeeded, (await schedules.AdvanceAsync(source, cursor, input).ConfigureAwait(true)).Outcome);
+        Assert.NotNull(await inputs.ChangeAsync(input.Id, false, current => current with { DispatchPermitted = true }).ConfigureAwait(true));
+        (ScheduledInputRecord before, DurableEntry entry) = (await inputs.ReadAsync(input.Id, false).ConfigureAwait(true))!.Value;
+        Assert.True(before.DispatchPermitted);
+        Assert.False(before.CancellationRequested);
+        IDurableRepository standby = fixture.Repositories["c"];
+        Guid other = Guid.NewGuid();
+        DurableMutation reservation = new(entry.Scope, entry.Key, entry.Version, NodeValue.FromObject(before with { ChangeId = other }));
+        Assert.Equal(EOutcome.Succeeded, (await standby.PrepareAsync(other, [reservation]).ConfigureAwait(true)).Outcome);
+        try
+        {
+            await ManualSafetyFixture.WaitForPairAsync(owner, fixture.Peers["c"]).ConfigureAwait(true);
+            Assert.False(await schedules.CancelAsync(source).ConfigureAwait(true));
+            Assert.True(await standby.HasPendingWriteAsync(entry.Scope, entry.Key).ConfigureAwait(true));
+            foreach (IDurableRepository repository in fixture.Repositories.Values)
+            {
+                Assert.Equal(entry.Version, (await repository.ReadAsync(entry.Scope, entry.Key).ConfigureAwait(true))?.Version);
+            }
+        }
+        finally
+        {
+            _ = await standby.AbortPreparedAsync(other).ConfigureAwait(true);
+        }
+    }
+
     /// <summary>元担当の保存準備が残っても取消の確定範囲を示し、失敗する更新を繰り返しません。</summary>
     /// <returns>予約中の参照、担当交代、予約解除後の保存の確認です。</returns>
     [Theory]
@@ -95,30 +136,56 @@ public sealed class ScheduleRetentionTests
     [InlineData(true)]
     public async Task PreparedCompletionDoesNotCauseRetryChurnAfterOwnerLossAsync(bool dispatched)
     {
-        ManualSafetyFixture fixture = new();
+        // 取消を両方に保存した後で、元担当だけを止める試験です。
+        // 共有保存中の一時的な通知の遅れを担当の停止と取り違えないよう、Core の既定条件を使います。
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         WorkflowFixture execution = new();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable executionLifetime = execution.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
         await fixture.StartAsync("c").ConfigureAwait(true);
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("c", EPeerStatus.Ready)]).ConfigureAwait(true);
         PeerCluster original = fixture.Peers["a"];
+        PeerCluster successor = fixture.Peers["c"];
+        await ManualSafetyFixture.WaitForPairAsync(original, successor).ConfigureAwait(true);
         ScheduleCursorStore sourceStore = new(original, fixture.Repositories["a"]);
         using ScheduledInputStore originalInputs = sourceStore.Inputs;
         RemoteExecutionRequest source = Source(original);
         ScheduleCursor cursor = await sourceStore.ReadAsync(source, "timeline", DateTimeOffset.UnixEpoch).ConfigureAwait(true);
         ScheduleInputSnapshot input = Input(source, cursor.Key);
         Assert.Equal(EOutcome.Succeeded, (await sourceStore.AdvanceAsync(source, cursor, input).ConfigureAwait(true)).Outcome);
-        Assert.NotNull(await originalInputs.ChangeAsync(input.Id, false, current => current with { DispatchPermitted = dispatched }).ConfigureAwait(true));
-        Assert.True(await sourceStore.CancelAsync(source).ConfigureAwait(true));
+        ScheduledInputRecord ready = Assert.IsType<ScheduledInputRecord>(await originalInputs.ChangeAsync(input.Id, false,
+            current => current with { DispatchPermitted = dispatched }).ConfigureAwait(true));
+        Assert.Equal(dispatched, ready.DispatchPermitted);
+        Assert.Equal(fixture.Peers.Values.Select(peer => peer.LocalInstanceId).Order(), ready.ConfirmedPeers.Select(peer => peer.InstanceId).Order());
+        await ManualSafetyFixture.WaitForPairAsync(original, successor).ConfigureAwait(true);
+        if (!await sourceStore.CancelAsync(source).ConfigureAwait(true))
+        {
+            Assert.Fail($"Cancellation not confirmed: input={input.Id:N}, dispatched={dispatched}, previous={ready.ChangeId:N}; "
+                + $"owner={ManualSafetyFixture.Describe(original)}; standby={ManualSafetyFixture.Describe(successor)}");
+        }
+
         (ScheduledInputRecord record, DurableEntry entry) = (await originalInputs.ReadAsync(input.Id, false).ConfigureAwait(true))!.Value;
-        (ScheduledInputIndex _, DurableEntry? index) = await originalInputs.IndexAsync(false).ConfigureAwait(true);
+        (ScheduledInputIndex cancelled, DurableEntry? index) = await originalInputs.IndexAsync(false).ConfigureAwait(true);
+        Assert.True(record.CancellationRequested);
+        Assert.Equal(dispatched, record.DispatchPermitted);
+        Assert.Equal(record.ChangeId, cancelled.ChangeId);
+        Assert.True(Assert.Single(cancelled.Entries).Matches(record));
+        Assert.Equal(fixture.Peers.Values.Select(peer => peer.LocalInstanceId).Order(), record.ConfirmedPeers.Select(peer => peer.InstanceId).Order());
+        Assert.NotNull(index);
         Guid unfinished = Guid.NewGuid();
         DurableMutation[] pending =
         [
             new(entry.Scope, entry.Key, entry.Version, NodeValue.FromObject(record with { ChangeId = unfinished, Input = null, Outcome = EOutcome.Cancelled })),
-            new(index!.Scope, index.Key, index.Version, NodeValue.FromObject(new ScheduledInputIndex(unfinished, record.ConfirmedPeers, []))),
+            new(index.Scope, index.Key, index.Version, NodeValue.FromObject(new ScheduledInputIndex(unfinished, record.ConfirmedPeers, []))),
         ];
+
+        // 片側だけの保存や、後からの同期で値だけが一致した場合は、両者で取消が確定したとはみなしません。
+        foreach (IDurableRepository repository in fixture.Repositories.Values)
+        {
+            Assert.Equal(EOutcome.Succeeded, (await repository.ReadReceiptAsync(record.ChangeId).ConfigureAwait(true))?.Outcome);
+            Assert.Equal(entry.Version, (await repository.ReadAsync(entry.Scope, entry.Key).ConfigureAwait(true))?.Version);
+            Assert.Equal(index.Version, (await repository.ReadAsync(index.Scope, index.Key).ConfigureAwait(true))?.Version);
+        }
         foreach (IDurableRepository repository in fixture.Repositories.Values)
         {
             Assert.Equal(EOutcome.Succeeded, (await repository.PrepareAsync(unfinished, pending).ConfigureAwait(true)).Outcome);
@@ -126,9 +193,9 @@ public sealed class ScheduleRetentionTests
         await fixture.StopAsync("a").ConfigureAwait(true);
         await fixture.WaitForStatesAsync("c", [("a", EPeerStatus.Unavailable), ("c", EPeerStatus.Ready)]).ConfigureAwait(true);
         IDurableRepository standby = fixture.Repositories["c"];
-        ScheduleCursorStore standbyStore = new(fixture.Peers["c"], standby);
+        ScheduleCursorStore standbyStore = new(successor, standby);
         ScheduledInputStore inputs = standbyStore.Inputs;
-        using ScheduledInputCoordinator coordinator = new(fixture.Peers["c"], inputs, execution.Compiler, execution.Engine, execution.Sources);
+        using ScheduledInputCoordinator coordinator = new(successor, inputs, execution.Compiler, execution.Engine, execution.Sources);
         int operations = (await standby.ListAsync("cluster:operations").ConfigureAwait(true)).Count;
         for (int refresh = 0; refresh < 3; refresh++)
         {

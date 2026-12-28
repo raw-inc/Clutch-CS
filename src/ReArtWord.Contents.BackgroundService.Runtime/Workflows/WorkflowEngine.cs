@@ -185,6 +185,10 @@ public sealed class WorkflowEngine
         CompiledWorkflow workflow, string? entryNodeId = null, IReadOnlyDictionary<string, NodeValue>? inputs = null,
         Guid? executionId = null, CancellationToken cancellationToken = default){
         ArgumentNullException.ThrowIfNull(workflow);
+        if (workflow.Definition.IsCustomNode)
+        {
+            throw new InvalidOperationException("Place a CustomNode in a workflow before executing it.");
+        }
         if (workflow.Definition.IsDashboard)
         {
             throw new InvalidOperationException("WFDashboard is a reference layout and cannot be executed.");

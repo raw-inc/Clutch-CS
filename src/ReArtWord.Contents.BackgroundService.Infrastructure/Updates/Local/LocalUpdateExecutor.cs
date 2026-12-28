@@ -67,6 +67,12 @@ public static class LocalUpdateExecutor
             await journal.WriteAsync(owned, new UpdatePeerResult(owned.OperationId, owned.PeerId, EUpdatePhase.Stopping, EOutcome.Unknown), cancellationToken).ConfigureAwait(false);
             stopStarted = true;
             EOutcome stopped = await UpdateProcessControl.StopAsync(owned, owned.PreviousProcess, cancellationToken).ConfigureAwait(false);
+
+            // 記録した PID の終了後にサービスが自動復旧する場合があります。別実体は停止せず、入替を中断します。
+            if (stopped == EOutcome.Succeeded && Installation.InstallationProcesses.InUse(Path.Combine(layout.InstallationRoot, previous.EntryPoint)))
+            {
+                stopped = EOutcome.Unknown;
+            }
             if (stopped != EOutcome.Succeeded)
             {
                 UpdatePeerResult failed = Failure(owned, stopped, "update.stopNotConfirmed") with { ReleaseId = previous.ReleaseId };
@@ -193,7 +199,7 @@ public static class LocalUpdateExecutor
         {
             stopped = await UpdateProcessControl.StopAsync(job, health.Process, cancellationToken).ConfigureAwait(false);
         }
-        if (stopped != EOutcome.Succeeded)
+        if (stopped != EOutcome.Succeeded || Installation.InstallationProcesses.InUse(Path.Combine(layout.InstallationRoot, job.Manifest.EntryPoint)))
         {
             return await RecordFailureAsync(job, journal, EOutcome.Unknown, "update.rollbackStopUnconfirmed", CancellationToken.None).ConfigureAwait(false);
         }

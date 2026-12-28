@@ -2,7 +2,7 @@
 window.contentsEditorStore = (() =>
 {
     const prefixes = ['contents.blazor.draft.', 'contents.blazor.editor.index.', 'contents.editor.saved.',
-        'contents.editor.references.', 'contents.draft.', 'contents.blazor.force-save.backup', 'contents.internal-data.browser.'];
+        'contents.editor.references.', 'contents.editor.tests.', 'contents.draft.', 'contents.blazor.force-save.backup', 'contents.internal-data.browser.'];
 
     /** 保存キーがこの領域の所有範囲かを判定します。
      * @returns 呼出し元が使用する判定結果です。
@@ -211,16 +211,26 @@ window.contentsEditorStore = (() =>
         /** 指定された値を所有する保存先へ書き込みます。
          * @returns 呼出し元が使用する値です。
          */
-        write(key, text)
+        write(key, text, expected)
         {
-            return useAsync(database => transaction(database, 'readwrite', store =>
+            return useAsync(database => transaction(database, 'readwrite', (store, recovery, done) =>
             {
                 const current = store.get(key);
                 current.onsuccess = () =>
                 {
+                    // テストは別タブでも同じ保存先を使うため、読み込み時の値と同じ場合だけ更新します。
+                    if (expected !== undefined && (current.result ?? null) !== expected)
+                    {
+                        done(false);
+                        return;
+                    }
                     if (current.result !== text)
                     {
                         store.put(text, key);
+                    }
+                    if (expected !== undefined)
+                    {
+                        done(true);
                     }
                 };
             }));

@@ -28,6 +28,7 @@ public static class TerminalCli
           terminal attach | detach | close --session-id GUID
         Without --cluster, use --peer CLUSTER/PEER for each target. start/status need only --cluster.
         Privilege: --privilege user (default), --admin, --system. No elevation fallback.
+        Store PowerShell: use the userPath from terminal shells with --shell for a user session.
         -i: stdin; -t: PTY; -it: interactive PTY; -d: return on acceptance. Ctrl+] disconnects a PTY.
         --json: machine-readable output except interactive/PTY. Confirm a displayed target with --confirm VALUE.
         Exit: 0 success, 2 usage, 3 HTTP, 4 failed or not started, 5 pending or unknown, 6 offline, 130 interrupted.

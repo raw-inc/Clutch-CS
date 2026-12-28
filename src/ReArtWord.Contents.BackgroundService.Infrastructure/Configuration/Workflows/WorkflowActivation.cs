@@ -159,6 +159,10 @@ internal sealed class WorkflowActivation
         {
             return new(EOutcome.NotExecuted, "Activation.ImpactChanged");
         }
+        if (workflow.Definition.IsCustomNode && (await CustomNodeDependencies.CheckAsync(repository, active?.Definition, workflow.Definition, cancellationToken).ConfigureAwait(false)) is [var issue, ..])
+        {
+            return new(EOutcome.NotExecuted, issue.Message);
+        }
         DurableReceipt marker = await cluster.ReplicateAsync(request.OperationId, [new DurableMutation("workflow.activation", request.WorkflowId, old?.Version, NodeValue.FromObject(workflow)), guard], cancellationToken).ConfigureAwait(false);
         if (marker.Outcome != EOutcome.Succeeded)
         {

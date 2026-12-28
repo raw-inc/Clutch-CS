@@ -68,6 +68,10 @@ public sealed class WorkflowCompiler
     private CompilationResult Compile(WorkflowDefinition definition, IReadOnlyDictionary<string, IReadOnlyList<string>> recipeInputs)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition.IsCustomNode)
+        {
+            return CustomNodeCompiler.Compile(definition, registry);
+        }
         if (definition.IsDashboard)
         {
             return WfDashboardCompiler.Compile(definition);

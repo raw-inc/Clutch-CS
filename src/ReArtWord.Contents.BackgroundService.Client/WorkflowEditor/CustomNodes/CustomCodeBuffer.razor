@@ -1,0 +1,5 @@
+@inject IJSRuntime JS
+<div class="custom-code" data-file="@Name" data-pane="@Pane" hidden="@(Pane<0)" data-stopped="@(Stopped>0?"true":"false")" @onfocusin="Focused" @onkeydown:stopPropagation>
+    <textarea @ref="input" aria-label="@Name" value="@Code" spellcheck="false" readonly="@ReadOnly" @onchange="e=>Changed.InvokeAsync(e.Value?.ToString()??string.Empty)"></textarea>
+    <input type="hidden" @ref="marker" @onchange="args=>MarkerChangedAsync(args,UiCancellation)" />
+</div>

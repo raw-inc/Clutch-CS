@@ -23,6 +23,8 @@ public static class CSharpScriptWorker
         Console.SetOut(TextWriter.Null);
         Console.SetError(TextWriter.Null);
         int maximum = 1048576;
+        string invocation = "invoke";
+        string? thrown = null;
         try
         {
             if (16777216 < new FileInfo(requestPath).Length)
@@ -37,10 +39,18 @@ public static class CSharpScriptWorker
                 await CSharpSourceWorker.RunAsync(request, cancellationToken).ConfigureAwait(false);
                 return;
             }
+            if (request.Debug)
+            {
+                Debugging.CSharpPause.Install(Path.GetDirectoryName(requestPath)!);
+            }
+            thrown = invocation;
             object? value = CSharpScriptInvocation.Invoke(request, cancellationToken);
+            thrown = null;
             if (value is Task pending)
             {
+                thrown = "entry";
                 await pending.ConfigureAwait(false);
+                thrown = null;
                 value = pending.GetType().GetProperty("Result")!.GetValue(pending);
             }
             string valueKind = value is byte[] ? "binary"
@@ -50,7 +60,12 @@ public static class CSharpScriptWorker
         }
         catch (Exception error)
         {
-            string failed = JsonSerializer.Serialize(new { completed = false, error = "script.executionFailed", exception = ExceptionDiagnostic.Capture(error) }, ContractJson.Options);
+            // 引数変換やロードの失敗はテストの期待例外ではありません。同期呼び出しでは反射が包んだ例外だけを扱います。
+            if (string.Equals(thrown, invocation, StringComparison.Ordinal) && error is not System.Reflection.TargetInvocationException { InnerException: not null })
+            {
+                thrown = null;
+            }
+            string failed = JsonSerializer.Serialize(new { completed = false, error = "script.executionFailed", thrown, exception = ExceptionDiagnostic.Capture(error) }, ContractJson.Options);
             if (maximum < System.Text.Encoding.UTF8.GetByteCount(failed))
             {
                 failed = JsonSerializer.Serialize(new { completed = false, error = "script.executionFailed", exception = new ExceptionDiagnostic("ScriptError", "[diagnostic omitted: output limit]", null, 0, [], true) }, ContractJson.Options);

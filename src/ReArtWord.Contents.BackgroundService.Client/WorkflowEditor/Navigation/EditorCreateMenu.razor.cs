@@ -15,6 +15,13 @@ public sealed partial class EditorCreateMenu
         get; set;
     }
 
+    /// <summary>言語と名前を選んだ後に、専用のタブを開きます。</summary>
+    [Parameter]
+    public EventCallback<Contracts.Workflow.WorkflowDefinition> NewCustomNode
+    {
+        get; set;
+    }
+
     /// <summary>WFDashboardを作成します。</summary>
     [Parameter]
     public EventCallback NewDashboard
@@ -36,17 +43,17 @@ public sealed partial class EditorCreateMenu
         get; set;
     }
 
-    private bool open, focus;
+    private bool open, focus, creating;
     private double x, y;
     private ElementReference menu;
-    private string MenuStyle => FormattableString.Invariant($"left:clamp(8px,{x}px,calc(100vw - 270px));top:clamp(8px,{y}px,calc(100vh - 100px))");
+    private string MenuStyle => FormattableString.Invariant($"left:clamp(8px,{x}px,calc(100vw - 270px));top:clamp(8px,{y}px,calc(100vh - 165px))");
 
     /// <summary>作成できなくなったときは開いていた選択肢も閉じます。</summary>
     protected override void OnParametersSet()
     {
         if (!Experimental || Busy)
         {
-            open = focus = false;
+            open = focus = creating = false;
         }
     }
 

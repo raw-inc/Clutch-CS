@@ -51,7 +51,9 @@ internal static class ClientUpdateStartup
             }
             await Task.Delay(InstallationDefaults.PollInterval, cancellationToken).ConfigureAwait(false);
         }
-        await StopServiceAsync(registration, cancellationToken).ConfigureAwait(false);
+
+        // 起動した実体を特定できない場合も、停止応答だけで旧版のファイルに戻さないようにします。
+        await InstallationProcesses.WaitForServiceExitAsync(registration.Executable, token => StopServiceAsync(registration, token), cancellationToken).ConfigureAwait(false);
         return null;
     }
 
@@ -75,20 +77,16 @@ internal static class ClientUpdateStartup
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW141", Justification = "返したハンドルは更新処理が起動確認と切り戻しの完了まで所有します。")]
     private static Process? FindStartedProcess(string executable, ProcessIdentity previous)
     {
-        Process[] processes = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable));
+        Process[] processes = InstallationProcesses.Candidates(executable);
         Process? selected = null;
         try
         {
             foreach (Process process in processes)
             {
-                if (string.Equals(ProcessExecutable.GetPath(process), executable, StringComparison.OrdinalIgnoreCase))
+                if (InstallationProcesses.TryHold(process, executable) && ProcessOs.Identity(process) != previous)
                 {
-                    _ = process.SafeHandle;
-                    if (ProcessOs.Identity(process) != previous && string.Equals(ProcessExecutable.GetPath(process), executable, StringComparison.OrdinalIgnoreCase))
-                    {
-                        selected = process;
-                        return selected;
-                    }
+                    selected = process;
+                    return selected;
                 }
             }
             return null;

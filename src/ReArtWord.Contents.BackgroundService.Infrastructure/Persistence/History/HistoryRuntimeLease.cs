@@ -1,9 +1,50 @@
+using System.Diagnostics;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
+
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 
-/// <summary>稼働Coreが保存を開く前から、停止中専用の展開・全体縮小との重なりを拒否します。</summary>
+/// <summary>同じ保存先を使う CoreService の二重起動と、稼働中のオフライン保守を防ぎます。</summary>
 public static class HistoryRuntimeLease
 {
-    /// <summary>Coreの全寿命で保持し、履歴保守の専有取得と両立させません。</summary>
+    /// <summary>旧 Core の終了を待ち、保存先を開く前にこの Core が専有します。</summary>
+    /// <returns>通信、ログ、データベースを解放するまで保持するハンドルです。待機期限に達した場合は null を返します。</returns>
+    public static async Task<FileStream?> TryAcquireCoreAsync(string directory, CancellationToken cancellationToken = default)
+    {
+        // SCM の停止待ちには上限があり、旧プロセスの終了より前に次の起動が始まる場合があります。
+        // 旧版が共有で開くのと同じファイルを専有すれば、旧版からの切替時にも両方が起動しません。
+        Stopwatch elapsed = Stopwatch.StartNew();
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return Open(directory, FileShare.None);
+            }
+            catch (IOException error) when (SharingViolation(error))
+            {
+                TimeSpan remaining = InstallationDefaults.StopTimeout - elapsed.Elapsed;
+                if (TimeSpan.Zero < remaining)
+                {
+                    await Task.Delay(TimeSpan.FromTicks(Math.Min(remaining.Ticks, InstallationDefaults.PollInterval.Ticks)), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        while (elapsed.Elapsed < InstallationDefaults.StopTimeout);
+        return null;
+    }
+
+    /// <summary>共有違反だけを待機対象とし、保存先やアクセス権の異常は直ちに通知します。</summary>
+    /// <returns>Windows の共有違反・ロック違反、または Unix の EWOULDBLOCK なら true です。</returns>
+    private static bool SharingViolation(IOException error)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return (error.HResult & 0xffff) is 32 or 33;
+        }
+        return error.HResult is 11 or 35;
+    }
+
+    /// <summary>旧版と同じ共有モードで保存先を使用し、停止中専用の履歴保守を拒否します。</summary>
     /// <returns>Core終了まで呼出元が保持する利用記録です。</returns>
     public static FileStream Acquire(string directory) => Open(directory, FileShare.ReadWrite);
 

@@ -45,7 +45,13 @@ public static class ScriptSettings
         {
             text = source.GetString() ?? string.Empty;
         }
-        return new(language, text, contract, executable, block, nodePath, Continuous: type is "script.csharp-source");
+        string filesKey = "files";
+        IReadOnlyDictionary<string, string>? files = null;
+        if (settings.TryGetProperty(filesKey, out JsonElement helpers))
+        {
+            files = helpers.Deserialize<Dictionary<string, string>>(ContractJson.Options);
+        }
+        return new(language, text, contract, executable, block, nodePath, type is "script.csharp-source", files);
     }
 
     /// <summary>保存・描画・配線で同じスクリプトノード群を判定します。</summary>

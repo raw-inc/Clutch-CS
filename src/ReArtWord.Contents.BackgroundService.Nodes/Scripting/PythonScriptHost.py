@@ -4,7 +4,9 @@ import asyncio
 import contextlib
 import inspect
 import json
+import os
 import sys
+import time
 
 
 def annotation(node):
@@ -81,7 +83,33 @@ def returns(statements):
                 yield from returns(handler.body)
 
 
+def check_modules(files):
+    """Validate project-relative dependencies without importing or evaluating the modules."""
+    for name, text in files.items():
+        tree = ast.parse(text, filename=name)
+        compile(tree, name, "exec")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom) or not node.level:
+                continue
+            parts = name.split("/")
+            if node.level > len(parts):
+                return f"{name}:{node.lineno}: relative import leaves the project"
+            base = parts[:-node.level]
+            modules = [node.module] if node.module else [alias.name for alias in node.names]
+            for module in modules:
+                path = "/".join(base + module.split("."))
+                if path + ".py" not in files and path + "/__init__.py" not in files:
+                    if not node.module and "/".join(base + ["__init__.py"]) in files:
+                        continue
+                    return f"{name}:{node.lineno}: missing module {path}.py"
+    return None
+
+
 def analyze(request):
+    if request.get("files") is not None:
+        issue = check_modules({"main.py": request["code"], **request["files"]})
+        if issue:
+            return {"diagnostics": [issue], "contract": None}
     module = ast.parse(request["code"], filename="script.py")
     if request.get("syntaxOnly"):
         return {"diagnostics": [], "contract": None}
@@ -166,10 +194,72 @@ def dictionary_value(value, kind, outbound=False):
     return result
 
 
+def install_debugger(root):
+    """Trace only modules in this trial, not imports or the shared workflow runner."""
+    base = os.path.dirname(root)
+    with open(os.path.join(base, "breakpoints.json"), encoding="utf-8") as source:
+        points = set(json.load(source))
+    step = not points
+    sequence = 0
+
+    def local_name(frame):
+        path = frame.f_code.co_filename
+        return path[len(root) + 1:].replace(os.sep, "/") if path.startswith(root + os.sep) else None
+
+    def trace(frame, event, arg):
+        nonlocal step, sequence
+        name = local_name(frame)
+        if not name:
+            return None
+        if event != "line" or (not step and f"{name}:{frame.f_lineno}" not in points):
+            return trace
+        sequence += 1
+        variables = {}
+        for key, value in frame.f_locals.items():
+            if not key.startswith("__") and type(value) in (str, int, bool, float, type(None)):
+                variables[key[:80]] = str(value)[:256]
+            if len(variables) == 24:
+                break
+        stack = []
+        current = frame
+        while current and len(stack) < 16:
+            path = local_name(current)
+            if path:
+                stack.append(f"{current.f_code.co_name[:80]} · {path}:{current.f_lineno}")
+            current = current.f_back
+        temporary = os.path.join(base, "pause.tmp")
+        with open(temporary, "w", encoding="utf-8") as target:
+            json.dump(dict(sequence=sequence, file=name, line=frame.f_lineno, variables=variables, stack=stack), target, ensure_ascii=False)
+        os.replace(temporary, os.path.join(base, "pause.json"))
+        next_line = os.path.join(base, f"step-{sequence}")
+        resume = os.path.join(base, f"continue-{sequence}")
+        while not os.path.exists(next_line) and not os.path.exists(resume):
+            time.sleep(0.025)
+        step = os.path.exists(next_line)
+        os.unlink(next_line if step else resume)
+        return trace
+
+    sys.settrace(trace)
+
+
 def execute(request):
     namespace = {"__name__": "contents_script"}
     with contextlib.redirect_stdout(sys.stderr):
-        exec(compile(request["code"], "script.py", "exec"), namespace)
+        if request.get("project"):
+            # Keep relative imports scoped to this one invocation, even with -I.
+            from types import ModuleType
+            root = os.path.join(os.path.dirname(sys.argv[2]), "clutch_node")
+            package = ModuleType("clutch_node")
+            package.__path__ = [root]
+            sys.modules[package.__name__] = package
+            module = ModuleType("clutch_node.main")
+            module.__package__ = package.__name__
+            module.__file__ = os.path.join(root, "main.py")
+            sys.modules[module.__name__] = module
+            namespace = vars(module)
+            if request.get("debug"):
+                install_debugger(root)
+        exec(compile(request["code"], namespace.get("__file__", "script.py"), "exec"), namespace)
         function = namespace["run"]
         signature = inspect.signature(function)
         contract = request.get("contract") or {}
@@ -186,9 +276,13 @@ def execute(request):
         bound.apply_defaults()
         if variadic:
             bound.arguments[variadic] = rest
-        result = function(*bound.args, **bound.kwargs)
-        if inspect.isawaitable(result):
-            result = asyncio.run(result)
+        # Import, argument binding and result conversion failures do not count as expected exceptions.
+        try:
+            result = function(*bound.args, **bound.kwargs)
+            if inspect.isawaitable(result):
+                result = asyncio.run(result)
+        except BaseException as error:
+            return {"completed": False, "error": "script.executionFailed", "thrown": "entry", "exception": exception_diagnostic(error)}
     return {"completed": True, "value": dictionary_value(result, contract.get("result"), True)}
 
 
@@ -230,10 +324,11 @@ def main():
     failed = False
     try:
         response = analyze(request) if sys.argv[1] == "analyze" else execute(request)
+        failed = response.get("completed") is False
         encoded = json.dumps(response, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
     except (SyntaxError, RecursionError) as error:
         failed = sys.argv[1] != "analyze"
-        response = {"diagnostics": ["Python syntax or nesting error at line " + str(getattr(error, "lineno", "unknown"))], "contract": None}
+        response = {"diagnostics": [f'{getattr(error, "filename", None) or "script.py"}:{getattr(error, "lineno", "unknown")}: Python syntax or nesting error'], "contract": None}
         encoded = json.dumps(response) if sys.argv[1] == "analyze" else json.dumps({"completed": False, "error": "script.executionFailed", "exception": exception_diagnostic(error)})
     except BaseException as error:
         failed = True

@@ -264,7 +264,7 @@ public sealed partial class WorkflowEditorPage
     /// <returns>要求処理と現時点の画面反映の完了です。</returns>
     // 抑制理由: UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW510", Justification = "UIコールバックの呼出し署名を維持し、取消可能なI/Oには画面が所有するトークンを渡します。")]
-    private Task NewWorkflowAsync() => CreateDocumentAsync(false, lifetime.Token);
+    private Task NewWorkflowAsync() => CreateDocumentAsync(false, null, lifetime.Token);
 
     /// <summary>実験用メニューから新しいWFDashboardを作成します。</summary>
     /// <returns>草稿保持後の新規表示です。</returns>
@@ -272,16 +272,16 @@ public sealed partial class WorkflowEditorPage
     {
         if (ExperimentalEnabled)
         {
-            return CreateDocumentAsync(true, cancellationToken);
+            return CreateDocumentAsync(true, null, cancellationToken);
         }
         return Task.CompletedTask;
     }
 
     /// <summary>選択中の草稿を保存してから新しい種類の文書へ移ります。</summary>
     /// <returns>既存草稿を破棄しない切替です。</returns>
-    private Task CreateDocumentAsync(bool dashboard, CancellationToken cancellationToken = default) => GuardAsync(async () =>
+    private Task CreateDocumentAsync(bool dashboard, WorkflowDefinition? custom, CancellationToken cancellationToken = default) => GuardAsync(async () =>
     {
-        if (busy || !await EditorDraftNavigation.CreateAsync(Model, dashboard, cancellationToken).ConfigureAwait(true))
+        if (busy || custom is not null && !ExperimentalEnabled || !await EditorDraftNavigation.CreateAsync(Model, dashboard, custom, cancellationToken).ConfigureAwait(true))
         {
             return;
         }

@@ -50,8 +50,13 @@ internal sealed class BrowserStorage(IJSRuntime script)
     internal ValueTask WriteTextAsync(string key, string text, bool session = false, CancellationToken cancellationToken = default)
         => BrowserStorageInterop.InvokeVoidAsync(script, "contentsBrowser.write", [key, text, session], cancellationToken);
 
-    /// <summary>移行中に旧画面が変更した草稿を消さず、一致する旧本文だけを除去します。</summary>
-    /// <returns>元本文が一致して削除できたかです。</returns>
+    /// <summary>読み込んだ後に別タブで更新されていない場合だけ IndexedDB に書き込みます。</summary>
+    /// <returns>変更を保存できたかです。</returns>
+    internal ValueTask<bool> ReplaceEditorDataAsync(string key, string? expected, string next, CancellationToken cancellationToken = default)
+        => BrowserStorageInterop.InvokeAsync<bool>(script, "contentsEditorStore.write", [key, next, expected], cancellationToken);
+
+    /// <summary>移行前から変化していないデータだけを削除します。</summary>
+    /// <returns>削除が確定したかです。</returns>
     internal ValueTask<bool> RemoveIfUnchangedAsync(string key, string expected, CancellationToken cancellationToken = default)
         => BrowserStorageInterop.InvokeAsync<bool>(script, "contentsEditorStore.removeIfUnchanged", [key, expected], cancellationToken);
 
