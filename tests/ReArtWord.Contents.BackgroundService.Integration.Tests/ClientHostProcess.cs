@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Updates.Client;
 using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -11,6 +11,7 @@ namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 internal sealed class ClientHostProcess : IAsyncDisposable
 {
     private readonly string stateDirectory;
+    private readonly HttpClientHandler handler = new() { UseProxy = false, AllowAutoRedirect = false, CheckCertificateRevocationList = true };
     private readonly HttpClient client;
     private Process? process;
 
@@ -47,13 +48,20 @@ internal sealed class ClientHostProcess : IAsyncDisposable
             suffix = ".exe";
         }
         Executable = Path.Combine(root, "src", "ReArtWord.Contents.BackgroundService.ClientHost", "bin", configuration, "net11.0", "Clutch-CS.ClientHost" + suffix);
-        client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{CorePeer.AvailablePort(tcp: true)}/"), Timeout = TimeSpan.FromSeconds(20) };
+        client = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri($"http://127.0.0.1:{CorePeer.AvailablePort(tcp: true)}/"), Timeout = TimeSpan.FromSeconds(20) };
     }
 
     /// <summary>画面HostのNIC APIが応答するまで待ちます。</summary>
     /// <returns>ローカルHostの起動確認です。</returns>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (process is not null)
+        {
+            throw new InvalidOperationException("前の ClientHost を停止してから起動してください。");
+        }
+        string state = string.IsNullOrEmpty(WorkingDirectory) ? Path.GetFullPath(stateDirectory)
+                                                              : Path.GetFullPath(stateDirectory, Path.GetFullPath(WorkingDirectory));
         ProcessStartInfo start = new(Executable) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = WorkingDirectory };
         foreach (string argument in new[] { "--listen", client.BaseAddress!.AbsoluteUri, "--state", stateDirectory })
         {
@@ -65,16 +73,51 @@ internal sealed class ClientHostProcess : IAsyncDisposable
             start.ArgumentList.Add(AppearancePath);
         }
         process = Process.Start(start) ?? throw new IOException("ClientHostを起動できません。");
-        await CorePeer.WaitAsync(async token =>
+        bool ready = false;
+        try
         {
-            if (process.HasExited)
+            await WaitForStartupAsync(process, state, client, cancellationToken).ConfigureAwait(false);
+            ready = true;
+        }
+        finally
+        {
+            if (!ready)
+            {
+                await StopAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>待受を開始した子と、指定した保存先・URL で応答する実体が同じか確かめます。</summary>
+    /// <returns>起動した子とネットワーク設定 API の確認です。</returns>
+    internal static Task WaitForStartupAsync(Process launched, string state, HttpClient http, CancellationToken cancellationToken = default)
+    {
+        // Windows では待受前の接続が再試行を待ち、起動済みでも最初の応答が遅れます。
+        // ClientHost が待受開始後に書き込むファイルは照会の合図にだけ使い、内容は読みません。
+        FileInfo owner = new(Path.Combine(state, "host.owner"));
+        return CorePeer.WaitAsync(async token =>
+        {
+            if (ProcessCompletion.HasExited(launched))
             {
                 throw new IOException("ClientHostが起動中に終了しました。");
             }
+            owner.Refresh();
+            if (!owner.Exists || owner.Length == 0)
+            {
+                return false;
+            }
             try
             {
-                using HttpResponseMessage response = await client.GetAsync(new Uri("client/network", UriKind.Relative), token).ConfigureAwait(false);
-                return response.IsSuccessStatusCode;
+                ClientUpdateHealth? health = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri("client/health", UriKind.Relative), ContractJson.Options, token).ConfigureAwait(false);
+
+                // 前回のファイルが残る場合があるので、起動時のハンドルで子の生存も前後に確認します。
+                // 応答の PID が一致していても、途中で子が終了していれば起動成功とはみなしません。
+                if (health?.Process?.ProcessId != launched.Id)
+                {
+                    throw new IOException("異なる ClientHost が応答しました。");
+                }
+                using HttpResponseMessage response = await http.GetAsync(new Uri("client/network", UriKind.Relative), token).ConfigureAwait(false);
+                return response.IsSuccessStatusCode && !ProcessCompletion.HasExited(launched);
             }
             catch (HttpRequestException)
             {
@@ -85,7 +128,7 @@ internal sealed class ClientHostProcess : IAsyncDisposable
                 // HTTP一回の期限だけでは、起動確認全体を終了しません。
                 return false;
             }
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     /// <summary>選択対象と元要求IDを各要求に明示します。</summary>
@@ -125,8 +168,15 @@ internal sealed class ClientHostProcess : IAsyncDisposable
     /// <returns>所有資源の停止です。</returns>
     async ValueTask IAsyncDisposable.DisposeAsync()
     {
-        await StopAsync().ConfigureAwait(false);
-        client.Dispose();
+        try
+        {
+            await StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            client.Dispose();
+            handler.Dispose();
+        }
     }
 
     /// <summary>明示された接続先だけを要求に含めます。</summary>
