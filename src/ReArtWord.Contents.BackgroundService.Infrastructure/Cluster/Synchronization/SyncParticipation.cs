@@ -53,7 +53,7 @@ internal sealed class SyncParticipation(PeerCluster cluster, PeerMembership memb
             bool alreadyParticipating = cluster.GetPeers().Any(item => item.InstanceId == cluster.LocalInstanceId && PeerStatusRules.CanParticipate(item.Status));
             if (mustGate && (!alreadyParticipating || !await repositorySync.SupportsStagedAsync(peer, cancellationToken).ConfigureAwait(false)))
             {
-                membership.SetLocal(EPeerStatus.Syncing, preserveConflict: true);
+                membership.SetLocal(EPeerStatus.Syncing, backgroundSync: true);
             }
             if (await repositorySync.SynchronizeAsync(peer, cancellationToken).ConfigureAwait(false))
             {

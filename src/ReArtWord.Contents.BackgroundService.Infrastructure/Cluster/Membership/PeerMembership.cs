@@ -160,14 +160,14 @@ internal sealed class PeerMembership
 
     /// <summary>必要条件の確認結果をローカル状態へ反映します。</summary>
     /// <param name="status">反映する参加状態です。</param>
-    /// <param name="preserveConflict">背景同期は、別方向のImportで検出済みの競合を上書きしません。</param>
+    /// <param name="backgroundSync">背景同期の開始時は、競合・参加不能・明示離脱の通知を維持します。</param>
     /// <returns>同名の通知や退役を反映した、この時点での参加状態です。</returns>
-    public EPeerStatus SetLocal(EPeerStatus status, bool preserveConflict = false)
+    public EPeerStatus SetLocal(EPeerStatus status, bool backgroundSync = false)
     {
         using (gate.EnterScope())
         {
             PeerInfo current = peers[options.PeerId];
-            if (preserveConflict && current.Status == EPeerStatus.Conflict)
+            if (backgroundSync && current.Status is EPeerStatus.Conflict or EPeerStatus.Unavailable or EPeerStatus.Detached)
             {
                 return current.Status;
             }
