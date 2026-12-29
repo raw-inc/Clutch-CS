@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
@@ -10,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Nodes.Values;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
 
@@ -25,8 +24,7 @@ internal sealed class WfDashboardFixture : IAsyncDisposable
     {
         Registry = new([new ConstantValueNode(), new TypeValueNode(), new ButtonNode(), new PassNode()]);
         Compiler = new(Registry);
-        using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-        int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        int port = LargeSynchronizationTests.Port();
         SqliteRepository repository = new(Path.Combine(files.Root, "state.db"));
         cluster = new(new ClusterOptions(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", port, 1, true, files.Root), repository)
         {

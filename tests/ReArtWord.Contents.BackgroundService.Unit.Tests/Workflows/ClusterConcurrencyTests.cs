@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.Concurrency;
@@ -8,6 +6,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Execution.Concurrency;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Concurrency;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
@@ -200,8 +199,7 @@ public sealed class ClusterConcurrencyTests
         {
             string cluster = "concurrency-" + Guid.NewGuid().ToString("N");
             string path = Path.Combine(Path.GetTempPath(), cluster);
-            using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-            int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+            int port = LargeSynchronizationTests.Port();
             SqliteRepository left = FirstRepository = new(Path.Combine(path, "first.db"));
             SqliteRepository right = new(Path.Combine(path, "second.db"));
             First = Create(cluster, "first", port, true, left);

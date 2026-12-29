@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
@@ -18,6 +16,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
@@ -195,8 +194,7 @@ public sealed class WorkflowAvailabilityTests : IDisposable
     /// <returns>実保存・複製を行うPeerです。</returns>
     private static PeerCluster Create(string root, IDurableRepository repository)
     {
-        using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-        int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        int port = LargeSynchronizationTests.Port();
         return new(new(Guid.NewGuid().ToString("N"), "one", "host", "127.0.0.1", "127.255.255.255", port, 1, true, root), repository) { ReadinessCheck = token => ValueTask.FromResult(true) };
     }
 
