@@ -23,6 +23,7 @@
     "test:styles": "node --test tests/ReArtWord.Contents.BackgroundService.Client.Tests/Styles/*.test.mjs"
   },
   "devDependencies": {
+    "@actions/expressions": "0.3.62",
     "@codemirror/autocomplete": "6.20.3",
     "@codemirror/commands": "6.11.1",
     "@codemirror/lang-javascript": "6.2.5",
@@ -42,6 +43,7 @@
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "globals": "17.7.0",
+    "js-yaml": "4.3.2",
     "parse5": "8.0.1",
     "playwright": "1.63.0",
     "stylelint": "17.15.0",

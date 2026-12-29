@@ -51,10 +51,10 @@ on:
     outputs:
       tests_failed:
         description: 'Whether any validation stage failed'
-        value: ${{ jobs.package.outputs.tests_failed || jobs.tests.outputs.tests_failed }}
+        value: ${{ jobs.summary.outputs.tests_failed }}
       test_results:
         description: 'Validation stage outcomes for release notes'
-        value: ${{ jobs.package.outputs.test_results || jobs.tests.outputs.test_results }}
+        value: ${{ jobs.summary.outputs.test_results }}
     inputs:
       tag:
         required: true
@@ -73,22 +73,22 @@ concurrency:
   group: validate-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    shell: pwsh
+
 jobs:
   tests:
     name: Regression and performance tests (4 vCPU)
     runs-on: ${{ vars.TEST_WINDOWS_RUNNER || 'windows-latest' }}
     timeout-minutes: 210
-    outputs:
-      tests_failed: ${{ steps.validation_summary.outputs.tests_failed }}
+    outputs: &validation_outputs
       test_results: ${{ steps.validation_summary.outputs.test_results }}
     env:
       ContinuousIntegrationBuild: 'true'
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_SHA: ${{ inputs.sha || github.sha }}
-    defaults:
-      run:
-        shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -258,12 +258,12 @@ jobs:
             Receive-Job -Job $monitor, $processMonitor -ErrorAction Continue
             Remove-Job -Job $monitor, $processMonitor
           }
-      - name: Summarize validation results
+      - name: Summarize regression and performance results
         id: validation_summary
         if: always()
         env:
           VALIDATION_STEPS: ${{ toJSON(steps) }}
-        run: node .github/scripts/validation.mjs
+        run: node .github/scripts/validation.mjs tests
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -285,31 +285,28 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
-      - name: Fail manual validation when tests fail
-        if: >-
-          !cancelled() && github.event_name == 'workflow_dispatch' && inputs.skip_package &&
-          steps.validation_summary.outputs.tests_failed == 'true'
-        run: throw 'Validation stages failed. See the test results summary.'
 
+  # 別々のランナーを指定した全件実行だけ、回帰試験の終了を待たずに配布物を作ります。
   package:
     name: Package and installation tests (8 vCPU)
-    needs: tests
-    if: github.event_name != 'workflow_dispatch' || !inputs.skip_package
-    runs-on: ${{ vars.RELEASE_WINDOWS_RUNNER || 'windows-latest' }}
-    timeout-minutes: 210
-    outputs:
-      tests_failed: ${{ steps.validation_summary.outputs.tests_failed }}
-      test_results: ${{ steps.validation_summary.outputs.test_results }}
-    env:
+    if: >-
+      vars.TEST_WINDOWS_RUNNER != '' && vars.RELEASE_WINDOWS_RUNNER != '' &&
+      vars.TEST_WINDOWS_RUNNER != vars.RELEASE_WINDOWS_RUNNER &&
+      (github.event_name != 'workflow_dispatch' ||
+        (!inputs.stop_on_failure && !inputs.skip_package && !inputs.skip_scripts &&
+         !inputs.skip_unit && !inputs.skip_client && !inputs.skip_installer &&
+         !inputs.skip_integration && !inputs.skip_performance &&
+         inputs.unit_filter == '' && inputs.integration_filter == '' && inputs.performance_filter == ''))
+    runs-on: &package_runner ${{ vars.RELEASE_WINDOWS_RUNNER || 'windows-latest' }}
+    timeout-minutes: &package_timeout 210
+    outputs: *validation_outputs
+    env: &package_env
       ContinuousIntegrationBuild: 'true'
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_SHA: ${{ inputs.sha || github.sha }}
       PACKAGE_RUNTIME_VERSION: '11.0.1'
-    defaults:
-      run:
-        shell: pwsh
-    steps:
+    steps: &package_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.sha || github.sha }}
@@ -412,13 +409,12 @@ jobs:
           overwrite: true
           if-no-files-found: error
           retention-days: 7
-      - name: Summarize validation results
+      - name: Summarize installation results
         id: validation_summary
         if: always()
         env:
           VALIDATION_STEPS: ${{ toJSON(steps) }}
-          PREVIOUS_VALIDATION_RESULTS: ${{ needs.tests.outputs.test_results }}
-        run: node .github/scripts/validation.mjs
+        run: node .github/scripts/validation.mjs package
       - name: Retain test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -434,8 +430,44 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
+
+  # 並行実行を選ばなかった場合だけ同じ手順を使います。配布の失敗や取消では再実行しません。
+  package_after_tests:
+    name: Package and installation tests after regression (8 vCPU)
+    needs: [tests, package]
+    if: >-
+      !cancelled() && needs.package.result == 'skipped' && needs.tests.result == 'success' &&
+      (github.event_name != 'workflow_dispatch' || !inputs.skip_package)
+    runs-on: *package_runner
+    timeout-minutes: *package_timeout
+    outputs: *validation_outputs
+    env: *package_env
+    steps: *package_steps
+
+  summary:
+    name: Combine validation results
+    needs: [tests, package, package_after_tests]
+    # 配布経路の少なくとも一方は必ず skipped になるため、既定の success() では集計できません。
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tests_failed: ${{ steps.summary.outputs.tests_failed }}
+      test_results: ${{ steps.summary.outputs.test_results }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Combine test and installation results
+        id: summary
+        env:
+          VALIDATION_JOBS: ${{ toJSON(needs) }}
+          VALIDATION_INPUTS: ${{ toJSON(inputs) }}
+        run: node .github/scripts/validation.mjs combine
       - name: Fail manual validation when tests fail
         if: >-
-          !cancelled() && github.event_name == 'workflow_dispatch' &&
-          steps.validation_summary.outputs.tests_failed == 'true'
+          github.event_name == 'workflow_dispatch' &&
+          (steps.summary.outputs.tests_failed != 'false' || steps.summary.outputs.test_results == '')
         run: throw 'Validation stages failed. See the test results summary.'
