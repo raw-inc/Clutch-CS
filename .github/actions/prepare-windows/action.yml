@@ -21,9 +21,11 @@ runs:
         @(
           '### Windows runner'
           "- Runner: $env:RUNNER_NAME"
+          "- Architecture: $([System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture)"
           "- Image: $env:ImageOS $env:ImageVersion"
           "- Logical CPUs: $([Environment]::ProcessorCount)"
           "- CPU: $processors"
+          "- AVX2 (guest): $([System.Runtime.Intrinsics.X86.Avx2]::IsSupported)"
           "- Memory: $memoryGiB GiB"
           "- Workspace free space: $freeGiB GiB"
           "- Administrator: $administrator"

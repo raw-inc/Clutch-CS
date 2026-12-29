@@ -115,7 +115,9 @@ test('passing or skipped installation tests cannot erase an earlier failure or c
     assert.equal(validationReport({ install_tests: { outcome: 'success' } }, { unit_tests: 'success' }).failed, false);
 });
 
-test('report commands pass regression outcomes to the package job without preventing artifact generation', async context => {
+test('report commands pass regression outcomes to the package job without preventing artifact generation', {
+    skip: '配布ジョブが前段の結果を集計する旧方式です。両ジョブの結果を独立して受け取る試験に移行しました。',
+}, async context => {
     const directory = await mkdtemp(join(tmpdir(), 'clutch-validation-report-'));
     context.after(() => rm(directory, { recursive: true, force: true }));
     const summary = join(directory, 'summary');

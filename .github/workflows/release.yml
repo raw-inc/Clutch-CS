@@ -46,20 +46,24 @@ jobs:
   test-results:
     name: Report test failures
     needs: windows
-    if: needs.windows.outputs.tests_failed == 'true'
+    if: >-
+      needs.windows.result == 'success' &&
+      (needs.windows.outputs.tests_failed != 'false' || needs.windows.outputs.test_results == '')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Report unsuccessful validation
         run: |
-          echo '::error::Validation stages failed. Review the Windows job summary and test-results artifact. Publishing depends on the build and package results.'
+          echo '::error::Tests failed or the combined results are missing. See the validation summary and both test artifacts.'
           exit 1
 
   publish:
     needs: [version, windows]
+    # 試験の不合格だけなら公開します。集計結果が届かず、どの工程まで実行できたか分からない場合は公開しません。
     if: >-
       !cancelled() && needs.version.result == 'success' &&
-      needs.windows.result == 'success'
+      needs.windows.result == 'success' && needs.windows.outputs.test_results != '' &&
+      (needs.windows.outputs.tests_failed == 'false' || needs.windows.outputs.tests_failed == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
