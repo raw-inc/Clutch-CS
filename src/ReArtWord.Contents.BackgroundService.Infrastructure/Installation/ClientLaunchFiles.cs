@@ -68,14 +68,11 @@ public static class ClientLaunchFiles
     {
         string url = GetUrl(port).OriginalString;
         string delay = InstallationDefaults.ClientOpenDelay.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        string serviceArgument = string.Empty;
-        if (client is { AutomaticStartup: true })
-        {
-            serviceArgument = " --service-name " + WebClientStartup.ServiceName(client);
-        }
         if (OperatingSystem.IsWindows())
         {
-            string command = "@echo off\r\nstart \"\" /b \"" + executable.Replace("%", "%%", StringComparison.Ordinal) + "\" --state \"%LOCALAPPDATA%\\ReArtWord\\Contents\\" + clientId.ToString("N") + "\" --appearance \"" + appearance.Replace("%", "%%", StringComparison.Ordinal) + "\" --listen " + url + serviceArgument + "\r\ntimeout /t " + delay + " /nobreak >nul\r\nstart \"\" " + url + "\r\n";
+            string command = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"" + executable.Replace("%", "%%", StringComparison.Ordinal)
+                + "\" open --state \"%LOCALAPPDATA%\\ReArtWord\\Contents\\" + clientId.ToString("N") + "\" --appearance \""
+                + appearance.Replace("%", "%%", StringComparison.Ordinal) + "\" --listen " + url + " || exit /b 1\r\nstart \"\" " + url + "\r\n";
             if (client is { AutomaticStartup: true, RunAsService: false })
             {
                 command = "@echo off\r\nschtasks /Run /TN \"" + WebClientStartup.ServiceName(client) + "\" >nul\r\ntimeout /t " + delay + " /nobreak >nul\r\nstart \"\" " + url + "\r\n";
@@ -88,8 +85,8 @@ public static class ClientLaunchFiles
         }
         else
         {
-            string command = "#!/bin/sh\n" + ShellQuote(executable) + " --state \"$HOME/.local/share/Clutch-CS/" + clientId.ToString("N") + "\" --appearance " + ShellQuote(appearance) + " --listen " + ShellQuote(url) + serviceArgument + " >/dev/null &\n"
-                + "pid=$!\nsleep " + delay + "\nif ! kill -0 \"$pid\" 2>/dev/null; then wait \"$pid\" || exit $?; fi\n";
+            string command = "#!/bin/sh\n" + ShellQuote(executable) + " open --state \"$HOME/.local/share/Clutch-CS/" + clientId.ToString("N")
+                + "\" --appearance " + ShellQuote(appearance) + " --listen " + ShellQuote(url) + " || exit $?\n";
             if (client is { AutomaticStartup: true, RunAsService: false })
             {
                 command = "#!/bin/sh\n" + ShellQuote(executable) + " --state " + ShellQuote(WebClientStartup.StateDirectory(client)) + " --listen " + ShellQuote(url) + " >/dev/null 2>&1 &\nsleep " + delay + "\n";

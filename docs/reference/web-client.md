@@ -100,6 +100,8 @@ ClientHostの`--state`ディレクトリに`branding.json`を置き、ClientHost
 
 旧配置の起動ファイル（`open-client.sh`、`Open-Client.cmd`）から開くと、ClientHost は起動した利用者の保存先に `branding.json` がない場合だけ、`--appearance` で指定された `config/appearance.json` の表示名と画像の設定を引き継ぎます。既存の `branding.json` は上書きしません。
 
+この版で生成する手動起動ファイルは、指定された保存先の ClientHost が指定の URL で応答したことを確認してからブラウザーを開きます。同じ実行ファイルでも、別の保存先を使う画面は開きません。起動に失敗した場合は、保存先とポート番号の組み合わせを確認してください。
+
 ## ブラウザーからアプリとしてインストールする
 
 Desktop PWAとして利用する場合は、EdgeまたはChromeでWeb クライアントのHTTPS URL（同じ端末では `http://localhost:5081` または `http://127.0.0.1:5081`）を開き、ブラウザーのアプリインストール操作を使用します。`Clutch-CS WebClient` が独立したウィンドウで起動し、通常の起動画面からDashboardへ進みます。
