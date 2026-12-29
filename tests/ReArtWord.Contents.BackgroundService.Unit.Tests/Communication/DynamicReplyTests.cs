@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -6,6 +7,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Nodes.Communication;
 using ReArtWord.Contents.BackgroundService.Nodes.Communication.Replies;
+using ReArtWord.Contents.BackgroundService.Nodes.Communication.Tcp;
+using ReArtWord.Contents.BackgroundService.Runtime.Networking;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using Xunit;
 
@@ -148,16 +151,103 @@ public sealed class DynamicReplyTests
         using NetworkStream stream = client.GetStream();
         await stream.WriteAsync(new byte[] { 0, 0, 0, 1, 42 }, timeout.Token).ConfigureAwait(true);
         NodeEmission input = await emissions.Reader.ReadAsync(timeout.Token).ConfigureAwait(true);
-        NodeExecutionContext reply = ReplyContext(input.Result.Outputs["request"], NodeValue.FromBytes(new byte[8388608]));
+        byte[] payload = new byte[8388608];
+        payload[0] = 1;
+        payload[^1] = 42;
+        NodeExecutionContext reply = ReplyContext(input.Result.Outputs["request"], NodeValue.FromBytes(payload));
         Task<NodeResult> send = Action(nodes, "tcp.reply").ExecuteAsync(reply, cancelReply.Token).AsTask();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sendLifetime = new TestTaskLifetime(send, cancelReply).ConfigureAwait(true);
-        byte[] prefix = new byte[4];
-        await stream.ReadExactlyAsync(prefix, timeout.Token).ConfigureAwait(true);
-        NodeResult confirmed = await send.ConfigureAwait(true);
+
+        // 受信バッファが埋まったまま送信完了を待たないよう、本文も読み取ります。
+        byte[]? received = await TcpFrame.ReadAsync(stream, "lengthPrefix", payload.Length, timeout.Token).ConfigureAwait(true);
+        NodeResult confirmed = await send.WaitAsync(timeout.Token).ConfigureAwait(true);
         await cancelReply.CancelAsync().ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, confirmed.Outcome);
+        Assert.NotNull(received);
+        Assert.Equal(payload, received);
         Assert.Equal(EOutcome.Succeeded, input.Result.Outcome);
         Assert.Equal(EOutcome.Succeeded, (await run.ConfigureAwait(true)).Outcome);
+    }
+
+    /// <summary>本文の送信中に取り消した場合は結果不明とし、同じ要求に再送しません。</summary>
+    /// <returns>本文の先頭だけを書き込んだ時点での取消結果と、返信先の再利用拒否の確認です。</returns>
+    [Fact]
+    public async Task CancellationDuringTcpReplyLeavesTheHandleConsumedAsync()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource cancelReply = new();
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        using TcpClient client = new(AddressFamily.InterNetwork);
+        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, timeout.Token).ConfigureAwait(true);
+        using TcpClient server = await listener.AcceptTcpClientAsync(timeout.Token).ConfigureAwait(true);
+        using BodyWriteBarrier output = new(server.Client);
+        using NetworkStream input = client.GetStream();
+        byte[] body = [42, 11, 22, 33, 44];
+        TcpReplyWriter writer = new(output, "raw", "lengthPrefix", body.Length, SocketNodeTests.Context(SocketNodeTests.Settings(new { })));
+        using PendingReply pending = new("peer", "tcp", writer.WriteAsync, timeout.Token);
+        NodeValue payload = NodeValue.FromBytes(body);
+        Task<NodeResult> send = pending.RespondAsync(payload, cancelReply.Token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(send, cancelReply).ConfigureAwait(true);
+        try
+        {
+            Assert.Equal(body.Length, await output.BodyStarted.WaitAsync(timeout.Token).ConfigureAwait(true));
+            byte[] received = new byte[sizeof(int) + 1];
+            await input.ReadExactlyAsync(received, timeout.Token).ConfigureAwait(true);
+            Assert.Equal(body.Length, BinaryPrimitives.ReadInt32BigEndian(received));
+            Assert.Equal(body[0], received[^1]);
+            Assert.False(send.IsCompleted);
+            Assert.False(pending.Completion.IsCompleted);
+
+            await cancelReply.CancelAsync().ConfigureAwait(true);
+            NodeResult result = await send.WaitAsync(timeout.Token).ConfigureAwait(true);
+            Assert.Equal(EOutcome.Unknown, result.Outcome);
+            Assert.Equal("tcp.reply.unconfirmed", result.ReasonCode);
+            Assert.Equal(result, await pending.Completion.WaitAsync(timeout.Token).ConfigureAwait(true));
+            NodeResult retry = await pending.RespondAsync(payload, timeout.Token).ConfigureAwait(true);
+            Assert.Equal(EOutcome.NotExecuted, retry.Outcome);
+            Assert.Equal("reply.unavailable", retry.ReasonCode);
+            Assert.Equal(2, output.WriteCount);
+
+            // 長さと本文の先頭以外に、残りの本文や再送フレームが届いていないことを確認します。
+            server.Client.Shutdown(SocketShutdown.Send);
+            Assert.Equal(0, await input.ReadAsync(received, timeout.Token).ConfigureAwait(true));
+        }
+        finally
+        {
+            output.Release();
+        }
+    }
+
+    /// <summary>長さを通常どおり送り、本文の1バイト目を送った後で書き込みの完了を保留します。</summary>
+    private sealed class BodyWriteBarrier(Socket socket) : NetworkStream(socket, ownsSocket: false)
+    {
+        private readonly TaskCompletionSource<int> bodyStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int writes;
+
+        /// <summary>本文の書き込みが始まった時点の要求バイト数です。</summary>
+        internal Task<int> BodyStarted => bodyStarted.Task;
+
+        /// <summary>長さを含む書き込みの呼び出し回数です。</summary>
+        internal int WriteCount => Volatile.Read(ref writes);
+
+        /// <summary>試験が途中で失敗した場合も、書き込み待ちを解除します。</summary>
+        internal void Release() => release.TrySetResult();
+
+        /// <summary>送信側の取消を受けるまで、実際の本文の書き込みを途中で止めます。</summary>
+        /// <returns>書き込みの完了、または送信側からの取消です。</returns>
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref writes) == 2)
+            {
+                await base.WriteAsync(buffer[..1], cancellationToken).ConfigureAwait(false);
+                bodyStarted.SetResult(buffer.Length);
+                await release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                buffer = buffer[1..];
+            }
+            await base.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>同じカタログ内からsourceを取得します。</summary>
