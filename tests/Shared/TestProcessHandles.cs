@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
@@ -27,11 +28,15 @@ internal sealed class TestProcessHandles : IDisposable
         {
             process = Process.GetProcessById(identity.ProcessId);
             _ = process.SafeHandle;
-            if (Identity(process) == identity)
+            if (ProcessIdentityReader.Capture(process) == identity)
             {
                 handles.Add(identity, process);
                 process = null;
             }
+        }
+        catch (InvalidOperationException error) when (MissingLinuxRecord(error) || process?.HasExited == true)
+        {
+            // ハンドル確保後、カーネルの起動情報を読み終える前に終了した場合です。
         }
         catch (ArgumentException)
         {
@@ -53,7 +58,7 @@ internal sealed class TestProcessHandles : IDisposable
         try
         {
             _ = process.SafeHandle;
-            ProcessIdentity identity = Identity(process);
+            ProcessIdentity identity = ProcessIdentityReader.Capture(process);
             added = handles.TryAdd(identity, process);
             return identity;
         }
@@ -80,7 +85,15 @@ internal sealed class TestProcessHandles : IDisposable
                     {
                         try
                         {
+                            if (ProcessIdentityReader.Capture(process) != identity)
+                            {
+                                throw new InvalidOperationException("試験が所有するプロセスの起動情報が一致しません。");
+                            }
                             process.Kill(true);
+                        }
+                        catch (InvalidOperationException error) when (MissingLinuxRecord(error))
+                        {
+                            // /proc が先に消えた場合はシグナルを送らず、確保済みのハンドルで終了を待ちます。
                         }
                         catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception && process.HasExited)
                         {
@@ -109,12 +122,11 @@ internal sealed class TestProcessHandles : IDisposable
         }
     }
 
+    /// <summary>起動回の読取りと同時にカーネルの記録が消えた場合だけを区別します。</summary>
+    /// <returns>アクセス拒否や解析失敗の場合は false です。</returns>
+    private static bool MissingLinuxRecord(InvalidOperationException error)
+        => OperatingSystem.IsLinux() && error.InnerException is FileNotFoundException or DirectoryNotFoundException;
+
     /// <summary>停止済みの実体もOSの終了を確認してから回収します。</summary>
     public void Dispose() => Stop();
-
-    /// <summary>PIDの再利用を区別するため、OSの開始時刻を記録します。</summary>
-    /// <returns>照合する実体です。</returns>
-    // 抑制理由: BCLが公開する開始時刻を取得直後にUTCへ揃えます。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "試験が所有する実体をPIDとUTC開始時刻で照合します。")]
-    private static ProcessIdentity Identity(Process process) => new(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));
 }

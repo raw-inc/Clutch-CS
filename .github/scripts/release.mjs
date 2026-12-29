@@ -1,8 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { appendFile, readFile, stat } from 'node:fs/promises';
+import { appendFile, readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { debianPackage, inspectDebianPackage } from '../../installer/debian-package.mjs';
+import { parseReleaseVersion } from '../../installer/release-version.mjs';
 import { githubApi, uploadAssets } from './release-github.mjs';
 import { releaseNotes } from './release-notes.mjs';
 
@@ -16,24 +19,28 @@ export function planRelease(event) {
         return null;
     }
     const tag = pr.head.ref.slice('release/'.length);
-    const match = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/.exec(tag);
-    if (!match || match[0] !== tag || match[4]?.split('.').some(part => /^\d+$/.test(part) && part.length > 1 && part.startsWith('0'))) {
-        return null;
-    }
+    const version = parseReleaseVersion(tag);
+    if (!version) return null;
     if (!/^[0-9a-f]{40}$/.test(pr.merge_commit_sha)) {
         throw new Error('The merged commit SHA is missing or invalid.');
     }
-    return { tag, version: tag.slice(1), sha: pr.merge_commit_sha, prerelease: Boolean(match[4]) };
+    return { tag, version, sha: pr.merge_commit_sha, prerelease: version.includes('-') };
+}
+
+function releaseFiles(tag, linuxAmd64) {
+    const names = [`Clutch-CS-Setup-${tag}-win-x64.zip`, `Clutch-CS-Source-${tag}.zip`];
+    if (linuxAmd64) names.push(debianPackage(tag).name);
+    return names;
 }
 
 // 配布時と再開時で同じ内容を照合できるよう、チェックサム自体も含めて GitHub の digest 形式で保持します。
-export async function releaseAssets(directory, tag) {
+export async function releaseAssets(directory, tag, { linuxAmd64 = false, sha } = {}) {
     const files = [];
-    for (const name of [`Clutch-CS-Setup-${tag}-win-x64.zip`, `Clutch-CS-Source-${tag}.zip`]) {
+    for (const name of releaseFiles(tag, linuxAmd64)) {
         const path = join(directory, name);
         const checksum = `${path}.sha256`;
         for (const file of [path, checksum]) {
-            const entry = await stat(file);
+            const entry = await lstat(file);
             if (!entry.isFile() || entry.size === 0) throw new Error(`Missing release asset: ${file}`);
         }
         const hash = createHash('sha256');
@@ -46,12 +53,18 @@ export async function releaseAssets(directory, tag) {
         const bytes = await readFile(checksum);
         const expected = bytes.toString('utf8').trim().split(/\s+/);
         if (expected.length !== 2 || expected[0].toLowerCase() !== digest || expected[1] !== name) {
-            throw new Error(`The release ZIP does not match its checksum: ${name}`);
+            throw new Error(`The release asset does not match its checksum: ${name}`);
         }
         files.push({ name, path, size, digest: `sha256:${digest}` }, {
             name: `${name}.sha256`, path: checksum, size: bytes.length,
             digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
         });
+    }
+    if (linuxAmd64) {
+        inspectDebianPackage(join(directory, debianPackage(tag).name), tag, sha);
+        const source = `Clutch-CS-Source-${tag}`;
+        const info = JSON.parse(execFileSync('unzip', ['-p', join(directory, source + '.zip'), source + '/SOURCE-INFO.json'], { encoding: 'utf8' }));
+        if (info.commit !== sha || info.releaseId !== tag) throw new Error('The source archive does not match the Debian build.');
     }
     return files;
 }
@@ -96,6 +109,9 @@ async function inspectRelease(api, root, plan, id) {
 function pendingAssets(release, assets) {
     const files = [];
     const empty = [];
+    if (release.assets.some(item => /[.]deb(?:[.]sha256)?$/.test(item.name) && !assets.some(file => file.name === item.name))) {
+        throw new Error('The release already contains a different Debian asset set.');
+    }
     for (const file of assets) {
         const matches = release.assets.filter(asset => asset.name === file.name);
         const asset = matches[0];
@@ -145,7 +161,14 @@ async function publishDraft(api, root, plan, id, assets, body) {
 }
 
 export async function publishRelease(api, upload, repository, plan, assets, runUrl) {
-    if (assets.length !== 4 || new Set(assets.map(file => file.name)).size !== 4) {
+    const expected = releaseFiles(plan.tag, plan.linuxAmd64).flatMap(name => [name, name + '.sha256']);
+    const names = new Set(assets.map(file => file.name));
+    if (plan.linuxAmd64) {
+        if (assets.length !== expected.length || expected.some(name => !names.has(name))
+            || assets.some(file => !(file.size > 0) || !/^sha256:[a-f0-9]{64}$/.test(file.digest))) {
+            throw new Error('Both archives, the Debian package and their checksums are required.');
+        }
+    } else if (assets.length !== expected.length || names.size !== expected.length || assets.some(file => !/[.]zip(?:[.]sha256)?$/.test(file.name))) {
         throw new Error('Both archives and their checksums are required.');
     }
     const root = `/repos/${repository}`;
@@ -269,6 +292,10 @@ async function releaseCommit(api, root, name) {
 async function main() {
     const event = JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH, 'utf8'));
     const plan = planRelease(event);
+    if (plan && process.env.RELEASE_LINUX_AMD64 !== undefined) {
+        if (!['true', 'false'].includes(process.env.RELEASE_LINUX_AMD64)) throw new Error('Invalid Linux release selection.');
+        plan.linuxAmd64 = process.env.RELEASE_LINUX_AMD64 === 'true';
+    }
     if (process.argv[2] === 'plan') {
         const output = { eligible: Boolean(plan), ...plan };
         await appendFile(process.env.GITHUB_OUTPUT, Object.entries(output).map(([key, value]) => `${key}=${value}\n`).join(''));
@@ -284,7 +311,7 @@ async function main() {
         await appendFile(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
         return;
     }
-    const assets = await releaseAssets(process.argv[3], plan.tag);
+    const assets = await releaseAssets(process.argv[3], plan.tag, plan);
     const runUrl = `${process.env.GITHUB_SERVER_URL}/${event.repository.full_name}/actions/runs/${process.env.GITHUB_RUN_ID}`;
     const result = await publishRelease(githubApi, uploadAssets, event.repository.full_name, plan, assets, runUrl);
     await appendFile(process.env.GITHUB_STEP_SUMMARY, `${result.alreadyPublished ? 'Already published' : 'Published'}: [Clutch-CS ${plan.tag}](${result.url})\n`);

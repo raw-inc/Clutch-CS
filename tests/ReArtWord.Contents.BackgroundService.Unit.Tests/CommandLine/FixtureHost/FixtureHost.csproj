@@ -5,4 +5,7 @@
     <AssemblyName>ContentsCommandLineFixture</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../../src/ReArtWord.Contents.BackgroundService.Runtime/ReArtWord.Contents.BackgroundService.Runtime.csproj" />
+  </ItemGroup>
 </Project>

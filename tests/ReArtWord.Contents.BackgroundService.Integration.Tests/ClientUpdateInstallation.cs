@@ -94,7 +94,7 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
     /// <summary>直接経路で応答中の実体と稼働版を確認します。</summary>
     /// <returns>現在のClientHostです。</returns>
     internal async Task<ClientUpdateHealth> HealthAsync(CancellationToken cancellationToken = default)
-        => await ReadAsync<ClientUpdateHealth>("client/health", cancellationToken).ConfigureAwait(false)
+        => await ReadAsync<ClientUpdateHealth>(ClientUpdateFiles.IdentityEndpoint, cancellationToken).ConfigureAwait(false)
             ?? throw new IOException("ClientHost health is missing.");
 
     /// <summary>再接続中の照会は一回ごとに打ち切り、呼び出し元の期限内で再確認できるようにします。</summary>
@@ -191,6 +191,12 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
             using FileStream input = File.OpenRead(path);
             using FileStream output = File.Create(target);
             await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+
+            // 試験用 Updater はインストール前の配布元からも直接起動します。
+            if (!OperatingSystem.IsWindows() && string.Equals(relative, Executable(component), StringComparison.Ordinal))
+            {
+                File.SetUnixFileMode(target, File.GetUnixFileMode(path));
+            }
         }
     }
 

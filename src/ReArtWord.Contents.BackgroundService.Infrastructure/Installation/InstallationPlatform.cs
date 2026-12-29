@@ -19,6 +19,11 @@ public sealed class InstallationPlatform : IInstallationPlatform
     /// <summary>Windows のサービス配置を保護し、ユーザー導入では本人の書込み権限を保ちます。</summary>
     public void PrepareDirectory(string path, bool perUser, bool privateData = false, bool recursive = false)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            LinuxInstallation.PrepareDirectory(InstallationFiles.Root(path), perUser, privateData);
+            return;
+        }
         if (!OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(InstallationFiles.Root(path));
@@ -85,7 +90,7 @@ public sealed class InstallationPlatform : IInstallationPlatform
     public async Task UnregisterWebClientAsync(WebClientInstallation client, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(client);
-        if (client.RunAsService)
+        if (client.RunAsService || OperatingSystem.IsLinux())
         {
             await WebClientStartup.UnregisterAsync(client, cancellationToken).ConfigureAwait(false);
         }
@@ -157,7 +162,26 @@ public sealed class InstallationPlatform : IInstallationPlatform
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(requestStop);
+        if (OperatingSystem.IsLinux() && process is not null)
+        {
+            StartupRegistration coreRegistration = StartupRegistration.ForCore(record);
+            UnixInstallation.VerifyOwnership(coreRegistration);
+            using Process? candidate = ProcessOs.Open(process);
+            if (candidate is null || !await LinuxInstallation.MatchesAsync(coreRegistration, candidate, cancellationToken).ConfigureAwait(false))
+            {
+                throw new IOException("The Core configuration could not be verified. No stop was requested.");
+            }
+        }
         using Process? original = ProcessOs.Open(process);
+        if (OperatingSystem.IsLinux() && process is not null)
+        {
+            StartupRegistration registration = StartupRegistration.ForCore(record);
+            if (original is null || !InstallationProcesses.TryHold(original, registration.Executable)
+                || (!record.Settings.PerUser && await InstallationLaunchIdentity.ServicePidAsync(registration.Name, cancellationToken).ConfigureAwait(false) != process.ProcessId))
+            {
+                throw new IOException("The installed Core process could not be verified. No stop was requested.");
+            }
+        }
         await requestStop(cancellationToken).ConfigureAwait(false);
         if (original is not null && process is not null)
         {
@@ -176,11 +200,16 @@ public sealed class InstallationPlatform : IInstallationPlatform
             }
             else
             {
-                await UnixInstallation.StopAsync(StartupRegistration.ForCore(record), cancellationToken).ConfigureAwait(false);
+                await UnixInstallation.StopAsync(StartupRegistration.ForCore(record), process is not null, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        if (InstallationProcesses.InUse(StartupRegistration.ForCore(record).Executable))
+        StartupRegistration core = StartupRegistration.ForCore(record);
+        if (OperatingSystem.IsLinux() && record.Settings.PerUser && process is null)
+        {
+            await LinuxInstallation.StopUserAsync(core, cancellationToken).ConfigureAwait(false);
+        }
+        if (InstallationProcesses.InUse(core.Executable))
         {
             throw new IOException("A process still uses this installation. Close it and retry Repair.");
         }

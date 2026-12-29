@@ -176,7 +176,7 @@ public sealed class SetupExecutor
         {
             platform.PrepareDirectory(Path.Combine(root, directory), perUser, privateData: true, recursive: existing);
         }
-        platform.PrepareDirectory(Path.Combine(root, "config"), perUser, recursive: existing);
+        platform.PrepareDirectory(Path.Combine(root, "config"), perUser, privateData: OperatingSystem.IsLinux(), recursive: existing);
         foreach (string directory in Components(record.Settings).Append("recovery"))
         {
             if (existing && Directory.Exists(Path.Combine(root, directory)))

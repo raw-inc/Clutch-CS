@@ -14,6 +14,10 @@ public sealed class ClientUpdateFiles
 {
     private readonly FileAccessPolicy policy;
 
+    /// <summary>従来の HTTP 応答を維持し、Linux での実体確認時だけ追加情報を要求します。</summary>
+    public static string IdentityEndpoint => OperatingSystem.IsLinux() ? "client/health?linuxStart=1"
+                                                                       : "client/health";
+
     /// <summary>入替対象と保存先の重複、root全体、reparse pointを拒否します。</summary>
     public ClientUpdateFiles(ClientUpdateJob job)
     {
@@ -43,6 +47,7 @@ public sealed class ClientUpdateFiles
         policy = new(new FileSystemOptions([Installation, Candidate, Backup, Operation]));
         foreach (string root in new[] { Installation, Candidate, Backup, Operation })
         {
+            UpdateLayout.RequireMutableRoot(root);
             Validate(root);
         }
     }

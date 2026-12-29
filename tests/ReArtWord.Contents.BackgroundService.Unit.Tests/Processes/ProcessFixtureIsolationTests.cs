@@ -24,7 +24,12 @@ public sealed class ProcessFixtureIsolationTests
         Assert.Equal(EOutcome.Succeeded, started.Outcome);
         ProcessIdentity identity = Assert.IsType<ProcessIdentity>(started.Status!.Identity);
         using Process process = Process.GetProcessById(identity.ProcessId);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessTestScope.CrashAsync(identity with { StartedAt = identity.StartedAt.AddTicks(1) }, timeout.Token)).ConfigureAwait(true);
+        ProcessIdentity stale = identity with { StartedAt = identity.StartedAt.AddTicks(1) };
+        if (identity.LinuxStart is { } linux)
+        {
+            stale = identity with { LinuxStart = linux with { StartTicks = linux.StartTicks + 1 } };
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ProcessTestScope.CrashAsync(stale, timeout.Token)).ConfigureAwait(true);
         Assert.False(process.HasExited);
         await ProcessTestScope.CrashAsync(identity, timeout.Token).ConfigureAwait(true);
         Assert.True(process.HasExited);

@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -324,7 +325,7 @@ public sealed class UdpCoreUpdateTests
             if (reply.Value is not null)
             {
                 JsonElement health = reply.Value.Json;
-                ProcessIdentity identity = new(health.GetProperty("processId").GetInt32(), health.GetProperty("processStartedAt").GetDateTimeOffset());
+                ProcessIdentity identity = ProcessIdentityReader.FromHealth(health);
                 owned.Add(identity);
                 handles?.Capture(identity);
                 string ready = "ready";
@@ -352,7 +353,7 @@ public sealed class UdpCoreUpdateTests
             File.Copy(file, target);
             using FileStream stream = File.OpenRead(target);
             string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-            files.Add(new(relative, stream.Length, hash));
+            files.Add(new(relative, stream.Length, hash, Executable: string.Equals(relative, Executable(application), StringComparison.Ordinal)));
         }
         await File.WriteAllTextAsync(Path.Combine(destination, "release-marker.txt"), release, cancellationToken).ConfigureAwait(false);
         byte[] marker = System.Text.Encoding.UTF8.GetBytes(release);

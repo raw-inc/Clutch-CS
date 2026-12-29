@@ -22,6 +22,10 @@ public sealed class InstallationLaunchIdentityTests
         Assert.True(InstallationLaunchIdentity.Matches(actual, entry, null, actual.StartedAt.AddSeconds(-1)));
         Assert.False(InstallationLaunchIdentity.Matches(actual, entry, actual with { ProcessId = actual.ProcessId + 1 }, beforeRollback));
         ProcessIdentity reused = actual with { StartedAt = actual.StartedAt.AddTicks(1) };
+        if (reused.LinuxStart is { } linux)
+        {
+            reused = reused with { LinuxStart = linux with { StartTicks = linux.StartTicks + 1 } };
+        }
         Assert.False(InstallationLaunchIdentity.Matches(reused, entry, reused, beforeRollback));
         Assert.False(InstallationLaunchIdentity.Matches(actual, entry + ".other", actual, beforeRollback));
     }

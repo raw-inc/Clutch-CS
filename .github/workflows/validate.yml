@@ -65,6 +65,9 @@ on:
       sha:
         required: true
         type: string
+      runtime:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -306,7 +309,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_VERSION: ${{ inputs.version }}
       RELEASE_SHA: ${{ inputs.sha || github.sha }}
-      PACKAGE_RUNTIME_VERSION: '11.0.1'
+      PACKAGE_RUNTIME_VERSION: ${{ inputs.runtime || '11.0.1' }}
     steps: &package_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

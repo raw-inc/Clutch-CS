@@ -15,58 +15,85 @@ internal static class UnixInstallation
         if (File.Exists(path))
         {
             VerifyOwnership(record);
-            return;
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        using StreamWriter writer = new(stream);
-        await writer.WriteAsync(RegistrationText(record).AsMemory(), cancellationToken).ConfigureAwait(false);
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        else
+        {
+            if (OperatingSystem.IsLinux() && !record.PerUser)
+            {
+                await Systemd(record).CheckRegistrationAsync(false, cancellationToken).ConfigureAwait(false);
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using StreamWriter writer = new(stream);
+            await writer.WriteAsync(RegistrationText(record).AsMemory(), cancellationToken).ConfigureAwait(false);
+            await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        // 以前の登録が enable で中断した場合も、明示した修復で同じ登録を有効にします。
         if (OperatingSystem.IsLinux() && !record.PerUser)
         {
             await RunAsync("/usr/bin/systemctl", ["daemon-reload"], cancellationToken).ConfigureAwait(false);
-            await RunAsync("/usr/bin/systemctl", ["enable", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
+            await Systemd(record).CheckRegistrationAsync(true, cancellationToken).ConfigureAwait(false);
+            string unit = record.Name + ".service";
+            await RunAsync("/usr/bin/systemctl", ["enable", unit], cancellationToken).ConfigureAwait(false);
+            string enabled = await InspectAsync(["is-enabled", unit], cancellationToken).ConfigureAwait(false);
+            string expected = "enabled";
+            if (!string.Equals(expected, enabled, StringComparison.Ordinal))
+            {
+                throw new IOException("The systemd service is not enabled.");
+            }
         }
     }
 
     /// <summary>登録済みsystem serviceを起動します。</summary>
     /// <returns>起動要求完了です。</returns>
-    internal static Task StartAsync(StartupRegistration record, CancellationToken cancellationToken = default)
+    internal static async Task StartAsync(StartupRegistration record, CancellationToken cancellationToken = default)
     {
         if (OperatingSystem.IsLinux())
         {
-            return RunAsync("/usr/bin/systemctl", ["start", record.Name + ".service"], cancellationToken);
+            VerifyOwnership(record);
+            await Systemd(record).CheckRegistrationAsync(true, cancellationToken).ConfigureAwait(false);
+            await RunAsync("/usr/bin/systemctl", ["start", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
+            return;
         }
-        return RunAsync("/bin/launchctl", ["bootstrap", "system", RegistrationPath(record)], cancellationToken);
+        await RunAsync("/bin/launchctl", ["bootstrap", "system", RegistrationPath(record)], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>登録済みsystem serviceを停止します。</summary>
     /// <returns>停止要求完了です。</returns>
     internal static Task StopAsync(StartupRegistration record, CancellationToken cancellationToken = default)
+        => StopAsync(record, false, cancellationToken);
+
+    /// <summary>既に停止を要求した Core の後継プロセスには停止を要求しません。</summary>
+    /// <returns>サービスの停止確認です。</returns>
+    internal static async Task StopAsync(StartupRegistration record, bool expectStopped, CancellationToken cancellationToken = default)
     {
-        VerifyOwnership(record);
         if (OperatingSystem.IsLinux())
         {
-            return RunAsync("/usr/bin/systemctl", ["stop", record.Name + ".service"], cancellationToken);
+            await Systemd(record).StopAsync(expectStopped, cancellationToken).ConfigureAwait(false);
+            return;
         }
-        return RunAsync("/bin/launchctl", ["bootout", "system/" + record.Name], cancellationToken);
+        VerifyOwnership(record);
+        await RunAsync("/bin/launchctl", ["bootout", "system/" + record.Name], cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>自身の登録ファイルを削除します。</summary>
     /// <returns>削除完了です。</returns>
     internal static async Task UnregisterAsync(StartupRegistration record, CancellationToken cancellationToken = default)
     {
+        if (OperatingSystem.IsLinux() && !record.PerUser)
+        {
+            await Systemd(record).UnregisterAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
         VerifyOwnership(record);
-        if (OperatingSystem.IsLinux() && !record.PerUser)
-        {
-            await RunAsync("/usr/bin/systemctl", ["disable", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
-        }
         File.Delete(RegistrationPath(record));
-        if (OperatingSystem.IsLinux() && !record.PerUser)
-        {
-            await RunAsync("/usr/bin/systemctl", ["daemon-reload"], cancellationToken).ConfigureAwait(false);
-        }
     }
+
+    /// <summary>systemd の照会と操作に同じ登録先とタイムアウトを使います。</summary>
+    /// <returns>登録単位の操作です。</returns>
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static LinuxServiceUnit Systemd(StartupRegistration record) => new(record, RegistrationPath(record), InspectAsync);
 
     /// <summary>OSごとの固定登録先です。</summary>
     /// <returns>絶対パスです。</returns>
@@ -77,7 +104,18 @@ internal static class UnixInstallation
         {
             if (record.PerUser)
             {
-                return Path.Combine(home, ".config", "autostart", record.Name + ".desktop");
+                string config = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME") ?? string.Empty;
+                if (!Path.IsPathFullyQualified(config))
+                {
+                    config = Path.Combine(home, ".config");
+                }
+                string legacy = Path.Combine(home, ".config", "autostart", record.Name + ".desktop");
+                string current = Path.Combine(config, "autostart", record.Name + ".desktop");
+                if (!File.Exists(current) && File.Exists(legacy))
+                {
+                    return legacy;
+                }
+                return current;
             }
             return "/etc/systemd/system/" + record.Name + ".service";
         }
@@ -94,7 +132,7 @@ internal static class UnixInstallation
 
     /// <summary>任意shell展開を含まない登録内容を生成します。</summary>
     /// <returns>unit、desktop entryまたはplistです。</returns>
-    private static string RegistrationText(StartupRegistration record)
+    internal static string RegistrationText(StartupRegistration record)
     {
         string executable = record.Executable;
         string arguments = string.Concat(record.Arguments.Select(argument => "<string>" + SecurityElement.Escape(argument) + "</string>"));
@@ -116,13 +154,28 @@ internal static class UnixInstallation
     }
 
     /// <summary>別用途の登録ファイルを削除しません。</summary>
-    private static void VerifyOwnership(StartupRegistration record)
+    internal static void VerifyOwnership(StartupRegistration record) => VerifyOwnership(record, RegistrationPath(record));
+
+    /// <summary>指定した登録先の所有者と内容を照合します。</summary>
+    internal static void VerifyOwnership(StartupRegistration record, string path)
     {
-        string path = RegistrationPath(record);
+        if (OperatingSystem.IsLinux() && File.Exists(path))
+        {
+            LinuxInstallation.RequireOwner(path);
+        }
         if (File.Exists(path) && !string.Equals(File.ReadAllText(path), RegistrationText(record), StringComparison.Ordinal))
         {
             throw new IOException("The startup registration has changed. Review it before removal.");
         }
+    }
+
+    /// <summary>管理コマンドの終了コードと標準出力を確認します。</summary>
+    /// <returns>前後の空白を除いた照会結果です。</returns>
+    private static async Task<string> InspectAsync(string[] arguments, CancellationToken cancellationToken = default)
+    {
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(InstallationDefaults.StopTimeout);
+        return (await BoundedProcessRunner.RunAsync("/usr/bin/systemctl", arguments, timeout.Token).ConfigureAwait(false)).Trim();
     }
 
     /// <summary>既存のCore登録と同じ引用方法を維持します。</summary>

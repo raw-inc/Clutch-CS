@@ -28,10 +28,11 @@ internal static class WizardExecution
             }
             if (!state.Advanced)
             {
-                state.PerUser = false;
-                state.Root = InstallationPolicy.DefaultRoot(state.Cluster, false);
+                state.PerUser = OperatingSystem.IsLinux();
+                state.Root = InstallationPolicy.DefaultRoot(state.Cluster, state.PerUser);
             }
             InstallationSettings settings = state.Settings();
+            ValidateScope(state, settings);
             if (settings.WebClient is { Install: true } client && !InstallationPolicy.ClientPortAvailable(client.Port))
             {
                 throw new InvalidDataException(new Localization.InstallerText(state.Japanese)["WebClientPortInUse"]);
@@ -109,6 +110,7 @@ internal static class WizardExecution
         if (state.Operation == EInstallerOperation.Install)
         {
             InstallationSettings settings = state.Settings();
+            ValidateScope(state, settings);
             ValidateDestination(state, settings);
             WebClientInstallation? readyClient = null;
             if (settings.WebClient is { } selection && (selection.Install || selection.ExistingRoot is not null))
@@ -123,9 +125,16 @@ internal static class WizardExecution
                 settings = settings with { WebClient = new(false, installed.Port, installed.Root, installed.RunAsService) };
             }
             SetupJob job = new(Guid.NewGuid(), ESetupAction.Install, settings);
-            SetupResult result = await InstallerOperations.LocalAsync(job, Path.Combine(settings.PackageRoot, "updater"),
-                value => progress.Report(value with { Target = settings.ClusterId + " / " + settings.PeerId }), cancellationToken).ConfigureAwait(false);
-            return InstallResult(state, result, readyClient);
+            try
+            {
+                SetupResult result = await InstallerOperations.LocalAsync(job, Path.Combine(settings.PackageRoot, "updater"),
+                    value => progress.Report(value with { Target = settings.ClusterId + " / " + settings.PeerId }), cancellationToken).ConfigureAwait(false);
+                return InstallResult(state, result, readyClient);
+            }
+            catch (Exception error) when (readyClient is not null && error is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
+            {
+                return InstallResult(state, new(job.OperationId, EOutcome.Unknown, "core", error.Message, settings.Root), readyClient);
+            }
         }
         ObservedTarget[] targets = state.Selected.ToArray();
         if (state.Operation == EInstallerOperation.Update)
@@ -260,6 +269,16 @@ internal static class WizardExecution
             return new(summary, Format(result), readyClient);
         }
         return new(Outcome(state, result.Outcome), Format(result));
+    }
+
+    /// <summary>PC 共通の登録を承認できない場合は、先行する Web クライアントも配置しません。</summary>
+    private static void ValidateScope(InstallationViewModel state, InstallationSettings settings)
+    {
+        if (OperatingSystem.IsLinux() && (!settings.PerUser || settings.WebClient is { Install: true, RunAsService: true }))
+        {
+            throw new InvalidDataException(state.Text("Choose installation for the current user and sign-in startup. For a system service, follow the administrator installation instructions.",
+                "「現在のユーザー用にインストールする」を選び、Web クライアントのサービス起動をオフにしてください。PC 共通のサービスは管理者向けの手順で導入してください。"));
+        }
     }
 
     /// <summary>クライアントの配置や起動登録より先に、Core の導入先を確認します。</summary>

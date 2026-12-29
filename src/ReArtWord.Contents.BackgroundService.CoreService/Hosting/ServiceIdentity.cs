@@ -1,14 +1,18 @@
+using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Reflection;
 
 namespace ReArtWord.Contents.BackgroundService.CoreService.Hosting;
 
 /// <summary>外部更新機構がPID再利用と別ビルドを識別する実体情報です。</summary>
-/// <param name="ProcessId">このOS プロセスのPID。</param>
-/// <param name="ProcessStartedAt">OSが報告した起動時刻。</param>
+/// <param name="Identity">この Core の実体です。</param>
 /// <param name="BuildVersion">実行中アセンブリの情報版。</param>
-internal sealed record ServiceIdentity(int ProcessId, DateTimeOffset ProcessStartedAt, string BuildVersion)
+internal sealed record ServiceIdentity(ProcessIdentity Identity, string BuildVersion)
 {
+    public int ProcessId => Identity.ProcessId;
+    public DateTimeOffset ProcessStartedAt => Identity.StartedAt;
+
     /// <summary>現在プロセスから一度取得した実体です。</summary>
     public static ServiceIdentity Current
     {
@@ -21,7 +25,7 @@ internal sealed record ServiceIdentity(int ProcessId, DateTimeOffset ProcessStar
     private static ServiceIdentity Capture()
     {
         using Process process = Process.GetCurrentProcess();
-        return new ServiceIdentity(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()),
+        return new ServiceIdentity(ProcessIdentityReader.Capture(process),
             typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown");
     }
 }

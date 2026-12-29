@@ -9,9 +9,22 @@ param(
     [string] $Version,
     [string] $RuntimeVersion = '11.0.1',
     [string] $NativeSkiaDirectory,
-    [string] $PythonPath
+    [string] $PythonPath,
+    [switch] $Debian
 )
 $ErrorActionPreference = 'Stop'
+if ($Debian -and (-not $IsLinux -or $RuntimeIdentifier -ne 'linux-x64')) { throw 'Debian packaging requires Linux x64.' }
+
+# SDK が実行可能としてコピーしたデータの権限は、マニフェストに記録する前に確定します。
+function Set-DebianDataPermissions([string] $Directory) {
+    $mode = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::GroupRead -bor [IO.UnixFileMode]::OtherRead
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse) {
+        if ($file.Extension -in '.dll', '.so', '.dat', '.js', '.wasm', '.json') {
+            [IO.File]::SetUnixFileMode($file.FullName, $mode)
+        }
+    }
+}
+
 if (-not [IO.Path]::IsPathFullyQualified($OutputRoot)) { throw 'OutputRoot must be absolute.' }
 $output = [IO.Path]::GetFullPath($OutputRoot)
 if (Test-Path -LiteralPath $output) { throw 'Use a new output directory; existing packages are never overwritten.' }
@@ -39,6 +52,7 @@ if ($Version) {
     if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$') { throw 'Version must be a semantic version.' }
 }
 $versionProperties = @("-p:RuntimeFrameworkVersion=$RuntimeVersion")
+if ($Debian) { $versionProperties += "-p:CopyOutputSymbolsToPublishDirectory=false" }
 if ($Version) { $versionProperties += "-p:Version=$Version" }
 $components = [ordered]@{
     core = 'ReArtWord.Contents.BackgroundService.CoreService'
@@ -71,6 +85,7 @@ foreach ($component in $components.GetEnumerator()) {
         if ($LASTEXITCODE -ne 0) { throw 'Native capture worker publish failed. The incomplete package is retained; do not deploy it.' }
         if (-not (Test-Path -LiteralPath (Join-Path $captureDestination ('SignalCapture' + $extension)) -PathType Leaf)) { throw 'The native capture worker executable is missing.' }
     }
+    if ($Debian) { Set-DebianDataPermissions $destination }
     Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination $destination
     & (Join-Path $PSScriptRoot 'New-ReleaseManifest.ps1') -PayloadRoot $destination -ReleaseId $ReleaseId -RuntimeIdentifier $RuntimeIdentifier -EntryPoint ($assemblyName + $extension) -ExpectedBuildVersion $version -CompatibleReleaseIds $CompatibleReleaseIds
 }
@@ -87,6 +102,7 @@ if ($isWindowsPackage) { $guiProperties += "-p:SetupLauncherPath=$(Join-Path $ou
 & dotnet publish $guiProject -c Release -r $RuntimeIdentifier --self-contained true -o $package --nologo @versionProperties @guiProperties
 if ($LASTEXITCODE -ne 0) { throw 'Embedding the third-party notices failed. The incomplete package is retained.' }
 Copy-VerifiedSkia
+if ($Debian) { Set-DebianDataPermissions $package }
 if ($isWindowsPackage) {
     Remove-Item -LiteralPath (Join-Path $package ($guiName + $extension))
 } else {

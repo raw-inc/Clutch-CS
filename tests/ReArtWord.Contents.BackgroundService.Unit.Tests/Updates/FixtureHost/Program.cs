@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -30,8 +31,7 @@ internal static class Program
         string peerId = args[1];
         string root = Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))!;
         using Process process = Process.GetCurrentProcess();
-        DateTimeOffset started = new(process.StartTime.ToUniversalTime());
-        ProcessIdentity identity = new(process.Id, started);
+        ProcessIdentity identity = ProcessIdentityReader.Capture(process);
         string processDirectory = Directory.CreateDirectory(Path.Combine(root, "fixture-processes")).FullName;
         string processRecord = Path.Combine(processDirectory, Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(processRecord + ".tmp", JsonSerializer.Serialize(identity, ContractJson.Options)).ConfigureAwait(false);
@@ -50,7 +50,7 @@ internal static class Program
         {
             if (string.Equals(command.Operation, healthName, StringComparison.Ordinal))
             {
-                return Task.FromResult(new ManagementReply(EOutcome.Succeeded, UpdateObserver.Payload(new { ready, peerId, instanceId = cluster.LocalInstanceId, processId = process.Id, processStartedAt = started, buildVersion = version })));
+                return Task.FromResult(new ManagementReply(EOutcome.Succeeded, UpdateObserver.Payload(new { ready, peerId, instanceId = cluster.LocalInstanceId, processId = process.Id, processStartedAt = identity.StartedAt, identity.LinuxStart, buildVersion = version })));
             }
             if (string.Equals(command.Operation, stopName, StringComparison.Ordinal))
             {

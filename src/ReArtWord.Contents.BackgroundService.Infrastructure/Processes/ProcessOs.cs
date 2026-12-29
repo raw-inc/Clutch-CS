@@ -1,3 +1,4 @@
+using Microsoft.Win32.SafeHandles;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
@@ -77,7 +78,15 @@ internal static partial class ProcessOs
         try
         {
             using Process process = Process.GetProcessById(identity.ProcessId);
-            return !ProcessCompletion.HasExited(process) && Identity(process) == identity;
+            if (ProcessCompletion.HasExited(process))
+            {
+                return false;
+            }
+            if (OperatingSystem.IsLinux() && identity.LinuxStart is null)
+            {
+                return null;
+            }
+            return Identity(process) == identity;
         }
         catch (ArgumentException)
         {
@@ -86,6 +95,25 @@ internal static partial class ProcessOs
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         {
             return null;
+        }
+    }
+
+    /// <summary>照合失敗を終了とみなさず、対象 PID の消失を独立して確認します。</summary>
+    /// <returns>旧記録や同じ PID の後続がある場合は false です。</returns>
+    internal static bool ConfirmedGone(ProcessIdentity identity)
+    {
+        if (identity.LinuxStart is null || identity.LinuxStart.BootId != ProcessIdentityReader.LinuxBootId || identity.ProcessId <= 0)
+        {
+            return false;
+        }
+        try
+        {
+            using Process process = Process.GetProcessById(identity.ProcessId);
+            return ProcessCompletion.HasExited(process);
+        }
+        catch (ArgumentException)
+        {
+            return true;
         }
     }
 
@@ -144,6 +172,10 @@ internal static partial class ProcessOs
             using Process? process = Open(identity);
             if (process is null)
             {
+                if (OperatingSystem.IsLinux() && !ConfirmedGone(identity))
+                {
+                    return EOutcome.Unknown;
+                }
                 return EOutcome.Succeeded;
             }
             return await StopAsync(process, identity, policy, timeoutMilliseconds, platform, cancellationToken).ConfigureAwait(false);
@@ -161,6 +193,15 @@ internal static partial class ProcessOs
         try
         {
             _ = process.SafeHandle;
+            if (OperatingSystem.IsLinux() && ProcessCompletion.HasExited(process))
+            {
+                return EOutcome.Succeeded;
+            }
+            using SafeFileHandle? target = LinuxTarget(process.Id);
+            if (target is { IsInvalid: true })
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+            }
             if (Identity(process) != identity)
             {
                 return EOutcome.Unknown;
@@ -178,13 +219,22 @@ internal static partial class ProcessOs
                     {
                         _ = await platform.CloseWindowAsync(identity, cancellationToken).ConfigureAwait(false);
                     }
-                    else if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+                    else
                     {
-                        return EOutcome.NotExecuted;
-                    }
-                    else if (SendSignal(identity.ProcessId, 15) != 0 && !process.HasExited)
-                    {
-                        return EOutcome.Unknown;
+                        if (target is null && !OperatingSystem.IsMacOS())
+                        {
+                            return EOutcome.NotExecuted;
+                        }
+                        int sent = target is null ? SendSignal(identity.ProcessId, 15)
+                                                  : SignalTarget(target, 15, IntPtr.Zero, 0);
+                        if (target is not null && sent != 0)
+                        {
+                            throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+                        }
+                        if (sent != 0 && !process.HasExited)
+                        {
+                            return EOutcome.Unknown;
+                        }
                     }
                 }
                 catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException && process.HasExited)
@@ -219,21 +269,36 @@ internal static partial class ProcessOs
             {
                 return EOutcome.Unknown;
             }
-            process.Kill(false);
+            if (target is null)
+            {
+                process.Kill(false);
+            }
+            else if (SignalTarget(target, 9, IntPtr.Zero, 0) != 0)
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+            }
             using CancellationTokenSource forced = new(TimeSpan.FromSeconds(10));
             await ProcessCompletion.WaitAsync(process, forced.Token).ConfigureAwait(false);
             return EOutcome.Succeeded;
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or OperationCanceledException or NotSupportedException)
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or OperationCanceledException or NotSupportedException or EntryPointNotFoundException)
         {
             try
             {
+                // /proc の消失と .NET の終了通知の間では、PID を開き直さず取得済みのハンドルだけを待ちます。
+                if (OperatingSystem.IsLinux() && identity.LinuxStart is not null && process.Id == identity.ProcessId
+                    && Disappeared(exception))
+                {
+                    using CancellationTokenSource exit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    exit.CancelAfter(timeoutMilliseconds);
+                    await ProcessCompletion.WaitAsync(process, exit.Token).ConfigureAwait(false);
+                }
                 if (ProcessCompletion.HasExited(process))
                 {
                     return EOutcome.Succeeded;
                 }
             }
-            catch (Exception unavailable) when (unavailable is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            catch (Exception unavailable) when (unavailable is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or OperationCanceledException)
             {
                 // ハンドルの照会自体に失敗した場合、PID不在を根拠に成功へ変更しません。
             }
@@ -246,8 +311,40 @@ internal static partial class ProcessOs
     // PID が再利用された別のプロセスと区別するため、開始時刻を UTC に揃えます。
     internal static ProcessIdentity Identity(Process process)
     {
-        return new ProcessIdentity(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));
+        return ProcessIdentityReader.Capture(process);
     }
+
+    /// <summary>Linux の ESRCH と起動情報の消失だけを、終了待ちへ進めます。</summary>
+    /// <returns>権限不足や起動情報の不一致では false です。</returns>
+    private static bool Disappeared(Exception error)
+    {
+        int noSuchProcess = 3;
+        return error is System.ComponentModel.Win32Exception native && native.NativeErrorCode == noSuchProcess
+            || error.InnerException is FileNotFoundException or DirectoryNotFoundException;
+    }
+
+    /// <summary>照合からシグナル送信までの PID 再利用を防ぎます。</summary>
+    /// <returns>Linux では同じ実体を指し続ける記述子、他の OS では null です。</returns>
+    private static SafeFileHandle? LinuxTarget(int pid)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            return OpenTarget(pid, 0);
+        }
+        return null;
+    }
+
+    /// <summary>PID に対応する Linux のプロセス記述子を取得します。</summary>
+    /// <returns>所有する記述子です。失敗時は無効です。</returns>
+    [LibraryImport("libc", EntryPoint = "pidfd_open", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial SafeFileHandle OpenTarget(int pid, uint flags);
+
+    /// <summary>記述子が指す実体だけに終了を要求します。</summary>
+    /// <returns>成功は0、失敗は負数です。</returns>
+    [LibraryImport("libc", EntryPoint = "pidfd_send_signal", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int SignalTarget(SafeFileHandle descriptor, int signal, IntPtr info, uint flags);
 
     /// <summary>照合したUnix プロセスへ通常終了のSIGTERMを通知します。</summary>
     /// <returns>成功は0、権限不足や消失は非0です。</returns>

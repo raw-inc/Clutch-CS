@@ -72,7 +72,7 @@ internal sealed class SetupManagement : Microsoft.Extensions.Hosting.BackgroundS
                 return new(request.OperationId, EOutcome.NotExecuted, "survivor", "No other Ready peer can provide the database.", record.Settings.Root);
             }
             SetupJob job = new(request.OperationId, request.Action, record.Settings, record.InstallationId, request.KeepDatabase, request.KeepConfiguration,
-                new(ServiceIdentity.Current.ProcessId, ServiceIdentity.Current.ProcessStartedAt), true, survivor && request.SurvivorConfirmed);
+                ServiceIdentity.Current.Identity, true, survivor && request.SurvivorConfirmed);
             string helper = await SetupWorkspace.PrepareBundledAsync(job, Path.Combine(record.Settings.Root, "core"), Path.Combine(record.Settings.Root, "updater"), cancellationToken).ConfigureAwait(false);
             string maintenanceKind = "setup";
             if (!await runtime.Maintenance.EnterAsync(request.OperationId, maintenanceKind, cancellationToken).ConfigureAwait(false))

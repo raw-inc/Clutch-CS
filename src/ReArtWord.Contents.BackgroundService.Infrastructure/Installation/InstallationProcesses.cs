@@ -11,6 +11,10 @@ namespace ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 /// <summary>入替対象の配置から起動したプロセスの終了を確認します。</summary>
 internal static class InstallationProcesses
 {
+    /// <summary>Linux では大文字と小文字の異なる実行ファイルを区別します。</summary>
+    internal static StringComparison PathComparison => OperatingSystem.IsLinux() ? StringComparison.Ordinal
+                                                                                 : StringComparison.OrdinalIgnoreCase;
+
     /// <summary>サービスの停止応答だけで入替を始めず、停止前から保持した実体の終了を待ちます。</summary>
     /// <returns>この配置を使うプロセスの終了確認です。別途起動したプロセスには停止を要求しません。</returns>
     internal static async Task WaitForServiceExitAsync(string executable, Func<CancellationToken, Task> stopService, CancellationToken cancellationToken = default)

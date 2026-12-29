@@ -61,7 +61,14 @@ roots = ["$content"]
             $start.WorkingDirectory = [IO.Path]::GetDirectoryName($data.executable)
             $process = [Diagnostics.Process]::Start($start)
             $owned.Add($process)
-            return @{processId=$process.Id;startedAt=$process.StartTime.ToUniversalTime().ToString("o")}
+            $identity = @{processId=$process.Id;startedAt=$process.StartTime.ToUniversalTime().ToString("o")}
+            if ($IsLinux) {
+                $stat = [IO.File]::ReadAllText("/proc/$($process.Id)/stat")
+                $fields = $stat.Substring($stat.LastIndexOf(')') + 1).Trim().Split(' ')
+                $identity.linuxStart = @{bootId=[IO.File]::ReadAllText('/proc/sys/kernel/random/boot_id').Trim();startTicks=[uint64]$fields[19]}
+                if ($process.HasExited) { throw 'The launched Core has exited.' }
+            }
+            return $identity
         }
         throw 'Unexpected action.'
     }.GetNewClosure()

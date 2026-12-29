@@ -237,10 +237,18 @@ public sealed class ProcessServiceTests
         using ProcessService service = scope.CreateService();
         Assert.Equal(EOutcome.NotExecuted, (await service.StartAsync("unknown")).Outcome);
         using Process current = Process.GetCurrentProcess();
-        ProcessDefinition definition = scope.Definition with { ExistingProcess = new ProcessIdentity(current.Id, DateTimeOffset.UnixEpoch) };
+        ProcessIdentity actual = ProcessOs.Identity(current);
+        ProcessIdentity mismatch = actual with { StartedAt = DateTimeOffset.UnixEpoch };
+        EOutcome expectedStop = EOutcome.Succeeded;
+        if (actual.LinuxStart is { } start)
+        {
+            mismatch = actual with { LinuxStart = start with { StartTicks = start.StartTicks + 1 } };
+            expectedStop = EOutcome.Unknown;
+        }
+        ProcessDefinition definition = scope.Definition with { ExistingProcess = mismatch };
         Assert.Equal(EOutcome.Succeeded, await service.RegisterAsync(definition));
         Assert.False((await service.ObserveAsync(definition.Id)).Status!.Running);
-        Assert.Equal(EOutcome.Succeeded, (await service.StopAsync(definition.Id, EProcessStopPolicy.Force, 1)).Outcome);
+        Assert.Equal(expectedStop, (await service.StopAsync(definition.Id, EProcessStopPolicy.Force, 1)).Outcome);
         Assert.False(current.HasExited);
     }
 }

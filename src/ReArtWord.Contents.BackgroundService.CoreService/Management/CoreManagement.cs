@@ -60,13 +60,21 @@ internal static class CoreManagement
     private static object Health(ServiceRuntime service)
     {
         EPeerStatus status = service.Status;
-        return new
+        var health = new
         {
             status, clusterId = service.Configuration.Cluster.Id, ready = status == EPeerStatus.Ready, participating = PeerStatusRules.CanParticipate(status),
             peerId = service.Cluster.LocalPeerId, instanceId = service.Cluster.LocalInstanceId,
             ServiceIdentity.Current.ProcessId, ServiceIdentity.Current.ProcessStartedAt, ServiceIdentity.Current.BuildVersion,
             service.StartupProblem, synchronizationProblem = service.Cluster.SynchronizationProblem ?? service.ReadinessProblem, historySynchronization = service.Cluster.HistorySynchronization, maintenance = service.Maintenance.State,
         };
+
+        if (ServiceIdentity.Current.Identity.LinuxStart is not { } start)
+        {
+            return health;
+        }
+        System.Text.Json.Nodes.JsonObject response = System.Text.Json.JsonSerializer.SerializeToNode(health, Contracts.Serialization.ContractJson.Options)!.AsObject();
+        response["linuxStart"] = System.Text.Json.JsonSerializer.SerializeToNode(start, Contracts.Serialization.ContractJson.Options);
+        return response;
     }
 
     /// <summary>通常のstatusと一括照会で、同じ診断項目を返します。</summary>

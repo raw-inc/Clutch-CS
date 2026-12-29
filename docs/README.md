@@ -8,7 +8,7 @@
 
 | 順番 | ページ | ここでできること |
 | --- | --- | --- |
-| 1 | [インストール](guides/install.md) | 最初の PC に導入し、別の PC を同じクラスターに追加する |
+| 1 | [インストール](guides/install.md)・[Debian パッケージ](guides/debian-package.md) | 最初の PC に導入し、別の PC を同じクラスターに追加する |
 | 2 | [管理画面を使う](guides/web-client.md) | 接続先を設定し、参加している PC と状態を確認する |
 | 3 | [ワークフローを作る](guides/workflows.md) | ノードを配置してつなぎ、保存・反映・実行結果を確認する |
 

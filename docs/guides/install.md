@@ -1,6 +1,8 @@
 # Clutch-CS をインストールする
 
-[ドキュメント一覧](../README.md)
+[ドキュメント一覧](../README.md) · [Debian パッケージの導入手順](debian-package.md)
+
+[Linux での導入と保守](#linux-での導入と保守)については、このページの末尾を参照してください。
 
 Windows 版のセットアップでは、CoreService と管理画面（Web クライアント）を導入できます。
 最初の PC でクラスターを作成し、2 台目以降はそのクラスターに参加させてください。
@@ -59,3 +61,31 @@ Windows Firewall には、選択したネットワークで必要な UDP ポー�
 既存の配置を削除してやり直す前に、[保守の手順](maintenance.md)または[トラブルシューティング](troubleshooting.md)で対処方法を確認できます。
 
 設定ファイルを用意して導入する場合は、[スクリプトによる導入](manual-install.md)を参照してください。
+
+## Linux での導入と保守
+
+Windows が主な対応環境です。Linux はベストエフォートで対応しています。対話画面の利用には AVX2 とデスクトップ環境が必要です。Debian 13 amd64 の隔離環境で、画面から呼び出す導入・修復・削除処理と実際の CoreService、管理画面の応答を確認しています。実際のサインイン、OS 再起動と systemd での継続運用は未確認です。
+
+1. Linux x64 の配布一式を、実行権限を保って展開してください。一般ユーザーで配布先の `./Clutch-CS-Setup` を実行してください。セットアップ全体を root で起動しないでください。
+2. 初回は Windows と同じ手順で使用するネットワークとクラスターを選び、「推奨設定」で進めてください。Linux では CoreService と管理画面を現在のユーザー用に導入します。「高度な設定」でも「現在のユーザー用にインストールする」を選択し、管理画面のサービス起動はオフにしてください。
+3. 完了画面で各処理の結果を確認してください。管理画面は設定したポート番号のループバック URL で開きます。管理画面の導入後に CoreService が失敗した場合は、管理画面を残したまま CoreService の配置と操作結果を確認してください。結果が不明なときは同じ処理を続けて実行しないでください。
+
+通常は `~/.local/share/Clutch-CS` の下に、クラスター名ごとの CoreService と共用の `WebClient` が配置されます。`XDG_DATA_HOME` を指定した場合は、その配下の `Clutch-CS` を使います。管理画面の設定と履歴は従来どおり `~/.local/share/Clutch-CS/<導入 ID>` に保存されます。自動起動の登録先は `$XDG_CONFIG_HOME/autostart`（通常は `~/.config/autostart`）です。既存の登録は自動移動しません。デスクトップが XDG 自動起動に対応していない場合、サインイン時の起動は保証されません。
+
+停止中の CoreService は「修復」または「アンインストール」の対象選択画面で「インストール先を指定…」から `installation.json` のあるフォルダーを選んでください。管理画面を残す場合は CoreService だけを削除してください。管理画面を削除する際は、設定を残すかどうかを選択できます。起動登録や実行中の設定が一致しない場合は、対象を再確認してから保守をやり直してください。Linux を接続先とする管理画面の遠隔更新と、完了画面からの OS 再起動には対応していません。
+
+### 管理者が CoreService をサービスとして導入する場合
+
+対話画面からのサービス登録には対応していません。管理者は [手動導入の設定例](manual-install.md)と[サービス登録の仕様](../reference/service-installation.md)を確認し、NIC、クラスター、ポート番号、データ保存先を設定した `contents.toml` を用意してください。配布元と設定は管理者だけが変更できる場所に置き、配布元のハッシュと既存の同名 unit の有無を確認してください。次は PowerShell 7 で実行する例です。導入先は新しいフォルダーを指定してください。
+
+```powershell
+$kit = '/opt/clutch-cs-kit'
+$root = '/var/lib/Clutch-CS/Core/studio'
+& "$kit/installer/Install-Offline.ps1" -Platform Linux `
+    -PayloadRoot "$kit/core" -InstallationRoot "$root/service" `
+    -ConfigurationPath "$root/config/contents.toml" `
+    -ServiceArtifactRoot "$root/registration" -ServiceName Clutch-CS-studio `
+    -VerifierExecutablePath "$kit/updater/ReArtWord.Contents.BackgroundService.Updater" -RegisterAndStart
+```
+
+手動導入のサービスは管理者が保守してください。サービスの起動に失敗したら、登録済みの unit、`systemctl is-enabled`、`systemctl show -p MainPID -p FragmentPath` の結果と、対象の実行ファイル、設定、Ready の応答を照合してください。自動再起動の待機中は `MainPID=0` でも保守を中断します。管理者が対象の登録と起動回を確認し、`ActiveState`、`SubState`、`ControlPID`、`Job` を照合して、停止処理や次の起動が残っていない状態で修復・削除をやり直してください。利用者の作業フォルダーに生成されたプログラムを昇格して実行しないでください。
