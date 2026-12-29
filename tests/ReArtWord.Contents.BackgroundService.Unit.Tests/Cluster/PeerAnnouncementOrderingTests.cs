@@ -48,13 +48,33 @@ public sealed class PeerAnnouncementOrderingTests
     {
         PeerMembership membership = Membership(new AnnouncementClock());
         membership.SetLocal(EPeerStatus.Ready);
-        membership.SetLocal(EPeerStatus.Syncing, preserveConflict: true);
+        membership.SetLocal(EPeerStatus.Syncing, backgroundSync: true);
         Assert.Equal(EPeerStatus.Syncing, Assert.Single(membership.Snapshot()).Status);
         membership.SetLocal(EPeerStatus.Conflict);
-        membership.SetLocal(EPeerStatus.Syncing, preserveConflict: true);
+        membership.SetLocal(EPeerStatus.Syncing, backgroundSync: true);
         Assert.Equal(EPeerStatus.Conflict, Assert.Single(membership.Snapshot()).Status);
         membership.SetLocal(EPeerStatus.Syncing);
         Assert.Equal(EPeerStatus.Syncing, Assert.Single(membership.Snapshot()).Status);
+    }
+
+    /// <summary>参加不能や離脱の直後に相手から同期を促されても、次の通知で状態を取り消しません。</summary>
+    [Theory]
+    [InlineData(EPeerStatus.Unavailable)]
+    [InlineData(EPeerStatus.Detached)]
+    public void BackgroundSynchronizationPreservesNonparticipationUntilRecovery(EPeerStatus status)
+    {
+        PeerMembership membership = Membership(new AnnouncementClock());
+        membership.SetLocal(EPeerStatus.Ready);
+        membership.SetLocal(status);
+        PeerAnnouncement remote = Announcement(EPeerStatus.Ready, 1);
+        for (int index = 0; index < 2; index++)
+        {
+            Assert.True(membership.Observe(remote with { Sequence = index + 1 }, "127.0.0.1"));
+            membership.SetLocal(EPeerStatus.Syncing, backgroundSync: true);
+            Assert.Equal(status, membership.CreateAnnouncement("digest").Peer.Status);
+        }
+        membership.SetLocal(EPeerStatus.Syncing);
+        Assert.Equal(EPeerStatus.Syncing, membership.CreateAnnouncement("digest").Peer.Status);
     }
 
     /// <summary>新Detachedを古いReadyで上書きせず、番号が進んだ正規復帰だけを受け入れます。</summary>
