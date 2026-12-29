@@ -1,6 +1,4 @@
 using ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
@@ -12,6 +10,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Secrets;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Data;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.FilesTransactions;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.AI;
@@ -131,8 +130,7 @@ public sealed class AiFileReservationTests
     /// <returns>独立した実クラスタです。</returns>
     private static Task<FileTestPeer> PeerAsync()
     {
-        using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-        return FileTestPeer.CreateAsync(Guid.NewGuid().ToString("N"), "one", ((IPEndPoint)socket.Client.LocalEndPoint!).Port, true);
+        return FileTestPeer.CreateAsync(Guid.NewGuid().ToString("N"), "one", LargeSynchronizationTests.Port(), true);
     }
 
     /// <summary>HTTP失敗の前にプローブを実行しない試験用の構成です。</summary>

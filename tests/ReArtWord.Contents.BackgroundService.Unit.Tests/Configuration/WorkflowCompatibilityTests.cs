@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
@@ -15,6 +13,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
@@ -70,8 +69,7 @@ public sealed class WorkflowCompatibilityTests
     /// <returns>実保存と実通信を持つ試験Peer。</returns>
     private static PeerCluster Create(IDurableRepository repository, string root)
     {
-        using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-        return new(new(Guid.NewGuid().ToString("N"), "peer", "host", "127.0.0.1", "127.255.255.255", ((IPEndPoint)socket.Client.LocalEndPoint!).Port, 100, true, root), repository)
+        return new(new(Guid.NewGuid().ToString("N"), "peer", "host", "127.0.0.1", "127.255.255.255", LargeSynchronizationTests.Port(), 100, true, root), repository)
         {
             ReadinessCheck = _ => ValueTask.FromResult(true),
         };

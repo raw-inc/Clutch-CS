@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
@@ -10,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Execution;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
@@ -98,8 +97,7 @@ public sealed class KnownPeerTests
         using MediaTestFiles files = new();
         string root = files.Root;
         FailingRepository repository = new(new SqliteRepository(Path.Combine(root, "state.db"))) { FailScope = "peer:a:membership" };
-        using UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
-        int port = ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+        int port = LargeSynchronizationTests.Port();
         ClusterOptions options = new(Guid.NewGuid().ToString("N"), "a", "host", "127.0.0.1", "127.255.255.255", port, 1, true, root) { HeartbeatInterval = TimeSpan.FromMilliseconds(80), PeerTimeout = TimeSpan.FromMilliseconds(350) };
         await using PeerCluster first = Create(options, repository);
         await first.StartAsync();
