@@ -63,33 +63,38 @@ public sealed class ApplicationRecoveryReplacementTests
     /// <summary>Core再起動後の復旧でも、以前から併存していた別の実体を後継へ取り込みません。</summary>
     /// <returns>最終生存確認より前のプロセスを除外し続ける確認です。</returns>
     [Fact]
-    public async Task RecoveryAfterMonitorRestartKeepsTheOriginalSuccessorBoundaryAsync()
+    public Task RecoveryAfterMonitorRestartKeepsTheOriginalSuccessorBoundaryAsync()
+        => ApplicationProcessFixture.RunAsync(VerifyRecoveryAfterRestartAsync, delayMilliseconds: -1);
+
+    /// <summary>監視を再作成した後も、最終生存確認より前から動いていた実体を除外します。</summary>
+    /// <returns>復旧した実体と起動回数の確認です。</returns>
+    private static async Task VerifyRecoveryAfterRestartAsync(ApplicationProcessFixture app)
     {
-        using ApplicationProcessFixture app = new(delayMilliseconds: -1);
         using ProcessTestScope scope = new();
         LogTestClock clock = new();
         using ProcessService first = new(scope.Repository, "peer", scope.Options, clock);
-        await first.RegisterAsync(app.Definition with { RestartDetection = new(0), Recovery = new(DelayMilliseconds: 15000) });
-        ProcessOperationResult initial = await first.StartAsync(app.Definition.Id);
-        using Process existing = ApplicationReplacementTests.StartSuccessor(app, false);
+        await first.RegisterAsync(app.Definition with { RestartDetection = new(0), Recovery = new(DelayMilliseconds: 15000) }).ConfigureAwait(true);
+        ProcessOperationResult initial = await first.StartAsync(app.Definition.Id).ConfigureAwait(true);
+        scope.Track(initial);
+        Process existing = app.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length < 2)
         {
-            await Task.Delay(10, timeout.Token);
+            await Task.Delay(10, timeout.Token).ConfigureAwait(true);
         }
-        await first.ObserveAsync(app.Definition.Id);
-        await ProcessTestScope.CrashAsync(initial.Status!.Identity!, timeout.Token);
-        await ApplicationRecoveryTests.WaitForExitAsync(first, app.Definition.Id, timeout.Token);
+        await first.ObserveAsync(app.Definition.Id).ConfigureAwait(true);
+        await ProcessTestScope.CrashAsync(initial.Status!.Identity!, timeout.Token).ConfigureAwait(true);
+        await ApplicationRecoveryTests.WaitForExitAsync(first, app.Definition.Id, timeout.Token).ConfigureAwait(true);
         using ProcessService restarted = new(scope.Repository, "peer", scope.Options, clock);
         clock.Advance(TimeSpan.FromSeconds(15));
-        ProcessOperationResult result = await restarted.RecoverAsync(app.Definition.Id, timeout.Token);
+        ProcessOperationResult result = await restarted.RecoverAsync(app.Definition.Id, timeout.Token).ConfigureAwait(true);
         scope.Track(result);
         Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.NotEqual(existing.Id, result.Status!.Identity!.ProcessId);
         Assert.NotEqual(initial.Status.Identity, result.Status.Identity);
         while (app.Starts().Length < 3)
         {
-            await Task.Delay(10, timeout.Token);
+            await Task.Delay(10, timeout.Token).ConfigureAwait(true);
         }
         Assert.Equal(3, app.Starts().Length);
     }
@@ -108,7 +113,7 @@ public sealed class ApplicationRecoveryReplacementTests
         fixture.Clock.Advance(TimeSpan.FromSeconds(1));
         fixture.RejectNextStart = true;
         Assert.Equal(EOutcome.NotExecuted, (await fixture.Service.RecoverAsync(fixture.Definition.Id)).Outcome);
-        using Process successor = ApplicationReplacementTests.StartSuccessor(fixture.App, false);
+        Process successor = fixture.App.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         await ApplicationReplacementTests.WaitAsync(fixture.Service, fixture.Definition.Id, result => result.Status?.Identity?.ProcessId == successor.Id, timeout.Token);
         Assert.Equal(2, fixture.StartAttempts);
@@ -136,7 +141,7 @@ public sealed class ApplicationRecoveryReplacementTests
         Assert.NotNull(stopped.Status!.ExitedAt);
         Assert.Single(log.Entries, entry => entry.Message is "Application.Stopped");
         clock.Advance(TimeSpan.FromSeconds(9));
-        using Process successor = ApplicationReplacementTests.StartSuccessor(app, false);
+        Process successor = app.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         ProcessOperationResult adopted = await ApplicationReplacementTests.WaitAsync(service, definition.Id,
             result => result.Status?.Identity?.ProcessId == successor.Id && app.Starts().Length == 2, timeout.Token);
@@ -164,7 +169,7 @@ public sealed class ApplicationRecoveryReplacementTests
             await first.StartAsync(app.Definition.Id);
             Assert.NotNull((await ApplicationRecoveryTests.WaitForExitAsync(first, app.Definition.Id)).Status!.ExitedAt);
         }
-        using Process successor = ApplicationReplacementTests.StartSuccessor(app, false);
+        Process successor = app.StartSuccessor();
         using ProcessService restarted = new(scope.Repository, "peer", scope.Options, clock);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         await ApplicationReplacementTests.WaitAsync(restarted, app.Definition.Id,
@@ -184,8 +189,8 @@ public sealed class ApplicationRecoveryReplacementTests
         await service.RegisterAsync(app.Definition with { RestartDetection = new(0, EProcessRestartMatch.ExecutableOnly), Recovery = new(DelayMilliseconds: 15000) });
         await service.StartAsync(app.Definition.Id);
         await ApplicationRecoveryTests.WaitForExitAsync(service, app.Definition.Id);
-        using Process one = ApplicationReplacementTests.StartSuccessor(app, false);
-        using Process two = ApplicationReplacementTests.StartSuccessor(app, true);
+        Process one = app.StartSuccessor();
+        Process two = app.StartSuccessor(changed: true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length < 3)
         {
@@ -215,7 +220,7 @@ public sealed class ApplicationRecoveryReplacementTests
         await service.StartAsync(app.Definition.Id);
         await ApplicationRecoveryTests.WaitForExitAsync(service, app.Definition.Id);
         await service.ObserveAsync(app.Definition.Id);
-        using Process successor = ApplicationReplacementTests.StartSuccessor(app, false);
+        Process successor = app.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length < 2)
         {
@@ -267,7 +272,7 @@ public sealed class ApplicationRecoveryReplacementTests
         await ApplicationRecoveryTests.WaitForExitAsync(service, definition.Id);
         RegisteredProcess registration = Assert.Single(await service.ListAsync());
         await service.RegisterAsync(definition with { RestartDetection = new(0, EProcessRestartMatch.ExecutableOnly) }, registration.Version);
-        using Process successor = ApplicationReplacementTests.StartSuccessor(app, true);
+        Process successor = app.StartSuccessor(changed: true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length < 2)
         {
@@ -293,7 +298,7 @@ public sealed class ApplicationRecoveryReplacementTests
         ProcessOperationResult first = await service.StartAsync(app.Definition.Id);
         await service.SetRecoverySuppressedAsync(app.Definition.Id, suppressed);
         await ApplicationRecoveryTests.WaitForExitAsync(service, app.Definition.Id);
-        using Process successor = ApplicationReplacementTests.StartSuccessor(app, false);
+        Process successor = app.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length < 2)
         {

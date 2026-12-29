@@ -25,6 +25,13 @@ internal static class ApplicationFixture
         await File.WriteAllLinesAsync(marker + ".tmp", record, cancellationToken).ConfigureAwait(false);
         File.Move(marker + ".tmp", marker);
         int delay = settings.RootElement.GetProperty("delayMs").GetInt32();
+        int exitCode = settings.RootElement.GetProperty("exitCode").GetInt32();
+        string? wait = Environment.GetEnvironmentVariable("CLUTCH_TEST_WAIT_FOR_RELEASE");
+        if (bool.TryParse(wait, out bool successor) && successor)
+        {
+            delay = -1;
+            exitCode = 0;
+        }
         string windowKey = "window";
         if (OperatingSystem.IsWindows() && settings.RootElement.TryGetProperty(windowKey, out JsonElement window) && window.GetBoolean())
         {
@@ -43,7 +50,7 @@ internal static class ApplicationFixture
         {
             await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
         }
-        return settings.RootElement.GetProperty("exitCode").GetInt32();
+        return exitCode;
     }
 
     /// <summary>停止未確認の試験でだけ SIGTERM を受けても実行を続けます。</summary>

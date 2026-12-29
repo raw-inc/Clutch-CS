@@ -37,7 +37,7 @@ public sealed class ApplicationReplacementTests
         Assert.Equal(1, events.Statistics.Published);
         Assert.DoesNotContain(log.Entries, entry => entry.Message is "Application.Stopped" or "Application.Restarted");
         await ApplicationRecoveryAttemptTests.SeedAttemptsAsync(scope, definition.Id);
-        using Process successor = StartSuccessor(app, changed);
+        Process successor = app.StartSuccessor(changed);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         ProcessOperationResult observed = await WaitAsync(service, definition.Id,
             value => value.Status?.Identity?.ProcessId == successor.Id && app.Starts().Length == 2, timeout.Token);
@@ -68,7 +68,7 @@ public sealed class ApplicationReplacementTests
         await service.RegisterAsync(definition);
         ProcessOperationResult original = await service.StartAsync(definition.Id);
         ProcessOperationResult waiting = await ApplicationRecoveryTests.WaitForExitAsync(service, definition.Id);
-        using Process unrelated = StartSuccessor(app, true);
+        Process unrelated = app.StartSuccessor(changed: true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         while (app.Starts().Length != 2)
         {
@@ -108,8 +108,8 @@ public sealed class ApplicationReplacementTests
         await service.RegisterAsync(definition);
         await service.StartAsync(definition.Id);
         await ApplicationRecoveryTests.WaitForExitAsync(service, definition.Id);
-        using Process one = StartSuccessor(app, false);
-        using Process two = StartSuccessor(app, true);
+        Process one = app.StartSuccessor();
+        Process two = app.StartSuccessor(changed: true);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         while (app.Starts().Length != 3)
         {
@@ -152,23 +152,6 @@ public sealed class ApplicationReplacementTests
             ProcessOperationResult final = await service.ObserveAsync(app.Definition.Id);
             Assert.Equal(first.Status.ReplacementDeadline, final.Status!.ExitedAt);
         }
-    }
-
-    /// <summary>Coreを経由しない監督プロセスからの起動を再現します。</summary>
-    /// <returns>試験所有者が終了させる後継プロセスです。</returns>
-    internal static Process StartSuccessor(ApplicationProcessFixture app, bool changed)
-    {
-        File.WriteAllText(Path.Combine(app.Root, "application-fixture.json"), "{\"exitCode\":0,\"delayMs\":-1}");
-        ProcessStartInfo start = new(app.Definition.ExecutablePath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = app.Root };
-        foreach (string argument in app.Definition.Arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
-        if (changed)
-        {
-            start.ArgumentList.Add("--different-generation");
-        }
-        return Process.Start(start) ?? throw new IOException("試験用の後継を起動できません。");
     }
 
     /// <summary>固定sleepだけで成立したと見なさず、有限の実観測で状態を確認します。</summary>
