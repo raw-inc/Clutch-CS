@@ -19,13 +19,13 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 
 /// <summary>実UDPと独立保存を持つPeerの停止・再起動を検証します。</summary>
-internal sealed class ManualSafetyFixture(bool useCoreTimings = false) : IAsyncDisposable
+internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? storageParent = null) : IAsyncDisposable
 {
     private static TimeSpan WaitLimit => TimeSpan.FromSeconds(15);
     private static TimeSpan CheckInterval => TimeSpan.FromMilliseconds(25);
     private readonly List<(PeerCluster Cluster, ManualSafetyService Safety)> owned = [];
     private readonly List<RepositoryRuntime> repositories = [];
-    private readonly string root = Path.Combine(Path.GetTempPath(), "contents-safety-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(storageParent ?? Path.GetTempPath(), "contents-safety-" + Guid.NewGuid().ToString("N"));
     private readonly string clusterId = Guid.NewGuid().ToString("N");
     private readonly int port = Port();
 

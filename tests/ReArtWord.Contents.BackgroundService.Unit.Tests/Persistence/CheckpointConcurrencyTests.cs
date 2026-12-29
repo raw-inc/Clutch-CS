@@ -8,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.History;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
@@ -31,7 +32,7 @@ public sealed class CheckpointConcurrencyTests
     [Fact]
     public async Task RemoteReceiptCommitsWhileTheCheckpointReaderIsOpenAsync()
     {
-        ManualSafetyFixture fixture = new(useCoreTimings: true);
+        ManualSafetyFixture fixture = new(useCoreTimings: true, storageParent: WalParent());
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
@@ -39,6 +40,7 @@ public sealed class CheckpointConcurrencyTests
         await ManualSafetyFixture.WaitForPairAsync(first, second);
         RoutedRepository target = Assert.IsType<RoutedRepository>(fixture.Repositories["b"]);
         string path = target.HistoryStore!.HistoryPath;
+        AssertJournal(path, "wal");
         DurableReceipt savedInput = await first.ReplicateFixedAsync(Guid.NewGuid(), [new(Scope, "value", null, NodeValue.FromObject(1))], first.GetPeers());
         Assert.True(savedInput.Outcome == EOutcome.Succeeded, savedInput.ToString());
         await fixture.AssertSharedSaveAsync("a", savedInput.OperationId);
@@ -103,7 +105,8 @@ public sealed class CheckpointConcurrencyTests
     [InlineData(true)]
     public async Task SnapshotDoesNotCountLaterCommitsAsync(bool duringRead)
     {
-        using MediaTestFiles files = new();
+        using MediaTestFiles files = new(storageParent: duringRead ? WalParent()
+                                                                   : null);
         string path = Path.Combine(files.Root, "state.db");
         using RepositoryRuntime runtime = await RepositoryFactory.CreateRuntimeAsync(files.Root, "p", new());
         RoutedRepository store = Assert.IsType<RoutedRepository>(runtime.Repository);
@@ -115,6 +118,7 @@ public sealed class CheckpointConcurrencyTests
         {
             if (duringRead)
             {
+                AssertJournal(path, "wal");
                 _ = await SaveAsync(store, current, 2);
             }
             prepared = Assert.IsType<SqliteHistoryCheckpoints.Prepared>(SqliteHistoryCheckpoints.Prepare(reader, policy, now));
@@ -131,6 +135,38 @@ public sealed class CheckpointConcurrencyTests
         Assert.Equal(new long[] { 2, 1 }, SqliteHistoryCheckpoints.List(path).Select(item => item.Sequence));
         Assert.Equal(2, Assert.Single(ReadLatest(path).Entries).Value!.Json.GetInt32());
         Assert.False(SqliteHistoryCheckpoints.Publish(path, prepared));
+    }
+
+    /// <summary>WAL を使わない場合も、基準点の読取りが終われば後続の書き込みを確定できます。</summary>
+    /// <returns>今回の基準点と次回に持ち越した変更の照合です。</returns>
+    [Fact]
+    public async Task RollbackJournalWriterCommitsAfterCheckpointReadAsync()
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        SqliteRepository store = new(path);
+        string current = await SaveAsync(store, null, 1);
+        AssertJournal(path, "delete");
+        DataRetentionSettings policy = new(CheckpointEvents: 1);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        SqliteHistoryCheckpoints.Prepared prepared;
+        using (SqliteSession reader = new(path, write: false))
+        using (SqliteSession writer = new(path))
+        {
+            Guid operation = Guid.NewGuid();
+            DurableMutation[] changes = [new(Scope, "number", current, NodeValue.FromObject(2))];
+            RepositoryDocument document = writer.Load(operation, changes);
+            Assert.Equal(EOutcome.Succeeded, DurableRepository.Apply(document, operation, changes, RepositoryCausality.Fingerprint(changes)).Outcome);
+            writer.Save(document);
+
+            // Prepare が読取り取引を解放するため、reader の破棄を待たずに確定できます。
+            prepared = Assert.IsType<SqliteHistoryCheckpoints.Prepared>(SqliteHistoryCheckpoints.Prepare(reader, policy, now));
+            writer.Commit();
+        }
+        Assert.True(SqliteHistoryCheckpoints.Publish(path, prepared));
+        Assert.Equal(1, Assert.Single(ReadLatest(path).Entries).Value!.Json.GetInt32());
+        Assert.True(SqliteHistoryCheckpoints.Capture(path, policy, now));
+        Assert.Equal(2, Assert.Single(ReadLatest(path).Entries).Value!.Json.GetInt32());
     }
 
     /// <summary>未処理の要求がある間に別の取込みが完了した場合も、後の要求を消しません。</summary>
@@ -238,6 +274,29 @@ public sealed class CheckpointConcurrencyTests
         Assert.False(SqliteHistoryCheckpoints.StoreCompressed(path, prepared));
         Assert.Null(SqliteHistoryCheckpoints.Compress(path, id));
         Assert.Equal(2, SqliteHistoryCheckpoints.List(path).Length);
+    }
+
+    /// <summary>一時領域が tmpfs の場合も、WAL に必要な固定ディスクを選びます。</summary>
+    /// <returns>試験ごとの保存先を作成する親ディレクトリです。</returns>
+    private static string WalParent()
+    {
+        foreach (string parent in new[] { Path.GetTempPath(), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
+        {
+            if (Directory.Exists(parent) && new DriveInfo(parent).DriveType == DriveType.Fixed)
+            {
+                return parent;
+            }
+        }
+        throw new InvalidOperationException("WAL の並行処理試験にはローカル固定ディスク上の一時ディレクトリが必要です。");
+    }
+
+    /// <summary>保存先に適用された方式を、書き換えずに確認します。</summary>
+    private static void AssertJournal(string path, string expected)
+    {
+        using SqliteConnection connection = SqliteConnectionScope.Open(path, SqliteOpenMode.ReadWrite, usePooling: false);
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode";
+        Assert.Equal(expected, command.ExecuteScalar());
     }
 
     /// <summary>期待版を指定して一件の共有更新を確定します。</summary>
