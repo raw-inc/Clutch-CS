@@ -6,10 +6,10 @@ using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
 
-/// <summary>専用jobの照会だけを行う実Updaterを起動し、所有するプロセスを回収します。</summary>
+/// <summary>試験専用のジョブで Updater を起動し、所有するプロセスを回収します。</summary>
 internal static class SetupOperationProcess
 {
-    /// <summary>開始済みjobを別プロセスへ渡し、同じ操作の結果だけを取得します。</summary>
+    /// <summary>ジョブを別プロセスへ渡し、指定した操作の結果を取得します。</summary>
     /// <returns>Updaterが返した操作状態です。</returns>
     internal static async Task<SetupResult> ObserveAsync(string jobPath, CancellationToken cancellationToken = default)
     {
