@@ -75,6 +75,22 @@ jobs:
           echo '::error::Tests failed or the combined results are missing. See the validation summary and both test artifacts.'
           exit 1
 
+  linux-test-results:
+    name: Report Debian test failures
+    needs: [version, linux]
+    if: >-
+      !cancelled() && needs.version.result == 'success' &&
+      needs.version.outputs.linux_amd64 == 'true' &&
+      (needs.linux.result != 'success' || needs.linux.outputs.tests_failed != 'false' ||
+       needs.linux.outputs.test_results != 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report unsuccessful Debian validation
+        run: |
+          echo '::error::Debian validation failed or its results are missing. See the Debian job summary.'
+          exit 1
+
   publish:
     needs: [version, windows, linux]
     # 試験の不合格だけなら公開します。集計結果が届かず、どの工程まで実行できたか分からない場合は公開しません。
@@ -83,7 +99,9 @@ jobs:
       needs.windows.result == 'success' && needs.windows.outputs.test_results != '' &&
       (needs.windows.outputs.tests_failed == 'false' || needs.windows.outputs.tests_failed == 'true') &&
       ((needs.version.outputs.linux_amd64 == 'false' && needs.linux.result == 'skipped') ||
-       (needs.version.outputs.linux_amd64 == 'true' && needs.linux.result == 'success'))
+       (needs.version.outputs.linux_amd64 == 'true' && needs.linux.result == 'success' &&
+        ((needs.linux.outputs.test_results == 'success' && needs.linux.outputs.tests_failed == 'false') ||
+         (needs.linux.outputs.test_results == 'failure' && needs.linux.outputs.tests_failed == 'true'))))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

@@ -3,6 +3,13 @@ name: Package Clutch-CS for Debian amd64
 on:
   workflow_dispatch:
   workflow_call:
+    outputs:
+      tests_failed:
+        description: Whether the Debian test step failed
+        value: ${{ jobs.package.outputs.tests_failed }}
+      test_results:
+        description: Outcome of the Debian test step before continue-on-error
+        value: ${{ jobs.package.outputs.test_results }}
     inputs:
       tag:
         required: true
@@ -25,6 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:13-slim
     timeout-minutes: 150
+    outputs:
+      tests_failed: ${{ steps.tests.outcome == 'failure' }}
+      test_results: ${{ steps.tests.outcome }}
     env:
       ContinuousIntegrationBuild: 'true'
       RELEASE_TAG: ${{ inputs.tag }}
@@ -79,7 +89,7 @@ jobs:
       - name: Test release and Debian package rules
         id: tests
         continue-on-error: true
-        run: node --test .github/scripts/release*.test.mjs
+        run: node --test .github/scripts/release*.test.mjs .github/scripts/validation-workflow.test.mjs
       - name: Publish the complete self-contained kit
         shell: pwsh
         run: |
@@ -118,4 +128,8 @@ jobs:
         if: always()
         run: |
           echo "Debian package tests: ${{ steps.tests.outcome }}. Lintian: ${{ steps.lintian.outcome }}." >> "$GITHUB_STEP_SUMMARY"
-          if [[ '${{ github.event_name }}' == workflow_dispatch && '${{ steps.tests.outcome }}' == failure ]]; then exit 1; fi
+      - name: Fail incomplete or unsuccessful manual validation
+        if: >-
+          !cancelled() && github.event_name == 'workflow_dispatch' &&
+          steps.tests.outcome != 'success'
+        run: exit 1

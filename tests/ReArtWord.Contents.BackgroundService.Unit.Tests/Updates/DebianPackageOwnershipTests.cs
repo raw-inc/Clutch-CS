@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Updates.Client;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Client;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Updates;
@@ -11,13 +12,9 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Updates;
 public sealed class DebianPackageOwnershipTests
 {
     /// <summary>実ファイルの配置や停止を始める前に、入れ替え先と一時領域を検証します。</summary>
-    [Fact]
+    [LinuxFact]
     public void UpdatersRejectTheKitButAllowIndependentInstallations()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         Guid id = Guid.NewGuid();
         string root = Path.Combine(Path.GetTempPath(), id.ToString("N"));
         UpdatesOptions options = new(Path.Combine(root, "core"), Path.Combine(root, "staging"), Path.Combine(root, "backups"),
