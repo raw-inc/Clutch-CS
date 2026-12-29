@@ -29,7 +29,7 @@ public sealed class WebClientInstallationTests
         Assert.False(Directory.Exists(fixture.Platform.ClientRoot));
         Assert.False(Directory.Exists(Path.Combine(settings.Root, "client")));
         Assert.False(Directory.Exists(Path.Combine(settings.Root, "recovery", "client")));
-        Assert.False(File.Exists(Path.Combine(settings.Root, "Open-Client.cmd")));
+        Assert.False(File.Exists(LauncherPath(settings.Root)));
         SetupResult repaired = await fixture.RunAsync(new(Guid.NewGuid(), ESetupAction.Reinstall, record.Settings, record.InstallationId), "repair");
         Assert.Equal(EOutcome.Succeeded, repaired.Outcome);
         Assert.Null(fixture.Platform.WebClient);
@@ -72,7 +72,8 @@ public sealed class WebClientInstallationTests
         Assert.Equal(EOutcome.Succeeded, removed.Outcome);
         Assert.Equal(client, await WebClientCatalog.ReadAsync(client.Root));
         Assert.True(File.Exists(executable));
-        Assert.True(File.Exists(Path.Combine(secondSettings.Root, "Open-Client.cmd")));
+        AssertLauncher(client.Root);
+        AssertLauncher(secondSettings.Root);
     }
 
     /// <summary>clientだけを削除し、保持設定を再導入へ引き継ぎます。</summary>
@@ -99,6 +100,7 @@ public sealed class WebClientInstallationTests
         Assert.Null(fixture.Platform.WebClient);
         Assert.True(File.Exists(Path.Combine(settings.Root, "core", "core.exe")));
         Assert.False(File.Exists(Path.Combine(WebClientCatalog.ProgramRoot(client), client.EntryPoint)));
+        Assert.False(File.Exists(LauncherPath(client.Root)));
         Assert.Equal(keepConfiguration, File.Exists(Path.Combine(client.Root, "config", "appearance.json")));
         Assert.Equal(client, await WebClientCatalog.ReadRemovedAsync(client.Root));
         await Assert.ThrowsAsync<FileNotFoundException>(() => WebClientCatalog.ReadAsync(client.Root));
@@ -151,14 +153,16 @@ public sealed class WebClientInstallationTests
         SetupResult removed = await fixture.RunAsync(new(Guid.NewGuid(), ESetupAction.Uninstall, record.Settings, record.InstallationId, false, false), "remove-core");
         Assert.Equal(EOutcome.Succeeded, removed.Outcome);
         Assert.Equal(before, await WebClientCatalog.ReadAsync(before.Root));
-        Assert.True(File.Exists(Path.Combine(before.Root, "Open-Client.cmd")));
+        AssertLauncher(record.Settings.Root);
+        AssertLauncher(before.Root);
         Assert.True(File.Exists(Path.Combine(before.Root, "config", "appearance.json")));
         SetupResult clientRemoved = await new WebClientRemoval(fixture.Platform).ExecuteAsync(new(Guid.NewGuid(), before, keepConfiguration), Path.Combine(fixture.Root, "remove-client"));
         Assert.Equal(EOutcome.Succeeded, clientRemoved.Outcome);
         Assert.False(File.Exists(Path.Combine(WebClientCatalog.ProgramRoot(before), before.EntryPoint)));
         Assert.Equal(keepConfiguration, File.Exists(Path.Combine(record.Settings.Root, "config", "appearance.json")));
         Assert.Equal(keepConfiguration, File.Exists(Path.Combine(before.Root, "config", "appearance.json")));
-        Assert.False(File.Exists(Path.Combine(record.Settings.Root, "Open-Client.cmd")));
+        Assert.False(File.Exists(LauncherPath(record.Settings.Root)));
+        Assert.False(File.Exists(LauncherPath(before.Root)));
     }
 
     /// <summary>使用中のTCP portはCoreを作成する前に拒否します。</summary>
@@ -178,6 +182,29 @@ public sealed class WebClientInstallationTests
         Assert.False(Directory.Exists(fixture.Settings.Root));
         listener.Stop();
         Assert.True(InstallationPolicy.ClientPortAvailable(port));
+    }
+
+    /// <summary>利用者が起動ファイルを直接実行できることを確認します。</summary>
+    private static void AssertLauncher(string root)
+    {
+        string path = LauncherPath(root);
+        Assert.True(File.Exists(path), path);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.True(File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserExecute));
+        }
+    }
+
+    /// <summary>実行中の OS に対応する起動ファイルを選びます。</summary>
+    /// <returns>起動ファイルの絶対パスです。</returns>
+    private static string LauncherPath(string root)
+    {
+        string name = "open-client.sh";
+        if (OperatingSystem.IsWindows())
+        {
+            name = "Open-Client.cmd";
+        }
+        return Path.Combine(root, name);
     }
 
     /// <summary>この試験中だけ使用する空きportを選択します。</summary>

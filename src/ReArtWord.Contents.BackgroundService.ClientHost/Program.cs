@@ -1,4 +1,5 @@
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Fleet;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,6 +10,9 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
 using ReArtWord.Contents.BackgroundService.ClientHost.Terminal.Commands;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Updates.Client;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost;
 
@@ -34,10 +38,20 @@ internal static class Program
         {
             ClientHostOptions options = ClientHostOptions.Parse(args);
             Directory.CreateDirectory(options.StateDirectory);
-            using FileStream instance = new(Path.Combine(options.StateDirectory, "host.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            using FileStream? instance = await OpenInstanceAsync(options, CancellationToken.None).ConfigureAwait(false);
+            if (instance is null)
+            {
+                return 0;
+            }
+
+            // 旧配置ではセットアップを実行した管理者と、画面を開く利用者が異なることがあります。
+            if (options.AppearancePath is not null)
+            {
+                await WebClientProfile.InitializeBrandingAsync(options.StateDirectory, options.AppearancePath, CancellationToken.None).ConfigureAwait(false);
+            }
             WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
             builder.Logging.ClearProviders();
-            string serviceName = Infrastructure.Installation.WebClientProfile.ReadServiceName(options.StateDirectory) ?? "Clutch-CS Web Client";
+            string serviceName = WebClientProfile.ReadServiceName(options.StateDirectory) ?? "Clutch-CS Web Client";
             builder.Services.AddWindowsService(service => service.ServiceName = serviceName);
             builder.Services.AddSystemd();
             builder.WebHost.UseUrls(options.Listen.AbsoluteUri);
@@ -156,8 +170,37 @@ internal static class Program
                 await Console.Error.WriteLineAsync($"ClientHost の稼働中または停止処理中にエラーが発生しました（{exception.GetType().Name}）。").ConfigureAwait(false);
                 return 1;
             }
-            await Console.Error.WriteLineAsync("ClientHostを起動できません。--listen <ローカルGUI URL> と --state <保存directory>、待受権限・配布資材を確認してください。").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"ClientHost を起動できません（{exception.GetType().Name}）。待受アドレス、保存先、表示設定と配布ファイルを確認してください。").ConfigureAwait(false);
             return 1;
         }
+    }
+
+    /// <summary>旧配置の起動ファイルを再実行した場合だけ、起動済みの画面を開けるか確認します。</summary>
+    /// <returns>保存先のロック、同じ実行ファイルが指定した URL で応答していれば null です。</returns>
+    private static async Task<FileStream?> OpenInstanceAsync(ClientHostOptions options, CancellationToken cancellationToken = default)
+    {
+        string path = Path.Combine(options.StateDirectory, "host.lock");
+        IOException conflict;
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException exception) when (options.AppearancePath is not null && File.Exists(path))
+        {
+            conflict = exception;
+        }
+
+        using HttpClientHandler handler = new() { AllowAutoRedirect = false, UseProxy = false, CheckCertificateRevocationList = true };
+        using HttpClient http = new(handler, disposeHandler: false) { Timeout = InstallationDefaults.RequestTimeout };
+        ClientUpdateHealth? health = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri(options.Listen, "client/health"), ContractJson.Options, cancellationToken).ConfigureAwait(false);
+        if (health is not null && Environment.ProcessPath is string executable)
+        {
+            using Process process = Process.GetProcessById(health.Process.ProcessId);
+            if (string.Equals(executable, ProcessExecutable.GetPath(process), StringComparison.Ordinal))
+            {
+                return null;
+            }
+        }
+        throw new InvalidDataException("The active client does not match the requested executable.", conflict);
     }
 }

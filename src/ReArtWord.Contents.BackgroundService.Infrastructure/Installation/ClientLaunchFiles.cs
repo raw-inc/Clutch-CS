@@ -88,7 +88,8 @@ public static class ClientLaunchFiles
         }
         else
         {
-            string command = "#!/bin/sh\n" + ShellQuote(executable) + " --state \"$HOME/.local/share/Clutch-CS/" + clientId.ToString("N") + "\" --appearance " + ShellQuote(appearance) + " --listen " + ShellQuote(url) + serviceArgument + " >/dev/null 2>&1 &\nsleep " + delay + "\n";
+            string command = "#!/bin/sh\n" + ShellQuote(executable) + " --state \"$HOME/.local/share/Clutch-CS/" + clientId.ToString("N") + "\" --appearance " + ShellQuote(appearance) + " --listen " + ShellQuote(url) + serviceArgument + " >/dev/null &\n"
+                + "pid=$!\nsleep " + delay + "\nif ! kill -0 \"$pid\" 2>/dev/null; then wait \"$pid\" || exit $?; fi\n";
             if (client is { AutomaticStartup: true, RunAsService: false })
             {
                 command = "#!/bin/sh\n" + ShellQuote(executable) + " --state " + ShellQuote(WebClientStartup.StateDirectory(client)) + " --listen " + ShellQuote(url) + " >/dev/null 2>&1 &\nsleep " + delay + "\n";

@@ -26,6 +26,12 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         get; init;
     } = string.Empty;
 
+    /// <summary>旧配置の起動ファイルから渡される表示設定です。</summary>
+    internal string? AppearancePath
+    {
+        get; init;
+    }
+
     /// <summary>試験で所有するHostの同一origin接続先です。</summary>
     internal Uri Address => client.BaseAddress!;
 
@@ -52,6 +58,11 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         foreach (string argument in new[] { "--listen", client.BaseAddress!.AbsoluteUri, "--state", stateDirectory })
         {
             start.ArgumentList.Add(argument);
+        }
+        if (AppearancePath is not null)
+        {
+            start.ArgumentList.Add("--appearance");
+            start.ArgumentList.Add(AppearancePath);
         }
         process = Process.Start(start) ?? throw new IOException("ClientHostを起動できません。");
         await CorePeer.WaitAsync(async token =>

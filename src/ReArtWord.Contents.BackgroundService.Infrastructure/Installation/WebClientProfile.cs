@@ -18,19 +18,7 @@ public static class WebClientProfile
         ArgumentNullException.ThrowIfNull(client);
         string state = WebClientStartup.StateDirectory(client);
         new InstallationPlatform().PrepareDirectory(state, !client.RunAsService, privateData: true);
-        string branding = Path.Combine(state, "branding.json");
-        if (!File.Exists(branding))
-        {
-            string appearancePath = Path.Combine(client.Root, "config", "appearance.json");
-            ClientAppearance appearance = new();
-            if (File.Exists(appearancePath))
-            {
-                appearance = JsonSerializer.Deserialize<ClientAppearance>(await File.ReadAllTextAsync(appearancePath, cancellationToken).ConfigureAwait(false), ContractJson.Options) ?? new();
-            }
-            ClientBranding value = new(appearance.Title ?? ClientAppearance.DefaultTitle, HeaderLogo: appearance.IconPath, Favicon: appearance.FaviconPath,
-                Subtitle: appearance.Subtitle ?? ClientAppearance.DefaultSubtitle);
-            await InstallationFiles.WriteAsync(branding, value, cancellationToken).ConfigureAwait(false);
-        }
+        await InitializeBrandingAsync(state, Path.Combine(client.Root, "config", "appearance.json"), cancellationToken).ConfigureAwait(false);
         if (client.RunAsService)
         {
             await InstallationFiles.WriteAsync(Path.Combine(state, ServiceFileName), new ClientServiceSettings(WebClientStartup.ServiceName(client)), cancellationToken).ConfigureAwait(false);
@@ -43,6 +31,24 @@ public static class WebClientProfile
             ClientNetworkBinding binding = JsonSerializer.Deserialize<ClientNetworkBinding>(await File.ReadAllTextAsync(initialNetwork, cancellationToken).ConfigureAwait(false), ContractJson.Options)
                 ?? throw new InvalidDataException("The initial client network is missing.");
             await InstallationFiles.WriteAsync(networks, new[] { binding }, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>導入時の表示設定を、利用者の設定がない場合だけ引き継ぎます。</summary>
+    /// <returns>表示設定の初期化が完了すると終了します。</returns>
+    public static async Task InitializeBrandingAsync(string state, string appearancePath, CancellationToken cancellationToken = default)
+    {
+        string branding = Path.Combine(state, "branding.json");
+        if (!File.Exists(branding))
+        {
+            ClientAppearance appearance = new();
+            if (File.Exists(appearancePath))
+            {
+                appearance = JsonSerializer.Deserialize<ClientAppearance>(await File.ReadAllTextAsync(appearancePath, cancellationToken).ConfigureAwait(false), ContractJson.Options) ?? new();
+            }
+            ClientBranding value = new(appearance.Title ?? ClientAppearance.DefaultTitle, HeaderLogo: appearance.IconPath, Favicon: appearance.FaviconPath,
+                Subtitle: appearance.Subtitle ?? ClientAppearance.DefaultSubtitle);
+            await InstallationFiles.WriteAsync(branding, value, cancellationToken).ConfigureAwait(false);
         }
     }
 

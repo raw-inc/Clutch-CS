@@ -96,7 +96,9 @@ ClientHostの`--state`ディレクトリに`branding.json`を置き、ClientHost
 - `favicon`はブラウザーのタブアイコンを指定します。省略時は`headerLogo`を使い、両方未設定なら同梱のノード図形を使います。小さい表示用に正方形のPNGまたはICOを指定できます。
 - 画像はPNG、JPEG、WebP、GIF、ICOで各2MiB以下です。絶対パス、または`--state`ディレクトリからの相対パスを使用します。画像は起動時に読み込み、同じClientHostのすべての画面へ配信します。差し替え後はClientHostを再起動し、ブラウザーを再読み込みしてください。画像の内容に応じて配信URLが変わるため、同じファイル名でも新しい画像を取得します。
 - オフラインで設定を取得できない場合は、同梱faviconを使用します。
-- 各項目は省略できます。文字列だけ変える場合は`contentsName`だけを指定し、既定へ戻す場合は設定ファイルを削除して再起動します。
+- 各項目は省略できます。文字列だけ変える場合は`contentsName`だけを指定し、既定に戻す場合は `branding.json` の内容を `{}` に変更して再起動してください。
+
+旧配置の起動ファイル（`open-client.sh`、`Open-Client.cmd`）から開くと、ClientHost は起動した利用者の保存先に `branding.json` がない場合だけ、`--appearance` で指定された `config/appearance.json` の表示名と画像の設定を引き継ぎます。既存の `branding.json` は上書きしません。
 
 ## ブラウザーからアプリとしてインストールする
 

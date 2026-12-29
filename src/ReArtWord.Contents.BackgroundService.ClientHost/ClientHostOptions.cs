@@ -3,7 +3,7 @@ using System.Net;
 namespace ReArtWord.Contents.BackgroundService.ClientHost;
 
 /// <summary>常駐Coreとは独立したGUI配信の待受と接続先です。</summary>
-internal sealed record ClientHostOptions(Uri Listen, string StateDirectory)
+internal sealed record ClientHostOptions(Uri Listen, string StateDirectory, string? AppearancePath = null)
 {
     /// <summary>指定先以外への暗黙接続を行わず、明示したURLを確認します。</summary>
     /// <returns>配信と管理APIの二つの入口です。</returns>
@@ -11,6 +11,8 @@ internal sealed record ClientHostOptions(Uri Listen, string StateDirectory)
     {
         string stateOption = "--state";
         string listenOption = "--listen";
+        string appearanceOption = "--appearance";
+        string? appearance = null;
         string state = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ReArtWord", "Contents", "Client");
         string listen = "http://127.0.0.1:5081/";
         HashSet<string> supplied = new(StringComparer.Ordinal);
@@ -18,19 +20,24 @@ internal sealed record ClientHostOptions(Uri Listen, string StateDirectory)
         {
             if (args.Length <= index + 1 || !supplied.Add(args[index]))
             {
-                throw new ArgumentException("引数は重複のない --state directory と --listen URL で指定してください。", nameof(args));
+                throw new ArgumentException("--state、--listen、--appearance はそれぞれ値を付けて1回だけ指定してください。", nameof(args));
             }
             if (string.Equals(args[index], stateOption, StringComparison.Ordinal))
             {
                 state = args[index + 1];
             }
+            else if (string.Equals(args[index], listenOption, StringComparison.Ordinal))
+            {
+                listen = args[index + 1];
+            }
+            else if (string.Equals(args[index], appearanceOption, StringComparison.Ordinal))
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(args[index + 1]);
+                appearance = Path.GetFullPath(args[index + 1]);
+            }
             else
             {
-                if (!string.Equals(args[index], listenOption, StringComparison.Ordinal))
-                {
-                    throw new ArgumentException("未定義の引数です。", nameof(args));
-                }
-                listen = args[index + 1];
+                throw new ArgumentException("未定義の引数です。", nameof(args));
             }
         }
         Uri listenUri = Validate(listen);
@@ -38,7 +45,7 @@ internal sealed record ClientHostOptions(Uri Listen, string StateDirectory)
         {
             throw new ArgumentException("画面配信はローカルPCのloopback IPを指定してください。", nameof(args));
         }
-        return new ClientHostOptions(listenUri, Path.GetFullPath(state));
+        return new ClientHostOptions(listenUri, Path.GetFullPath(state), appearance);
     }
 
     /// <summary>認証情報や任意パスを接続先へ混入させません。</summary>
