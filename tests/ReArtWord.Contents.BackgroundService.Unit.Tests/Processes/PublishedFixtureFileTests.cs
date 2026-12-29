@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Processes;
+using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
@@ -14,8 +16,10 @@ public sealed class PublishedFixtureFileTests
     {
         using ApplicationProcessFixture fixture = new();
         string path = Path.Combine(fixture.Root, "fixture.started");
-        string[] record = [int.MaxValue.ToString(CultureInfo.InvariantCulture), DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture), "日本語 space", "quoted\"value", string.Empty];
-        File.WriteAllLines(path + ".tmp", record);
+        ProcessIdentity identity = new(int.MaxValue, DateTimeOffset.UtcNow);
+        string[] arguments = ["日本語 space", "quoted\"value", string.Empty];
+        string[] record = [identity.ProcessId.ToString(CultureInfo.InvariantCulture), identity.StartedAt.ToString("O", CultureInfo.InvariantCulture), .. arguments];
+        File.WriteAllLines(path + ".tmp", [JsonSerializer.Serialize(identity, ContractJson.Options), .. arguments]);
 
         // DeleteOnCloseはWindowsでDELETEアクセスを取得し、リネーム中と同じ共有条件を再現します。
         using FileStream rename = new(path + ".tmp", FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.DeleteOnClose);
