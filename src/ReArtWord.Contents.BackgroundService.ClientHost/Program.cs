@@ -9,6 +9,7 @@ using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
 using ReArtWord.Contents.BackgroundService.ClientHost.Terminal.Commands;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 
 namespace ReArtWord.Contents.BackgroundService.ClientHost;
 
@@ -32,12 +33,40 @@ internal static class Program
         bool started = false;
         try
         {
+            bool open = args is ["open", ..];
+            bool notify = args is ["manual-host", ..];
+            if (open || notify)
+            {
+                args = args[1..];
+            }
             ClientHostOptions options = ClientHostOptions.Parse(args);
+            if ((open || notify) && options.AppearancePath is null)
+            {
+                throw new ArgumentException("手動起動には表示設定のパスを指定してください。", nameof(args));
+            }
             Directory.CreateDirectory(options.StateDirectory);
-            using FileStream instance = new(Path.Combine(options.StateDirectory, "host.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            ClientHostInstance instance = new(options);
+            using FileStream? stateLock = instance.Acquire();
+            if (stateLock is null)
+            {
+                await instance.VerifyAsync(null, CancellationToken.None).ConfigureAwait(false);
+                return 0;
+            }
+            if (open)
+            {
+                await stateLock.DisposeAsync().ConfigureAwait(false);
+                return await ManualClientLaunch.StartAsync(options, instance, CancellationToken.None).ConfigureAwait(false);
+            }
+            using FileStream owner = instance.CreateOwnerFile();
+
+            // 旧配置ではセットアップを実行した管理者と、画面を開く利用者が異なることがあります。
+            if (options.AppearancePath is not null)
+            {
+                await WebClientProfile.InitializeBrandingAsync(options.StateDirectory, options.AppearancePath, CancellationToken.None).ConfigureAwait(false);
+            }
             WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [], ContentRootPath = AppContext.BaseDirectory });
             builder.Logging.ClearProviders();
-            string serviceName = Infrastructure.Installation.WebClientProfile.ReadServiceName(options.StateDirectory) ?? "Clutch-CS Web Client";
+            string serviceName = WebClientProfile.ReadServiceName(options.StateDirectory) ?? "Clutch-CS Web Client";
             builder.Services.AddWindowsService(service => service.ServiceName = serviceName);
             builder.Services.AddSystemd();
             builder.WebHost.UseUrls(options.Listen.AbsoluteUri);
@@ -120,7 +149,7 @@ internal static class Program
             Files.BrowserFileUploads.Map(app);
             BrandingRoutes.Map(app, options.StateDirectory);
             Updates.Fleet.FleetUpdateRoutes.Map(app);
-            app.MapGet("/client/health", () => Updates.ClientUpdateLauncher.Health);
+            app.MapGet("/client/health", (HttpContext context) => instance.Health(context));
             app.MapGet("/", (IWebHostEnvironment environment) => Results.Stream(environment.WebRootFileProvider.GetFileInfo("ui-start.html").CreateReadStream(), "text/html; charset=utf-8"));
             app.MapGet("/client/transfers", (Files.SharedTransfers transfers) => transfers.Read().Jobs);
             app.MapGet("/client/transfers/state", (int? offset, Files.SharedTransfers transfers) => transfers.Read(offset ?? 0));
@@ -143,6 +172,11 @@ internal static class Program
             app.MapFallback("/client/{**path}", () => Results.NotFound());
             app.MapFallbackToFile("index.html");
             await app.StartAsync().ConfigureAwait(false);
+            instance.Publish(owner);
+            if (notify)
+            {
+                await Console.Out.WriteLineAsync(ManualClientLaunch.Ready).ConfigureAwait(false);
+            }
             started = true;
             await app.WaitForShutdownAsync().ConfigureAwait(false);
             return 0;
@@ -156,7 +190,7 @@ internal static class Program
                 await Console.Error.WriteLineAsync($"ClientHost の稼働中または停止処理中にエラーが発生しました（{exception.GetType().Name}）。").ConfigureAwait(false);
                 return 1;
             }
-            await Console.Error.WriteLineAsync("ClientHostを起動できません。--listen <ローカルGUI URL> と --state <保存directory>、待受権限・配布資材を確認してください。").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync($"ClientHost を起動できません（{exception.GetType().Name}）。待受アドレス、保存先、表示設定と配布ファイルを確認してください。").ConfigureAwait(false);
             return 1;
         }
     }

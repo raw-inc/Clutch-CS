@@ -179,7 +179,7 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
 
     /// <summary>依存DLLを含むビルド出力を試験用にコピーします。</summary>
     /// <returns>独立した配布ディレクトリです。</returns>
-    private static async Task CopyBuildAsync(string component, string destination, CancellationToken cancellationToken = default)
+    internal static async Task CopyBuildAsync(string component, string destination, CancellationToken cancellationToken = default)
     {
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService." + component + "/bin/" + configuration + "/net11.0", AppContext.BaseDirectory);
