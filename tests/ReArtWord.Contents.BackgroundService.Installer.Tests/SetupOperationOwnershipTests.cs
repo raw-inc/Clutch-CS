@@ -145,6 +145,51 @@ public sealed class SetupOperationOwnershipTests
         }
     }
 
+    /// <summary>同じ操作 ID を異なる入力で同時に渡しても、一方だけが検証へ進みます。</summary>
+    /// <returns>実際の Updater が記録した入力と結果の照合です。</returns>
+    [Fact]
+    public async Task CompetingUpdatersCannotReplaceTheWinningInputAsync()
+    {
+        using SetupFixture fixture = new();
+        await fixture.InitializeAsync();
+        string directory = Directory.CreateDirectory(Path.Combine(fixture.Root, "競合 test")).FullName;
+        SetupJob first = new(Guid.NewGuid(), ESetupAction.Install, fixture.Settings with { LicenseAccepted = false });
+        SetupJob second = first with { Settings = first.Settings with { PeerId = "other-peer" } };
+        string left = Path.Combine(directory, "left.json");
+        string right = Path.Combine(directory, "right.json");
+        await InstallationFiles.WriteAsync(left, first);
+        await InstallationFiles.WriteAsync(right, second);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
+        SetupResult[] results = await Task.WhenAll(SetupOperationProcess.ObserveAsync(left, timeout.Token), SetupOperationProcess.ObserveAsync(right, timeout.Token));
+
+        // ライセンス未確認のため、開始権を得た側だけが配置前の検証で失敗します。
+        SetupResult winner = Assert.Single(results, item => item.Outcome == EOutcome.Failed);
+        Assert.Equal("validate", winner.Stage);
+        Assert.Equal("identity", Assert.Single(results, item => item.Outcome == EOutcome.NotExecuted).Stage);
+        SetupJob accepted = results[0] == winner ? first
+                                                 : second;
+        Assert.Equal(ContractJson.Hash(accepted), await File.ReadAllTextAsync(Path.Combine(directory, "started")));
+        SetupOperationJournal journal = new(first.OperationId, directory, first.Settings.Root);
+        Assert.Equal(winner, await journal.BeginAsync(accepted));
+        Assert.False(Directory.Exists(first.Settings.Root));
+        Assert.Empty(Directory.EnumerateFiles(directory, "*.tmp"));
+    }
+
+    /// <summary>開始前の取消は開始記録も一時ファイルも残しません。</summary>
+    /// <returns>取消後に別の呼び出しが開始権を取得できることの確認です。</returns>
+    [Fact]
+    public async Task CancelledClaimDoesNotPublishAsync()
+    {
+        using SetupFixture fixture = new();
+        await fixture.InitializeAsync();
+        string directory = Directory.CreateDirectory(Path.Combine(fixture.Root, "cancelled")).FullName;
+        SetupJob job = new(Guid.NewGuid(), ESetupAction.Install, fixture.Settings);
+        SetupOperationJournal journal = new(job.OperationId, directory, job.Settings.Root);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => journal.BeginAsync(job, new CancellationToken(true)));
+        Assert.Empty(Directory.EnumerateFiles(directory));
+        Assert.Null(await journal.BeginAsync(job));
+    }
+
     /// <summary>別プロセスのUpdaterにも、所有者が未完了の同一jobを渡します。</summary>
     /// <returns>二つの実プロセスが結果を上書きせず照会で終了する確認です。</returns>
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
@@ -6,7 +7,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 
 /// <summary>配置操作の入力固定と最終結果を保存し、同じ副作用を再実行しません。</summary>
-public sealed class SetupOperationJournal(Guid operationId, string directory, string root)
+public sealed partial class SetupOperationJournal(Guid operationId, string directory, string root)
 {
     /// <summary>既に始まった操作は記録された結果だけを返します。</summary>
     /// <returns>保存結果、入力不一致、未確定状態、または未開始のnullです。</returns>
@@ -68,11 +69,8 @@ public sealed class SetupOperationJournal(Guid operationId, string directory, st
         try
         {
             await File.WriteAllTextAsync(temporary, ContractJson.Hash(job), cancellationToken).ConfigureAwait(false);
-            try
-            {
-                File.Move(temporary, started);
-            }
-            catch (IOException) when (File.Exists(started))
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!TryPublish(temporary, started))
             {
                 return await ExistingAsync(job, cancellationToken).ConfigureAwait(false)
                     ?? Unconfirmed("The competing start could not be confirmed.");
@@ -91,6 +89,43 @@ public sealed class SetupOperationJournal(Guid operationId, string directory, st
             }
         }
     }
+
+    /// <summary>完成した記録を既存の開始記録に上書きせずに公開します。</summary>
+    /// <returns>開始権を取得した場合は true、他の実行者が先に公開した場合は false です。</returns>
+    private static bool TryPublish(string temporary, string started)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            // File.Move の存在確認と rename の間にも別の実行者が公開できます。
+            // link で名前を確保し、元の一時名は呼び出し側が削除します。
+            if (Link(temporary, started) == 0)
+            {
+                return true;
+            }
+            int alreadyExists = 17; // EEXIST
+            int error = Marshal.GetLastPInvokeError();
+            if (error == alreadyExists)
+            {
+                return false;
+            }
+            throw new IOException("Could not publish the setup start record.", new System.ComponentModel.Win32Exception(error));
+        }
+        try
+        {
+            File.Move(temporary, started);
+            return true;
+        }
+        catch (IOException) when (File.Exists(started))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Linux の同じディレクトリ内でハードリンクを作成します。</summary>
+    /// <returns>成功時は 0、失敗時は -1 です。</returns>
+    [LibraryImport("libc", EntryPoint = "link", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial int Link(string source, string destination);
 
     /// <summary>開始した実行者、またはhelper終了後の起動登録担当が確定結果を保存します。</summary>
     /// <returns>保存した結果です。</returns>
