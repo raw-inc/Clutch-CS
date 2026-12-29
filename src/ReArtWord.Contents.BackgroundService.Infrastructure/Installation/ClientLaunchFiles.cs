@@ -1,3 +1,4 @@
+using System.Text;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
@@ -45,6 +46,7 @@ public static class ClientLaunchFiles
     /// <returns>起動入口の保存です。</returns>
     public static async Task WriteLinkAsync(string root, WebClientInstallation client, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(root);
         ArgumentNullException.ThrowIfNull(client);
         string directory = client.Root;
         if (!File.Exists(Path.Combine(directory, WebClientCatalog.RecordName)))
@@ -53,8 +55,8 @@ public static class ClientLaunchFiles
         }
         if (OperatingSystem.IsWindows())
         {
-            string target = Path.Combine(directory, "Open-Client.cmd").Replace("%", "%%", StringComparison.Ordinal);
-            await File.WriteAllTextAsync(Path.Combine(root, "Open-Client.cmd"), "@echo off\r\n\"" + target + "\"\r\n", cancellationToken).ConfigureAwait(false);
+            string command = WindowsCommand(root, Path.Combine(directory, "Open-Client.cmd"), string.Empty);
+            await File.WriteAllTextAsync(Path.Combine(root, "Open-Client.cmd"), command + "\r\n", cancellationToken).ConfigureAwait(false);
             return;
         }
         string path = Path.Combine(root, "open-client.sh");
@@ -70,9 +72,9 @@ public static class ClientLaunchFiles
         string delay = InstallationDefaults.ClientOpenDelay.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (OperatingSystem.IsWindows())
         {
-            string command = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"" + executable.Replace("%", "%%", StringComparison.Ordinal)
-                + "\" open --state \"%LOCALAPPDATA%\\ReArtWord\\Contents\\" + clientId.ToString("N") + "\" --appearance \""
-                + appearance.Replace("%", "%%", StringComparison.Ordinal) + "\" --listen " + url + " || exit /b 1\r\nstart \"\" " + url + "\r\n";
+            string arguments = " open --state \"%LOCALAPPDATA%\\ReArtWord\\Contents\\" + clientId.ToString("N")
+                + "\" --appearance \"%~dp0config\\appearance.json\" --listen " + url;
+            string command = WindowsCommand(root, executable, arguments) + " || exit /b 1\r\nstart \"\" " + url + "\r\n";
             if (client is { AutomaticStartup: true, RunAsService: false })
             {
                 command = "@echo off\r\nschtasks /Run /TN \"" + WebClientStartup.ServiceName(client) + "\" >nul\r\ntimeout /t " + delay + " /nobreak >nul\r\nstart \"\" " + url + "\r\n";
@@ -105,6 +107,40 @@ public static class ClientLaunchFiles
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
     }
+
+    /// <summary>バッチの保存先は実行時に展開し、cmd のコードページに依存するパスを本文に書きません。</summary>
+    /// <returns>手動起動と既存クライアントへの転送に共通のコマンドです。</returns>
+    private static string WindowsCommand(string root, string target, string arguments)
+    {
+        string header = "@echo off\r\nsetlocal DisableDelayedExpansion\r\n";
+        string relative = Path.GetRelativePath(root, target);
+        if (!root.Contains('%', StringComparison.Ordinal) && !Path.IsPathRooted(relative) && Ascii.IsValid(relative))
+        {
+            return header + "\"%~dp0" + relative.Replace("%", "%%", StringComparison.Ordinal) + "\"" + arguments;
+        }
+
+        // 保存先の % が環境変数として展開される場合や、ドライブが異なる場合は絶対パスを使います。
+        string folder = Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar;
+        if (Ascii.IsValid(target) && Ascii.IsValid(folder))
+        {
+            string absoluteArguments = arguments.Replace("%~dp0", folder.Replace("%", "%%", StringComparison.Ordinal), StringComparison.Ordinal);
+            return header + "\"" + target.Replace("%", "%%", StringComparison.Ordinal) + "\"" + absoluteArguments;
+        }
+
+        // 相対化しても日本語などが残る場合は、パスを子の cmd へ Unicode の環境変数で渡します。
+        // 親のコードページは変更せず、パスの内容を PowerShell の式として解釈させません。
+        string childArguments = "/d /v:off /s /c \"\"%ClutchClientTarget%\"" + arguments.Replace("%~dp0", "%ClutchLauncherRoot%", StringComparison.Ordinal) + "\"";
+        return header + "\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoProfile -NonInteractive -Command \""
+            + "$ErrorActionPreference = 'Stop'; $env:ClutchClientTarget = " + PowerShellString(target) + "; $env:ClutchLauncherRoot = " + PowerShellString(folder) + "; "
+            + "$info = New-Object Diagnostics.ProcessStartInfo; $info.FileName = [IO.Path]::Combine([Environment]::SystemDirectory, 'cmd.exe'); "
+            + "$info.UseShellExecute = $false; $info.Arguments = " + PowerShellString(childArguments) + "; "
+            + "$child = [Diagnostics.Process]::Start($info); $child.WaitForExit(); exit $child.ExitCode\"";
+    }
+
+    /// <summary>バッチには ASCII 文字だけを書き込み、Windows PowerShell で元の文字列に戻します。</summary>
+    /// <returns>一つの文字列を復元する式です。</returns>
+    private static string PowerShellString(string value)
+        => "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + Convert.ToBase64String(Encoding.UTF8.GetBytes(value)) + "'))";
 
     /// <summary>POSIX shellの単一引数へ固定します。</summary>
     /// <returns>引用済み引数です。</returns>
