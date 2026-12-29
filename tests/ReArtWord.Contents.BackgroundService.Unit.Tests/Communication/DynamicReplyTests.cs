@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -6,6 +7,8 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Nodes.Communication;
 using ReArtWord.Contents.BackgroundService.Nodes.Communication.Replies;
+using ReArtWord.Contents.BackgroundService.Nodes.Communication.Tcp;
+using ReArtWord.Contents.BackgroundService.Runtime.Networking;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using Xunit;
 
@@ -148,16 +151,50 @@ public sealed class DynamicReplyTests
         using NetworkStream stream = client.GetStream();
         await stream.WriteAsync(new byte[] { 0, 0, 0, 1, 42 }, timeout.Token).ConfigureAwait(true);
         NodeEmission input = await emissions.Reader.ReadAsync(timeout.Token).ConfigureAwait(true);
-        NodeExecutionContext reply = ReplyContext(input.Result.Outputs["request"], NodeValue.FromBytes(new byte[8388608]));
+        byte[] payload = new byte[8388608];
+        payload[0] = 1;
+        payload[^1] = 42;
+        NodeExecutionContext reply = ReplyContext(input.Result.Outputs["request"], NodeValue.FromBytes(payload));
         Task<NodeResult> send = Action(nodes, "tcp.reply").ExecuteAsync(reply, cancelReply.Token).AsTask();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable sendLifetime = new TestTaskLifetime(send, cancelReply).ConfigureAwait(true);
-        byte[] prefix = new byte[4];
-        await stream.ReadExactlyAsync(prefix, timeout.Token).ConfigureAwait(true);
-        NodeResult confirmed = await send.ConfigureAwait(true);
+
+        // 受信バッファが埋まったまま送信完了を待たないよう、本文も読み取ります。
+        byte[]? received = await TcpFrame.ReadAsync(stream, "lengthPrefix", payload.Length, timeout.Token).ConfigureAwait(true);
+        NodeResult confirmed = await send.WaitAsync(timeout.Token).ConfigureAwait(true);
         await cancelReply.CancelAsync().ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, confirmed.Outcome);
+        Assert.NotNull(received);
+        Assert.Equal(payload, received);
         Assert.Equal(EOutcome.Succeeded, input.Result.Outcome);
         Assert.Equal(EOutcome.Succeeded, (await run.ConfigureAwait(true)).Outcome);
+    }
+
+    /// <summary>本文の送信中に取り消した場合は結果不明とし、同じ要求に再送しません。</summary>
+    /// <returns>先頭の受信と未完了の書き込みを確認した後の取消結果です。</returns>
+    [Fact]
+    public async Task CancellationDuringTcpReplyLeavesTheHandleConsumedAsync()
+    {
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
+        using CancellationTokenSource cancelReply = new();
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        using TcpClient client = new(AddressFamily.InterNetwork) { ReceiveBufferSize = 1024 };
+        await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, timeout.Token).ConfigureAwait(true);
+        using TcpClient server = await listener.AcceptTcpClientAsync(timeout.Token).ConfigureAwait(true);
+        server.SendBufferSize = 1024;
+        const int size = 8388608;
+        TcpReplyWriter writer = new(server, "raw", "lengthPrefix", size, SocketNodeTests.Context(SocketNodeTests.Settings(new { })));
+        using PendingReply pending = new("peer", "tcp", writer.WriteAsync, timeout.Token);
+        NodeValue payload = NodeValue.FromBytes(new byte[size]);
+        Task<NodeResult> send = pending.RespondAsync(payload, cancelReply.Token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(send, cancelReply).ConfigureAwait(true);
+        byte[] prefix = new byte[4];
+        await client.GetStream().ReadExactlyAsync(prefix, timeout.Token).ConfigureAwait(true);
+        Assert.Equal(size, BinaryPrimitives.ReadInt32BigEndian(prefix));
+        Assert.False(send.IsCompleted);
+        await cancelReply.CancelAsync().ConfigureAwait(true);
+        Assert.Equal(EOutcome.Unknown, (await send.WaitAsync(timeout.Token).ConfigureAwait(true)).Outcome);
+        Assert.Equal(EOutcome.NotExecuted, (await pending.RespondAsync(payload, timeout.Token).ConfigureAwait(true)).Outcome);
     }
 
     /// <summary>同じカタログ内からsourceを取得します。</summary>
