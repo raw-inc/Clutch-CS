@@ -107,7 +107,7 @@ RemoteDesktopの閲覧端末判定・時刻プローブ・正常切断の実プ�
 
 - CI での検証：[公開せずに CI を手動実行する](distribution.md#公開せずにciを手動実行する)
 - JavaScript・CSS：[JavaScript の静的解析](javascript.md)・[CSS の静的解析](css.md)
-- 分散処理・負荷・復旧：[性能・復旧試験](performance-tests.md)
+- 分散処理・負荷・復旧：[性能・復旧試験](performance-tests.md)・[試験の所要時間を比較する](performance-tests.md#試験の所要時間を比較する)
 - 実 NIC を使う疎通：[2 NIC の手動試験](../../tests/ReArtWord.Contents.BackgroundService.Integration.Tests/Networking/README.md)
 
 ### Windowsの権限別に検証する

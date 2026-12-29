@@ -149,6 +149,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.skip_scripts
         run: |
           ./eng/versioning/Test-BuildVersion.ps1
+          ./eng/testing/Test-ValidationMeasurements.ps1
           ./.github/scripts/Test-PrepareMediaTools.ps1
           ./tests/ReArtWord.Contents.BackgroundService.Installer.Tests/Test-SourcePackage.ps1
           # 配布先と同じWindows PowerShellで実行し、NetSecurityは試験用の境界へ差し替える。
