@@ -87,6 +87,19 @@ public static class WebClientStartup
     {
         ArgumentNullException.ThrowIfNull(client);
         string executable = Path.Combine(WebClientCatalog.ProgramRoot(client), client.EntryPoint);
+        if (OperatingSystem.IsLinux())
+        {
+            StartupRegistration registration = StartupRegistration.ForClient(client);
+            if (client.RunAsService)
+            {
+                await InstallationProcesses.WaitForServiceExitAsync(executable, token => StopServiceAsync(client, token), cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await LinuxInstallation.StopUserAsync(registration, cancellationToken).ConfigureAwait(false);
+            }
+            return;
+        }
         await InstallationProcesses.StopExecutableAsync(executable, token => StopServiceAsync(client, token), cancellationToken).ConfigureAwait(false);
     }
 
@@ -164,6 +177,11 @@ public static class WebClientStartup
                     using Process process = Process.GetProcessById(result.Process.ProcessId);
                     if (ProcessOs.Identity(process) == result.Process && string.Equals(expected, ProcessExecutable.GetPath(process), StringComparison.OrdinalIgnoreCase))
                     {
+                        if (OperatingSystem.IsLinux() && (!await LinuxInstallation.MatchesAsync(StartupRegistration.ForClient(client), process, timeout.Token).ConfigureAwait(false)
+                            || client.RunAsService && await InstallationLaunchIdentity.ServicePidAsync(ServiceName(client), timeout.Token).ConfigureAwait(false) != process.Id))
+                        {
+                            throw new IOException("The responding web client does not match the selected profile or service.");
+                        }
                         return;
                     }
                 }

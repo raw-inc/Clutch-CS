@@ -25,6 +25,7 @@ internal static class InstallerClientUpdates
     /// <returns>起動確認を含む更新結果です。</returns>
     internal static async Task<SetupResult> LocalAsync(WebClientInstallation client, string payload, ClientNetworkBinding binding, Action<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        InstallerOperations.RequireLocalScope(client.PerUser);
         WebClientUpdateInfo current = await WebClientUpdateProbe.ReadAsync(client, cancellationToken).ConfigureAwait(false);
         ReleaseManifest manifest = await LocalUpdateExecutor.ReadManifestAsync(payload, cancellationToken).ConfigureAwait(false);
         Guid operation = Guid.NewGuid();

@@ -31,6 +31,8 @@ Windows を必須対応環境としています。Linux・macOS は Best-Effort 
 | メモリ | 16 GB 以上 |
 | ストレージ | TLC NAND フラッシュメモリを採用した SSD |
 
+Linux x64 の[ユーザー単位の導入手順と制約](docs/guides/install.md#linux-での導入と保守)を掲載しています。Debian 13 amd64 で検証した範囲に限ります。
+
 **Windows・Linux の x64 版では AVX2 が必須です。** 仮想マシンに導入する場合は、ゲスト OS で AVX2 が利用できることを確認してください。
 
 SSD の空き容量は、**20 GB とドライブ容量の 3 分の 1 のうち、大きい方以上**を推奨します。

@@ -52,6 +52,7 @@
   "Advanced": "Advanced settings",
   "Privileges": "Installation options",
   "PerUser": "Install for the current user",
+  "LinuxPrivilegeHelp": "Install for the current user to start at sign-in on supported desktops. For system services, follow the administrator installation instructions.",
   "PrivilegeHelp": "Current user: starts at sign-in. All users: starts with the computer (requires administrator permission).\nAllowing network access in Windows requires administrator approval for either option.",
   "Destination": "Installation folder",
   "Appearance": "Display settings",

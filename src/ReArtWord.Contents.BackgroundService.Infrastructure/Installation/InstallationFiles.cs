@@ -31,6 +31,10 @@ public static class InstallationFiles
         return root;
     }
 
+    /// <summary>Linux では大文字と小文字だけが異なる別の配置を区別します。</summary>
+    internal static StringComparison RootComparison => OperatingSystem.IsLinux() ? StringComparison.Ordinal
+                                                                                 : StringComparison.OrdinalIgnoreCase;
+
     /// <summary>記録のrootと実際の保管先を一致させます。</summary>
     /// <returns>このrootの所有記録です。</returns>
     public static async Task<InstallationRecord> ReadAsync(string root, CancellationToken cancellationToken = default)
@@ -38,7 +42,7 @@ public static class InstallationFiles
         string canonical = Root(root);
         InstallationRecord record = JsonSerializer.Deserialize<InstallationRecord>(await File.ReadAllTextAsync(Path.Combine(canonical, RecordName), cancellationToken).ConfigureAwait(false), ContractJson.Options)
             ?? throw new InvalidDataException("The installation record is missing.");
-        if (record.InstallationId == Guid.Empty || !string.Equals(canonical, Root(record.Settings.Root), StringComparison.OrdinalIgnoreCase))
+        if (record.InstallationId == Guid.Empty || !string.Equals(canonical, Root(record.Settings.Root), RootComparison))
         {
             throw new InvalidDataException("The installation record does not belong to this folder.");
         }

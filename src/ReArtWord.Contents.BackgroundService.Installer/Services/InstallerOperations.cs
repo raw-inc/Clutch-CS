@@ -21,6 +21,15 @@ namespace ReArtWord.Contents.BackgroundService.Installer.Services;
 /// <summary>確認済み対象の配置操作と既存分散Updaterを接続します。</summary>
 internal static class InstallerOperations
 {
+    /// <summary>利用者が書き換えられる作業領域の helper を管理者として実行しません。</summary>
+    internal static void RequireLocalScope(bool perUser)
+    {
+        if (OperatingSystem.IsLinux() && !perUser)
+        {
+            throw new InvalidOperationException("Use the administrator installation procedure for a system service.");
+        }
+    }
+
     /// <summary>Webクライアントを、Coreとは別の権限で導入します。</summary>
     /// <returns>起動確認済みの導入結果です。</returns>
     public static async Task<SetupResult> InstallClientAsync(WebClientSetupJob job, string updaterRoot, Action<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
@@ -32,6 +41,7 @@ internal static class InstallerOperations
         {
             perUser = (await WebClientCatalog.ReadAsync(selection.ExistingRoot, cancellationToken).ConfigureAwait(false)).PerUser;
         }
+        RequireLocalScope(perUser);
         progress?.Invoke(new("prepare-helper"));
         string helper = await SetupWorkspace.PrepareAsync(job.OperationId, job, updaterRoot, cancellationToken).ConfigureAwait(false);
         SetupResult result = await RunHelperAsync(job.OperationId, job.Settings.Root, helper, OperatingSystem.IsWindows() && !perUser, "--setup-web-client", progress, null, cancellationToken).ConfigureAwait(false);
@@ -47,6 +57,7 @@ internal static class InstallerOperations
     public static async Task<SetupResult> LocalAsync(SetupJob job, string updaterRoot, Action<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        RequireLocalScope(job.Settings.PerUser);
         progress?.Invoke(new("prepare-helper"));
         string helper = await SetupWorkspace.PrepareAsync(job, updaterRoot, cancellationToken).ConfigureAwait(false);
         return await RunHelperAsync(job.OperationId, job.Settings.Root, helper, OperatingSystem.IsWindows() && !job.Settings.PerUser, "--setup-job", progress, null, cancellationToken).ConfigureAwait(false);
@@ -57,6 +68,7 @@ internal static class InstallerOperations
     public static async Task<SetupResult> RemoveClientAsync(WebClientRemovalJob job, string updaterRoot, Action<OperationProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(job);
+        RequireLocalScope(job.Installation.PerUser);
         WebClientInstallation current = await WebClientCatalog.ReadAsync(job.Installation.Root, false, cancellationToken).ConfigureAwait(false);
         if (current != job.Installation)
         {
@@ -64,7 +76,7 @@ internal static class InstallerOperations
         }
         progress?.Invoke(new("prepare-helper"));
         string helper = await SetupWorkspace.PrepareAsync(job.OperationId, job, updaterRoot, cancellationToken).ConfigureAwait(false);
-        if (!job.Installation.RunAsService)
+        if (!job.Installation.RunAsService && !OperatingSystem.IsLinux())
         {
             await WebClientStartup.UnregisterAsync(job.Installation, cancellationToken).ConfigureAwait(false);
         }

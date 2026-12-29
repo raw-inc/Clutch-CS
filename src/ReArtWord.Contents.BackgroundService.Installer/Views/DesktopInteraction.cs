@@ -11,6 +11,9 @@ internal sealed class DesktopInteraction : IInstallerInteraction
 {
     private readonly Window window;
 
+    /// <summary>再起動操作は Windows だけで提供します。</summary>
+    public bool SupportsRestart => OperatingSystem.IsWindows();
+
     /// <summary>所有するwindowをdialogの親にします。</summary>
     public DesktopInteraction(Window window) => this.window = window;
 

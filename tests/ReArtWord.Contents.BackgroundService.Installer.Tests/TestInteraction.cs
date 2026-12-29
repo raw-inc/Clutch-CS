@@ -5,6 +5,11 @@ namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
 /// <summary>OS対話が起動しないUI試験境界です。</summary>
 internal sealed class TestInteraction : IInstallerInteraction
 {
+    public bool SupportsRestart
+    {
+        get; init;
+    } = true;
+
     /// <summary>OSを再起動せず、成功・失敗・応答待ちを再現します。</summary>
     public Func<CancellationToken, Task> RestartBehavior
     {

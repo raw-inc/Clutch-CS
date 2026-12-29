@@ -214,9 +214,11 @@
                 <TextBox x:Name="CompletedClientUrl" Text="{Binding Settings.Components.ClientUrl}" IsReadOnly="True" SelectionForegroundBrush="{DynamicResource InstallerOnAccentBrush}" />
                 <Button x:Name="OpenClientButton" Content="{Binding Text[OpenClient]}" Command="{Binding OpenClientCommand}" />
               </StackPanel>
-              <TextBlock Classes="note" Text="{Binding Text[RestartHelp]}" />
-              <CheckBox x:Name="RestartConsent" IsChecked="{Binding RestartConfirmed}"><TextBlock Classes="note" Text="{Binding Text[RestartConfirm]}" /></CheckBox>
-              <Button x:Name="RestartNowButton" Content="{Binding Text[Restart]}" Command="{Binding RestartCommand}" IsEnabled="{Binding RestartConfirmed}" />
+              <StackPanel Classes="form" IsVisible="{Binding SupportsRestart}">
+                <TextBlock Classes="note" Text="{Binding Text[RestartHelp]}" />
+                <CheckBox x:Name="RestartConsent" IsChecked="{Binding RestartConfirmed}"><TextBlock Classes="note" Text="{Binding Text[RestartConfirm]}" /></CheckBox>
+                <Button x:Name="RestartNowButton" Content="{Binding Text[Restart]}" Command="{Binding RestartCommand}" IsEnabled="{Binding RestartConfirmed}" />
+              </StackPanel>
             </StackPanel>
           </StackPanel>
         </StackPanel>
