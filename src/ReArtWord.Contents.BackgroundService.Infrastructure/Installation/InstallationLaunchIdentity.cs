@@ -16,6 +16,7 @@ public static class InstallationLaunchIdentity
         ArgumentNullException.ThrowIfNull(reported);
         if (expected is not null && expected != reported || expected is null && (startedAfter is null || reported.StartedAt < startedAfter))
         {
+            Trace.TraceWarning("install.ready.identityMismatch launched={0} reported={1}", expected, reported);
             return false;
         }
         using Process? process = ProcessOs.Open(reported);
@@ -31,6 +32,7 @@ public static class InstallationLaunchIdentity
     /// <returns>Windowsサービス、systemdユニット、またはlaunchdジョブが所有する実体です。</returns>
     public static async Task<ProcessIdentity> WaitForServiceAsync(string name, CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(InstallationDefaults.ReadyTimeout);
         int pid = await ServicePidAsync(name, limit.Token).ConfigureAwait(false);
@@ -49,7 +51,12 @@ public static class InstallationLaunchIdentity
     {
         if (OperatingSystem.IsLinux())
         {
-            string output = await BoundedProcessRunner.RunAsync("/usr/bin/systemctl", ["show", "--property=MainPID", "--value", name + ".service"], cancellationToken).ConfigureAwait(false);
+            string suffix = ".service";
+            if (!name.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                name += suffix;
+            }
+            string output = await BoundedProcessRunner.RunAsync("/usr/bin/systemctl", ["show", "--property=MainPID", "--value", "--", name], cancellationToken).ConfigureAwait(false);
             return int.Parse(output.Trim(), NumberStyles.None, CultureInfo.InvariantCulture);
         }
         bool windows = OperatingSystem.IsWindows();

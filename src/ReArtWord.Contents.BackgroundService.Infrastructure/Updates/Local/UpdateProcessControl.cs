@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
@@ -20,6 +22,11 @@ internal static class UpdateProcessControl
         using Process? process = ProcessOs.Open(identity);
         if (process is null)
         {
+            if (OperatingSystem.IsLinux() && !ProcessOs.ConfirmedGone(identity))
+            {
+                Trace.TraceWarning("update.stop.identityUnavailable expected={0} stopRequested=false", identity);
+                return EOutcome.Unknown;
+            }
             return EOutcome.Succeeded;
         }
         return await StopAsync(job, identity, process, cancellationToken).ConfigureAwait(false);
@@ -29,15 +36,32 @@ internal static class UpdateProcessControl
     /// <returns>対象実体の終了確認です。ハンドルは呼出元が破棄します。</returns>
     internal static async Task<EOutcome> StopAsync(LocalUpdateJob job, ProcessIdentity identity, Process process, CancellationToken cancellationToken = default)
     {
-        if (ProcessOs.Identity(process) != identity)
+        if (OperatingSystem.IsLinux() && process.HasExited)
+        {
+            return EOutcome.Succeeded;
+        }
+        ProcessIdentity current = ProcessOs.Identity(process);
+        if (current != identity)
         {
             return EOutcome.Unknown;
         }
-        if (job.Options.ServiceKind == EUpdateServiceKind.DirectProcess)
+        if (OperatingSystem.IsLinux())
+        {
+            Contracts.Updates.Releases.ReleaseManifest installed = await LocalUpdateExecutor.ReadManifestAsync(job.Options.InstallationRoot!, cancellationToken).ConfigureAwait(false);
+            if (!await OwnsAsync(job with { Manifest = installed }, identity, cancellationToken).ConfigureAwait(false))
+            {
+                Trace.TraceWarning("update.stop.ownerMismatch expected={0} os={1} stopRequested=false", identity, current);
+                return EOutcome.Unknown;
+            }
+        }
+
+        Trace.TraceInformation("update.stop.ownerConfirmed expected={0} os={1} stopRequested=true", identity, current);
+        EUpdateServiceKind kind = job.Options.ServiceKind;
+        if (kind == EUpdateServiceKind.DirectProcess)
         {
             await RequestHostStopAsync(job, identity, cancellationToken).ConfigureAwait(false);
         }
-        if (job.Options.ServiceKind != EUpdateServiceKind.DirectProcess)
+        else
         {
             try
             {
@@ -59,6 +83,34 @@ internal static class UpdateProcessControl
         return await ProcessOs.StopAsync(process, identity, policy, job.Options.StopTimeoutMilliseconds, new DefaultProcessPlatform(), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>別配置のホストやサービスの後続を、更新対象の稼働実体と取り違えないようにします。</summary>
+    /// <returns>同じ配置から起動したことを OS で確認できた場合だけ true です。</returns>
+    internal static async Task<bool> OwnsAsync(LocalUpdateJob job, ProcessIdentity identity, CancellationToken cancellationToken = default)
+    {
+        using Process? process = ProcessOs.Open(identity);
+        string entry = Path.GetFullPath(job.Manifest.EntryPoint, job.Options.InstallationRoot!);
+        if (process is null || !InstallationProcesses.TryHold(process, job.LauncherExecutablePath ?? entry))
+        {
+            return false;
+        }
+        if (job.LauncherExecutablePath is not null)
+        {
+            // dotnet 自体は別の配置と共通なので、読み込む DLL も照合します。
+            string[]? arguments = await ProcessArguments.ReadAsync(identity.ProcessId, cancellationToken).ConfigureAwait(false);
+            int index = job.LauncherArguments?.Count ?? 0;
+            if (arguments is null || arguments.Length <= index || !string.Equals(arguments[index], entry, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        if (job.Options.ServiceKind == EUpdateServiceKind.Systemd
+            && await InstallationLaunchIdentity.ServicePidAsync(job.Options.ServiceName!, cancellationToken).ConfigureAwait(false) != identity.ProcessId)
+        {
+            return false;
+        }
+        return !process.HasExited && ProcessOs.Identity(process) == identity;
+    }
+
     /// <summary>明示ジョブに対する常駐サービスの正常終了入口を呼びます。</summary>
     /// <returns>UDP確認またはOS側停止へ移る判断です。</returns>
     private static async Task RequestHostStopAsync(LocalUpdateJob job, ProcessIdentity identity, CancellationToken cancellationToken = default)
@@ -71,9 +123,7 @@ internal static class UpdateProcessControl
         {
             Contracts.Cluster.PeerInfo peer = await observer.FindAsync(job.PeerId, cancellationToken: linked.Token).ConfigureAwait(false);
             Contracts.Management.ManagementReply health = await observer.SendAsync(job.PeerId, peer.InstanceId, "health", null, true, linked.Token).ConfigureAwait(false);
-            string pidField = "processId";
-            string startedField = "processStartedAt";
-            if (health.Value is null || health.Value.Json.GetProperty(pidField).GetInt32() != identity.ProcessId || health.Value.Json.GetProperty(startedField).GetDateTimeOffset() != identity.StartedAt)
+            if (health.Value is null || ProcessIdentityReader.FromHealth(health.Value.Json) != identity)
             {
                 return;
             }

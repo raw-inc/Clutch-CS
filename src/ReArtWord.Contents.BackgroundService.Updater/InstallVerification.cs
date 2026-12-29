@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 using System.Net.NetworkInformation;
@@ -135,7 +136,7 @@ internal static class InstallVerification
                 string instanceKey = "instanceId";
                 string peerKey = "peerId";
                 string buildKey = "buildVersion";
-                ProcessIdentity reported = new(body.GetProperty("processId").GetInt32(), body.GetProperty("processStartedAt").GetDateTimeOffset());
+                ProcessIdentity reported = ProcessIdentityReader.FromHealth(body);
                 if (body.GetProperty(readyKey).ValueKind == JsonValueKind.True && body.GetProperty(instanceKey).GetGuid() == instance && string.Equals(body.GetProperty(peerKey).GetString(), peer.PeerId, StringComparison.Ordinal) && string.Equals(body.GetProperty(buildKey).GetString(), manifest.ExpectedBuildVersion, StringComparison.Ordinal) && InstallationLaunchIdentity.Matches(reported, entry, request.ExpectedProcess, request.StartedAfter))
                 {
                     return;

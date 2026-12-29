@@ -73,7 +73,17 @@ public sealed class ProcessStopHandleTests
         File.Delete(Path.Combine(application.Root, "application-fixture.json"));
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
         string configuration = Path.Combine(files.Root, "held.txt");
-        using Process process = await ProcessFileFixture.StartAsync(configuration, application.Definition.ExecutablePath, limit.Token).ConfigureAwait(true);
+        string executable = application.Definition.ExecutablePath;
+        if (OperatingSystem.IsLinux() && !client)
+        {
+            string core = Directory.CreateDirectory(Path.Combine(files.Root, "core")).FullName;
+            foreach (string component in Directory.EnumerateFiles(application.Root))
+            {
+                File.Copy(component, Path.Combine(core, Path.GetFileName(component)));
+            }
+            executable = Path.Combine(core, Path.GetFileName(executable));
+        }
+        using Process process = await ProcessFileFixture.StartAsync(configuration, executable, limit.Token).ConfigureAwait(true);
         ProcessIdentity identity = ProcessOs.Identity(process);
         try
         {
@@ -92,6 +102,12 @@ public sealed class ProcessStopHandleTests
                 InstallationSettings settings = new(files.Root, files.Root, "cluster", "host", "peer", 1000, true, true,
                     new("loopback", "127.0.0.1", "127.255.255.255", 47740), new(), true);
                 InstallationRecord record = new(Guid.NewGuid(), settings, "fixture", "unused-core.exe", "unused-updater.exe", "unused-client.exe", DateTimeOffset.UtcNow);
+                if (OperatingSystem.IsLinux())
+                {
+                    await Assert.ThrowsAsync<IOException>(() => new InstallationPlatform().StopAsync(record, identity, RequestStop, limit.Token)).ConfigureAwait(true);
+                    Assert.False(process.HasExited);
+                    record = record with { CoreEntryPoint = Path.GetFileName(executable) };
+                }
                 await new InstallationPlatform().StopAsync(record, identity, RequestStop, limit.Token).ConfigureAwait(true);
             }
             AssertReleased(process, files.Root);
@@ -161,6 +177,10 @@ public sealed class ProcessStopHandleTests
         try
         {
             ProcessIdentity wrong = identity with { StartedAt = identity.StartedAt.AddSeconds(1) };
+            if (wrong.LinuxStart is { } linux)
+            {
+                wrong = wrong with { LinuxStart = linux with { StartTicks = linux.StartTicks + 1 } };
+            }
             using Process? rejected = ProcessOs.Open(wrong);
             Assert.Null(rejected);
             Assert.Equal(EOutcome.Unknown, await ProcessOs.StopAsync(process, wrong, EProcessStopPolicy.Force, 10000, new DefaultProcessPlatform(), limit.Token).ConfigureAwait(true));

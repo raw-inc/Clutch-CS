@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Client;
 using System.Net.Http.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
@@ -22,7 +23,7 @@ public static class WebClientUpdateProbe
             throw new InvalidDataException("Select the current managed web client installation.");
         }
         using HttpClient http = new() { BaseAddress = ClientLaunchFiles.GetUrl(current.Port), Timeout = InstallationDefaults.RequestTimeout };
-        ClientUpdateHealth health = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri("client/health", UriKind.Relative), ContractJson.Options, cancellationToken).ConfigureAwait(false)
+        ClientUpdateHealth health = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri(ClientUpdateFiles.IdentityEndpoint, UriKind.Relative), ContractJson.Options, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidDataException("The web client did not return its running identity.");
         VerifyProcess(current, health.Process);
         Contracts.Updates.Releases.ReleaseManifest installed = await LocalUpdateExecutor.ReadManifestAsync(WebClientCatalog.ProgramRoot(current), cancellationToken).ConfigureAwait(false);
@@ -41,7 +42,7 @@ public static class WebClientUpdateProbe
         ArgumentNullException.ThrowIfNull(identity);
         using Process process = Process.GetProcessById(identity.ProcessId);
         if (ProcessOs.Identity(process) != identity || !string.Equals(ProcessExecutable.GetPath(process),
-            Path.Combine(WebClientCatalog.ProgramRoot(client), client.EntryPoint), StringComparison.OrdinalIgnoreCase))
+            Path.Combine(WebClientCatalog.ProgramRoot(client), client.EntryPoint), InstallationProcesses.PathComparison))
         {
             throw new InvalidDataException("The web client process changed. Select it again.");
         }

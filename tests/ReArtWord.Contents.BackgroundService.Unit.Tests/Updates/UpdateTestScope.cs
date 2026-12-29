@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -150,7 +151,7 @@ internal sealed class UpdateTestScope : IDisposable
             if (reply.Outcome == EOutcome.Succeeded && reply.Value is not null)
             {
                 JsonElement health = reply.Value.Json.Clone();
-                owned.Capture(new ProcessIdentity(health.GetProperty("processId").GetInt32(), health.GetProperty("processStartedAt").GetDateTimeOffset()));
+                owned.Capture(ProcessIdentityReader.FromHealth(health));
                 return health;
             }
             await Task.Delay(50, linked.Token).ConfigureAwait(false);

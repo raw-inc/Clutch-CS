@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
@@ -37,7 +38,7 @@ public sealed class UpdateFixtureLifetimeTests
                 PeerInfo peer = await observer.FindAsync("fixture-peer", result.InstanceId).ConfigureAwait(true);
                 ManagementReply reply = await observer.SendAsync(peer.PeerId, peer.InstanceId, "health", null, true).ConfigureAwait(true);
                 Assert.Equal(EOutcome.Succeeded, reply.Outcome);
-                replacement = new(reply.Value!.Json.GetProperty("processId").GetInt32(), reply.Value.Json.GetProperty("processStartedAt").GetDateTimeOffset());
+                replacement = ProcessIdentityReader.FromHealth(reply.Value!.Json);
                 throw new IOException("Injected test failure after replacement.");
             }).ConfigureAwait(true);
             Assert.Equal("Injected test failure after replacement.", failure.Message);

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Client;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
@@ -158,11 +159,11 @@ public static class WebClientStartup
             timeout.Token.ThrowIfCancellationRequested();
             try
             {
-                ClientUpdateHealth? result = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri("client/health", UriKind.Relative), ContractJson.Options, timeout.Token).ConfigureAwait(false);
+                ClientUpdateHealth? result = await http.GetFromJsonAsync<ClientUpdateHealth>(new Uri(ClientUpdateFiles.IdentityEndpoint, UriKind.Relative), ContractJson.Options, timeout.Token).ConfigureAwait(false);
                 if (result is not null && string.Equals(version, result.BuildVersion, StringComparison.Ordinal))
                 {
                     using Process process = Process.GetProcessById(result.Process.ProcessId);
-                    if (ProcessOs.Identity(process) == result.Process && string.Equals(expected, ProcessExecutable.GetPath(process), StringComparison.OrdinalIgnoreCase))
+                    if (ProcessOs.Identity(process) == result.Process && string.Equals(expected, ProcessExecutable.GetPath(process), InstallationProcesses.PathComparison))
                     {
                         return;
                     }

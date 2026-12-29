@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Local;
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates;
@@ -39,9 +41,13 @@ internal static class UpdateHealthProbe
                             lastInstance = instanceValue.GetGuid();
                             if (hasIdentity)
                             {
-                                ProcessIdentity reported = new(body.GetProperty("processId").GetInt32(), body.GetProperty("processStartedAt").GetDateTimeOffset());
-                                if (startedProcess is not null && reported != startedProcess)
+                                ProcessIdentity reported = ProcessIdentityReader.FromHealth(body);
+                                string linux = "linux-";
+                                if ((startedProcess is not null && reported != startedProcess)
+                                    || (OperatingSystem.IsLinux() && job.Manifest.Platform.StartsWith(linux, StringComparison.Ordinal)
+                                        && !await UpdateProcessControl.OwnsAsync(job, reported, linked.Token).ConfigureAwait(false)))
                                 {
+                                    System.Diagnostics.Trace.TraceWarning("update.health.identityMismatch launched={0} reported={1}", startedProcess, reported);
                                     ready = false;
                                 }
                                 else

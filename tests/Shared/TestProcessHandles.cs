@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
@@ -116,5 +117,5 @@ internal sealed class TestProcessHandles : IDisposable
     /// <returns>照合する実体です。</returns>
     // 抑制理由: BCLが公開する開始時刻を取得直後にUTCへ揃えます。
     [SuppressMessage("SourceQuality", "RAW171", Justification = "試験が所有する実体をPIDとUTC開始時刻で照合します。")]
-    private static ProcessIdentity Identity(Process process) => new(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));
+    private static ProcessIdentity Identity(Process process) => ProcessIdentityReader.Capture(process);
 }
