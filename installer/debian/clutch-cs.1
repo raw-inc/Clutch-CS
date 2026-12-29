@@ -1,0 +1,23 @@
+.TH CLUTCH-CS 1
+.SH NAME
+clutch-cs \- manage Clutch-CS through a web client
+.SH SYNOPSIS
+.B clutch-cs
+.B \-\-help
+.br
+.B clutch-cs
+.BI \-\-url " URL"
+.RI [ options ]
+.I command
+.SH DESCRIPTION
+Use an existing Clutch-CS web client to inspect and manage a cluster.
+Commands that target a core require a cluster and peer.
+Run with
+.B \-\-help
+for the command list and exit codes.
+.SH EXAMPLE
+.EX
+clutch-cs \-\-url http://127.0.0.1:5081 network get
+.EE
+.SH SEE ALSO
+.BR clutch-cs-setup (1)

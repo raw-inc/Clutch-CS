@@ -218,15 +218,17 @@ async function stageKit(root, source, tag, sha, runtime)
     await mkdir(join(root, 'usr/bin'), { recursive: true });
     await mkdir(join(root, 'usr/share/doc/clutch-cs'), { recursive: true });
     await cp(source, destination, { recursive: true, verbatimSymlinks: true });
-    await normalize(destination);
-    await verifyKit(destination, tag, sha, runtime);
+    const manual = join(root, 'usr/share/man/man1');
+    await mkdir(manual, { recursive: true });
     for (const [command, entry] of [['clutch-cs', 'cli/' + components.cli], ['clutch-cs-setup', 'Clutch-CS-Setup']])
     {
         await writeFile(join(root, 'usr/bin', command), `#!/bin/sh\nexec "${kitPath}/${entry}" "$@"\n`, { mode: 0o755 });
+        const page = await readFile(new URL(`debian/${command}.1`, import.meta.url));
+        await writeFile(join(manual, command + '.1.gz'), gzipSync(page, { level: 9 }));
     }
     const docs = join(root, 'usr/share/doc/clutch-cs');
-    const license = await readFile(join(destination, 'LICENSE'), 'utf8');
-    const notice = license.split('GNU LESSER GENERAL PUBLIC LICENSE')[0];
+    const license = await readFile(new URL('../LICENSE', import.meta.url), 'utf8');
+    const notice = license.split('Clutch-CS is offered under')[0];
     await writeFile(join(docs, 'copyright'), notice + `See /usr/share/common-licenses/LGPL-3 and /usr/share/common-licenses/GPL-3.
 The original license and third-party notices are in ${kitPath}/LICENSE
 and ${kitPath}/THIRD-PARTY-NOTICES.txt.
@@ -237,11 +239,9 @@ and ${kitPath}/THIRD-PARTY-NOTICES.txt.
   * Package the Clutch-CS ${tag} setup kit and command line client.
 
  -- ${maintainer}  ${date}
-`));
-    for (const directory of ['usr', 'usr/bin', 'usr/lib', 'usr/share', 'usr/share/doc', 'usr/share/doc/clutch-cs'])
-    {
-        await chmod(join(root, directory), 0o755);
-    }
+`, { level: 9 }));
+    await normalize(join(root, 'usr'));
+    await verifyKit(destination, tag, sha, runtime);
     const installedSize = execFileSync('du', ['-sk', join(root, 'usr')], { encoding: 'utf8' }).split(/\s/)[0];
     await mkdir(join(root, 'DEBIAN'), { mode: 0o755 });
     await writeFile(join(root, 'DEBIAN/control'), `Package: clutch-cs
