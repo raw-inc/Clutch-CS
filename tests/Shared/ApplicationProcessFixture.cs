@@ -1,7 +1,11 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
+using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Tests.Shared;
 
@@ -55,6 +59,27 @@ internal sealed class ApplicationProcessFixture : IDisposable
         get;
     }
 
+    /// <summary>先に起動した子の設定を変えずに、Core 以外からの起動を再現します。</summary>
+    /// <returns>後継のプロセスです。ハンドルはこのフィクスチャが保持し、試験終了時に解放します。</returns>
+    internal Process StartSuccessor(bool changed = false)
+    {
+        ProcessStartInfo start = new(Definition.ExecutablePath) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Root };
+        foreach (string argument in Definition.Arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+        if (changed)
+        {
+            start.ArgumentList.Add("--different-generation");
+        }
+
+        // 先発の子が読み取る設定ファイルや、後継の照合に使う引数は変えず、終了待ちの指定を子の環境にだけ渡します。
+        start.Environment["CLUTCH_TEST_WAIT_FOR_RELEASE"] = bool.TrueString;
+        Process process = Process.Start(start) ?? throw new IOException("試験用の後継を起動できません。");
+        _ = owned.Own(process);
+        return process;
+    }
+
     /// <summary>起動回ごとのOS識別子と実際の引数を読みます。</summary>
     /// <returns>原子的に完成した起動記録だけです。</returns>
     internal string[][] Starts()
@@ -67,24 +92,100 @@ internal sealed class ApplicationProcessFixture : IDisposable
         return entries;
     }
 
-    /// <summary>長時間動く試験アプリケーションを自明終了させます。</summary>
+    /// <summary>終了の合図を待つ試験アプリケーションに通常終了を通知します。</summary>
     internal void Release()
     {
         _ = Starts();
         File.WriteAllText(Path.Combine(Root, "release"), string.Empty);
     }
 
-    /// <summary>このコピーから起動した実体をPIDと開始時刻で再照合して解放します。</summary>
+    /// <summary>試験と後片付けの両方が失敗したときも、最初の例外を報告します。</summary>
+    /// <returns>試験プロセスを回収するまでの処理です。</returns>
+    internal static async Task RunAsync(Func<ApplicationProcessFixture, Task> test, int delayMilliseconds, int exitCode = 0)
+    {
+        Exception? original = null;
+        IOException? cleanup = null;
+        try
+        {
+            using ApplicationProcessFixture app = new(exitCode, delayMilliseconds);
+            original = await Record.ExceptionAsync(() => test(app)).ConfigureAwait(false);
+        }
+        catch (IOException error) when (original is not null)
+        {
+            cleanup = error;
+        }
+        if (original is not null && cleanup is not null)
+        {
+            throw new AggregateException("The test and its application cleanup both failed.", original, cleanup);
+        }
+        if (original is not null)
+        {
+            ExceptionDispatchInfo.Throw(original);
+        }
+    }
+
+    /// <summary>起動記録の公開前に試験が中断した場合も、この配置から起動した実体だけを回収します。</summary>
     public void Dispose()
+    {
+        int published = -1;
+        int tracked = 0;
+        bool stopped = false;
+        Exception? error = null;
+        try
+        {
+            try
+            {
+                CaptureOutstanding();
+                published = Starts().Length;
+            }
+            finally
+            {
+                tracked = owned.Identities.Count;
+                owned.Dispose();
+            }
+            stopped = true;
+            TestProcessDirectory.Delete(Root);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            error = exception;
+        }
+        if (error is not null)
+        {
+            throw new IOException($"Application cleanup failed: executable={Definition.ExecutablePath}, published={published}, tracked={tracked}, stopped={stopped}.", error);
+        }
+    }
+
+    /// <summary>別プロセスの Core が起動して、応答も起動記録もまだ届いていない子を探します。</summary>
+    private void CaptureOutstanding()
+    {
+        // Unix では子が実行中でもファイルを削除できます。実行パスを確認できるうちに、専用コピーのハンドルを確保します。
+        string executable = Definition.ExecutablePath;
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase
+                                                                  : StringComparison.Ordinal;
+        foreach (Process process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(executable)))
+        {
+            if (!IsFixtureProcess(process, executable, comparison))
+            {
+                process.Dispose();
+                continue;
+            }
+            _ = owned.Own(process);
+        }
+    }
+
+    /// <summary>列挙後に終了した実体や、別の配置にある同名のプロセスは回収しません。</summary>
+    /// <returns>停止対象のハンドルで専用コピーの実行を確認できた場合は true です。</returns>
+    private static bool IsFixtureProcess(Process process, string executable, StringComparison comparison)
     {
         try
         {
-            _ = Starts();
+            _ = process.SafeHandle;
+            return !process.HasExited && string.Equals(ProcessExecutable.GetPath(process), executable, comparison);
         }
-        finally
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            owned.Dispose();
+            return false;
         }
-        TestProcessDirectory.Delete(Root);
     }
 }

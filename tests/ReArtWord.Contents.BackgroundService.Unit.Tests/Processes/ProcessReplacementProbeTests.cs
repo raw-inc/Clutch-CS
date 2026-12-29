@@ -18,7 +18,7 @@ public sealed class ProcessReplacementProbeTests
     public async Task LiveProcessAcrossClockRollbackRemainsUnconfirmed()
     {
         using ApplicationProcessFixture app = new(delayMilliseconds: -1);
-        using Process candidate = ApplicationReplacementTests.StartSuccessor(app, false);
+        Process candidate = app.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         await ApplicationRecoveryTests.WaitForStartAsync(app, timeout.Token).ConfigureAwait(true);
         ProcessWaitOrigin now = ProcessWaitClock.OperatingSystemClock.Capture();
@@ -48,7 +48,7 @@ public sealed class ProcessReplacementProbeTests
     public async Task ArgumentReadFailurePreservesCandidateUncertaintyAsync(bool exits, string failure)
     {
         using ApplicationProcessFixture application = new(delayMilliseconds: -1);
-        using Process candidate = ApplicationReplacementTests.StartSuccessor(application, false);
+        Process candidate = application.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         await ApplicationRecoveryTests.WaitForStartAsync(application, timeout.Token).ConfigureAwait(true);
         int calls = 0;
@@ -88,8 +88,8 @@ public sealed class ProcessReplacementProbeTests
     public async Task AnUnreadableCandidatePreventsAdoptingAnotherAsync()
     {
         using ApplicationProcessFixture application = new(delayMilliseconds: -1);
-        using Process first = ApplicationReplacementTests.StartSuccessor(application, false);
-        using Process second = ApplicationReplacementTests.StartSuccessor(application, false);
+        Process first = application.StartSuccessor();
+        Process second = application.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         while (application.Starts().Length < 2)
         {
@@ -117,7 +117,7 @@ public sealed class ProcessReplacementProbeTests
     public async Task CallerCancellationIsNotAProbeFailureAsync()
     {
         using ApplicationProcessFixture application = new(delayMilliseconds: -1);
-        using Process candidate = ApplicationReplacementTests.StartSuccessor(application, false);
+        Process candidate = application.StartSuccessor();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         await ApplicationRecoveryTests.WaitForStartAsync(application, timeout.Token).ConfigureAwait(true);
         ProcessReplacementProbe probe = new(async (_, token) =>

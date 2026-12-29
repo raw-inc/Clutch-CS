@@ -13,39 +13,39 @@ public sealed class ApplicationRecoveryProcessTests
     /// <summary>実Coreが復旧待機中に現れた後継へ監視を移し、元の期限に追加起動しません。</summary>
     /// <returns>0msの終了確認と15秒の復旧待ちを通した実通信・実プロセスの確認です。</returns>
     [Fact]
-    public async Task SuccessorDuringRecoveryDelayPreventsAnotherCoreLaunchAsync()
+    public Task SuccessorDuringRecoveryDelayPreventsAnotherCoreLaunchAsync()
+        => ApplicationProcessFixture.RunAsync(VerifyRecoveryDelayAsync, delayMilliseconds: 100, exitCode: 17);
+
+    /// <summary>実際の Core が復旧期限に達しても、監視を引き継いだ後継以外を起動しないことを確認します。</summary>
+    /// <returns>復旧期限後の起動回数と監視対象の照合です。</returns>
+    private static async Task VerifyRecoveryDelayAsync(ApplicationProcessFixture app)
     {
-        using ApplicationProcessFixture app = new(exitCode: 17, delayMilliseconds: 100);
         CorePeer peer = new(Guid.NewGuid().ToString("N"), "a", CorePeer.AvailablePort(), true, redirectErrors: false);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = peer.ConfigureAwait(true);
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(90));
-        await ApplicationLifecycleProcessTests.ReadyAsync(peer, deadline.Token);
+        await ApplicationLifecycleProcessTests.ReadyAsync(peer, deadline.Token).ConfigureAwait(true);
         ProcessDefinition definition = app.Definition with { RestartDetection = new(0), Recovery = new(DelayMilliseconds: 15000) };
-        await ApplicationLifecycleProcessTests.RegisterAsync(peer, definition, deadline.Token);
-        Assert.Equal(EOutcome.Succeeded, (await ApplicationLifecycleProcessTests.ActionAsync(peer, "process.start", definition.Id, deadline.Token)).Outcome);
+        await ApplicationLifecycleProcessTests.RegisterAsync(peer, definition, deadline.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, (await ApplicationLifecycleProcessTests.ActionAsync(peer, "process.start", definition.Id, deadline.Token).ConfigureAwait(true)).Outcome);
         ProcessStatus? stopped = null;
         await CorePeer.WaitAsync(async token =>
         {
             stopped = Assert.Single(await peer.GetAsync<ApplicationSnapshot[]>("processes.list", token).ConfigureAwait(false)).Observed.Status;
             return stopped?.ExitedAt is not null;
-        }, deadline.Token);
+        }, deadline.Token).ConfigureAwait(true);
         DateTimeOffset originalDue = stopped!.NextRecoveryAt!.Value;
-        await File.WriteAllTextAsync(Path.Combine(app.Root, "application-fixture.json"), "{\"exitCode\":0,\"delayMs\":-1}", deadline.Token);
-        using Process successor = Process.Start(new ProcessStartInfo(definition.ExecutablePath)
-        {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = app.Root,
-        })!;
+        Process successor = app.StartSuccessor();
         await CorePeer.WaitAsync(async token =>
         {
             ProcessStatus? current = Assert.Single(await peer.GetAsync<ApplicationSnapshot[]>("processes.list", token).ConfigureAwait(false)).Observed.Status;
             return current?.Identity?.ProcessId == successor.Id && current.Running == true && current.NextRecoveryAt is null;
-        }, deadline.Token);
+        }, deadline.Token).ConfigureAwait(true);
         TimeSpan remaining = originalDue - DateTimeOffset.UtcNow;
         if (TimeSpan.Zero < remaining)
         {
-            await Task.Delay(remaining, deadline.Token);
+            await Task.Delay(remaining, deadline.Token).ConfigureAwait(true);
         }
-        ApplicationSnapshot final = Assert.Single(await peer.GetAsync<ApplicationSnapshot[]>("processes.list", deadline.Token));
+        ApplicationSnapshot final = Assert.Single(await peer.GetAsync<ApplicationSnapshot[]>("processes.list", deadline.Token).ConfigureAwait(true));
         Assert.Equal(successor.Id, final.Observed.Status!.Identity!.ProcessId);
         Assert.True(final.Observed.Status.Running);
         Assert.Equal(2, app.Starts().Length);
