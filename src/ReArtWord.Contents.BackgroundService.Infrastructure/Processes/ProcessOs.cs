@@ -198,7 +198,11 @@ internal static partial class ProcessOs
                 return EOutcome.Succeeded;
             }
             using SafeFileHandle? target = LinuxTarget(process.Id);
-            if (target is { IsInvalid: true } || Identity(process) != identity)
+            if (target is { IsInvalid: true })
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+            }
+            if (Identity(process) != identity)
             {
                 return EOutcome.Unknown;
             }
@@ -223,6 +227,10 @@ internal static partial class ProcessOs
                         }
                         int sent = target is null ? SendSignal(identity.ProcessId, 15)
                                                   : SignalTarget(target, 15, IntPtr.Zero, 0);
+                        if (target is not null && sent != 0)
+                        {
+                            throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
+                        }
                         if (sent != 0 && !process.HasExited)
                         {
                             return EOutcome.Unknown;
@@ -265,9 +273,9 @@ internal static partial class ProcessOs
             {
                 process.Kill(false);
             }
-            else if (SignalTarget(target, 9, IntPtr.Zero, 0) != 0 && !process.HasExited)
+            else if (SignalTarget(target, 9, IntPtr.Zero, 0) != 0)
             {
-                return EOutcome.Unknown;
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError());
             }
             using CancellationTokenSource forced = new(TimeSpan.FromSeconds(10));
             await ProcessCompletion.WaitAsync(process, forced.Token).ConfigureAwait(false);
@@ -277,12 +285,20 @@ internal static partial class ProcessOs
         {
             try
             {
+                // /proc の消失と .NET の終了通知の間では、PID を開き直さず取得済みのハンドルだけを待ちます。
+                if (OperatingSystem.IsLinux() && identity.LinuxStart is not null && process.Id == identity.ProcessId
+                    && Disappeared(exception))
+                {
+                    using CancellationTokenSource exit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    exit.CancelAfter(timeoutMilliseconds);
+                    await ProcessCompletion.WaitAsync(process, exit.Token).ConfigureAwait(false);
+                }
                 if (ProcessCompletion.HasExited(process))
                 {
                     return EOutcome.Succeeded;
                 }
             }
-            catch (Exception unavailable) when (unavailable is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            catch (Exception unavailable) when (unavailable is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or OperationCanceledException)
             {
                 // ハンドルの照会自体に失敗した場合、PID不在を根拠に成功へ変更しません。
             }
@@ -296,6 +312,15 @@ internal static partial class ProcessOs
     internal static ProcessIdentity Identity(Process process)
     {
         return ProcessIdentityReader.Capture(process);
+    }
+
+    /// <summary>Linux の ESRCH と起動情報の消失だけを、終了待ちへ進めます。</summary>
+    /// <returns>権限不足や起動情報の不一致では false です。</returns>
+    private static bool Disappeared(Exception error)
+    {
+        int noSuchProcess = 3;
+        return error is System.ComponentModel.Win32Exception native && native.NativeErrorCode == noSuchProcess
+            || error.InnerException is FileNotFoundException or DirectoryNotFoundException;
     }
 
     /// <summary>照合からシグナル送信までの PID 再利用を防ぎます。</summary>

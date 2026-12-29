@@ -38,13 +38,9 @@ public sealed class LocalUpdateTests
 
     /// <summary>Linux では旧記録や異なる開始 tick を根拠に、同じ PID の稼働中の配置を更新しません。</summary>
     /// <returns>停止要求を出さず、再照会時にも処理を再開しないことの確認です。</returns>
-    [Fact]
+    [LinuxFact]
     public async Task UnverifiedLinuxOwnerCannotStopOrReplaceTheRunningReleaseAsync()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         using UpdateTestScope scope = new();
         (ReleaseManifest previous, string oldPayload) = await scope.PackageAsync("v1", true).ConfigureAwait(true);
         (Guid instance, Contracts.Processes.ProcessIdentity running) = await scope.StartOriginalAsync(previous, oldPayload).ConfigureAwait(true);

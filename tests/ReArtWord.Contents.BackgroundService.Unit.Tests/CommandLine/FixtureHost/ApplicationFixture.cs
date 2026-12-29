@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.CommandLineFixture;
 
@@ -11,8 +11,6 @@ internal static class ApplicationFixture
 {
     /// <summary>各起動回を別ファイルへ記録し、終了コードまたは停止待ちを実現します。</summary>
     /// <returns>設定した実終了コードです。</returns>
-    // 抑制理由: 実OSプロセスの開始時刻をUTCへ直ちに正規化して、cleanup時のPID再利用を防ぎます。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "OSの開始時刻はDateTimeでのみ提供されるため、取得直後にUTCへ変換します。")]
     internal static async Task<int> RunAsync(string[] arguments, CancellationToken cancellationToken = default)
     {
         using JsonDocument settings = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "application-fixture.json"), cancellationToken).ConfigureAwait(false));
@@ -21,7 +19,7 @@ internal static class ApplicationFixture
         // 起動記録を公開した時点で、試験側が通常終了を要求できるようにします。
         using PosixSignalRegistration? registration = RegisterTermination(arguments);
         string marker = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N") + ".started");
-        string[] record = [Environment.ProcessId.ToString(CultureInfo.InvariantCulture), new DateTimeOffset(self.StartTime.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture), .. arguments];
+        string[] record = [JsonSerializer.Serialize(ProcessIdentityReader.Capture(self), ContractJson.Options), .. arguments];
         await File.WriteAllLinesAsync(marker + ".tmp", record, cancellationToken).ConfigureAwait(false);
         File.Move(marker + ".tmp", marker);
         int delay = settings.RootElement.GetProperty("delayMs").GetInt32();

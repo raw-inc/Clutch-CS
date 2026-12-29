@@ -76,6 +76,8 @@ public sealed class ProcessStopHandleTests
         string executable = application.Definition.ExecutablePath;
         if (OperatingSystem.IsLinux() && !client)
         {
+            string config = Directory.CreateDirectory(Path.Combine(files.Root, "config")).FullName;
+            configuration = Path.Combine(config, "contents.toml");
             string core = Directory.CreateDirectory(Path.Combine(files.Root, "core")).FullName;
             foreach (string component in Directory.EnumerateFiles(application.Root))
             {
@@ -110,7 +112,7 @@ public sealed class ProcessStopHandleTests
                 }
                 await new InstallationPlatform().StopAsync(record, identity, RequestStop, limit.Token).ConfigureAwait(true);
             }
-            AssertReleased(process, files.Root);
+            AssertReleased(process, Path.GetDirectoryName(configuration)!);
         }
         finally
         {
