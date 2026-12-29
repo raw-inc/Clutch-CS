@@ -16,7 +16,7 @@ public sealed class ApplicationGroupBoundaryTests
     {
         using ApplicationGroupFixture fixture = new();
         fixture.Definition = fixture.Definition with { StopPolicy = EProcessStopPolicy.WaitForManual };
-        await fixture.RegisterAsync();
+        await fixture.RegisterAsync(holdTermination: true);
         await fixture.Service.Groups.CommandAsync(new("show", EProcessGroupCommand.Restart));
         await fixture.TickAsync();
         Assert.Equal(EProcessGroupPhase.Paused, (await fixture.GroupAsync()).Status.Phase);

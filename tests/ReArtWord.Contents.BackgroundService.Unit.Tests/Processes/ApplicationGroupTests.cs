@@ -2,6 +2,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes.Groups;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Processes;
@@ -16,14 +17,25 @@ public sealed class ApplicationGroupTests
     {
         using ApplicationGroupFixture fixture = new();
         await fixture.RegisterAsync();
+        ProcessIdentity? player = (await fixture.Service.ObserveAsync("player")).Status!.Identity;
+        ProcessIdentity? server = (await fixture.Service.ObserveAsync("server")).Status!.Identity;
+        Assert.True(ProcessOs.IsRunning(player));
+        Assert.True(ProcessOs.IsRunning(server));
         Assert.Equal(EOutcome.Succeeded, (await fixture.Service.Groups.CommandAsync(new("show", EProcessGroupCommand.Restart))).Outcome);
         await fixture.TickAsync();
+        Assert.False(ProcessOs.IsRunning(player));
+        Assert.True(ProcessOs.IsRunning(server));
         Assert.False((await fixture.Service.ObserveAsync("player")).Status!.Running);
         Assert.True((await fixture.Service.ObserveAsync("server")).Status!.Running);
         Assert.Equal(2, fixture.Started.Count);
         await fixture.TickAsync();
         Assert.False((await fixture.Service.ObserveAsync("server")).Status!.Running);
-        Assert.Equal<string>(["player", "server"], fixture.Stopped);
+        Assert.False(ProcessOs.IsRunning(server));
+        Assert.Equal(2, fixture.Started.Count);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Equal<string>(["player", "server"], fixture.Stopped);
+        }
         await fixture.TickAsync();
         Assert.Equal<string>(["server", "player", "server"], fixture.Started);
         fixture.Clock.Advance(TimeSpan.FromMilliseconds(1999));
@@ -140,10 +152,17 @@ public sealed class ApplicationGroupTests
     public async Task UnconfirmedStopDoesNotStartAnyMemberAsync()
     {
         using ApplicationGroupFixture fixture = new();
+        bool unix = OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
         fixture.Definition = fixture.Definition with { StopPolicy = EProcessStopPolicy.WaitForManual };
-        await fixture.RegisterAsync();
+        await fixture.RegisterAsync(holdTermination: true);
         await fixture.Service.Groups.CommandAsync(new("show", EProcessGroupCommand.Restart));
         await fixture.TickAsync(4);
+        if (unix)
+        {
+            string signal = Path.Combine(fixture.Storage.Definition.WorkingDirectory, "sigterm");
+            await ManualSafetyFixture.WaitAsync(() => File.Exists(signal));
+            Assert.Equal("player", await File.ReadAllTextAsync(signal));
+        }
         Assert.Equal(EProcessGroupPhase.Paused, (await fixture.GroupAsync()).Status.Phase);
         Assert.Equal(2, fixture.Started.Count);
         Assert.True((await fixture.Service.ObserveAsync("server")).Status!.Running);
