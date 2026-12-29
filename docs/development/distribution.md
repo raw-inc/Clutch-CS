@@ -46,7 +46,10 @@ SQLiteは、`Directory.Packages.props`で指定したNuGetの`SQLite`パッケ�
 依存パッケージを更新する場合は、組込み拡張・公開API・外部キー制約などの既定動作を確認し、`installer/ThirdParty`とWeb UIのライセンス一覧も更新してください。
 
 Skia は、DNG SDK と piex を無効にした固定版のソースからビルドします。
-初回のビルドには Git、Python 3、C++ ツールチェーン、Ninja が必要です。
+初回のビルドには Git、Python 3.9 以降、C++ ツールチェーン、Ninja が必要です。
+Debian 13 では `git`、`python3`、`clang`、`build-essential`、`ninja-build`、`zlib1g-dev`、`libfontconfig-dev`、`libgl-dev` を用意してください。
+Linux・macOS では `python3`、Windows では `python` を優先し、利用できない場合はもう一方を探します。
+使用する Python を固定する場合は、`New-InstallPackage.ps1` または `Build-NativeSkia.ps1` に `-PythonPath` で実行ファイルを指定してください。指定した Python が使えない場合は処理を中止します。
 
 生成済みの Skia ライブラリを再利用する場合は、対応するビルド記録があるフォルダーを `-NativeSkiaDirectory` に指定してください。
 版・対象 OS・ハッシュ・ビルド記録が一致しない場合は配布物を生成しません。
