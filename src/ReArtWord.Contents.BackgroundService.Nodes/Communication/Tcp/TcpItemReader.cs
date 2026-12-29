@@ -54,7 +54,7 @@ internal sealed class TcpItemReader(string format, CommunicationReplyRegistry re
             string workflow = "workflow";
             if (string.Equals(replyMode, workflow, StringComparison.Ordinal))
             {
-                TcpReplyWriter writer = new(client, format, framing, settings.ReadInt32("maxBytes", 65507), item);
+                TcpReplyWriter writer = new(stream, format, framing, settings.ReadInt32("maxBytes", 65507), item);
                 using ReplyRequestLease pending = replies.Register(item.PeerId, "tcp", writer.WriteAsync, deadline.Token);
                 NodeResult result = decoded;
                 Dictionary<string, NodeValue> outputs = new(result.Outputs, StringComparer.Ordinal)
