@@ -8,7 +8,8 @@ param(
     [string[]] $CompatibleReleaseIds = @(),
     [string] $Version,
     [string] $RuntimeVersion = '11.0.1',
-    [string] $NativeSkiaDirectory
+    [string] $NativeSkiaDirectory,
+    [string] $PythonPath
 )
 $ErrorActionPreference = 'Stop'
 if (-not [IO.Path]::IsPathFullyQualified($OutputRoot)) { throw 'OutputRoot must be absolute.' }
@@ -20,7 +21,7 @@ $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 . (Join-Path $repository 'eng/native-skia/NativeSkia.ps1')
 if (-not $NativeSkiaDirectory) {
     $NativeSkiaDirectory = Join-Path $repository ".work/native-skia/$RuntimeIdentifier"
-    & (Join-Path $repository 'eng/native-skia/Build-NativeSkia.ps1') -OutputDirectory $NativeSkiaDirectory -RuntimeIdentifier $RuntimeIdentifier
+    & (Join-Path $repository 'eng/native-skia/Build-NativeSkia.ps1') -OutputDirectory $NativeSkiaDirectory -RuntimeIdentifier $RuntimeIdentifier -PythonPath $PythonPath
 }
 $nativeSkia = Get-VerifiedSkiaLibrary $NativeSkiaDirectory $RuntimeIdentifier
 

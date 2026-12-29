@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string] $OutputDirectory,
     [ValidateSet('win-x64', 'linux-x64', 'linux-arm', 'linux-arm64', 'osx-arm64')][string] $RuntimeIdentifier = 'win-x64',
     [string] $SourceDirectory,
-    [string] $PythonPath = 'python',
+    [string] $PythonPath,
     [string] $NinjaPath,
     [string] $VisualStudioPath
 )
@@ -26,9 +26,20 @@ if (-not $SourceDirectory) {
     $SourceDirectory = Join-Path ([IO.Path]::GetTempPath()) ("Clutch-CS-native/" + $configuration.commit)
 }
 $source = [IO.Path]::GetFullPath($SourceDirectory)
-$python = (Get-Command $PythonPath -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-& $python --version
-if ($LASTEXITCODE -ne 0) { throw 'Python 3 is required to build Skia.' }
+$python = Resolve-SkiaPython $PythonPath
+$null = Get-Command git -CommandType Application -ErrorAction Stop
+if ($IsWindows) {
+    if (-not $VisualStudioPath) {
+        $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+        $VisualStudioPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($LASTEXITCODE -ne 0 -or -not $VisualStudioPath) { throw 'Visual Studio C++ build tools are required.' }
+    }
+    if (-not $NinjaPath) { $NinjaPath = Join-Path $VisualStudioPath 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe' }
+} else {
+    if (-not $NinjaPath) { $NinjaPath = 'ninja' }
+    $null = Get-Command clang, clang++ -CommandType Application -ErrorAction Stop
+}
+$ninja = (Get-Command $NinjaPath -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 function Invoke-NativeBuildTool([string] $File, [string[]] $Arguments) {
     & $File @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Native build command failed: $File" }
@@ -58,12 +69,6 @@ try {
         ('target_cpu="' + $architecture + '"')
     )
     if ($IsWindows) {
-        if (-not $VisualStudioPath) {
-            $vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/Installer/vswhere.exe'
-            $VisualStudioPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-            if ($LASTEXITCODE -ne 0 -or -not $VisualStudioPath) { throw 'Visual Studio C++ build tools are required.' }
-        }
-        if (-not $NinjaPath) { $NinjaPath = Join-Path $VisualStudioPath 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe' }
         $sdk = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots').KitsRoot10
         $sdkVersion = Get-ChildItem -LiteralPath (Join-Path $sdk 'Lib') -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'um/x64/kernel32.lib') } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
         if (-not $sdkVersion) { throw 'A Windows SDK with x64 libraries is required.' }
@@ -75,7 +80,6 @@ try {
             'extra_ldflags=["/DEBUG:FULL","/DEBUGTYPE:CV,FIXUP","/guard:cf","/DELAYLOAD:d3d12.dll","/DELAYLOAD:D3DCOMPILER_47.dll","/DEFAULTLIB:delayimp"]'
         )
     } else {
-        if (-not $NinjaPath) { $NinjaPath = 'ninja' }
         $arguments += @('cc="clang"', 'cxx="clang++"', 'extra_cflags=["-DSKIA_C_DLL"]')
         if ($IsMacOS) {
             $arguments += @('target_os="mac"', 'skia_use_metal=true')
@@ -83,7 +87,6 @@ try {
             $arguments += @('target_os="linux"', 'skia_use_system_freetype2=false')
         }
     }
-    $ninja = (Get-Command $NinjaPath -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
     $gn = Join-Path $source $(if ($IsWindows) { 'bin/gn.exe' } else { 'bin/gn' })
     $output = "out/clutch-$RuntimeIdentifier"
     $scriptArgument = "--script-executable=$python"
