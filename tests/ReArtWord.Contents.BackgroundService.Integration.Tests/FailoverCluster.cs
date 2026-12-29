@@ -17,6 +17,10 @@ internal sealed class FailoverCluster : IAsyncDisposable
     private const string Origin = "a";
     private readonly ITestOutputHelper output;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
+    private TimeSpan launch;
+    private TimeSpan identity;
+    private TimeSpan convergence;
+    private TimeSpan shutdown;
     private readonly Dictionary<string, CorePeer> peers;
     private readonly Dictionary<string, Guid> live = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Guid> previous = new(StringComparer.Ordinal);
@@ -75,7 +79,10 @@ internal sealed class FailoverCluster : IAsyncDisposable
         {
             string id = letter.ToString();
             Assert.False(live.ContainsKey(id));
+            TimeSpan start = elapsed.Elapsed;
             JsonElement health = await peers[id].StartAsync().ConfigureAwait(false);
+            launch += peers[id].LaunchDuration;
+            identity += elapsed.Elapsed - start - peers[id].LaunchDuration;
             Guid instance = health.GetProperty("instanceId").GetGuid();
             Assert.NotEqual(previous.GetValueOrDefault(id), instance);
             previous[id] = instance;
@@ -91,7 +98,9 @@ internal sealed class FailoverCluster : IAsyncDisposable
     internal async Task StopAsync(string id)
     {
         Guid instance = live[id];
+        TimeSpan start = elapsed.Elapsed;
         await peers[id].StopAsync().ConfigureAwait(false);
+        shutdown += elapsed.Elapsed - start;
         live.Remove(id);
         last.Remove(id);
         Trace(new { stopped = id, instance, remaining = Live.ToArray() });
@@ -101,6 +110,7 @@ internal sealed class FailoverCluster : IAsyncDisposable
     /// <returns>全員が同じ参加実体と Coordinator を確認したときの状態です。</returns>
     internal async Task<Observation[]> JoinAsync(bool waitingForConfirmation = false)
     {
+        TimeSpan start = elapsed.Elapsed;
         Observation[] observed = [];
         await UntilAsync("join " + string.Join(',', Live), async token =>
         {
@@ -117,6 +127,7 @@ internal sealed class FailoverCluster : IAsyncDisposable
             Trace(new { shared = versions[0] });
             return true;
         }).ConfigureAwait(false);
+        convergence += elapsed.Elapsed - start;
         return observed;
     }
 
@@ -186,7 +197,19 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>独立 DB を残し、試験が起動したすべてのプロセスと観測用ソケットを回収します。</summary>
     /// <returns>停止済みの参加者を含む後片付けです。</returns>
-    public async ValueTask DisposeAsync() => await Task.WhenAll(peers.Values.Select(peer => ((IAsyncDisposable)peer).DisposeAsync().AsTask())).ConfigureAwait(false);
+    public async ValueTask DisposeAsync()
+    {
+        // 同時に止める複数の Core は、最後の一台を回収するまでを一つの区間として数えます。
+        TimeSpan start = elapsed.Elapsed;
+        await Task.WhenAll(peers.Values.Select(peer => ((IAsyncDisposable)peer).DisposeAsync().AsTask())).ConfigureAwait(false);
+        TimeSpan other = start - launch - identity - convergence - shutdown;
+        shutdown += elapsed.Elapsed - start;
+        Trace(new
+        {
+            launchMs = launch.TotalMilliseconds, identityMs = identity.TotalMilliseconds, convergenceMs = convergence.TotalMilliseconds,
+            operationsAndSetupMs = other.TotalMilliseconds, shutdownMs = shutdown.TotalMilliseconds,
+        });
+    }
 
     /// <summary>観測結果を取得したプロセスが試験の指定した実体であることも検査します。</summary>
     /// <returns>この Core から直接得た参加状態です。</returns>

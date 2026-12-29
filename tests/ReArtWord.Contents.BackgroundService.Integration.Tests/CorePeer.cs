@@ -106,14 +106,22 @@ internal sealed class CorePeer : IAsyncDisposable
         }
     }
 
+    /// <summary>直近の起動で、観測の準備から子プロセスを開始するまでの時間です。</summary>
+    internal TimeSpan LaunchDuration
+    {
+        get; private set;
+    }
+
     /// <summary>管理APIが実際に応答するまで待ちます。</summary>
     /// <returns>起動したプロセスのPIDと照合済みのhealth応答です。</returns>
     [SuppressMessage("SourceQuality", "RAW330", Justification = "期限切れの診断を保存した後、元の中断理由とスタックを失わず試験へ返します。")]
     internal async Task<JsonElement> StartAsync(CancellationToken cancellationToken = default)
     {
+        long starting = Stopwatch.GetTimestamp();
         Guid? previousInstance = FindLatestPeer()?.InstanceId;
         await observer.StartAsync(cancellationToken).ConfigureAwait(false);
         StartProcess();
+        LaunchDuration = Stopwatch.GetElapsedTime(starting);
         JsonElement? lastHealth = null;
         string? lastProblem = null;
         try
