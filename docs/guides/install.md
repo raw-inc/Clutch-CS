@@ -1,6 +1,6 @@
 # Clutch-CS をインストールする
 
-[ドキュメント一覧](../README.md)
+[ドキュメント一覧](../README.md) · [Debian パッケージの導入手順](debian-package.md)
 
 Windows 版のセットアップでは、CoreService と管理画面（Web クライアント）を導入できます。
 最初の PC でクラスターを作成し、2 台目以降はそのクラスターに参加させてください。

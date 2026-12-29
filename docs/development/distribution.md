@@ -71,6 +71,26 @@ Linux・macOS では `python3`、Windows では `python` を優先し、利用�
 ZIP にはコミットされたソースと `SOURCE-INFO.json` が入り、Git 履歴・未追跡ファイル・ローカル設定は入りません。
 配布時には、そのバイナリに対応するソースとライセンス表記も提供してください。
 
+## Debian 13 amd64 の配布物を生成する
+
+[Debian 用ワークフロー](../../.github/workflows/debian.yml)は単独で手動実行できます。選択したコミットと `Version.props` から検証用の `.deb`、対応するソース ZIP と各 SHA-256 を作成し、`validation-linux-amd64` に保存します。タグ作成・Release 公開・ブランチ同期は行いません。Windows の検証とは独立しています。
+
+ローカルでは AVX2 対応の Linux x64 上で、上記のネイティブビルド環境、指定の .NET SDK と wasm-tools、Node.js 24、PowerShell 7、dpkg、lintian を用意し、クリーンなチェックアウトで実行してください。次は製品版 `0.6.1-alpha` の例です。
+
+```bash
+npm ci --ignore-scripts
+tag=v0.6.1-alpha
+revision=$(git rev-parse HEAD)
+runtime=11.0.1
+pwsh -NoProfile -File installer/New-InstallPackage.ps1 -Debian -RuntimeIdentifier linux-x64 \
+    -OutputRoot "$PWD/artifacts/linux-kit" -ReleaseId "$tag" -Version "${tag#v}" -RuntimeVersion "$runtime"
+node installer/debian-package.mjs artifacts/linux-kit artifacts/debian "$tag" "$revision" "$runtime"
+pwsh -NoProfile -File installer/New-SourcePackage.ps1 -OutputDirectory "$PWD/artifacts/debian" -ReleaseId "$tag" -Revision "$revision"
+lintian artifacts/debian/*.deb
+```
+
+`-Debian` はデータファイルの権限をマニフェスト生成前に確定します。パッケージ作成時には Skia、各コンポーネント、重複排除した Updater、`fleet-release.json`、版、コミットを照合します。作成後に strip やファイルの置換を行わないでください。Debian の版は `v0.6.1-alpha` を `0.6.1~alpha-1`、`v0.6.1` を `0.6.1-1` と表記します。製品版やアセンブリ版は変えません。対象と依存関係は[導入ガイド](../guides/debian-package.md)を参照してください。
+
 ## GitHub Release
 
 ブランチは git-flow に沿って、次の手順で運用してください。
@@ -82,11 +102,13 @@ ZIP にはコミットされたソースと `SOURCE-INFO.json` が入り、Git �
 
 たとえば、`release/v1.2.3` は正式版のタグ `v1.2.3`、`release/v1.2.3-rc.1` はプレリリースのタグ `v1.2.3-rc.1` になります。CI はブランチ名から `release/v` を除いたバージョンをビルドに使用します。タグは CI が作成するため、先に作成する必要はありません。
 
+既定では Windows と対応ソースの 4 点を公開します。Linux の導入、更新、切り戻し、実サービスを検証し、lintian の指摘を確認したうえで、公開対象の版から `release.yml` の `RELEASE_LINUX_AMD64` を `'true'` に変更してください。同じマージコミット、製品版、ランタイム版で `release-linux-amd64` を生成し、`.deb` と `.deb.sha256` を含む 6 点を必須にします。取得失敗や照合不一致の場合はそのまま停止します。再実行時にも同じ版の構成を使ってください。
+
 Release は回帰・性能試験と配布・実導入試験の両方が終わり、`Combine validation results` で結果がそろってから公開されます。試験の不合格だけでは公開を止めず、`Report test failures` ジョブが失敗を報告します。導入前に集計結果と、通常の試験結果を保存する `test-results`、実導入試験の結果を保存する `installation-test-results` を確認してください。
 
 ビルド、配布物の生成・整合性確認・保存に失敗した場合や、実行をキャンセルした場合は公開されません。必要なジョブや試験の結果が欠けた場合も、合否を確認できないため公開されません。
 
-公開要求の応答が途切れた場合、CI は元の Release ID で公開状態を照会し、タグ・対象コミットと配布物 4 点を照合します。公開済みならそのまま完了し、同じ下書きのままなら公開だけを 1 回再試行します。結果を確認できないときは公開成功とみなさず、`develop` への自動取り込みも行いません。
+公開要求の応答が途切れた場合、CI は元の Release ID で公開状態を照会し、タグ・対象コミットとその版で必要な配布物すべてを照合します。公開済みならそのまま完了し、同じ下書きのままなら公開だけを 1 回再試行します。結果を確認できないときは公開成功とみなさず、`develop` への自動取り込みも行いません。
 
 転送が中断した場合は、同じコミットの配布物で公開ジョブを再実行してください。下書きにあるファイルのうち、名前・サイズ・SHA-256 が一致する転送済みのファイルは再送しません。転送に失敗して空のまま残ったファイル（`starter`）は削除して送り直します。転送済みの内容が異なる場合は上書きせずに停止するため、下書きとジョブで使用した配布物を確認してください。
 

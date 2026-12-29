@@ -1,0 +1,121 @@
+name: Package Clutch-CS for Debian amd64
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+      runtime:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    container: debian:13-slim
+    timeout-minutes: 150
+    env:
+      ContinuousIntegrationBuild: 'true'
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.sha || github.sha }}
+      PACKAGE_RUNTIME_VERSION: ${{ inputs.runtime || '11.0.1' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare the Debian build environment
+        run: |
+          set -euo pipefail
+          test "$(dpkg --print-architecture)" = amd64
+          grep -qw avx2 /proc/cpuinfo
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git unzip python3 build-essential clang ninja-build zlib1g-dev \
+            libfontconfig-dev libgl-dev libicu76 libssl3t64 libgssapi-krb5-2 libatomic1 lintian
+          curl -fsSL https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-x64.tar.gz -o /tmp/pwsh.tar.gz
+          echo 'a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb  /tmp/pwsh.tar.gz' | sha256sum -c -
+          mkdir -p /opt/pwsh
+          tar -xzf /tmp/pwsh.tar.gz -C /opt/pwsh
+          chmod +x /opt/pwsh/pwsh
+          echo /opt/pwsh >> "$GITHUB_PATH"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Resolve the manual validation version
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          [xml]$properties = Get-Content -LiteralPath Version.props -Raw
+          $version = [string]$properties.Project.PropertyGroup.VersionPrefix
+          $suffix = [string]$properties.Project.PropertyGroup.VersionSuffix
+          if ($suffix) { $version += "-$suffix" }
+          @("RELEASE_VERSION=$version", "RELEASE_TAG=v$version") | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Prepare the matching toolchain
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "v$RELEASE_VERSION" = "$RELEASE_TAG"
+          dotnet workload install wasm-tools --skip-manifest-update
+          npm ci --ignore-scripts
+      - name: Test release and Debian package rules
+        id: tests
+        continue-on-error: true
+        run: node --test .github/scripts/release*.test.mjs
+      - name: Publish the complete self-contained kit
+        shell: pwsh
+        run: |
+          ./installer/New-InstallPackage.ps1 -Debian -RuntimeIdentifier linux-x64 -OutputRoot (Join-Path $PWD 'artifacts/linux-kit') -ReleaseId $env:RELEASE_TAG -Version $env:RELEASE_VERSION -RuntimeVersion $env:PACKAGE_RUNTIME_VERSION
+      - name: Build and inspect the Debian artifact
+        run: |
+          node installer/debian-package.mjs artifacts/linux-kit artifacts/debian "$RELEASE_TAG" "$RELEASE_SHA" "$PACKAGE_RUNTIME_VERSION"
+          cd artifacts/debian
+          deb="Clutch-CS-$RELEASE_TAG-linux-amd64.deb"
+          sha256sum -c "$deb.sha256"
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb" > ../contents.txt
+          dpkg-deb --extract "$deb" ../extracted
+          kit=../extracted/usr/lib/clutch-cs
+          node --input-type=module -e 'import { verifyKit } from "../../installer/debian-package.mjs"; await verifyKit(...process.argv.slice(1))' "$kit" "$RELEASE_TAG" "$RELEASE_SHA" "$PACKAGE_RUNTIME_VERSION"
+          "$kit/cli/ReArtWord.Contents.BackgroundService.CommandLine" --help
+          "$kit/core/tools/signal-capture/SignalCapture" --version
+          apt-get -s --no-install-recommends install "./$deb"
+      - name: Record lintian findings
+        id: lintian
+        continue-on-error: true
+        run: lintian --allow-root artifacts/debian/*.deb
+      - name: Assemble matching sources for manual validation
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: ./installer/New-SourcePackage.ps1 -OutputDirectory (Join-Path $PWD 'artifacts/debian') -ReleaseId $env:RELEASE_TAG -Revision $env:RELEASE_SHA
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ github.event_name == 'workflow_dispatch' && 'validation-linux-amd64' || 'release-linux-amd64' }}
+          path: artifacts/debian/*
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+      - name: Report validation separately from packaging
+        if: always()
+        run: |
+          echo "Debian package tests: ${{ steps.tests.outcome }}. Lintian: ${{ steps.lintian.outcome }}." >> "$GITHUB_STEP_SUMMARY"
+          if [[ '${{ github.event_name }}' == workflow_dispatch && '${{ steps.tests.outcome }}' == failure ]]; then exit 1; fi

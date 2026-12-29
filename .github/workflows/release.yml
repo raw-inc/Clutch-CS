@@ -25,6 +25,8 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
       sha: ${{ steps.plan.outputs.sha }}
+      linux_amd64: ${{ steps.plan.outputs.linuxAmd64 }}
+      runtime: ${{ steps.plan.outputs.runtime }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,7 +34,12 @@ jobs:
           persist-credentials: false
       - name: Resolve the merged version
         id: plan
-        run: node .github/scripts/release.mjs plan
+        # 検証が完了した版から有効化します。再実行でも統合時と同じ構成を使います。
+        env:
+          RELEASE_LINUX_AMD64: 'false'
+        run: |
+          node .github/scripts/release.mjs plan
+          echo 'runtime=11.0.1' >> "$GITHUB_OUTPUT"
 
   windows:
     needs: version
@@ -42,6 +49,17 @@ jobs:
       tag: ${{ needs.version.outputs.tag }}
       version: ${{ needs.version.outputs.version }}
       sha: ${{ needs.version.outputs.sha }}
+      runtime: ${{ needs.version.outputs.runtime }}
+
+  linux:
+    needs: version
+    if: needs.version.outputs.eligible == 'true' && needs.version.outputs.linux_amd64 == 'true'
+    uses: ./.github/workflows/debian.yml
+    with:
+      tag: ${{ needs.version.outputs.tag }}
+      version: ${{ needs.version.outputs.version }}
+      sha: ${{ needs.version.outputs.sha }}
+      runtime: ${{ needs.version.outputs.runtime }}
 
   test-results:
     name: Report test failures
@@ -58,12 +76,14 @@ jobs:
           exit 1
 
   publish:
-    needs: [version, windows]
+    needs: [version, windows, linux]
     # 試験の不合格だけなら公開します。集計結果が届かず、どの工程まで実行できたか分からない場合は公開しません。
     if: >-
       !cancelled() && needs.version.result == 'success' &&
       needs.windows.result == 'success' && needs.windows.outputs.test_results != '' &&
-      (needs.windows.outputs.tests_failed == 'false' || needs.windows.outputs.tests_failed == 'true')
+      (needs.windows.outputs.tests_failed == 'false' || needs.windows.outputs.tests_failed == 'true') &&
+      ((needs.version.outputs.linux_amd64 == 'false' && needs.linux.result == 'skipped') ||
+       (needs.version.outputs.linux_amd64 == 'true' && needs.linux.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -77,8 +97,14 @@ jobs:
         with:
           name: release-windows
           path: artifacts/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: needs.version.outputs.linux_amd64 == 'true'
+        with:
+          name: release-linux-amd64
+          path: artifacts/release
       - name: Publish completed assets
         env:
+          RELEASE_LINUX_AMD64: ${{ needs.version.outputs.linux_amd64 }}
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/release.mjs publish artifacts/release
 

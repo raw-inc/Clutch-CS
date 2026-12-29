@@ -43,6 +43,7 @@ public sealed class ClientUpdateFiles
         policy = new(new FileSystemOptions([Installation, Candidate, Backup, Operation]));
         foreach (string root in new[] { Installation, Candidate, Backup, Operation })
         {
+            UpdateLayout.RequireMutableRoot(root);
             Validate(root);
         }
     }
