@@ -109,6 +109,10 @@ public static class InstallationPolicy
     public static string DefaultRoot(string clusterId, bool perUser)
     {
         string parent = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clutch-CS");
+        if (OperatingSystem.IsLinux() && !perUser)
+        {
+            parent = Path.Combine(LinuxInstallation.SystemRoot, "Core");
+        }
         if (OperatingSystem.IsWindows() && !perUser)
         {
             parent = InstallationDefaults.WindowsServiceRoot;

@@ -23,6 +23,9 @@ internal sealed partial class WizardViewModel : ObservableObject
         this.execute = execute ?? WizardExecution.ExecuteAsync;
     }
 
+    /// <summary>再起動の選択肢を表示できるかです。</summary>
+    public bool SupportsRestart => interaction.SupportsRestart;
+
     /// <summary>導入・保守の入力です。</summary>
     public InstallationViewModel Settings
     {
@@ -189,7 +192,7 @@ internal sealed partial class WizardViewModel : ObservableObject
     public string Heading => Text[Page switch { EWizardPage.Language => "Welcome", EWizardPage.Operation => "Operation", EWizardPage.Components => "UninstallComponents", EWizardPage.License => "Terms", EWizardPage.Network => "Network", EWizardPage.Targets => "Targets", EWizardPage.Identity => "Identity", EWizardPage.Options => "Options", EWizardPage.Advanced => "Privileges", EWizardPage.Appearance => "Appearance", EWizardPage.Review => "Review", EWizardPage.Executing => "Running" + Settings.Operation, EWizardPage.Result => "Results", _ => "Maintenance" }];
 
     /// <summary>次へbuttonの目的を示します。</summary>
-    public string NextLabel => Text[Page switch { EWizardPage.Review => Settings.Operation.ToString(), EWizardPage.Result when Installed => "RestartLater", EWizardPage.Result => "Finish", _ => "Next" }];
+    public string NextLabel => Text[Page switch { EWizardPage.Review => Settings.Operation.ToString(), EWizardPage.Result when Installed && SupportsRestart => "RestartLater", EWizardPage.Result => "Finish", _ => "Next" }];
 
     /// <summary>言語の選択を入力のエラー説明へ反映します。</summary>
     partial void OnLanguageIndexChanged(int value) => Settings.Japanese = value == 1;
@@ -212,7 +215,8 @@ internal sealed partial class WizardViewModel : ObservableObject
     /// <summary>次の段階へ進み、確認後だけ実行します。</summary>
     /// <returns>画面遷移完了です。</returns>
     [RelayCommand(CanExecute = nameof(Idle))]
-    private Task NextAsync(CancellationToken cancellationToken = default) => GuardAsync(AdvanceAsync, cancellationToken);
+    private Task NextAsync(CancellationToken cancellationToken = default) => IsLicense && !Settings.LicenseConfirmed ? Task.CompletedTask
+                                                                                                                     : GuardAsync(AdvanceAsync, cancellationToken);
 
     /// <summary>戻った後に最終確認を取り直します。</summary>
     [RelayCommand]
@@ -264,7 +268,7 @@ internal sealed partial class WizardViewModel : ObservableObject
     [RelayCommand]
     private Task RestartAsync(CancellationToken cancellationToken = default) => GuardAsync(async token =>
     {
-        if (!RestartConfirmed || !Installed || !IsResult)
+        if (!SupportsRestart || !RestartConfirmed || !Installed || !IsResult)
         {
             throw new InvalidOperationException(Text["RestartConfirm"]);
         }
@@ -311,10 +315,6 @@ internal sealed partial class WizardViewModel : ObservableObject
     /// <returns>次の段階の準備完了です。</returns>
     private async Task AdvanceAsync(CancellationToken cancellationToken = default)
     {
-        if (IsLicense && !Settings.LicenseConfirmed)
-        {
-            return;
-        }
         if (IsResult)
         {
             Busy = false;

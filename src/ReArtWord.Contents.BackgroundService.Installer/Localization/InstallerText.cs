@@ -17,6 +17,10 @@ internal sealed class InstallerText
         }
         using Stream stream = typeof(InstallerText).Assembly.GetManifestResourceStream("ReArtWord.Contents.BackgroundService.Installer.Localization." + language + ".json") ?? throw new InvalidDataException("Missing installer language resources.");
         values = JsonSerializer.Deserialize<Dictionary<string, string>>(stream)!;
+        if (OperatingSystem.IsLinux())
+        {
+            values["PrivilegeHelp"] = values["LinuxPrivilegeHelp"];
+        }
     }
 
     /// <summary>画面文言をキーで取得します。</summary>

@@ -25,7 +25,7 @@ public static class WebClientCatalog
         ArgumentNullException.ThrowIfNull(client);
         string root = InstallationFiles.Root(client.Root);
         string program = InstallationFiles.Root(client.ProgramDirectory ?? root);
-        if (!string.Equals(program, root, StringComparison.OrdinalIgnoreCase) && !UpdateLayout.Contains(root, program))
+        if (!string.Equals(program, root, InstallationFiles.RootComparison) && !UpdateLayout.Contains(root, program))
         {
             throw new InvalidDataException("The web client program folder is outside its installation.");
         }
@@ -64,6 +64,10 @@ public static class WebClientCatalog
     /// <returns>PC共通またはユーザー単位の導入先です。</returns>
     public static string DefaultRoot(bool perUser)
     {
+        if (OperatingSystem.IsLinux() && !perUser)
+        {
+            return Path.Combine(LinuxInstallation.SystemRoot, "Client");
+        }
         string parent = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (OperatingSystem.IsWindows() && !perUser)
         {
@@ -146,7 +150,7 @@ public static class WebClientCatalog
                 throw new InvalidDataException("The web client installation is incomplete.");
             }
             string expected = Path.Combine(parent, "client");
-            if (!string.Equals(canonical, expected, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(canonical, expected, InstallationFiles.RootComparison))
             {
                 throw new InvalidDataException("The web client does not belong to this installation.");
             }
@@ -169,7 +173,7 @@ public static class WebClientCatalog
     /// <returns>検証済みの導入です。</returns>
     private static WebClientInstallation Validate(WebClientInstallation client, string canonical, bool requireExecutable)
     {
-        if (client.InstallationId == Guid.Empty || !string.Equals(canonical, InstallationFiles.Root(client.Root), StringComparison.OrdinalIgnoreCase)
+        if (client.InstallationId == Guid.Empty || !string.Equals(canonical, InstallationFiles.Root(client.Root), InstallationFiles.RootComparison)
             || !ReleaseVerifier.IsRelativePath(client.EntryPoint) || (requireExecutable && !File.Exists(Path.Combine(ProgramRoot(client), client.EntryPoint))))
         {
             throw new InvalidDataException("The web client executable or ownership is invalid.");

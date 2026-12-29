@@ -135,14 +135,14 @@ internal sealed partial class InstallationViewModel : CommunityToolkit.Mvvm.Comp
     public partial bool PerUser
     {
         get; set;
-    }
+    } = OperatingSystem.IsLinux();
 
     /// <summary>導入先です。</summary>
     [ObservableProperty]
     public partial string Root
     {
         get; set;
-    } = InstallationPolicy.DefaultRoot(DefaultClusterName, false);
+    } = InstallationPolicy.DefaultRoot(DefaultClusterName, OperatingSystem.IsLinux());
 
     /// <summary>オフライン配布物の親フォルダーです。</summary>
     [ObservableProperty]
@@ -314,7 +314,9 @@ internal sealed partial class InstallationViewModel : CommunityToolkit.Mvvm.Comp
         {
             client = client with { RunAsService = false };
         }
-        return new(Root, Package, Cluster, Host, Peer, priority, NewCluster, Advanced && PerUser, network, appearance, LicenseConfirmed, client);
+        bool user = Advanced ? PerUser
+                             : OperatingSystem.IsLinux();
+        return new(Root, Package, Cluster, Host, Peer, priority, NewCluster, user, network, appearance, LicenseConfirmed, client);
     }
 
     /// <summary>クラスター名に合わせて、未編集の登録名と配置先を更新します。</summary>
