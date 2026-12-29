@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes.Groups;
 using ReArtWord.Contents.BackgroundService.Runtime.Processes;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Execution;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Observability;
 using Xunit;
 
@@ -74,18 +75,28 @@ internal sealed class ApplicationGroupFixture : IDisposable, IProcessPlatform
 
     /// <summary>二つの管理対象を登録し、任意で起動してからグループ化します。</summary>
     /// <returns>確認済みの初期状態です。</returns>
-    internal async Task RegisterAsync(bool start = true, CancellationToken cancellationToken = default)
+    internal async Task RegisterAsync(bool start = true, bool holdTermination = false, CancellationToken cancellationToken = default)
     {
+        bool holdSignal = holdTermination && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS());
         foreach (ProcessGroupMember member in Definition.Members)
         {
             ProcessDefinition application = Storage.Definition with { Id = member.ApplicationId, Arguments = [member.ApplicationId],
                 AutomaticMonitoring = true, Recovery = new(DelayMilliseconds: 1000) };
 
+            if (holdSignal)
+            {
+                application = application with { Arguments = [member.ApplicationId, "--hold-sigterm"] };
+            }
             Assert.Equal(EOutcome.Succeeded, await Service.RegisterAsync(application, cancellationToken: cancellationToken).ConfigureAwait(false));
             if (start)
             {
                 Assert.Equal(EOutcome.Succeeded, (await Service.StartAsync(member.ApplicationId, cancellationToken).ConfigureAwait(false)).Outcome);
             }
+        }
+        if (start && holdSignal)
+        {
+            string directory = Storage.Definition.WorkingDirectory;
+            await ManualSafetyFixture.WaitAsync(() => Directory.GetFiles(directory, "*.started").Length == Definition.Members.Count, cancellationToken).ConfigureAwait(false);
         }
         Assert.Equal(EOutcome.Succeeded, await Service.Groups.RegisterAsync(Definition, cancellationToken: cancellationToken).ConfigureAwait(false));
     }

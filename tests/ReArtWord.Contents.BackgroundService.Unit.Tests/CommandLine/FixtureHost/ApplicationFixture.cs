@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace ReArtWord.Contents.BackgroundService.CommandLineFixture;
@@ -16,6 +17,9 @@ internal static class ApplicationFixture
     {
         using JsonDocument settings = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "application-fixture.json"), cancellationToken).ConfigureAwait(false));
         using Process self = Process.GetCurrentProcess();
+
+        // 起動記録を公開した時点で、試験側が通常終了を要求できるようにします。
+        using PosixSignalRegistration? registration = RegisterTermination(arguments);
         string marker = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N") + ".started");
         string[] record = [Environment.ProcessId.ToString(CultureInfo.InvariantCulture), new DateTimeOffset(self.StartTime.ToUniversalTime()).ToString("O", CultureInfo.InvariantCulture), .. arguments];
         await File.WriteAllLinesAsync(marker + ".tmp", record, cancellationToken).ConfigureAwait(false);
@@ -40,5 +44,23 @@ internal static class ApplicationFixture
             await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
         }
         return settings.RootElement.GetProperty("exitCode").GetInt32();
+    }
+
+    /// <summary>停止未確認の試験でだけ SIGTERM を受けても実行を続けます。</summary>
+    /// <returns>試験プロセスの終了まで保持する登録です。</returns>
+    private static PosixSignalRegistration? RegisterTermination(string[] arguments)
+    {
+        string option = "--hold-sigterm";
+        if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && arguments.Length == 2 && string.Equals(arguments[1], option, StringComparison.Ordinal))
+        {
+            return PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                string signal = Path.Combine(AppContext.BaseDirectory, "sigterm");
+                File.WriteAllText(signal + ".tmp", arguments[0]);
+                File.Move(signal + ".tmp", signal, true);
+            });
+        }
+        return null;
     }
 }
