@@ -12,6 +12,7 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Communication;
 
 /// <summary>複数ポートでの実受信、全体の件数、確保失敗と解放を検証します。</summary>
+[Collection(nameof(MultiPortListenerTests))]
 public sealed class MultiPortListenerTests
 {
     /// <summary>範囲と重複した列挙から各ポートを一度だけ待ち受けます。</summary>
@@ -216,6 +217,8 @@ public sealed class MultiPortListenerTests
     /// <returns>テスト開始直前に解放する二つの番号です。</returns>
     internal static int[] AvailablePair(bool tcp)
     {
+        // OS が n、n+1 の順に割り当てると、二組のポート番号は n で重なります。
+        // 予約を解いてから待ち受けを始めるため、このヘルパーを使う試験は解放確認まで同じコレクションで直列に実行します。
         for (int attempt = 0; attempt < 32; attempt++)
         {
             using Socket first = Socket(tcp), second = Socket(tcp);

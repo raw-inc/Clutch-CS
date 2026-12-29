@@ -12,6 +12,7 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Communication;
 
 /// <summary>ポート間で返信待ちを直列化せず、同じ件数上限を適用します。</summary>
+[Collection(nameof(MultiPortListenerTests))]
 public sealed class TcpMultiPortReplyTests
 {
     /// <summary>一方のワークフロー返信を保留したまま、別ポートの受信と返信を完了できます。</summary>
