@@ -17,11 +17,7 @@ try {
     $socket.Dispose()
     $payload = Join-Path $fixtureRoot 'payload'
     Copy-Item -LiteralPath ([IO.Path]::GetDirectoryName($CoreExecutablePath)) -Destination $payload -Recurse
-    $entry = [IO.Path]::GetFileName($CoreExecutablePath)
-    $assembly = Join-Path $payload ([IO.Path]::GetFileNameWithoutExtension($entry) + '.dll')
-    $buildVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion
-    $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
-    & (Join-Path ([IO.Path]::GetDirectoryName($InstallerPath)) 'New-ReleaseManifest.ps1') -PayloadRoot $payload -ReleaseId fixture -RuntimeIdentifier $rid -EntryPoint $entry -ExpectedBuildVersion $buildVersion
+    & (Join-Path $PSScriptRoot 'New-InstallFlowManifest.ps1') -InstallerPath $InstallerPath -PayloadRoot $payload -EntryPoint ([IO.Path]::GetFileName($CoreExecutablePath)) -RuntimeIdentifier ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
     $clusterId = 'install-' + [Guid]::NewGuid().ToString('N')
     $configuration = Join-Path $fixtureRoot 'contents.toml'
     $data = (Join-Path $fixtureRoot 'data').Replace('\','/')

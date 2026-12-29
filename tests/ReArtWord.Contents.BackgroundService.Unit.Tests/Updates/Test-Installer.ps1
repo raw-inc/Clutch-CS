@@ -20,6 +20,18 @@ try {
         $file = Join-Path $payload $entry
         $content = "offline fixture $rid"
         [IO.File]::WriteAllText($file, $content)
+        $arguments = @{ InstallerPath=$InstallerPath; PayloadRoot=$payload; EntryPoint=$entry; RuntimeIdentifier=$rid }
+        $manifestScript = Join-Path $PSScriptRoot 'New-InstallFlowManifest.ps1'
+        $missing = $false
+        try { & $manifestScript @arguments } catch [IO.FileNotFoundException] { $missing = $true }
+        if (-not $missing -or (Test-Path (Join-Path $payload 'release-manifest.json'))) { throw "Missing DLL was accepted for $rid." }
+        $reference = [System.Text.Json.JsonSerializer].Assembly.Location
+        $dll = Join-Path $payload 'Clutch-CS.CoreService.dll'
+        Copy-Item -LiteralPath $reference -Destination $dll
+        & $manifestScript @arguments
+        $actual = Get-Content -LiteralPath (Join-Path $payload 'release-manifest.json') -Raw | ConvertFrom-Json
+        if ($actual.expectedBuildVersion -cne [Diagnostics.FileVersionInfo]::GetVersionInfo($reference).ProductVersion) { throw "Wrong version for $rid." }
+        Remove-Item -LiteralPath $dll
         & (Join-Path $scripts 'New-ReleaseManifest.ps1') -PayloadRoot $payload -ReleaseId fixture -RuntimeIdentifier $rid -EntryPoint $entry
         $manifest = Get-Content -LiteralPath (Join-Path $payload 'release-manifest.json') -Raw | ConvertFrom-Json
         if ($manifest.platform -cne $rid -or $manifest.entryPoint -cne $entry -or -not $manifest.files[0].executable) { throw "Invalid apphost manifest for $rid." }

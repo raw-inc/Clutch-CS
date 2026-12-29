@@ -385,7 +385,14 @@ jobs:
         id: offline_install_tests
         continue-on-error: ${{ github.event_name != 'workflow_dispatch' || !inputs.stop_on_failure }}
         run: |
-          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/Test-InstallFlow.ps1 -InstallerPath (Join-Path $PWD 'installer/Install-Offline.ps1') -CoreExecutablePath (Join-Path $PWD 'artifacts/package/files/core/Clutch-CS.CoreService.exe') -VerifierExecutablePath (Join-Path $PWD 'artifacts/package/files/updater/ReArtWord.Contents.BackgroundService.Updater.exe')
+          $installerPath = Join-Path $PWD 'installer/Install-Offline.ps1'
+          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/Test-Installer.ps1 -InstallerPath $installerPath
+          # Linux の実行ファイルは起動せず、発行した DLL の情報版まで照合します。
+          $linuxCore = Join-Path $env:RUNNER_TEMP 'offline-linux-x64'
+          dotnet publish src/ReArtWord.Contents.BackgroundService.CoreService -c Release -r linux-x64 --self-contained false -p:PublishReadyToRun=false "-p:Version=$env:RELEASE_VERSION" -o $linuxCore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/New-InstallFlowManifest.ps1 -InstallerPath $installerPath -PayloadRoot $linuxCore -EntryPoint 'Clutch-CS.CoreService' -RuntimeIdentifier linux-x64
+          ./tests/ReArtWord.Contents.BackgroundService.Unit.Tests/Updates/Test-InstallFlow.ps1 -InstallerPath $installerPath -CoreExecutablePath (Join-Path $PWD 'artifacts/package/files/core/Clutch-CS.CoreService.exe') -VerifierExecutablePath (Join-Path $PWD 'artifacts/package/files/updater/ReArtWord.Contents.BackgroundService.Updater.exe')
       - name: Archive installer and corresponding source
         run: |
           $directory = Join-Path $PWD 'artifacts/release'
