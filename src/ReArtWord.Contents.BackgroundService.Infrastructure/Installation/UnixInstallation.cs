@@ -1,5 +1,4 @@
 using System.Security;
-using System.Diagnostics;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
 using ReArtWord.Contents.BackgroundService.Runtime.Processes.Commands;
 
@@ -21,7 +20,7 @@ internal static class UnixInstallation
         {
             if (OperatingSystem.IsLinux() && !record.PerUser)
             {
-                await CheckUnitAsync(record, false, cancellationToken).ConfigureAwait(false);
+                await Systemd(record).CheckRegistrationAsync(false, cancellationToken).ConfigureAwait(false);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using FileStream stream = new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -34,7 +33,7 @@ internal static class UnixInstallation
         if (OperatingSystem.IsLinux() && !record.PerUser)
         {
             await RunAsync("/usr/bin/systemctl", ["daemon-reload"], cancellationToken).ConfigureAwait(false);
-            await CheckUnitAsync(record, true, cancellationToken).ConfigureAwait(false);
+            await Systemd(record).CheckRegistrationAsync(true, cancellationToken).ConfigureAwait(false);
             string unit = record.Name + ".service";
             await RunAsync("/usr/bin/systemctl", ["enable", unit], cancellationToken).ConfigureAwait(false);
             string enabled = await InspectAsync(["is-enabled", unit], cancellationToken).ConfigureAwait(false);
@@ -53,7 +52,7 @@ internal static class UnixInstallation
         if (OperatingSystem.IsLinux())
         {
             VerifyOwnership(record);
-            await CheckUnitAsync(record, true, cancellationToken).ConfigureAwait(false);
+            await Systemd(record).CheckRegistrationAsync(true, cancellationToken).ConfigureAwait(false);
             await RunAsync("/usr/bin/systemctl", ["start", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
             return;
         }
@@ -69,33 +68,12 @@ internal static class UnixInstallation
     /// <returns>サービスの停止確認です。</returns>
     internal static async Task StopAsync(StartupRegistration record, bool expectStopped, CancellationToken cancellationToken = default)
     {
-        VerifyOwnership(record);
         if (OperatingSystem.IsLinux())
         {
-            if (!File.Exists(RegistrationPath(record)))
-            {
-                await CheckUnitAsync(record, false, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-            await CheckUnitAsync(record, true, cancellationToken).ConfigureAwait(false);
-            int pid = await InstallationLaunchIdentity.ServicePidAsync(record.Name, cancellationToken).ConfigureAwait(false);
-            if (pid == 0)
-            {
-                return;
-            }
-            if (expectStopped)
-            {
-                throw new IOException("A new service process is running. Files were retained.");
-            }
-            using Process current = Process.GetProcessById(pid);
-            if (!await LinuxInstallation.MatchesAsync(record, current, cancellationToken).ConfigureAwait(false)
-                || await InstallationLaunchIdentity.ServicePidAsync(record.Name, cancellationToken).ConfigureAwait(false) != pid)
-            {
-                throw new IOException("The service owner changed. No stop was requested.");
-            }
-            await RunAsync("/usr/bin/systemctl", ["stop", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
+            await Systemd(record).StopAsync(expectStopped, cancellationToken).ConfigureAwait(false);
             return;
         }
+        VerifyOwnership(record);
         await RunAsync("/bin/launchctl", ["bootout", "system/" + record.Name], cancellationToken).ConfigureAwait(false);
     }
 
@@ -103,27 +81,19 @@ internal static class UnixInstallation
     /// <returns>削除完了です。</returns>
     internal static async Task UnregisterAsync(StartupRegistration record, CancellationToken cancellationToken = default)
     {
+        if (OperatingSystem.IsLinux() && !record.PerUser)
+        {
+            await Systemd(record).UnregisterAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
         VerifyOwnership(record);
-        if (OperatingSystem.IsLinux() && !record.PerUser)
-        {
-            if (!File.Exists(RegistrationPath(record)))
-            {
-                await CheckUnitAsync(record, false, cancellationToken).ConfigureAwait(false);
-                return;
-            }
-            await CheckUnitAsync(record, true, cancellationToken).ConfigureAwait(false);
-            if (await InstallationLaunchIdentity.ServicePidAsync(record.Name, cancellationToken).ConfigureAwait(false) != 0)
-            {
-                throw new IOException("A running service cannot be removed.");
-            }
-            await RunAsync("/usr/bin/systemctl", ["disable", record.Name + ".service"], cancellationToken).ConfigureAwait(false);
-        }
         File.Delete(RegistrationPath(record));
-        if (OperatingSystem.IsLinux() && !record.PerUser)
-        {
-            await RunAsync("/usr/bin/systemctl", ["daemon-reload"], cancellationToken).ConfigureAwait(false);
-        }
     }
+
+    /// <summary>systemd の照会と操作に同じ登録先とタイムアウトを使います。</summary>
+    /// <returns>登録単位の操作です。</returns>
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    private static LinuxServiceUnit Systemd(StartupRegistration record) => new(record, RegistrationPath(record), InspectAsync);
 
     /// <summary>OSごとの固定登録先です。</summary>
     /// <returns>絶対パスです。</returns>
@@ -162,7 +132,7 @@ internal static class UnixInstallation
 
     /// <summary>任意shell展開を含まない登録内容を生成します。</summary>
     /// <returns>unit、desktop entryまたはplistです。</returns>
-    private static string RegistrationText(StartupRegistration record)
+    internal static string RegistrationText(StartupRegistration record)
     {
         string executable = record.Executable;
         string arguments = string.Concat(record.Arguments.Select(argument => "<string>" + SecurityElement.Escape(argument) + "</string>"));
@@ -184,9 +154,11 @@ internal static class UnixInstallation
     }
 
     /// <summary>別用途の登録ファイルを削除しません。</summary>
-    internal static void VerifyOwnership(StartupRegistration record)
+    internal static void VerifyOwnership(StartupRegistration record) => VerifyOwnership(record, RegistrationPath(record));
+
+    /// <summary>指定した登録先の所有者と内容を照合します。</summary>
+    internal static void VerifyOwnership(StartupRegistration record, string path)
     {
-        string path = RegistrationPath(record);
         if (OperatingSystem.IsLinux() && File.Exists(path))
         {
             LinuxInstallation.RequireOwner(path);
@@ -194,28 +166,6 @@ internal static class UnixInstallation
         if (File.Exists(path) && !string.Equals(File.ReadAllText(path), RegistrationText(record), StringComparison.Ordinal))
         {
             throw new IOException("The startup registration has changed. Review it before removal.");
-        }
-    }
-
-    /// <summary>同名の別ユニットやドロップインをサービス登録で上書きしません。</summary>
-    /// <returns>systemd が実際に使用する定義との照合です。</returns>
-    private static async Task CheckUnitAsync(StartupRegistration record, bool registered, CancellationToken cancellationToken = default)
-    {
-        string unit = record.Name + ".service";
-        string output = await InspectAsync(["show", "--all", "--property=FragmentPath,DropInPaths,LoadState", "--", unit], cancellationToken).ConfigureAwait(false);
-        string[] values = output.Split('\n');
-        string fragment = "FragmentPath=";
-        string expected = "LoadState=not-found";
-        if (registered)
-        {
-            expected = "LoadState=loaded";
-            fragment += RegistrationPath(record);
-        }
-        string noOverrides = "DropInPaths=";
-        if (!values.Contains(expected, StringComparer.Ordinal) || !values.Contains(noOverrides, StringComparer.Ordinal)
-            || !values.Contains(fragment, StringComparer.Ordinal))
-        {
-            throw new IOException("The systemd registration does not match this installation.");
         }
     }
 

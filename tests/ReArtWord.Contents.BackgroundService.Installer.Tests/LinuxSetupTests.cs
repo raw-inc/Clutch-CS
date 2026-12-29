@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 using ReArtWord.Contents.BackgroundService.Installer.Models;
 using ReArtWord.Contents.BackgroundService.Installer.Services;
 using ReArtWord.Contents.BackgroundService.Installer.ViewModels;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
@@ -13,13 +14,9 @@ public sealed class LinuxSetupTests
 {
     /// <summary>推奨設定では直前のサービス選択を使い回しません。</summary>
     /// <returns>確認画面の設定と配置先の検証です。</returns>
-    [Fact]
+    [LinuxFact]
     public async Task RecommendedInstallationUsesOnlyUserDirectories()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         using SetupFixture fixture = new();
         await fixture.InitializeAsync().ConfigureAwait(true);
         InstallationViewModel state = Create(fixture);
@@ -36,15 +33,11 @@ public sealed class LinuxSetupTests
 
     /// <summary>Core と Web クライアントのどちらが管理者権限を必要としても、最初の配置前に拒否します。</summary>
     /// <returns>確認時と実行時の二重チェックです。</returns>
-    [Theory]
+    [LinuxTheory]
     [InlineData(false, false)]
     [InlineData(true, true)]
     public async Task SystemScopeIsRejectedBeforeEitherComponent(bool perUser, bool clientService)
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         using SetupFixture fixture = new();
         await fixture.InitializeAsync().ConfigureAwait(true);
         InstallationViewModel state = Create(fixture);
@@ -58,13 +51,10 @@ public sealed class LinuxSetupTests
     }
 
     /// <summary>保存先の権限を制限し、リンク経由で別のディレクトリを変更しません。</summary>
-    [Fact]
+    [LinuxFact]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     public void PrivateDataRejectsSymbolicLinksAndSystemScopeOutsideSystemRoot()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         using SetupFixture fixture = new();
         InstallationPlatform platform = new();
         string data = Path.Combine(fixture.Root, "private");
@@ -79,13 +69,9 @@ public sealed class LinuxSetupTests
 
     /// <summary>大文字と小文字が異なる別配置からコピーした記録では保守を始めません。</summary>
     /// <returns>Core とクライアントの所有記録の検証です。</returns>
-    [Fact]
+    [LinuxFact]
     public async Task DifferentCaseDoesNotIdentifyAnInstallationOnLinux()
     {
-        if (!OperatingSystem.IsLinux())
-        {
-            return;
-        }
         using SetupFixture fixture = new();
         await fixture.InitializeAsync().ConfigureAwait(true);
         string root = fixture.Settings.Root;

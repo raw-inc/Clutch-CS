@@ -88,4 +88,4 @@ $root = '/var/lib/Clutch-CS/Core/studio'
     -VerifierExecutablePath "$kit/updater/ReArtWord.Contents.BackgroundService.Updater" -RegisterAndStart
 ```
 
-手動導入のサービスは管理者が保守してください。サービスの起動に失敗したら、登録済みの unit、`systemctl is-enabled`、`systemctl show -p MainPID -p FragmentPath` の結果と、対象の実行ファイル、設定、Ready の応答を照合してください。利用者の作業フォルダーに生成されたプログラムを昇格して実行しないでください。
+手動導入のサービスは管理者が保守してください。サービスの起動に失敗したら、登録済みの unit、`systemctl is-enabled`、`systemctl show -p MainPID -p FragmentPath` の結果と、対象の実行ファイル、設定、Ready の応答を照合してください。自動再起動の待機中は `MainPID=0` でも保守を中断します。管理者が対象の登録と起動回を確認し、`ActiveState`、`SubState`、`ControlPID`、`Job` を照合して、停止処理や次の起動が残っていない状態で修復・削除をやり直してください。利用者の作業フォルダーに生成されたプログラムを昇格して実行しないでください。
