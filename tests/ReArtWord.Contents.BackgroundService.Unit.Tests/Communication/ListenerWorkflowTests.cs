@@ -15,6 +15,7 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Communication;
 
 /// <summary>設定ポートの型解決と、待受から独立した下流の並行実行を確認します。</summary>
+[Collection(nameof(MultiPortListenerTests))]
 public sealed class ListenerWorkflowTests
 {
     /// <summary>一件目の下流を保留しても、同じSourceの次のOSCから別の実行が始まります。</summary>

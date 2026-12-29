@@ -8,6 +8,7 @@ using Xunit;
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Communication;
 
 /// <summary>待受失敗の通知中に停止しても、ポートを解放して取消結果を返すことを確認します。</summary>
+[Collection(nameof(MultiPortListenerTests))]
 public sealed class ListenerCancellationTests
 {
     /// <summary>実ポートの競合を起こし、利用不能の通知を処理している間に取り消します。</summary>
