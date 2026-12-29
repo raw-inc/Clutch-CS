@@ -96,6 +96,15 @@
             <p class="small muted">@Ui["Registration ID"]: <code>@draft.Id</code></p>
             <label>@Ui["Existing process PID (optional)"]<input type="number" min="1" @bind="draft.Pid" @bind:event="oninput" /></label>
             <label>@Ui["OS start time (include time zone and original precision)"]<input @bind="draft.StartedAt" @bind:event="oninput" placeholder="2026-10-12T09:00:00.0000000+09:00" /></label>
+            @if (!string.IsNullOrWhiteSpace(draft.Pid))
+            {
+                <details class="secondary-details">
+                    <summary>@Ui["Linux process identity"]</summary>
+                    <p class="small muted">@Ui["Linux requires both values for a new target. Leave them blank to keep an unchanged target."]</p>
+                    <label>@Ui["Linux boot ID"]<input @bind="draft.LinuxBootId" @bind:event="oninput" /></label>
+                    <label>@Ui["Process start ticks"]<input inputmode="numeric" @bind="draft.LinuxStartTicks" @bind:event="oninput" /></label>
+                </details>
+            }
         </details>
     </fieldset></form>
 </div>

@@ -158,6 +158,15 @@ public sealed class InstallationPlatform : IInstallationPlatform
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(requestStop);
         using Process? original = ProcessOs.Open(process);
+        if (OperatingSystem.IsLinux() && process is not null)
+        {
+            StartupRegistration registration = StartupRegistration.ForCore(record);
+            if (original is null || !InstallationProcesses.TryHold(original, registration.Executable)
+                || (!record.Settings.PerUser && await InstallationLaunchIdentity.ServicePidAsync(registration.Name, cancellationToken).ConfigureAwait(false) != process.ProcessId))
+            {
+                throw new IOException("The installed Core process could not be verified. No stop was requested.");
+            }
+        }
         await requestStop(cancellationToken).ConfigureAwait(false);
         if (original is not null && process is not null)
         {

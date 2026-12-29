@@ -71,6 +71,7 @@ public static class LocalUpdateExecutor
             // 記録した PID の終了後にサービスが自動復旧する場合があります。別実体は停止せず、入替を中断します。
             if (stopped == EOutcome.Succeeded && Installation.InstallationProcesses.InUse(Path.Combine(layout.InstallationRoot, previous.EntryPoint)))
             {
+                System.Diagnostics.Trace.TraceWarning("update.stop.executableInUse expected={0} inUse=true", owned.PreviousProcess);
                 stopped = EOutcome.Unknown;
             }
             if (stopped != EOutcome.Succeeded)

@@ -145,13 +145,39 @@ internal sealed record ApplicationRegistrationDraft
     internal string Pid
     {
         get;
-        set;
+        set
+        {
+            if (!string.Equals(field, value, StringComparison.Ordinal))
+            {
+                LinuxBootId = string.Empty;
+                LinuxStartTicks = string.Empty;
+            }
+            field = value;
+        }
     } = string.Empty;
 
     internal string StartedAt
     {
         get;
-        set;
+        set
+        {
+            if (!string.Equals(field, value, StringComparison.Ordinal))
+            {
+                LinuxBootId = string.Empty;
+                LinuxStartTicks = string.Empty;
+            }
+            field = value;
+        }
+    } = string.Empty;
+
+    internal string LinuxBootId
+    {
+        get; set;
+    } = string.Empty;
+
+    internal string LinuxStartTicks
+    {
+        get; set;
     } = string.Empty;
 
     internal string RestartWait
@@ -193,7 +219,7 @@ internal sealed record ApplicationRegistrationDraft
             {
                 throw UiError.InvalidOperation("Enter the exact OS start time including its time zone.");
             }
-            identity = new(pid, start);
+            identity = ExistingIdentity(pid, start);
         }
         if (Mode == EProcessMode.ObserveOnly && identity is null)
         {
@@ -232,5 +258,25 @@ internal sealed record ApplicationRegistrationDraft
             Schedules = Schedules.Select(schedule => schedule.Build()).ToArray(),
             Launch = launch,
         };
+    }
+
+    /// <summary>保存済みの起動情報を別の PID や起動日時に引き継ぎません。</summary>
+    /// <returns>利用者が指定した実体です。Linux の起動情報を PID から推測しません。</returns>
+    private ProcessIdentity ExistingIdentity(int pid, DateTimeOffset start)
+    {
+        if (!string.IsNullOrWhiteSpace(LinuxBootId) || !string.IsNullOrWhiteSpace(LinuxStartTicks))
+        {
+            if (!Guid.TryParse(LinuxBootId, out Guid boot) || boot == Guid.Empty
+                || !ulong.TryParse(LinuxStartTicks, NumberStyles.None, CultureInfo.InvariantCulture, out ulong ticks))
+            {
+                throw UiError.InvalidOperation("Enter both the Linux boot ID and the process start ticks.");
+            }
+            return new(pid, start) { LinuxStart = new(boot, ticks) };
+        }
+        if (original.ExistingProcess is { } saved && saved.ProcessId == pid && saved.StartedAt == start)
+        {
+            return saved;
+        }
+        return new(pid, start);
     }
 }

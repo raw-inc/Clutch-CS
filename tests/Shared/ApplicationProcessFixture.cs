@@ -84,12 +84,13 @@ internal sealed class ApplicationProcessFixture : IDisposable
     /// <returns>原子的に完成した起動記録だけです。</returns>
     internal string[][] Starts()
     {
-        string[][] entries = Directory.GetFiles(Root, "*.started").Select(PublishedFixtureFile.ReadAllLines).ToArray();
-        foreach (string[] entry in entries)
+        return Directory.GetFiles(Root, "*.started").Select(path =>
         {
-            owned.Capture(new(int.Parse(entry[0], CultureInfo.InvariantCulture), DateTimeOffset.Parse(entry[1], CultureInfo.InvariantCulture)));
-        }
-        return entries;
+            string[] entry = PublishedFixtureFile.ReadAllLines(path);
+            ProcessIdentity identity = JsonSerializer.Deserialize<ProcessIdentity>(entry[0], ContractJson.Options) ?? throw new InvalidDataException("起動記録にプロセス識別情報がありません。");
+            owned.Capture(identity);
+            return new[] { identity.ProcessId.ToString(CultureInfo.InvariantCulture), identity.StartedAt.ToString("O", CultureInfo.InvariantCulture) }.Concat(entry.Skip(1)).ToArray();
+        }).ToArray();
     }
 
     /// <summary>終了の合図を待つ試験アプリケーションに通常終了を通知します。</summary>

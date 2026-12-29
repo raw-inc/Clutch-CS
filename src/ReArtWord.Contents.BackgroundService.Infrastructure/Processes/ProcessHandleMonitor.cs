@@ -66,6 +66,10 @@ internal sealed class ProcessHandleMonitor(IProcessPlatform platform, ProcessWai
         {
             return (false, null, false);
         }
+        if (OperatingSystem.IsLinux() && identity.LinuxStart is null)
+        {
+            return (null, null, false);
+        }
         Process? opened = null;
         bool exited = false;
         try

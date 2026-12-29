@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.Runtime.Versioning;
@@ -53,13 +54,11 @@ internal static class SystemBootObservation
             }
             if (OperatingSystem.IsLinux())
             {
-                string id = File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim();
-                return Guid.TryParse(id, out Guid parsed) ? parsed.ToString("D")
-                                                          : null;
+                return ProcessIdentityReader.LinuxBootId.ToString("D");
             }
             return null;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or EventLogException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or FormatException or EventLogException)
         {
             return null;
         }

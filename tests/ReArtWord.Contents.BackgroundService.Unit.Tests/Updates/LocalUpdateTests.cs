@@ -36,6 +36,30 @@ public sealed class LocalUpdateTests
         Assert.Equal("v1", (await LocalUpdateExecutor.ReadManifestAsync(scope.Options.InstallationRoot!).ConfigureAwait(true)).ReleaseId);
     }
 
+    /// <summary>Linux では旧記録や異なる開始 tick を根拠に、同じ PID の稼働中の配置を更新しません。</summary>
+    /// <returns>停止要求を出さず、再照会時にも処理を再開しないことの確認です。</returns>
+    [LinuxFact]
+    public async Task UnverifiedLinuxOwnerCannotStopOrReplaceTheRunningReleaseAsync()
+    {
+        using UpdateTestScope scope = new();
+        (ReleaseManifest previous, string oldPayload) = await scope.PackageAsync("v1", true).ConfigureAwait(true);
+        (Guid instance, Contracts.Processes.ProcessIdentity running) = await scope.StartOriginalAsync(previous, oldPayload).ConfigureAwait(true);
+        (ReleaseManifest release, string payload) = await scope.PackageAsync("v2", true).ConfigureAwait(true);
+        Contracts.Processes.LinuxProcessStart start = Assert.IsType<Contracts.Processes.LinuxProcessStart>(running.LinuxStart);
+        foreach (Contracts.Processes.ProcessIdentity invalid in new[] { running with { LinuxStart = null },
+            running with { LinuxStart = start with { StartTicks = start.StartTicks + 1 } },
+            running with { LinuxStart = start with { BootId = Guid.NewGuid() } } })
+        {
+            LocalUpdateJob job = scope.Job(release, payload, instance, invalid);
+            UpdatePeerResult result = await LocalUpdateExecutor.ExecuteAsync(job).ConfigureAwait(true);
+            Assert.Equal(EOutcome.Unknown, result.Outcome);
+            Assert.Equal("update.stopNotConfirmed", result.Reason);
+            Assert.Equal(EOutcome.Unknown, (await LocalUpdateExecutor.ExecuteAsync(job).ConfigureAwait(true)).Outcome);
+            Assert.Equal(instance, (await scope.HealthAsync().ConfigureAwait(true)).GetProperty("instanceId").GetGuid());
+            Assert.Equal("v1", (await LocalUpdateExecutor.ReadManifestAsync(scope.Options.InstallationRoot!).ConfigureAwait(true)).ReleaseId);
+        }
+    }
+
     /// <summary>新リリースの新実体がreadyになるまで成功にしません。</summary>
     /// <returns>検証が終了するまでの非同期処理。</returns>
     [Fact]

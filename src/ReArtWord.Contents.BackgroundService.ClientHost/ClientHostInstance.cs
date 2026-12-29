@@ -75,6 +75,11 @@ internal sealed class ClientHostInstance(ClientHostOptions options)
     internal ClientUpdateHealth Health(HttpContext context)
     {
         ClientUpdateHealth health = Updates.ClientUpdateLauncher.Health;
+        string kernelIdentity = "linuxStart";
+        if (health.Process.LinuxStart is not null && !context.Request.Query.ContainsKey(kernelIdentity))
+        {
+            health = health with { Process = health.Process with { LinuxStart = null } };
+        }
         string format = "N";
         if (context.Request.Headers.TryGetValue(ChallengeHeader, out StringValues value) && Guid.TryParseExact(value, format, out Guid challenge)
             && context.Request.Headers.Origin.Count == 0 && ClientHttpPolicy.ViewerAddress(context) is { } address && IPAddress.IsLoopback(address))

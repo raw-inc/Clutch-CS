@@ -55,7 +55,8 @@ public static class ClientUpdateExecutor
             await ReleaseVerifier.VerifyAsync(previous, files.Installation, cancellationToken).ConfigureAwait(false);
             await ReleaseVerifier.VerifyAsync(job.Manifest, files.Candidate, cancellationToken).ConfigureAwait(false);
             using Process? original = ProcessOs.Open(job.PreviousProcess);
-            if (Directory.Exists(files.Backup) || original is null || original.HasExited)
+            if (Directory.Exists(files.Backup) || original is null || original.HasExited
+                || (OperatingSystem.IsLinux() && !InstallationProcesses.TryHold(original, Path.Combine(files.Installation, previous.EntryPoint))))
             {
                 return await files.SaveAsync("Failed", true, EOutcome.NotExecuted, "The original ClientHost or backup location changed.", cancellationToken).ConfigureAwait(false);
             }
@@ -172,7 +173,7 @@ public static class ClientUpdateExecutor
             {
                 try
                 {
-                    ClientUpdateHealth? health = await client.GetFromJsonAsync<ClientUpdateHealth>(new Uri("client/health", UriKind.Relative), ContractJson.Options, deadline.Token).ConfigureAwait(false);
+                    ClientUpdateHealth? health = await client.GetFromJsonAsync<ClientUpdateHealth>(new Uri(ClientUpdateFiles.IdentityEndpoint, UriKind.Relative), ContractJson.Options, deadline.Token).ConfigureAwait(false);
                     if (health?.Process == process && string.Equals(health.BuildVersion, manifest.ExpectedBuildVersion, StringComparison.Ordinal))
                     {
                         return true;

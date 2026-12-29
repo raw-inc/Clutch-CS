@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
@@ -137,14 +136,12 @@ internal sealed class ApplicationGroupFixture : IDisposable, IProcessPlatform
 
     /// <summary>起動回を追跡し、結果を失った場合にも試験プロセスを残しません。</summary>
     /// <returns>実プロセス、または起動後の応答喪失です。</returns>
-    // 抑制理由: 試験で開始したOSプロセスの正確な時刻を取得し、PID再利用先をcleanupしないために使用します。
-    [SuppressMessage("SourceQuality", "RAW171", Justification = "BCL StartTimeを直ちにUTCのDateTimeOffsetへ変換します。")]
     public Process Start(ProcessDefinition definition)
     {
         Process process = new DefaultProcessPlatform().Start(definition);
         Started.Add(definition.Id);
         Ids.Add(process.Id, definition.Id);
-        ProcessIdentity identity = new(process.Id, new DateTimeOffset(process.StartTime.ToUniversalTime()));
+        ProcessIdentity identity = ProcessIdentityReader.Capture(process);
         Storage.Track(new(EOutcome.Succeeded, new(definition.Id, EProcessMode.Managed, Guid.NewGuid(), identity, true, null, null, false, false, 0, 0, false)));
         if (UnknownStart)
         {
