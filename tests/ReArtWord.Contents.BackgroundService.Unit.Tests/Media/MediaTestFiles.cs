@@ -13,10 +13,10 @@ internal sealed class MediaTestFiles : IDisposable
     private readonly ITestOutputHelper? testOutput;
 
     /// <summary>専用の一時rootと明示された実行物を用意します。</summary>
-    internal MediaTestFiles(ITestOutputHelper? output = null, string? ffmpegPath = null, string? ffprobePath = null)
+    internal MediaTestFiles(ITestOutputHelper? output = null, string? ffmpegPath = null, string? ffprobePath = null, string? storageParent = null)
     {
         testOutput = output;
-        Root = Path.Combine(Path.GetTempPath(), "contents-media-tests-" + Guid.NewGuid().ToString("N"));
+        Root = Path.Combine(storageParent ?? Path.GetTempPath(), "contents-media-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
         string ffmpeg = ffmpegPath ?? Environment.GetEnvironmentVariable("CONTENTS_TEST_FFMPEG") ?? "C:/opt/ffmpeg/current/bin/ffmpeg.exe";
         string ffprobe = ffprobePath ?? Environment.GetEnvironmentVariable("CONTENTS_TEST_FFPROBE") ?? "C:/opt/ffmpeg/current/bin/ffprobe.exe";
