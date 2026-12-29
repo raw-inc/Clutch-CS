@@ -41,6 +41,7 @@ public sealed class UpdateLayout
         policy = new FileAccessPolicy(new FileSystemOptions(roots));
         foreach (string root in roots)
         {
+            RequireMutableRoot(root);
             policy.ValidatePath(root, true);
         }
         OperationRoot = Path.Combine(StagingRoot, "operations", operationId.ToString("N"));
@@ -150,6 +151,16 @@ public sealed class UpdateLayout
         string normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         string parent = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         return string.Equals(normalized, parent, comparison) || normalized.StartsWith(parent + Path.DirectorySeparatorChar, comparison);
+    }
+
+    /// <summary>dpkg が管理する配布元と、それを含むディレクトリは入れ替えません。</summary>
+    internal static void RequireMutableRoot(string directory)
+    {
+        string kit = "/usr/lib/clutch-cs";
+        if (OperatingSystem.IsLinux() && (Contains(kit, directory) || Contains(directory, kit)))
+        {
+            throw new InvalidDataException("Debian パッケージの配布元と更新先は別の場所に指定してください。");
+        }
     }
 
     /// <summary>volume自体を操作対象にせず明示絶対rootを確認します。</summary>

@@ -1,6 +1,6 @@
 # Clutch-CS をインストールする
 
-[ドキュメント一覧](../README.md)
+[ドキュメント一覧](../README.md) · [Debian パッケージの導入手順](debian-package.md)
 
 [Linux での導入と保守](#linux-での導入と保守)については、このページの末尾を参照してください。
 

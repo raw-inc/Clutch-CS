@@ -1,0 +1,15 @@
+.TH CLUTCH-CS-SETUP 1
+.SH NAME
+clutch-cs-setup \- open the Clutch-CS setup wizard
+.SH SYNOPSIS
+.B clutch-cs-setup
+.SH DESCRIPTION
+Start the setup wizard from a graphical session as the current user.
+Choose a network interface and a cluster, then confirm the installation.
+The wizard uses the kit in
+.I /usr/lib/clutch-cs
+and places managed installations outside that directory.
+Upgrading or removing the Debian package does not update or remove those
+installations.
+.SH SEE ALSO
+.BR clutch-cs (1)
