@@ -228,7 +228,9 @@ public sealed class PipeProcessTests
     public async Task ExitsWhenReaderStopsConsumingAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
-        var client = new PipeTestClient();
+
+        // 既定の毎秒10件では、読み取りを止めても試験期限までパイプに空きが残る場合があります。
+        var client = new PipeTestClient(demoRate: 5000);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = client.ConfigureAwait(true);
         await client.ReadEventAsync("hello", timeout.Token).ConfigureAwait(true);
         await client.SendAsync("{\"type\":\"start\",\"sources\":[{\"backend\":\"demo\",\"adapterId\":\"demo0\"}]}", timeout.Token).ConfigureAwait(true);
