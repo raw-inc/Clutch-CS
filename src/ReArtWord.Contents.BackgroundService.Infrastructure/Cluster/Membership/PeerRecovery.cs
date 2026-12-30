@@ -65,7 +65,7 @@ internal sealed class PeerRecovery : IDisposable
     /// <summary>実必要条件の確認処理です。</summary>
     public Func<CancellationToken, ValueTask<bool>>? ReadinessCheck
     {
-        get => CheckReadyAsync;
+        get => CheckAdmissionAsync;
         set => readiness = value;
     }
 
@@ -118,7 +118,7 @@ internal sealed class PeerRecovery : IDisposable
         EPeerStatus local = membership.Snapshot().Single(peer => string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal)).Status;
         if ((trustedRecovery || initialCreationAuthorized) && !Detached && local is EPeerStatus.Syncing or EPeerStatus.Unavailable && !membership.Snapshot().Any(peer => !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal) && PeerStatusRules.CanParticipate(peer.Status)))
         {
-            if (!await CheckReadyAsync(cancellationToken).ConfigureAwait(false))
+            if (!await CheckAdmissionAsync(cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -139,7 +139,7 @@ internal sealed class PeerRecovery : IDisposable
         {
             membership.SetLocal(EPeerStatus.Unavailable);
         }
-        else
+        else if (known.IsCurrent)
         {
             if (Detached)
             {
@@ -213,7 +213,7 @@ internal sealed class PeerRecovery : IDisposable
     {
         // 準備の確認中も生存通知は届きます。保存先の読み取りを待つ間に判明した競合もここで確認します。
         DurableEntry? current = await repository.ReadAsync("cluster:" + options.Id, options.PeerId, cancellationToken).ConfigureAwait(false);
-        if (membership.IdentityConflict)
+        if (membership.IdentityConflict || !known.IsCurrent)
         {
             return;
         }
@@ -222,6 +222,11 @@ internal sealed class PeerRecovery : IDisposable
         if (!string.Equals(current?.Value?.GetString(), TrustedMarker, StringComparison.Ordinal))
         {
             written = await WriteMarkerAsync(TrustedMarker, current?.Version, cancellationToken).ConfigureAwait(false);
+            if (!known.IsCurrent)
+            {
+                _ = await RevokeAdmissionAsync(written, CancellationToken.None).ConfigureAwait(false);
+                return;
+            }
         }
         if (membership.SetLocal(status) == status)
         {
@@ -230,11 +235,14 @@ internal sealed class PeerRecovery : IDisposable
         }
         else if (written is not null)
         {
-            // 保存中に同名の実体が見つかり、参加できなかった場合です。今回書いた版だけを同期待ちに戻し、
-            // 過去の参加で得た復旧記録は残します。起動の取り消しでこの後始末を中断しません。
-            _ = await WriteMarkerAsync("rejoining", written.Version, CancellationToken.None).ConfigureAwait(false);
+            _ = await RevokeAdmissionAsync(written, CancellationToken.None).ConfigureAwait(false);
         }
     }
+
+    /// <summary>参加できなかった場合は、次の起動時に単独復旧しないよう今回書いた版だけを戻します。</summary>
+    /// <returns>同期待ちに戻した参加記録です。</returns>
+    private Task<DurableEntry> RevokeAdmissionAsync(DurableEntry written, CancellationToken cancellationToken = default)
+        => WriteMarkerAsync("rejoining", written.Version, cancellationToken);
 
     /// <summary>人の離脱と検証済み復旧点を保存します。</summary>
     /// <returns>保存完了。</returns>
@@ -262,28 +270,20 @@ internal sealed class PeerRecovery : IDisposable
         return receipt.Entries.Single();
     }
 
-    /// <summary>既知集合を保存できない状態を通常参加としません。</summary>
-    /// <returns>ローカル記録と外側の実必要条件が揃ったか。</returns>
+    /// <summary>参加を確定する前に、参加条件の確認中に届いた通知まで保存できていることを確かめます。</summary>
+    /// <returns>未保存の変更がなく、通常参加の条件を満たしたかどうかです。</returns>
+    private async ValueTask<bool> CheckAdmissionAsync(CancellationToken cancellationToken = default)
+        => await CheckReadyAsync(cancellationToken).ConfigureAwait(false) && known.IsCurrent;
+
+    /// <summary>既に稼働している Peer は、次の保存を待つ通知があるだけでは参加不能にしません。</summary>
+    /// <returns>書き込みとローカルの参加条件に問題がないかどうかです。</returns>
     private async ValueTask<bool> CheckReadyAsync(CancellationToken cancellationToken = default)
-    {
-        if (!await PersistKnownAsync(cancellationToken).ConfigureAwait(false))
-        {
-            return false;
-        }
-        return readiness is not null && await readiness(cancellationToken).ConfigureAwait(false);
-    }
+        => await known.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+            && readiness is not null && await readiness(cancellationToken).ConfigureAwait(false);
 
     /// <summary>受理した参加事実の変化を保持してから通常処理へ進めます。</summary>
     /// <returns>現在の既知集合が保存済みか。</returns>
-    public async ValueTask<bool> PersistKnownAsync(CancellationToken cancellationToken = default)
-    {
-        if (!await known.FlushAsync(cancellationToken).ConfigureAwait(false))
-        {
-            membership.SetLocal(EPeerStatus.Unavailable);
-            return false;
-        }
-        return true;
-    }
+    public ValueTask<bool> PersistKnownAsync(CancellationToken cancellationToken = default) => known.FlushAsync(cancellationToken);
 
     /// <summary>ローカル既知集合の同期資源を解放します。</summary>
     public void Dispose()
