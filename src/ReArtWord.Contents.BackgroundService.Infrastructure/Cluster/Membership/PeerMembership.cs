@@ -17,6 +17,7 @@ internal sealed class PeerMembership
     private string? coordinator;
     private string? previousCoordinator;
     private long knownRevision;
+    private long localStatusRevision;
     private long remotePresenceRevision;
     private long announcementSequence;
     private long coordinatorRevision;
@@ -54,6 +55,9 @@ internal sealed class PeerMembership
     /// <summary>時刻や一時的Ready状態を除く既知集合の変更番号です。</summary>
     public long KnownRevision => Volatile.Read(ref knownRevision);
 
+    /// <summary>参加条件を確認している間に、別の処理が自分の状態を変更したかを判別します。</summary>
+    internal long LocalStatusRevision => Volatile.Read(ref localStatusRevision);
+
     /// <summary>ローカル参加情報を作成します。</summary>
     public PeerMembership(ClusterOptions options, Guid instance, TimeProvider clock)
     {
@@ -69,10 +73,8 @@ internal sealed class PeerMembership
     {
         get
         {
-            using (gate.EnterScope())
-            {
-                return coordinator;
-            }
+            using Lock.Scope held = gate.EnterScope();
+            return coordinator;
         }
     }
 
@@ -81,10 +83,8 @@ internal sealed class PeerMembership
     {
         get
         {
-            using (gate.EnterScope())
-            {
-                return previousCoordinator;
-            }
+            using Lock.Scope held = gate.EnterScope();
+            return previousCoordinator;
         }
     }
 
@@ -135,27 +135,31 @@ internal sealed class PeerMembership
     /// <summary>過去の通常参加を現在の生存として復元しません。</summary>
     public void RestoreKnown(IReadOnlyList<PeerInfo> saved)
     {
-        using (gate.EnterScope())
+        using Lock.Scope held = gate.EnterScope();
+        foreach (PeerInfo peer in saved)
         {
-            foreach (PeerInfo peer in saved)
+            if (!retired.Contains(peer.PeerId) && !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal))
             {
-                if (!retired.Contains(peer.PeerId) && !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal))
-                {
-                    peers.TryAdd(peer.PeerId, PeerKnownMembers.Retained(peer));
-                }
+                peers.TryAdd(peer.PeerId, PeerKnownMembers.Retained(peer));
             }
-            knownRevision++;
         }
+        knownRevision++;
     }
 
     /// <summary>同一変更番号の既知集合を取得します。</summary>
     /// <returns>永続化する版とPeer一覧です。</returns>
     public (long Revision, PeerInfo[] Peers) ExportKnown()
     {
-        using (gate.EnterScope())
-        {
-            return (knownRevision, peers.Values.Where(peer => !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal)).OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(PeerKnownMembers.Retained).ToArray());
-        }
+        using Lock.Scope held = gate.EnterScope();
+        return (knownRevision, peers.Values.Where(peer => !string.Equals(peer.PeerId, options.PeerId, StringComparison.Ordinal)).OrderBy(peer => peer.PeerId, StringComparer.Ordinal).Select(PeerKnownMembers.Retained).ToArray());
+    }
+
+    /// <summary>確認中の保存失敗や競合を、その前に始まった正常判定で取り消さないようにします。</summary>
+    /// <returns>確認を始めたときと同じ状態に、指定した判定を反映できたかどうかです。</returns>
+    internal bool TrySetLocal(EPeerStatus status, long observedRevision)
+    {
+        using Lock.Scope held = gate.EnterScope();
+        return observedRevision == localStatusRevision && SetLocal(status) == status;
     }
 
     /// <summary>必要条件の確認結果をローカル状態へ反映します。</summary>
@@ -164,30 +168,31 @@ internal sealed class PeerMembership
     /// <returns>同名の通知や退役を反映した、この時点での参加状態です。</returns>
     public EPeerStatus SetLocal(EPeerStatus status, bool backgroundSync = false)
     {
-        using (gate.EnterScope())
+        using Lock.Scope held = gate.EnterScope();
+        PeerInfo current = peers[options.PeerId];
+        if (backgroundSync && current.Status is EPeerStatus.Conflict or EPeerStatus.Unavailable or EPeerStatus.Detached)
         {
-            PeerInfo current = peers[options.PeerId];
-            if (backgroundSync && current.Status is EPeerStatus.Conflict or EPeerStatus.Unavailable or EPeerStatus.Detached)
-            {
-                return current.Status;
-            }
-            if (IdentityConflict && status is not (EPeerStatus.Unavailable or EPeerStatus.Detached))
-            {
-                status = EPeerStatus.Conflict;
-            }
-            if (retired.Contains(options.PeerId))
-            {
-                status = EPeerStatus.RecoveryOnly;
-            }
-            DateTimeOffset? ready = null;
-            if (PeerStatusRules.CanParticipate(status))
-            {
-                ready = current.ReadySince ?? clock.GetUtcNow();
-            }
-            peers[options.PeerId] = current with { Status = status, ReadySince = ready, LastSeen = clock.GetUtcNow() };
-            Elect();
-            return status;
+            return current.Status;
         }
+        if (IdentityConflict && status is not (EPeerStatus.Unavailable or EPeerStatus.Detached))
+        {
+            status = EPeerStatus.Conflict;
+        }
+        if (retired.Contains(options.PeerId))
+        {
+            status = EPeerStatus.RecoveryOnly;
+        }
+        DateTimeOffset? ready = null;
+        if (PeerStatusRules.CanParticipate(status))
+        {
+            ready = current.ReadySince ?? clock.GetUtcNow();
+        }
+
+        // 同じ Unavailable でも、新しい障害が発生していれば改めて回復を確認する必要があります。
+        Interlocked.Increment(ref localStatusRevision);
+        peers[options.PeerId] = current with { Status = status, ReadySince = ready, LastSeen = clock.GetUtcNow() };
+        Elect();
+        return status;
     }
 
     /// <summary>再bindしたローカルサービスの現在の接続先を反映します。</summary>
@@ -216,12 +221,10 @@ internal sealed class PeerMembership
     /// <summary>同じ既知実体の有効な要求・応答も生存として数え、参加状態そのものは昇格しません。</summary>
     internal void ObserveTraffic(string peerId, Guid instanceId)
     {
-        using (gate.EnterScope())
+        using Lock.Scope held = gate.EnterScope();
+        if (peers.TryGetValue(peerId, out PeerInfo? peer) && peer.InstanceId == instanceId && instanceId != instance)
         {
-            if (peers.TryGetValue(peerId, out PeerInfo? peer) && peer.InstanceId == instanceId && instanceId != instance)
-            {
-                peers[peerId] = peer with { LastSeen = clock.GetUtcNow(), ObservationAge = new(clock) };
-            }
+            peers[peerId] = peer with { LastSeen = clock.GetUtcNow(), ObservationAge = new(clock) };
         }
     }
 
@@ -281,21 +284,19 @@ internal sealed class PeerMembership
     /// <summary>無通信Peerを通常参加から除きます。</summary>
     public void Expire()
     {
-        using (gate.EnterScope())
+        using Lock.Scope held = gate.EnterScope();
+        foreach (PeerInfo peer in peers.Values.ToArray())
         {
-            foreach (PeerInfo peer in peers.Values.ToArray())
+            // LastSeenは表示用の受信日時です。生存期間は受理した通信からの経過時間で測り、
+            // OSの時刻補正や、拒否した重複通知で短縮・延長しません。
+            if (peer.InstanceId != instance && peer.Status is not (EPeerStatus.Unavailable or EPeerStatus.Detached)
+                && peer.ObservationAge is { } received && options.PeerTimeout < received.Elapsed)
             {
-                // LastSeenは表示用の受信日時です。生存期間は受理した通信からの経過時間で測り、
-                // OSの時刻補正や、拒否した重複通知で短縮・延長しません。
-                if (peer.InstanceId != instance && peer.Status is not (EPeerStatus.Unavailable or EPeerStatus.Detached)
-                    && peer.ObservationAge is { } received && options.PeerTimeout < received.Elapsed)
-                {
-                    previousCoordinator ??= coordinator;
-                    peers[peer.PeerId] = peer with { Status = EPeerStatus.Unavailable, ReadySince = null };
-                }
+                previousCoordinator ??= coordinator;
+                peers[peer.PeerId] = peer with { Status = EPeerStatus.Unavailable, ReadySince = null };
             }
-            Elect();
         }
+        Elect();
     }
 
     /// <summary>現在担当を優先し、必要時だけ通常参加開始順で選びます。</summary>

@@ -127,7 +127,7 @@ internal sealed class PeerRecovery : IDisposable
         }
     }
 
-    /// <summary>必要条件の回復後も通常再参加をせず、明示離脱のローカル利用だけを戻します。</summary>
+    /// <summary>ローカルの参加条件が回復したら、明示離脱中は離脱に、それ以外は同期待ちに戻します。</summary>
     /// <returns>実際の必要条件を確認したローカル状態更新です。</returns>
     public ValueTask CheckAvailabilityAsync(CancellationToken cancellationToken = default) => new(TransitionAsync(CheckAvailabilityCoreAsync, cancellationToken));
 
@@ -135,6 +135,7 @@ internal sealed class PeerRecovery : IDisposable
     /// <returns>現在の意図に対応する状態確認です。</returns>
     private async Task CheckAvailabilityCoreAsync(CancellationToken cancellationToken = default)
     {
+        long revision = membership.LocalStatusRevision;
         if (!await CheckReadyAsync(cancellationToken).ConfigureAwait(false))
         {
             membership.SetLocal(EPeerStatus.Unavailable);
@@ -143,16 +144,24 @@ internal sealed class PeerRecovery : IDisposable
         {
             if (Detached)
             {
-                membership.SetLocal(EPeerStatus.Detached);
+                membership.TrySetLocal(EPeerStatus.Detached, revision);
             }
             else
             {
                 EPeerStatus status = membership.Snapshot().Single(peer => peer.InstanceId == membership.InstanceId).Status;
                 int conflicts = (await repository.GetConflictsAsync(string.Empty, cancellationToken).ConfigureAwait(false)).Count;
+                if (status == EPeerStatus.Unavailable)
+                {
+                    // Unavailable のままでは、相手は保存の確定・中止をこの Peer に照会できません。
+                    // 未決の準備が解消するまで同期も完了しないため、通常参加とは分けて照会を再開します。
+                    membership.TrySetLocal(conflicts == 0 ? EPeerStatus.Syncing
+                                                          : EPeerStatus.Conflict, revision);
+                    return;
+                }
                 if (status == EPeerStatus.Conflict && conflicts == 0 && !membership.IdentityConflict)
                 {
                     // 内容の解消だけではReadyへ進めず、相手との同期確認を再開します。
-                    membership.SetLocal(EPeerStatus.Syncing);
+                    membership.TrySetLocal(EPeerStatus.Syncing, revision);
                 }
                 if ((status == EPeerStatus.Degraded && conflicts == 0) || (status == EPeerStatus.Conflict && conflicts != 0 && !membership.IdentityConflict && ConflictReadinessCheck is not null))
                 {
@@ -198,18 +207,19 @@ internal sealed class PeerRecovery : IDisposable
     /// <returns>準備と保存の完了です。</returns>
     private async Task BecomeReadyCoreAsync(CancellationToken cancellationToken = default)
     {
+        long revision = membership.LocalStatusRevision;
         bool contentConflict = (await repository.GetConflictsAsync(string.Empty, cancellationToken).ConfigureAwait(false)).Count != 0;
         bool isolated = !contentConflict || (ConflictReadinessCheck is not null && await ConflictReadinessCheck(cancellationToken).ConfigureAwait(false));
         if (!membership.IdentityConflict && isolated && !Detached && ReadinessCheck is not null && await ReadinessCheck(cancellationToken).ConfigureAwait(false))
         {
             await AdmitAsync(contentConflict ? EPeerStatus.Degraded
-                                             : EPeerStatus.Ready, cancellationToken).ConfigureAwait(false);
+                                             : EPeerStatus.Ready, revision, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>通常参加できた実体だけに、次回の単独復旧を許可します。</summary>
     /// <returns>参加判定と復旧記録の反映です。</returns>
-    private async Task AdmitAsync(EPeerStatus status, CancellationToken cancellationToken = default)
+    private async Task AdmitAsync(EPeerStatus status, long revision, CancellationToken cancellationToken = default)
     {
         // 準備の確認中も生存通知は届きます。保存先の読み取りを待つ間に判明した競合もここで確認します。
         DurableEntry? current = await repository.ReadAsync("cluster:" + options.Id, options.PeerId, cancellationToken).ConfigureAwait(false);
@@ -228,7 +238,7 @@ internal sealed class PeerRecovery : IDisposable
                 return;
             }
         }
-        if (membership.SetLocal(status) == status)
+        if (membership.TrySetLocal(status, revision))
         {
             trustedRecovery = true;
             initialCreationAuthorized = false;
