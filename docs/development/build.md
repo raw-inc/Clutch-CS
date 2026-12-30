@@ -51,6 +51,8 @@ dotnet format analyzers Clutch-CS.slnx --no-restore --diagnostics RAW432 RAW452 
 $env:CONTENTS_TEST_DOTNET = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
 ~~~
 
+Linux では、`CONTENTS_TEST_DOTNET` にシンボリックリンクを指定できます。更新試験は起動前にリンク先を確定し、更新や旧版への復元でも同じ `dotnet` を使用します。リンク切れの場合は試験用アプリを起動する前に失敗します。
+
 ~~~powershell
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'
 dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'
