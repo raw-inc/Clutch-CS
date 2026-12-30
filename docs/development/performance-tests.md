@@ -92,6 +92,39 @@ TCP 接続の再利用は、3 CoreService に疑似 HTTP 応答を配送して�
 
 指紋索引は、照合時の本文復元を減らす効果と、通常の保存時に索引を書き込む費用を分けて評価します。共有履歴を増やした照合試験と、ファイルの並列保存試験を組み合わせてください。
 
+## 試験の所要時間を比較する
+
+PowerShell 7 で `eng/testing/Measure-Validation.ps1` を実行すると、保存済みの結果を集計できます。試験は実行しません。比較する実行ごとに空のディレクトリを用意し、別の実行や再試行の結果を混ぜないでください。
+
+- ローカルでは `dotnet test` に `--logger trx --results-directory ./before/integration` などを指定します。TRX を置いたディレクトリ名が比較の単位になるため、変更前後で名前を揃えてください。履歴照合の内訳を調べる場合は、`.work/performance` 内に出力された該当回の `receipt-inventory.json` も件数ごとに別のサブディレクトリへコピーしてください。
+- CI では GitHub CLI で試験結果とジョブの時刻を取得できます。次の例は変更前の実行を取得します。変更後も同様に、保存先を `./after` に変えて取得してください。
+
+~~~powershell
+$runId = Read-Host 'Actions の実行 ID'
+gh run download $runId --pattern '*test-results' --dir ./before
+gh api "repos/raw-inc/Clutch-CS/actions/runs/$runId/jobs?per_page=100" > ./before/jobs.json
+~~~
+
+結果を比較します。次の例では、全体で時間のかかった上位10件と、結合試験に絞った上位5件を表示します。
+
+~~~powershell
+$before, $after = ./eng/testing/Measure-Validation.ps1 -Path ./before,./after
+Compare-Object $before.Cases $after.Cases -Property Suite,Test,Result,SkipReason
+$before, $after | Format-List Run,JobTime,TestTime
+$after.Suites | Format-Table Name,Total,Passed,Failed,Skipped,Seconds
+$after.Slowest | Format-Table Suite,Seconds,Test -Wrap
+$after.Cases | Where-Object Suite -eq integration | Sort-Object Seconds -Descending -Top 5 |
+    Format-Table Seconds,Result,Test -Wrap
+$after.Handoffs | Format-List
+$after.Receipts | Sort-Object Count | Format-List
+~~~
+
+まず試験名・引数・結果・スキップ理由の違いを確認してください。`TestTime` は各 TRX に記録された開始から終了まで、`JobTime` はビルドを含むジョブの開始から終了までを集計します。ローカルでも、保存先の直下に `jobs.json` を用意すると工程全体を集計できます。`jobs` 配列に各工程の `name`、`started_at`、`completed_at` を記録し、開始・終了日時には UTC からの時差を含めてください。
+
+- `ElapsedSeconds` は最初の開始から最後の終了までの経過秒数です。`ActiveSeconds` はそのうち少なくとも一つの処理が動いていた秒数で、並行した区間を一度だけ数えます。個々の試験時間の合計やランナーの課金時間とは異なります。
+- `Handoffs` は交代試験で Core の起動、起動した実体の確認、参加・同期、その他の準備と操作、終了確認にかかった時間です。参加・同期には生存通知が途絶えて離脱を判定するまでの待ち時間も含みます。
+- `Receipts` は共有履歴の生成・保存、3回の照合の合計、結果の検証、確認用の接続を閉じるまでの時間を分けて表示します。`SeedAllocatedBytes` は生成・保存中の累積割り当てです。以前の結果にない内訳は空欄になります。
+
 ## 計測値の読み方
 
 - `allocatedBytes` は計測区間中の累積割り当てで、同時使用メモリではありません。Repository試験ではテストプロセスを測ります。別プロセスのCoreService割り当てを、この値へ含めた扱いにはしません。
