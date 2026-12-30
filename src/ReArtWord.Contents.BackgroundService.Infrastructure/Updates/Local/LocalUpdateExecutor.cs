@@ -73,7 +73,16 @@ public static class LocalUpdateExecutor
                 {
                     reason = "update.entryPointNotExecutable";
                 }
-                return await RecordFailureAsync(owned, journal, EOutcome.NotExecuted, reason, cancellationToken).ConfigureAwait(false);
+                UpdatePeerResult rejected = Failure(owned, EOutcome.NotExecuted, reason);
+
+                // 準備後に権限が変わった場合、既にワークフローが保留されています。
+                // 旧版の実体を確認できたときだけ、互換性を判定して保留を解除できるようにします。
+                if (await UpdateProcessControl.OwnsAsync(owned with { Manifest = previous }, owned.PreviousProcess, cancellationToken).ConfigureAwait(false))
+                {
+                    rejected = rejected with { ReleaseId = previous.ReleaseId, InstanceId = owned.PreviousInstanceId };
+                }
+                await journal.WriteAsync(owned, rejected, cancellationToken).ConfigureAwait(false);
+                return rejected;
             }
             await WriteManifestAsync(owned.Manifest, layout.CandidateRoot, cancellationToken).ConfigureAwait(false);
             await journal.WriteAsync(owned, new UpdatePeerResult(owned.OperationId, owned.PeerId, EUpdatePhase.Stopping, EOutcome.Unknown), cancellationToken).ConfigureAwait(false);

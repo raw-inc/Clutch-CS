@@ -106,6 +106,10 @@ public sealed class UpdatePeerAgent
         {
             prepared = prepared with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.NotExecuted, Reason = "update.entryPointNotExecutable" };
         }
+        else if (job.Options.ServiceKind == EUpdateServiceKind.DirectProcess && job.LauncherExecutablePath is { } executable && !UpdateExecutable.CanStart(executable))
+        {
+            prepared = prepared with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.NotExecuted, Reason = "update.launcherNotExecutable" };
+        }
         else if (job.Options.UpdaterExecutablePath is { } helper && !UpdateExecutable.CanStart(helper))
         {
             prepared = prepared with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.NotExecuted, Reason = "update.helperNotExecutable" };
