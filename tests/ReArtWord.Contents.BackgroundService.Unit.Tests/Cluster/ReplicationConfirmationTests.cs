@@ -28,7 +28,8 @@ public sealed class ReplicationConfirmationTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable writingLifetime = new TestTaskLifetime(writing, timeout).ConfigureAwait(true);
         try
         {
-            await repository.ReadCaptured.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.ReadCaptured.Task, writing,
+                result => $"保存済みの結果を読み取る前に複製が終了しました。{result.Outcome} / {result.Reason}", timeout.Token).ConfigureAwait(true);
             DurableReceipt? confirmed = await peer.ConfirmReplicationAsync(repository.PausedOperation, peer.GetPeers(), timeout.Token).ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, confirmed?.Outcome);
         }
@@ -58,7 +59,8 @@ public sealed class ReplicationConfirmationTests
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable writingLifetime = new TestTaskLifetime(completion, timeout).ConfigureAwait(true);
         try
         {
-            await repository.ReadCaptured.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.ReadCaptured.Task, writing,
+                result => $"保存済みの結果を読み取る前に複製が終了しました。{result.Outcome} / {result.Reason}", timeout.Token).ConfigureAwait(true);
             string key = repository.PausedOperation.ToString("N");
             DurableEntry previous = (await repository.ReadAsync("cluster:operations", key, timeout.Token).ConfigureAwait(true))!;
             DurableReceipt different = previous.Value!.Json.Deserialize<DurableReceipt>()! with { Fingerprint = "different-result", Outcome = EOutcome.Succeeded };

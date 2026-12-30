@@ -111,7 +111,8 @@ public sealed class PeerRequestStreamTests
         Task<WireMessage?>[] pending = Enumerable.Range(0, capacity * 3).Select(_ => client.ExchangeAsync(Request(blockedKind), stop.Token)).ToArray();
         try
         {
-            await saturated.Task.WaitAsync(limit.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(saturated.Task, Task.WhenAny(pending).Unwrap(),
+                result => $"送信枠が埋まる前に要求が終了しました。{blockedKind}: {admitted}/{capacity}、応答: {result?.Kind}", limit.Token).ConfigureAwait(true);
             Assert.Equal(capacity, Volatile.Read(ref admitted));
             Assert.NotNull(await client.ExchangeAsync(Request("receipt.query"), limit.Token).ConfigureAwait(true));
         }

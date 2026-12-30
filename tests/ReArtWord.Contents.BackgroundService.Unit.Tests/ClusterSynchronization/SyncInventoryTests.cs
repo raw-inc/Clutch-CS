@@ -159,7 +159,7 @@ public sealed class SyncInventoryTests
         Task? close = null;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await WaitForExportAsync(repository, first, timeout.Token).ConfigureAwait(true);
             await inventory.CloseAsync(request.Id, local.PeerId, Guid.NewGuid(), timeout.Token).ConfigureAwait(true);
             close = inventory.CloseAsync(request.Id, local.PeerId, local.InstanceId, timeout.Token);
             Assert.False(close.IsCompleted);
@@ -208,10 +208,11 @@ public sealed class SyncInventoryTests
         Task<SyncResponse> first = inventory.ReceiveAsync(request, local.PeerId, local.InstanceId, timeout.Token);
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
             if (allowPending)
             {
+                // Pending は書き出し開始前にも返るので、受け付けを確認してから実処理の開始を待ちます。
                 Assert.True((await first.WaitAsync(timeout.Token).ConfigureAwait(true)).Pending);
+                await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
                 for (int index = 0; index < 3; index++)
                 {
                     Assert.True((await inventory.ReceiveAsync(request, local.PeerId, local.InstanceId, timeout.Token).ConfigureAwait(true)).Pending);
@@ -219,6 +220,7 @@ public sealed class SyncInventoryTests
             }
             else
             {
+                await WaitForExportAsync(repository, first, timeout.Token).ConfigureAwait(true);
                 Assert.False(first.IsCompleted);
             }
             Assert.Equal(1, repository.Exports);
@@ -263,7 +265,7 @@ public sealed class SyncInventoryTests
         Task close = Task.CompletedTask;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await WaitForExportAsync(repository, first, timeout.Token).ConfigureAwait(true);
             close = inventory.CloseAsync(request.Id, local.PeerId, local.InstanceId, timeout.Token);
             await close.WaitAsync(timeout.Token).ConfigureAwait(true);
             Assert.Equal("Sync.SessionUnavailable", (await first.ConfigureAwait(true)).Reason);
@@ -282,6 +284,12 @@ public sealed class SyncInventoryTests
             await Task.WhenAll(first, close).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         }
     }
+
+    /// <summary>完了まで応答しない要求では、保存先を呼ばずに返った理由をその場で確認します。</summary>
+    /// <returns>書き出し処理の開始です。</returns>
+    private static Task WaitForExportAsync(PausedExportRepository repository, Task<SyncResponse> request, CancellationToken cancellationToken)
+        => TestCheckpoint.WaitAsync(repository.Entered.Task, request,
+            result => $"書き出し開始前に応答が返りました。Pending: {result.Pending}、理由: {result.Reason}", cancellationToken);
 
     /// <summary>最初の書出しだけを保留し、終了要求との交差を再現します。</summary>
     private sealed class PausedExportRepository(bool failExport, bool ignoreCancellation = false) : DurableRepository

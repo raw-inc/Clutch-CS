@@ -80,7 +80,7 @@ public sealed class PeerRecoveryTransitionTests
             InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             {
                 await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable startingLifetime = new TestTaskLifetime(starting, cancellation).ConfigureAwait(true);
-                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+                await TestCheckpoint.WaitAsync(entered.Task, starting, "初期化時の準備確認", TimeSpan.FromSeconds(5)).ConfigureAwait(true);
                 throw new InvalidOperationException("fixture assertion failed");
             }).ConfigureAwait(true);
             Assert.Equal("fixture assertion failed", failure.Message);
@@ -179,7 +179,7 @@ public sealed class PeerRecoveryTransitionTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         Task starting = recovery.InitializeAsync(timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable startingLifetime = new TestTaskLifetime(starting, timeout).ConfigureAwait(true);
-        await entered.Task.WaitAsync(timeout.Token);
+        await TestCheckpoint.WaitAsync(entered.Task, starting, "初期化時の準備確認", timeout.Token);
         Task detach = recovery.DetachAsync(timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable detachLifetime = new TestTaskLifetime(detach, timeout).ConfigureAwait(true);
         Task laterReady = recovery.BecomeReadyAsync(timeout.Token);
@@ -285,10 +285,11 @@ public sealed class PeerRecoveryTransitionTests
 
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
         Task[] pending = Enumerable.Range(0, 8).Select(_ => recovery.BecomeReadyAsync(timeout.Token)).ToArray();
-        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable pendingLifetime = new TestTaskLifetime(Task.WhenAll(pending), timeout).ConfigureAwait(true);
-        await entered.Task.WaitAsync(timeout.Token);
+        Task all = Task.WhenAll(pending);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable pendingLifetime = new TestTaskLifetime(all, timeout).ConfigureAwait(true);
+        await TestCheckpoint.WaitAsync(entered.Task, all, "参加時の準備確認", timeout.Token);
         finish.TrySetResult();
-        await Task.WhenAll(pending).WaitAsync(timeout.Token);
+        await all.WaitAsync(timeout.Token);
         string scope = "cluster:" + id;
         DurableEntry marker = (await repository.ReadAsync(scope, "one"))!;
         Assert.Equal("trusted", marker.Value!.GetString());

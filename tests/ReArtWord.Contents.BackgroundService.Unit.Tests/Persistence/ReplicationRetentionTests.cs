@@ -33,8 +33,7 @@ public sealed class ReplicationRetentionTests
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await JoinedAsync(fixture).ConfigureAwait(true);
-        PeerInfo[] members = fixture.Peers["a"].GetPeers().ToArray();
+        PeerInfo[] members = await JoinedAsync(fixture).ConfigureAwait(true);
         await fixture.StopAsync("a").ConfigureAwait(true);
         await fixture.StopAsync("b").ConfigureAwait(true);
         IDurableRepository first = fixture.Repositories["a"];
@@ -91,8 +90,7 @@ public sealed class ReplicationRetentionTests
         await using ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
         await fixture.StartAsync("b").ConfigureAwait(true);
-        await JoinedAsync(fixture).ConfigureAwait(true);
-        PeerInfo[] members = fixture.Peers["a"].GetPeers().ToArray();
+        PeerInfo[] members = await JoinedAsync(fixture).ConfigureAwait(true);
         await fixture.StopAsync("a").ConfigureAwait(true);
         await fixture.StopAsync("b").ConfigureAwait(true);
         IDurableRepository first = fixture.Repositories["a"];
@@ -209,7 +207,7 @@ public sealed class ReplicationRetentionTests
 
     /// <summary>初回参加・再参加ともに、両側で現在の相手を確認します。</summary>
     /// <returns>二台が参加した状態です。</returns>
-    private static Task JoinedAsync(ManualSafetyFixture fixture)
+    private static Task<PeerInfo[]> JoinedAsync(ManualSafetyFixture fixture)
         => ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
 
     /// <summary>参加確認と同じ試験上限内で、通知元と参加先の保護解除を待ちます。</summary>

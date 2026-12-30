@@ -193,10 +193,10 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
             PeerCluster returned = Peer(remoteRepository, root, clusterId, "b", port, false, priority: 90);
             await using ConfiguredAsyncDisposable returnedLifetime = returned.ConfigureAwait(true);
             await returned.StartAsync(timeout.Token).ConfigureAwait(true);
-            await WaitForMembershipAsync(first, returned, EPeerStatus.Ready, timeout.Token).ConfigureAwait(true);
+            IReadOnlyList<PeerInfo> participants = await WaitForMembershipAsync(first, returned, EPeerStatus.Ready, timeout.Token).ConfigureAwait(true);
             if (legacyFailure)
             {
-                PeerInfo[] members = first.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+                PeerInfo[] members = participants.Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
                 TargetResolution choice = new PcSelectionResolver(members, new Dictionary<string, ResourceSample>(StringComparer.Ordinal), DateTimeOffset.UtcNow, first.LocalInstanceId)
                     .Resolve(plan.PcSelections!["timer"], EPcExecutionMode.One);
                 SourcePcAssignment failed = new(Guid.NewGuid(), definition.Id, "timer", plan.PcSelectionRevisions!["timer"],
@@ -241,15 +241,17 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
         }, repository) { ReadinessCheck = _ => ValueTask.FromResult(true) };
 
     /// <summary>参加時は両側で実体と Coordinator の一致を、停止時は残った側で元の実体の離脱を確認します。</summary>
-    /// <returns>最初の Peer が担当を決められる状態で、相手の参加状態が期待値に変わるまで待ちます。</returns>
-    private async Task WaitForMembershipAsync(PeerCluster first, PeerCluster second, EPeerStatus expected, CancellationToken cancellationToken)
+    /// <returns>担当を決定できる状態で、最初の Peer が確認した参加者の一覧です。</returns>
+    private async Task<IReadOnlyList<PeerInfo>> WaitForMembershipAsync(PeerCluster first, PeerCluster second, EPeerStatus expected, CancellationToken cancellationToken)
     {
         try
         {
-            while (!MembershipMatches(first, second, expected))
+            IReadOnlyList<PeerInfo> members;
+            while (!MembershipMatches(first, second, expected, out members))
             {
                 await Task.Delay(20, cancellationToken).ConfigureAwait(true);
             }
+            return members;
         }
         finally
         {
@@ -262,17 +264,17 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
 
     /// <summary>停止前の同名 Peer を、新しい実体として数えないようにします。</summary>
     /// <returns>両側の参加情報が試験の前提を満たすかどうかです。</returns>
-    private static bool MembershipMatches(PeerCluster first, PeerCluster second, EPeerStatus expected)
+    private static bool MembershipMatches(PeerCluster first, PeerCluster second, EPeerStatus expected, out IReadOnlyList<PeerInfo> members)
     {
-        bool Observed(PeerCluster observer)
+        bool Observed(PeerCluster observer, IReadOnlyList<PeerInfo> peers)
         {
-            IReadOnlyList<PeerInfo> peers = observer.GetPeers();
             return string.Equals(observer.CoordinatorId, first.LocalPeerId, StringComparison.Ordinal)
                 && peers.Count == 2
                 && peers.Any(peer => peer.InstanceId == first.LocalInstanceId && peer.Status == EPeerStatus.Ready)
                 && peers.Any(peer => peer.InstanceId == second.LocalInstanceId && peer.Status == expected);
         }
-        return Observed(first) && (expected == EPeerStatus.Unavailable || Observed(second));
+        members = first.GetPeers();
+        return Observed(first, members) && (expected == EPeerStatus.Unavailable || Observed(second, second.GetPeers()));
     }
 
     /// <summary>復帰直後の共有保存に失敗しても、Core と同じ周期で担当を確認します。再試行の間隔は製品側で判定します。</summary>
@@ -291,7 +293,7 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
                 local = await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
                 remote = await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
                 SourceAssignmentCheck check = assignments.Checks.SingleOrDefault();
-                if (check is { ReasonCode: null, Assignment: { } current } && MembershipMatches(first, returned, EPeerStatus.Ready)
+                if (check is { ReasonCode: null, Assignment: { } current } && MembershipMatches(first, returned, EPeerStatus.Ready, out _)
                     && current.Targets.Any(peer => peer.InstanceId == returned.LocalInstanceId)
                     && local?.Value is not null && remote?.Value is not null
                     && string.Equals(local.Version, current.OperationId.ToString(format), StringComparison.Ordinal)

@@ -76,11 +76,7 @@ public sealed class CompactReplicationTests : IDisposable
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
         await first.StartAsync(timeout.Token).ConfigureAwait(true);
         await second.StartAsync(timeout.Token).ConfigureAwait(true);
-        while (first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2
-            || second.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2)
-        {
-            await Task.Delay(20, timeout.Token).ConfigureAwait(true);
-        }
+        PeerInfo[] members = await ReplicationParticipants.WaitAsync([first, second], cancellationToken: timeout.Token).ConfigureAwait(true);
         ConcurrentQueue<WireMessage> observed = new();
         UdpTransport observer = new(new("second", "127.0.0.1", "127.255.255.255", port, cluster), second.LocalInstanceId, TimeProvider.System)
         {
@@ -96,12 +92,12 @@ public sealed class CompactReplicationTests : IDisposable
         observer.Start();
         Guid operation = Guid.NewGuid();
         string text = new('x', 128 * 1024), prepare = "prepare", commit = "commit";
-        DurableReceipt result = await first.ReplicateAsync(operation, [new("configuration", "large", null, NodeValue.FromObject(text))], timeout.Token).ConfigureAwait(true);
+        DurableReceipt result = await first.ReplicateFixedAsync(operation, [new("configuration", "large", null, NodeValue.FromObject(text))], members, timeout.Token).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, result.Outcome);
         while (!observed.Any(message => string.Equals(message.Kind, commit, StringComparison.Ordinal)))
         {
             await Task.Delay(20, timeout.Token).ConfigureAwait(true);
         }
-        Assert.Equal(EOutcome.Succeeded, result.Outcome);
         Assert.Equal(text, Assert.Single(result.Entries).Value!.Json.GetString());
         Assert.Equal(text, (await remote.ReadAsync("configuration", "large", timeout.Token).ConfigureAwait(true))!.Value!.Json.GetString());
 

@@ -32,8 +32,7 @@ public sealed class ListenerConflictResolutionTests
         ClusterConflictTests.ConflictRuntime right = new(fixture, "b");
         await using ConfiguredAsyncDisposable leftLifetime = left.ConfigureAwait(true);
         await using ConfiguredAsyncDisposable rightLifetime = right.ConfigureAwait(true);
-        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
-        PeerInfo[] members = fixture.Peers["a"].GetPeers().ToArray();
+        PeerInfo[] members = await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         PeerInfo active = members.Single(peer => peer.PeerId is "a");
         PeerInfo stale = members.Single(peer => peer.PeerId is "b") with { InstanceId = Guid.NewGuid() };
         string scope = SourcePcAssignments.ScopePrefix + "show";

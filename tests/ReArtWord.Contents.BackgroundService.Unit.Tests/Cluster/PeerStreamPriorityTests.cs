@@ -46,21 +46,19 @@ public sealed class PeerStreamPriorityTests
         await first.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
         await second.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
         await third.Cluster.StartAsync(timeout.Token).ConfigureAwait(true);
-        while (new[] { first, second, third }.Any(peer => peer.Cluster.GetPeers().Count(member => member.Status == EPeerStatus.Ready) != 3))
-        {
-            await Task.Delay(20, timeout.Token).ConfigureAwait(true);
-        }
+        PeerInfo[] members = await ReplicationParticipants.WaitAsync([third.Cluster, first.Cluster, second.Cluster], cancellationToken: timeout.Token).ConfigureAwait(true);
         ClusterRequest[] requests = Enumerable.Range(0, 16).Select(_ => new ClusterRequest(Guid.CreateVersion7(), "fixture.held", "first",
             first.Cluster.LocalInstanceId, DateTimeOffset.UtcNow.AddMinutes(1), NodeValue.Null)).ToArray();
         Task<ClusterResponse>[] pending = requests.Select((request, index) => (index < 8 ? second
                                                                                          : third).Cluster.RequestAsync(request, timeout.Token)).ToArray();
         try
         {
-            await saturated.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(saturated.Task, Task.WhenAny(pending).Unwrap(),
+                result => $"全要求の受け付け前に応答が返りました。受け付け済み: {admitted}/{pending.Length}、{result.Outcome} / {result.Reason}", timeout.Token).ConfigureAwait(true);
             Assert.True((await first.Cluster.QueryRequestAsync(requests[0], timeout.Token).ConfigureAwait(true)).Running);
             Assert.True((await second.Cluster.QueryRequestAsync(requests[0], timeout.Token).ConfigureAwait(true)).Running);
-            Assert.Equal(EOutcome.Succeeded, (await third.Cluster.ReplicateAsync(Guid.CreateVersion7(),
-                [new("fixture:priority", "value", null, NodeValue.FromObject(42))], timeout.Token).ConfigureAwait(true)).Outcome);
+            Assert.Equal(EOutcome.Succeeded, (await third.Cluster.ReplicateFixedAsync(Guid.CreateVersion7(),
+                [new("fixture:priority", "value", null, NodeValue.FromObject(42))], members, timeout.Token).ConfigureAwait(true)).Outcome);
             Assert.Equal(42, (await first.Repository.ReadAsync("fixture:priority", "value", timeout.Token).ConfigureAwait(true))!.Value!.Json.GetInt32());
         }
         finally
