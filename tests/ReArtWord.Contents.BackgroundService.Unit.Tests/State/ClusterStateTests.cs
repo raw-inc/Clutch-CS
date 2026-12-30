@@ -32,13 +32,23 @@ public sealed class ClusterStateTests
         StateNode left = new("dedupe", first), right = new("dedupe", second);
         ManagementTransport.AdmissionTestClock clock = new();
         NodeExecutionContext context = NodeTestContext.Create("""{"scope":"workflow","key":"ttl","ttlMilliseconds":2000}""", NodeValue.FromObject(42), time: clock);
-        Assert.Equal("success", (await left.ExecuteAsync(context)).Route);
+        NodeResult acquired = await left.ExecuteAsync(context);
+        Assert.Equal("success", acquired.Route);
         clock.Adjust(TimeSpan.FromDays(1));
-        Assert.Equal("duplicate", (await right.ExecuteAsync(context)).Route);
-        await Task.Delay(TimeSpan.FromMilliseconds(2000));
+        NodeResult duplicate = await right.ExecuteAsync(context);
+        Assert.Equal("duplicate", duplicate.Route);
+        string version = Assert.IsType<string>(acquired.Outputs["version"].GetString());
+        Assert.Equal(version, duplicate.Outputs["version"].GetString());
+        TimeSpan ttl = TimeSpan.FromMilliseconds(context.Settings.GetProperty("ttlMilliseconds").GetInt32());
+        await DedupeLeaseWait.ForOwnerAsync(fixture.Peers, duplicate.Outputs["value"], ttl);
         clock.Adjust(TimeSpan.FromDays(-2));
-        Assert.Equal("success", (await right.ExecuteAsync(context)).Route);
-        Assert.Equal("duplicate", (await left.ExecuteAsync(context)).Route);
+        NodeResult renewed = await right.ExecuteAsync(context);
+        Assert.Equal("success", renewed.Route);
+        string next = Assert.IsType<string>(renewed.Outputs["version"].GetString());
+        Assert.NotEqual(version, next);
+        NodeResult repeated = await left.ExecuteAsync(context);
+        Assert.Equal("duplicate", repeated.Route);
+        Assert.Equal(next, repeated.Outputs["version"].GetString());
     }
 
     /// <summary>明示離脱中に初めて見たキーは、その側で一度だけ確保し、ローカル限定であることを返します。</summary>
@@ -75,14 +85,22 @@ public sealed class ClusterStateTests
         string scope = NodeStateScope.Shared("legacy");
         DateTimeOffset old = DateTimeOffset.UtcNow.AddDays(-1);
         TimeSpan ttl = TimeSpan.FromMilliseconds(300);
-        Assert.True((await store.CompareExchangeAsync(scope, "event", null, NodeValue.FromObject(new { reservedAt = old, expiresAt = old + ttl }))).Applied);
+        StateWriteResult saved = await store.CompareExchangeAsync(scope, "event", null, NodeValue.FromObject(new { reservedAt = old, expiresAt = old + ttl }));
+        Assert.True(saved.Applied);
+        string version = Assert.IsType<VersionedState>(saved.Current).Version;
         StateWriteResult uncertain = await store.ReserveAsync(scope, "event", TimeSpan.FromMinutes(1));
         Assert.Equal(EOutcome.Unknown, uncertain.Outcome);
+        Assert.Equal("State.ReservationClockUnconfirmed", uncertain.Reason);
         Assert.False(uncertain.Applied);
-        await Task.Delay(ttl);
+        Assert.Equal(version, uncertain.Current?.Version);
+        await DedupeLeaseWait.ForObservationAsync(fixture.Peers["a"], fixture.Repositories["a"], scope, "event", version, ttl);
+        Assert.Equal(version, (await store.ReadAsync(scope, "event"))?.Version);
         StateWriteResult[] results = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => store.ReserveAsync(scope, "event", TimeSpan.FromMinutes(1)).AsTask()));
         Assert.All(results, result => Assert.Equal(EOutcome.Succeeded, result.Outcome));
-        Assert.Single(results, result => result.Applied);
+        StateWriteResult winner = Assert.Single(results, result => result.Applied);
+        string next = Assert.IsType<VersionedState>(winner.Current).Version;
+        Assert.NotEqual(version, next);
+        Assert.All(results, result => Assert.Equal(next, result.Current?.Version));
     }
 
     /// <summary>通信を分けた各側で新規の同じキーを確保し、再接続時は一方の値を日時で捨てません。</summary>
