@@ -36,6 +36,24 @@ internal static class Program
         string processRecord = Path.Combine(processDirectory, Guid.NewGuid().ToString("N") + ".json");
         await File.WriteAllTextAsync(processRecord + ".tmp", JsonSerializer.Serialize(identity, ContractJson.Options)).ConfigureAwait(false);
         File.Move(processRecord + ".tmp", processRecord);
+        string? scenario = args.ElementAtOrDefault(2);
+        const string exit = "exit";
+        const string hold = "hold";
+        const string wrongProcess = "wrong-process";
+        string announce = Path.Combine(root, "announce");
+        if (scenario is exit)
+        {
+            return 42;
+        }
+        while (scenario is hold && !File.Exists(announce))
+        {
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+        int reportedProcessId = process.Id;
+        if (scenario is wrongProcess)
+        {
+            reportedProcessId = int.MaxValue;
+        }
         string nic = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(System.Net.IPAddress.Loopback))).Id;
         using JsonDocument behavior = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "behavior.json")).ConfigureAwait(false));
         bool ready = behavior.RootElement.GetProperty("ready").GetBoolean();
@@ -50,7 +68,7 @@ internal static class Program
         {
             if (string.Equals(command.Operation, healthName, StringComparison.Ordinal))
             {
-                return Task.FromResult(new ManagementReply(EOutcome.Succeeded, UpdateObserver.Payload(new { ready, peerId, instanceId = cluster.LocalInstanceId, processId = process.Id, processStartedAt = identity.StartedAt, identity.LinuxStart, buildVersion = version })));
+                return Task.FromResult(new ManagementReply(EOutcome.Succeeded, UpdateObserver.Payload(new { ready, peerId, instanceId = cluster.LocalInstanceId, processId = reportedProcessId, processStartedAt = identity.StartedAt, identity.LinuxStart, buildVersion = version })));
             }
             if (string.Equals(command.Operation, stopName, StringComparison.Ordinal))
             {
