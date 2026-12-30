@@ -53,7 +53,7 @@ public sealed class RandomizedRestartTests(ITestOutputHelper output)
             receiving = workload.ReceiveAsync(capture.Token);
             sending = workload.SendAsync(producers.Token);
             writing = workload.WriteAsync(producers.Token);
-            await workload.ProbeAsync(timeout.Token);
+            await workload.ProbeAsync("initial", timeout.Token);
             await CorePeer.WaitAsync(_ => Task.FromResult(6 <= workload.Attempts.Count
                 && workload.Received.Keys.Any(key => key.StartsWith("manual-", StringComparison.Ordinal))), TimeSpan.FromSeconds(40), timeout.Token);
 
@@ -97,7 +97,7 @@ public sealed class RandomizedRestartTests(ITestOutputHelper output)
             await Task.WhenAll(sending, writing);
             await cluster.WaitReadyAsync(timeout.Token);
             cluster.Capture("recovered");
-            await workload.ProbeAsync(timeout.Token);
+            await workload.ProbeAsync("recovered", timeout.Token);
             recovered = await workload.VerifyRequestsAsync(timeout.Token);
             await Task.Delay(1500, timeout.Token);
             await cluster.WaitReadyAsync(timeout.Token);
@@ -121,7 +121,7 @@ public sealed class RandomizedRestartTests(ITestOutputHelper output)
                 await File.WriteAllTextAsync(report, JsonSerializer.Serialize(new
                 {
                     seed, completed, peerCount = 7, historyRowsPerDatabase = 11008, workflows = 38, nodesPerLargeWorkflow = 200,
-                    sourceIntervalMilliseconds = 333, workload.Sent, received = workload.Received,
+                    sourceIntervalMilliseconds = 333, workload.Sent, workload.Probes, received = workload.Received,
                     attempts = workload.Attempts, recovered, databases, events = cluster.Events, observations = cluster.Observations,
                 }, ContractJson.Options));
                 output.WriteLine($"seed={seed}; completed={completed}; sent={workload.Sent}; received={workload.Received.Count}; management={workload.Attempts.Count}");

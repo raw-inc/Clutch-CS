@@ -8,9 +8,11 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Persistence.InternalData;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using ReArtWord.Contents.BackgroundService.Testing.Performance;
 using Xunit;
 
@@ -23,6 +25,7 @@ internal sealed class RestartCluster : IAsyncDisposable
     private readonly List<object> events = [];
     private readonly List<object> observations = [];
     private readonly Dictionary<int, int> processes = [];
+    private readonly Dictionary<CorePeer, SqliteRepository> stores = [];
 
     /// <summary>固有クラスタと試験専用ポートで7台相当を構成します。</summary>
     internal RestartCluster(int seed)
@@ -78,7 +81,13 @@ internal sealed class RestartCluster : IAsyncDisposable
     internal async Task StartAsync(int index, CancellationToken cancellationToken = default)
     {
         events.Add(new { action = "start", peer = index, milliseconds = elapsed.Elapsed.TotalMilliseconds });
-        JsonElement health = await Peers[index].StartAsync(cancellationToken).ConfigureAwait(false);
+        CorePeer peer = Peers[index];
+        if (!stores.ContainsKey(peer))
+        {
+            // 記録の照合中にテーブルの初期化が走らないよう、初回起動前に保存先を開きます。
+            stores.Add(peer, new SqliteRepository(Path.Combine(peer.DirectoryPath, "state", "state.db")));
+        }
+        JsonElement health = await peer.StartAsync(cancellationToken).ConfigureAwait(false);
         processes[index] = health.GetProperty("processId").GetInt32();
         Volatile.Write(ref Online[index], 1);
     }
@@ -93,7 +102,7 @@ internal sealed class RestartCluster : IAsyncDisposable
     /// <returns>連続して確認した全Peerの状態です。</returns>
     internal async Task WaitReadyAsync(CancellationToken cancellationToken = default)
     {
-        int consecutive = 0;
+        RestartListenerWindow window = new();
         await CorePeer.WaitAsync(async token =>
         {
             List<JsonElement> health = [];
@@ -115,27 +124,30 @@ internal sealed class RestartCluster : IAsyncDisposable
             }
             observations.Add(new { phase = "readiness", milliseconds = elapsed.Elapsed.TotalMilliseconds, health });
 
-            // Ready は共有処理への参加状態であり、担当の確定やソケットの開始より先に成立します。
-            // 一度しか送らない試験入力をそれ以前に送ると、後から待受が復旧しても受信できません。
+            RestartListenerWindow.Confirmation? current = null;
             if (ready)
             {
-                ready = await ListenerReadyAsync(health, token).ConfigureAwait(false);
+                current = await ConfirmListenerAsync(health, token).ConfigureAwait(false);
             }
-            consecutive = ready ? consecutive + 1
-                                : 0;
+            if (window.Observe(current))
+            {
+                return true;
+            }
             await Task.Delay(350, token).ConfigureAwait(false);
-            return consecutive == 3;
+            return false;
         }, TimeSpan.FromSeconds(150), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>古い実体の通知や終了済みセッションを除き、選出と実際の待受を全員に照会します。</summary>
-    /// <returns>全 Core が現在の参加者と担当を認識し、入力ポートが一つだけ開いていることの確認です。</returns>
-    private async Task<bool> ListenerReadyAsync(List<JsonElement> health, CancellationToken cancellationToken)
+    /// <returns>全 Core が同じ参加実体と担当を確認したときだけ、その待受を返します。</returns>
+    private async Task<RestartListenerWindow.Confirmation?> ConfirmListenerAsync(List<JsonElement> health, CancellationToken cancellationToken)
     {
         Guid[] instances = health.Select(item => item.GetProperty("instanceId").GetGuid()).Order().ToArray();
         List<SourceExecutionInfo> listening = [];
         HashSet<string> owners = new(StringComparer.Ordinal);
-        foreach (CorePeer peer in Peers)
+        List<PeerInfo> participants = [];
+        bool pending = false;
+        foreach ((CorePeer peer, JsonElement expected) in Peers.Zip(health))
         {
             JsonElement status;
             try
@@ -145,25 +157,73 @@ internal sealed class RestartCluster : IAsyncDisposable
             catch (InvalidOperationException error)
             {
                 observations.Add(new { phase = "listener", milliseconds = elapsed.Elapsed.TotalMilliseconds, peer.DirectoryPath, problem = error.Message });
-                return false;
+                return null;
             }
             PeerInfo[] members = status.GetProperty("peers").Deserialize<PeerInfo[]>(ContractJson.Options)!;
             SourceExecutionInfo[] active = status.GetProperty("sources").Deserialize<SourceExecutionInfo[]>(ContractJson.Options)!.Where(source =>
-                source.WorkflowId is "chaos-source" && source.NodeId is "receive" && source.Status.State == ESourceState.Listening).ToArray();
+                source.WorkflowId is RestartListenerWindow.Workflow && source.NodeId is RestartListenerWindow.Input
+                    && source.Result is null && source.Status.State == ESourceState.Listening).ToArray();
             string? owner = status.GetProperty("coordinator").GetString();
             JsonElement problems = status.GetProperty("automaticSourceProblems");
             observations.Add(new { phase = "listener", milliseconds = elapsed.Elapsed.TotalMilliseconds, peer = status.GetProperty("peerId"),
                 instance = status.GetProperty("instanceId"), owner, active, problems });
 
-            if (owner is null || !instances.SequenceEqual(members.Where(member => member.Status == EPeerStatus.Ready).Select(member => member.InstanceId).Order()))
+            Guid instance = status.GetProperty("instanceId").GetGuid();
+            Guid expectedInstance = expected.GetProperty("instanceId").GetGuid();
+            if (owner is null || instance != expectedInstance
+                || !instances.SequenceEqual(members.Where(member => member.Status == EPeerStatus.Ready).Select(member => member.InstanceId).Order()))
             {
-                return false;
+                return null;
             }
+            PeerInfo local = members.Single(member => member.InstanceId == instance);
+            participants.Add(local);
+            pending |= RestartListenerWindow.Pending(problems.Deserialize<AutomaticSourceProblem[]>(ContractJson.Options)!)
+                || active.Any(source => source.PeerInstanceId != instance || !string.Equals(source.PeerId, local.PeerId, StringComparison.Ordinal));
             owners.Add(owner);
             listening.AddRange(active);
         }
         Assert.InRange(listening.Count, 0, 1);
-        return owners.Count == 1 && listening.Count == 1;
+        if (pending || owners.Count != 1 || listening.Count != 1)
+        {
+            return null;
+        }
+        return await ConfirmAssignmentAsync(owners.Single(), listening[0], participants, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>参加直後の旧セッションは Listening でも、次の入力時に担当外と判定されることがあります。</summary>
+    /// <returns>全台で現在の担当を保存した操作と、実際の待受の組み合わせです。</returns>
+    private async Task<RestartListenerWindow.Confirmation?> ConfirmAssignmentAsync(string owner, SourceExecutionInfo listener, IReadOnlyList<PeerInfo> participants, CancellationToken cancellationToken)
+    {
+        string scope = SourcePcAssignments.ScopePrefix + listener.WorkflowId;
+        string? version = null;
+        Guid operation = Guid.Empty;
+        foreach ((CorePeer peer, SqliteRepository store) in stores)
+        {
+            (DurableEntry? entry, IReadOnlyList<DurableEntry> conflicts) = await store.ReadWithConflictsAsync(scope, listener.NodeId, cancellationToken).ConfigureAwait(false);
+            SourcePcAssignment? assignment = entry?.Value?.Json.Deserialize<SourcePcAssignment>(ContractJson.Options);
+            bool pending = await store.HasPendingWriteAsync(scope, listener.NodeId, cancellationToken).ConfigureAwait(false);
+            EOutcome? outcome = null;
+            if (assignment is not null)
+            {
+                outcome = (await store.ReadReceiptAsync(assignment.OperationId, cancellationToken).ConfigureAwait(false))?.Outcome;
+            }
+            if (entry is null || assignment is null || conflicts.Count != 0 || pending || outcome != EOutcome.Succeeded
+                || !RestartListenerWindow.Covers(assignment, listener, participants)
+                || operation != Guid.Empty && (operation != assignment.OperationId || !string.Equals(version, entry.Version, StringComparison.Ordinal)))
+            {
+                observations.Add(new { phase = "assignmentPending", milliseconds = elapsed.Elapsed.TotalMilliseconds, peer.DirectoryPath,
+                    listener.Id, entry?.Version, assignment?.OperationId, confirmed = assignment?.ConfirmedPeers.Select(item => item.InstanceId),
+                    targets = assignment?.Targets.Select(item => item.InstanceId), pending, outcome, conflicts = conflicts.Count });
+
+                return null;
+            }
+            version = entry.Version;
+            operation = assignment.OperationId;
+        }
+        observations.Add(new { phase = "assignment", milliseconds = elapsed.Elapsed.TotalMilliseconds, owner, listener.Id, version, operation,
+            confirmed = participants.Select(item => item.InstanceId) });
+
+        return new(owner, listener.Id, operation);
     }
 
     /// <summary>表示だけでなく、7DBの共有版・予約・競合集合を確認します。</summary>
@@ -177,7 +237,7 @@ internal sealed class RestartCluster : IAsyncDisposable
             ConflictListPage conflicts = await peer.GetAsync<ConflictListPage>("conflicts.list", cancellationToken).ConfigureAwait(false);
             Assert.Empty(conflicts.Entries);
             string path = Path.Combine(peer.DirectoryPath, "state", "state.db");
-            SqliteRepository repository = new(path);
+            SqliteRepository repository = stores[peer];
             string version = await repository.GetSharedVersionAsync(cancellationToken).ConfigureAwait(false);
             versions.Add(version);
             RepositorySnapshot snapshot = await repository.ReadCurrentStateAsync(cancellationToken).ConfigureAwait(false);

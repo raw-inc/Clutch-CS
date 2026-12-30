@@ -21,6 +21,7 @@ internal sealed class RestartWorkload(UdpObserver observer, string cluster, int[
 {
     private readonly ConcurrentDictionary<string, int> received = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<Attempt> attempts = new();
+    private readonly Dictionary<string, string> probes = new(StringComparer.Ordinal);
     private string? writingPeer;
     private int sent;
     private string? configurationRevision;
@@ -34,6 +35,9 @@ internal sealed class RestartWorkload(UdpObserver observer, string cluster, int[
 
     /// <summary>外側要求と元結果を、停止後の照合まで維持します。</summary>
     internal IReadOnlyList<Attempt> Attempts => attempts.ToArray();
+
+    /// <summary>出力が届かなかった場合も、どの段階でどの確認信号を送ったかを残します。</summary>
+    internal IReadOnlyDictionary<string, string> Probes => probes;
 
     /// <summary>受信値の重複を数え、表示履歴の上限に依存せず検出します。</summary>
     internal IReadOnlyDictionary<string, int> Received => new Dictionary<string, int>(received, StringComparer.Ordinal);
@@ -189,13 +193,14 @@ internal sealed class RestartWorkload(UdpObserver observer, string cluster, int[
         pendingSave = command;
     }
 
-    /// <summary>全員復帰後に新しいOSCを送り、待受が実際に復帰したことを確認します。</summary>
-    /// <returns>固有のプローブ一件の実到着です。</returns>
-    internal async Task ProbeAsync(CancellationToken cancellationToken = default)
+    /// <summary>起動直後と全台復帰後に一度ずつ OSC を送り、再送せずに実際の到着を確認します。</summary>
+    /// <returns>確認信号が一度だけ届いたことを示します。</returns>
+    internal async Task ProbeAsync(string phase, CancellationToken cancellationToken = default)
     {
         using UdpClient sender = new(new IPEndPoint(IPAddress.Loopback, 0));
         string token = "probe-" + Guid.NewGuid().ToString("N");
         await sender.SendAsync(Packet(token), new IPEndPoint(IPAddress.Loopback, inputPort), cancellationToken).ConfigureAwait(false);
+        probes.Add(phase, token);
         await CorePeer.WaitAsync(_ => Task.FromResult(received.ContainsKey(token)), cancellationToken).ConfigureAwait(false);
         Assert.Equal(1, received[token]);
     }
