@@ -1,3 +1,4 @@
+using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster.Retirement;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
@@ -8,11 +9,12 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
 
 /// <summary>独立したPeerへ並行配送しても、prepare/commit/abortの境界を崩しません。</summary>
-public sealed class ParallelReplicationTests
+public sealed class ParallelReplicationTests(ITestOutputHelper output)
 {
     /// <summary>遅い準備も開始済みなら待ち、全準備成功後だけコミットし、拒否時は遅着予約も中止します。</summary>
     /// <returns>実UDPの並行準備、段階境界と後着予約の解放です。</returns>
@@ -28,47 +30,137 @@ public sealed class ParallelReplicationTests
         await using PeerCluster second = Create(left, cluster, "second", port, false);
         await using PeerCluster third = Create(right, cluster, "third", port, false);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
-        await first.StartAsync(timeout.Token);
-        await second.StartAsync(timeout.Token);
-        await third.StartAsync(timeout.Token);
-        while (first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 3)
-        {
-            await Task.Delay(20, timeout.Token);
-        }
+        PeerCluster[] peers = [first, second, third];
+
+        // この試験では遅い準備を待つことを検証します。確認後に参加者を選び直すと、
+        // 対象から外れた Peer にも準備開始の通知を求めることになります。
+        PeerInfo[] members = await StartAsync(peers, timeout.Token);
         Guid operation = Guid.NewGuid();
-        left.PausedOperation = right.PausedOperation = operation;
-        Task<DurableReceipt> writing = first.ReplicateAsync(operation, [new("configuration", "parallel", null, NodeValue.FromObject(42))], timeout.Token).AsTask();
+        local.Operation = left.Operation = right.Operation = operation;
+        local.LastPreparation = left.LastPreparation = right.LastPreparation = right.Finished.Task;
+        local.Release.TrySetResult();
+        Task<DurableReceipt> writing = first.ReplicateFixedAsync(operation, [new("configuration", "parallel", null, NodeValue.FromObject(42))], members, timeout.Token).AsTask();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable writingLifetime = new TestTaskLifetime(writing, timeout).ConfigureAwait(true);
         try
         {
-            await Task.WhenAll(left.Entered.Task, right.Entered.Task).WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(Task.WhenAll(left.Entered.Task, right.Entered.Task), writing,
+                result => $"両方の準備が始まる前に複製が終了しました。{result.Outcome} / {result.Reason}", timeout.Token);
             left.Release.TrySetResult();
-            await left.Finished.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(left.Finished.Task, writing,
+                result => $"second の準備が終わる前に複製が終了しました。{result.Outcome} / {result.Reason}", timeout.Token);
             Assert.False(writing.IsCompleted);
             Assert.Equal(0, local.Commits + left.Commits + right.Commits);
             Assert.Equal(0, local.Aborts + left.Aborts + right.Aborts);
             right.Release.TrySetResult();
             DurableReceipt result = await writing.WaitAsync(timeout.Token);
+            Assert.True(right.Finished.Task.IsCompletedSuccessfully);
+            Assert.False(local.DecidedEarly || left.DecidedEarly || right.DecidedEarly);
             if (reject)
             {
                 Assert.Equal(EOutcome.Failed, result.Outcome);
+                Assert.Equal("fixture.rejected", result.Reason);
                 Assert.Equal(0, local.Commits + left.Commits + right.Commits);
-                Assert.False(await local.HasPendingWriteAsync("configuration", "parallel", timeout.Token));
-                Assert.False(await right.HasPendingWriteAsync("configuration", "parallel", timeout.Token));
-                Assert.Null(await right.ReadAsync("configuration", "parallel", timeout.Token));
+                foreach (PausedRepository store in new[] { local, left, right })
+                {
+                    Assert.Null(await store.ReadPreparationAsync(operation, timeout.Token));
+                    Assert.False(await store.HasPendingWriteAsync("configuration", "parallel", timeout.Token));
+                    Assert.Null(await store.ReadAsync("configuration", "parallel", timeout.Token));
+                }
             }
             else
             {
                 Assert.Equal(EOutcome.Succeeded, result.Outcome);
-                Assert.Equal(3, local.Commits + left.Commits + right.Commits);
-                Assert.Equal(42, (await right.ReadAsync("configuration", "parallel", timeout.Token))!.Value!.Json.GetInt32());
+                Assert.Equal(0, local.Aborts + left.Aborts + right.Aborts);
+                foreach (PausedRepository store in new[] { local, left, right })
+                {
+                    Assert.Equal(1, store.Commits);
+                    Assert.Equal(42, (await store.ReadAsync("configuration", "parallel", timeout.Token))!.Value!.Json.GetInt32());
+                }
             }
         }
         finally
         {
             left.Release.TrySetResult();
             right.Release.TrySetResult();
+            output.WriteLine($"操作 {operation:N} の準備開始: second={left.Entered.Task.IsCompleted}, third={right.Entered.Task.IsCompleted}");
+            output.WriteLine(ReplicationParticipants.Describe(peers));
         }
+    }
+
+    /// <summary>参加者の確認後に自分が利用不能になった場合は、固定した相手にも準備を依頼しません。</summary>
+    /// <returns>複製を開始できなかった理由と、相手の準備が未実行であることを確認します。</returns>
+    [Fact]
+    public async Task FixedParticipantsDoNotOverrideLocalReadinessAsync()
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        Guid operation = Guid.NewGuid();
+        PausedRepository local = new(), remote = new() { Operation = operation };
+        remote.Release.TrySetResult();
+        await using PeerCluster first = Create(local, cluster, "first", port, true);
+        await using PeerCluster second = Create(remote, cluster, "second", port, false);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        PeerInfo[] members = await StartAsync([first, second], timeout.Token);
+        first.ReadinessCheck = _ => ValueTask.FromResult(false);
+        while (!first.GetPeers().Any(peer => peer.InstanceId == first.LocalInstanceId && peer.Status == EPeerStatus.Unavailable))
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+
+        DurableReceipt result = await first.ReplicateFixedAsync(operation,
+            [new("configuration", "unavailable", null, NodeValue.FromObject(42))], members, timeout.Token);
+        Assert.Equal(EOutcome.NotExecuted, result.Outcome);
+        Assert.Equal("Replication.LocalNotReady", result.Reason);
+        Assert.False(remote.Entered.Task.IsCompleted);
+        Assert.Null(await local.ReadAsync("cluster:replication-members", operation.ToString("N"), timeout.Token));
+    }
+
+    /// <summary>通常の複製では、事前に Ready だった相手でも、複製前に離脱した実体は待ちません。</summary>
+    /// <returns>選ばれた相手の準備を待ち、その実体だけに確定したことを確認します。</returns>
+    [Fact]
+    public async Task DynamicReplicationWaitsOnlyForTheRemainingParticipantsAsync()
+    {
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        PausedRepository local = new(), left = new(), right = new();
+        await using PeerCluster first = Create(local, cluster, "first", port, true);
+        await using PeerCluster second = Create(left, cluster, "second", port, false);
+        await using PeerCluster third = Create(right, cluster, "third", port, false);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        PeerInfo[] initial = await StartAsync([first, second, third], timeout.Token);
+        await second.DetachAsync(timeout.Token);
+        while (!first.GetPeers().Any(peer => peer.InstanceId == second.LocalInstanceId && peer.Status == EPeerStatus.Detached))
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+
+        _ = await ReplicationParticipants.WaitAsync([first, third], cancellationToken: timeout.Token);
+        Guid operation = Guid.NewGuid();
+        left.Operation = right.Operation = operation;
+        Task<DurableReceipt> writing = first.ReplicateAsync(operation, [new("configuration", "dynamic", null, NodeValue.FromObject(42))], timeout.Token).AsTask();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable writingLifetime = new TestTaskLifetime(writing, timeout).ConfigureAwait(true);
+        try
+        {
+            await TestCheckpoint.WaitAsync(right.Entered.Task, writing,
+                result => $"third の準備開始前に複製が終了しました。{result.Outcome} / {result.Reason}", timeout.Token);
+            Assert.False(left.Entered.Task.IsCompleted);
+            Assert.False(writing.IsCompleted);
+            DurableEntry? entry = await local.ReadAsync("cluster:replication-members", operation.ToString("N"), timeout.Token);
+            PeerInfo[] selected = entry!.Value!.Json.Deserialize<PeerInfo[]>()!;
+            Assert.Equal(initial.Where(peer => peer.InstanceId != second.LocalInstanceId).Select(peer => peer.InstanceId).Order(),
+                selected.Select(peer => peer.InstanceId).Order());
+        }
+        finally
+        {
+            left.Release.TrySetResult();
+            right.Release.TrySetResult();
+            output.WriteLine($"操作 {operation:N} の準備開始: second={left.Entered.Task.IsCompleted}, third={right.Entered.Task.IsCompleted}");
+            output.WriteLine(ReplicationParticipants.Describe([first, second, third]));
+        }
+        Assert.Equal(EOutcome.Succeeded, (await writing.WaitAsync(timeout.Token)).Outcome);
+        Assert.False(left.Entered.Task.IsCompleted);
+        Assert.Null(await left.ReadAsync("configuration", "dynamic", timeout.Token));
+        Assert.Equal(42, (await right.ReadAsync("configuration", "dynamic", timeout.Token))!.Value!.Json.GetInt32());
     }
 
     /// <summary>全員の準備を待つ間に代表が変わるか、対象が復帰したら、合意前の退役を確定しません。</summary>
@@ -88,8 +180,7 @@ public sealed class ParallelReplicationTests
         await using PeerCluster member = Create(other, cluster, "second", port, false);
         await using PeerCluster replacement = Create(new PausedRepository(), cluster, "lost", port, false);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
-        await owner.StartAsync(timeout.Token);
-        await member.StartAsync(timeout.Token);
+        _ = await StartAsync([owner, member], timeout.Token);
         PeerRetirementTarget target = new(cluster, missing.PeerId, missing.HostId, missing.InstanceId);
         PeerRetirementPreview plan;
         do
@@ -99,12 +190,13 @@ public sealed class ParallelReplicationTests
         }
         while (plan.Confirmation is null || plan.Members.Count != 2);
         PeerRetirementRequest request = new(Guid.NewGuid(), target, plan.Confirmation);
-        other.PausedOperation = request.OperationId;
+        other.Operation = request.OperationId;
         Task<PeerRetirementResult> action = owner.Retirements.RetireAsync(request, timeout.Token);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = new TestTaskLifetime(action, timeout).ConfigureAwait(true);
         try
         {
-            await other.Entered.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(other.Entered.Task, action,
+                result => $"second の準備開始前に退役処理が終了しました。{result.Outcome} / {result.Reason}", timeout.Token);
             if (changeCoordinator)
             {
                 await owner.DetachAsync(timeout.Token);
@@ -114,6 +206,11 @@ public sealed class ParallelReplicationTests
                 await replacement.StartAsync(timeout.Token);
                 while (!member.GetPeers().Any(item => item.InstanceId == replacement.LocalInstanceId))
                 {
+                    if (action.IsCompleted)
+                    {
+                        PeerRetirementResult early = await action.ConfigureAwait(true);
+                        Assert.Fail($"復帰を確認する前に退役処理が終了しました。{early.Outcome} / {early.Reason}");
+                    }
                     await Task.Delay(25, timeout.Token);
                 }
             }
@@ -121,6 +218,8 @@ public sealed class ParallelReplicationTests
         finally
         {
             other.Release.TrySetResult();
+            output.WriteLine($"退役操作 {request.OperationId:N} の準備開始: second={other.Entered.Task.IsCompleted}");
+            output.WriteLine(ReplicationParticipants.Describe([owner, member]));
         }
         PeerRetirementResult result = await action.WaitAsync(timeout.Token);
         Assert.NotEqual(EOutcome.Succeeded, result.Outcome);
@@ -131,6 +230,17 @@ public sealed class ParallelReplicationTests
             Assert.Null(await store.ReadPreparationAsync(request.OperationId, timeout.Token));
             Assert.Empty(await store.ListAsync("membership.retired:" + cluster, timeout.Token));
         }
+    }
+
+    /// <summary>最初の Peer から順に起動し、全員が同じ参加者を確認するまで待ちます。</summary>
+    /// <returns>最初の Peer が確認した参加者です。</returns>
+    private static async Task<PeerInfo[]> StartAsync(PeerCluster[] peers, CancellationToken cancellationToken)
+    {
+        foreach (PeerCluster peer in peers)
+        {
+            await peer.StartAsync(cancellationToken).ConfigureAwait(false);
+        }
+        return await ReplicationParticipants.WaitAsync(peers, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>参照専用照会も使用する通常の実通信Peerです。</summary>
@@ -146,9 +256,20 @@ public sealed class ParallelReplicationTests
         private readonly Lock gate = new();
         private readonly RepositoryDocument document = new();
 
-        internal Guid PausedOperation
+        internal Guid Operation
         {
             get; set;
+        }
+
+        // 回数の確認直後に確定や中止が始まることもあるため、呼び出された時点で遅い Peer の準備が済んでいたかを記録します。
+        internal Task LastPreparation
+        {
+            get; set;
+        } = Task.CompletedTask;
+
+        internal bool DecidedEarly
+        {
+            get; private set;
         }
 
         internal bool Reject
@@ -185,15 +306,16 @@ public sealed class ParallelReplicationTests
         /// <returns>通常準備または明示した拒否です。</returns>
         public override async ValueTask<DurableReceipt> PrepareAsync(Guid operationId, IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
         {
-            if (operationId == PausedOperation)
+            if (operationId != Operation)
             {
-                Entered.TrySetResult();
-                await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-                if (Reject)
-                {
-                    Finished.TrySetResult();
-                    return new(operationId, string.Empty, EOutcome.Failed, [], "fixture.rejected");
-                }
+                return await base.PrepareAsync(operationId, mutations, cancellationToken).ConfigureAwait(false);
+            }
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (Reject)
+            {
+                Finished.TrySetResult();
+                return new(operationId, string.Empty, EOutcome.Failed, [], "fixture.rejected");
             }
             DurableReceipt result = await base.PrepareAsync(operationId, mutations, cancellationToken).ConfigureAwait(false);
             Finished.TrySetResult();
@@ -204,7 +326,11 @@ public sealed class ParallelReplicationTests
         /// <returns>元の保存結果です。</returns>
         public override ValueTask<DurableReceipt> CommitAsync(Guid operationId, CancellationToken cancellationToken = default)
         {
-            Commits++;
+            if (operationId == Operation)
+            {
+                DecidedEarly |= !LastPreparation.IsCompleted;
+                Commits++;
+            }
             return base.CommitAsync(operationId, cancellationToken);
         }
 
@@ -212,7 +338,11 @@ public sealed class ParallelReplicationTests
         /// <returns>予約解除結果です。</returns>
         public override ValueTask<DurableReceipt> AbortPreparedAsync(Guid operationId, CancellationToken cancellationToken = default)
         {
-            Aborts++;
+            if (operationId == Operation)
+            {
+                DecidedEarly |= !LastPreparation.IsCompleted;
+                Aborts++;
+            }
             return base.AbortPreparedAsync(operationId, cancellationToken);
         }
 
