@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Releases;
 using System.Diagnostics;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Installation;
@@ -26,7 +27,7 @@ internal static class ClientUpdateStartup
                 return ProcessOs.StartTracked(new("client-update", EProcessMode.Managed, Path.Combine(job.InstallationRoot, manifest.EntryPoint),
                     ["--listen", job.Listen.AbsoluteUri, "--state", job.StateDirectory], job.InstallationRoot));
             }
-            catch (System.ComponentModel.Win32Exception)
+            catch (System.ComponentModel.Win32Exception error) when (OperatingSystem.IsWindows() || UpdateExecutable.Rejected(error))
             {
                 return null;
             }

@@ -99,6 +99,17 @@ public sealed class UpdatePeerAgent
         }
         ReleaseManifest previous = await LocalUpdateExecutor.ReadManifestAsync(layout.InstallationRoot, cancellationToken).ConfigureAwait(false);
         UpdatePeerResult prepared = new(operationId, peerId, EUpdatePhase.Prepared, EOutcome.Succeeded, previous.ReleaseId, InstanceId: instanceId, PayloadPath: layout.PayloadRoot, PreparedInstanceId: instanceId);
+
+        // 全 Peer の準備がそろうとワークフローが停止します。転送元のモードはコピーされず、
+        // 新しい候補には宣言された実行属性だけが付くため、属性の欠落は準備段階で返します。
+        if (UpdateExecutable.DirectUnixEntry(job) && !job.Manifest.Files.Single(file => string.Equals(file.Path, job.Manifest.EntryPoint, StringComparison.Ordinal)).Executable)
+        {
+            prepared = prepared with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.NotExecuted, Reason = "update.entryPointNotExecutable" };
+        }
+        else if (job.Options.UpdaterExecutablePath is { } helper && !UpdateExecutable.CanStart(helper))
+        {
+            prepared = prepared with { Phase = EUpdatePhase.Failed, Outcome = EOutcome.NotExecuted, Reason = "update.helperNotExecutable" };
+        }
         await journal.WriteAsync(job, prepared, cancellationToken).ConfigureAwait(false);
         return prepared;
     }
@@ -169,7 +180,7 @@ public sealed class UpdatePeerAgent
         UpdateJournal journal = new(layout, peerId);
         LocalUpdateRecord? current = await journal.ReadAsync(cancellationToken).ConfigureAwait(false);
         string? helper = job.Options.UpdaterExecutablePath;
-        if (current?.Result.Phase != EUpdatePhase.Prepared || !string.Equals(current.Fingerprint, ContractJson.Hash(job), StringComparison.Ordinal) || job.PreviousInstanceId != instanceId || string.IsNullOrWhiteSpace(helper) || !Path.IsPathFullyQualified(helper) || !File.Exists(helper) || UpdateLayout.Contains(layout.InstallationRoot, helper))
+        if (current?.Result.Phase != EUpdatePhase.Prepared || !string.Equals(current.Fingerprint, ContractJson.Hash(job), StringComparison.Ordinal) || job.PreviousInstanceId != instanceId || string.IsNullOrWhiteSpace(helper) || !Path.IsPathFullyQualified(helper) || !File.Exists(helper) || !UpdateExecutable.CanStart(helper) || UpdateLayout.Contains(layout.InstallationRoot, helper))
         {
             return new UpdatePeerResult(operationId, peerId, EUpdatePhase.Failed, EOutcome.NotExecuted, Reason: "update.dispatchNotReady");
         }
