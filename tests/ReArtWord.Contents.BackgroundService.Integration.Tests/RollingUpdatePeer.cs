@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
@@ -171,18 +170,16 @@ internal sealed class RollingUpdatePeer : IAsyncDisposable
         const string application = "Clutch-CS.CoreService";
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
         string source = Path.GetFullPath("../../../../../src/ReArtWord.Contents.BackgroundService.CoreService/bin/" + configuration + "/net11.0", AppContext.BaseDirectory);
-        List<ReleaseFile> entries = [];
         foreach (string file in TestApplicationOutput.EnumerateFiles(source, application))
         {
             string relative = Path.GetRelativePath(source, file).Replace(Path.DirectorySeparatorChar, '/');
             string target = Path.Combine(destination, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
-            using FileStream stream = File.OpenRead(target);
-            string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-            entries.Add(new(relative, stream.Length, hash));
         }
-        return new("old", RuntimeInformation.RuntimeIdentifier, Executable(application), entries, ["old", "new"]);
+        string entry = Executable(application);
+        IReadOnlyList<ReleaseFile> entries = await TestApplicationOutput.ReleaseFilesAsync(destination, entry, cancellationToken).ConfigureAwait(false);
+        return new("old", RuntimeInformation.RuntimeIdentifier, entry, entries, ["old", "new"]);
     }
 
     /// <summary>各OSのapphost名です。</summary>

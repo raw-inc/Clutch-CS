@@ -5,7 +5,6 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
@@ -96,13 +95,7 @@ internal sealed class UpdateTestScope : IDisposable
             File.Copy(source, target);
         }
         await File.WriteAllTextAsync(Path.Combine(payload, "behavior.json"), JsonSerializer.Serialize(new { ready, version }), cancellationToken).ConfigureAwait(false);
-        List<ReleaseFile> files = [];
-        foreach (string path in Directory.GetFiles(payload, "*", SearchOption.AllDirectories))
-        {
-            using FileStream stream = File.OpenRead(path);
-            string hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-            files.Add(new ReleaseFile(Path.GetRelativePath(payload, path).Replace(Path.DirectorySeparatorChar, '/'), stream.Length, hash));
-        }
+        IReadOnlyList<ReleaseFile> files = await TestApplicationOutput.ReleaseFilesAsync(payload, null, cancellationToken).ConfigureAwait(false);
         return (new ReleaseManifest(version, RuntimeInformation.RuntimeIdentifier, application + ".dll", files, ["v1", "v2"], version), payload);
     }
 

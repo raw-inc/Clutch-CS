@@ -2,7 +2,6 @@ using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates;
@@ -192,10 +191,10 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
             using FileStream output = File.Create(target);
             await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
 
-            // 試験用 Updater はインストール前の配布元からも直接起動します。
-            if (!OperatingSystem.IsWindows() && string.Equals(relative, Executable(component), StringComparison.Ordinal))
+            // ClientHost に同梱する Updater も配布元から直接起動します。
+            if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) != 0)
             {
-                File.SetUnixFileMode(target, File.GetUnixFileMode(path));
+                File.SetUnixFileMode(target, File.GetUnixFileMode(target) | UnixFileMode.UserExecute);
             }
         }
     }
@@ -204,15 +203,10 @@ internal sealed class ClientUpdateInstallation(string root) : IAsyncDisposable
     /// <returns>検証可能な試験マニフェストです。</returns>
     private static async Task<ReleaseManifest> ManifestAsync(string root, string component, CancellationToken cancellationToken = default)
     {
-        List<ReleaseFile> entries = [];
-        foreach (string path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        {
-            using FileStream stream = File.OpenRead(path);
-            string relative = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
-            entries.Add(new(relative, stream.Length, Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)), true));
-        }
+        string entry = Executable(component);
+        IReadOnlyList<ReleaseFile> entries = await TestApplicationOutput.ReleaseFilesAsync(root, entry, cancellationToken).ConfigureAwait(false);
         string version = FileVersionInfo.GetVersionInfo(Path.Combine(root, AssemblyName(component) + ".dll")).ProductVersion!;
-        return new("new", RuntimeInformation.RuntimeIdentifier, Executable(component), entries, ["old"], version);
+        return new("new", RuntimeInformation.RuntimeIdentifier, entry, entries, ["old"], version);
     }
 
     /// <summary>対象OSの実行物名を返します。</summary>

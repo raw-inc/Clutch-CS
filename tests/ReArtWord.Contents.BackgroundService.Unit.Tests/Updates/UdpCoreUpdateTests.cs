@@ -5,7 +5,6 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
@@ -30,6 +29,31 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Updates;
 /// <summary>HTTPなしの二つの実Coreを独立Updaterが最後まで更新します。</summary>
 public sealed class UdpCoreUpdateTests
 {
+    /// <summary>直接起動するファイルと実行属性のある補助プログラムだけを実行可能として配布します。</summary>
+    /// <returns>DLL をランチャー経由で起動する場合との違いを確認します。</returns>
+    [Fact]
+    public async Task ReleaseFilesKeepExecutableHelpersWithoutPromotingDataAsync()
+    {
+        using Media.MediaTestFiles files = new();
+        const string app = "app";
+        const string library = "app.dll";
+        string helper = Path.Combine(files.Root, "worker");
+        await File.WriteAllTextAsync(Path.Combine(files.Root, app), "app").ConfigureAwait(true);
+        await File.WriteAllTextAsync(Path.Combine(files.Root, library), "data").ConfigureAwait(true);
+        await File.WriteAllTextAsync(helper, "helper").ConfigureAwait(true);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(helper, File.GetUnixFileMode(helper) | UnixFileMode.UserExecute);
+        }
+        IReadOnlyList<ReleaseFile> direct = await TestApplicationOutput.ReleaseFilesAsync(files.Root, app).ConfigureAwait(true);
+        Assert.True(Assert.Single(direct, file => file.Path is app).Executable);
+        Assert.Equal(!OperatingSystem.IsWindows(), Assert.Single(direct, file => file.Path is "worker").Executable);
+        Assert.False(Assert.Single(direct, file => file.Path is library).Executable);
+        IReadOnlyList<ReleaseFile> managed = await TestApplicationOutput.ReleaseFilesAsync(files.Root, null).ConfigureAwait(true);
+        Assert.False(Assert.Single(managed, file => file.Path is library).Executable);
+        Assert.False(Assert.Single(managed, file => file.Path is app).Executable);
+    }
+
     /// <summary>入れ子の別SDK出力を除き、実行に必要なruntimeとlocale資産は残します。</summary>
     /// <returns>既存buildディレクトリに依存しない試験用の構成梱包境界です。</returns>
     [Fact]
@@ -344,21 +368,17 @@ public sealed class UdpCoreUpdateTests
     private static async Task<ReleaseManifest> PackageAsync(string source, string destination, string release, string application = "Clutch-CS.CoreService", CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(destination);
-        List<ReleaseFile> files = [];
         foreach (string file in TestApplicationOutput.EnumerateFiles(source, application))
         {
             string relative = Path.GetRelativePath(source, file).Replace(Path.DirectorySeparatorChar, '/');
             string target = Path.Combine(destination, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target);
-            using FileStream stream = File.OpenRead(target);
-            string hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
-            files.Add(new(relative, stream.Length, hash, Executable: string.Equals(relative, Executable(application), StringComparison.Ordinal)));
         }
         await File.WriteAllTextAsync(Path.Combine(destination, "release-marker.txt"), release, cancellationToken).ConfigureAwait(false);
-        byte[] marker = System.Text.Encoding.UTF8.GetBytes(release);
-        files.Add(new("release-marker.txt", marker.Length, Convert.ToHexString(SHA256.HashData(marker))));
-        return new(release, RuntimeInformation.RuntimeIdentifier, Executable(application), files, ["old", "new"]);
+        string entry = Executable(application);
+        IReadOnlyList<ReleaseFile> files = await TestApplicationOutput.ReleaseFilesAsync(destination, entry, cancellationToken).ConfigureAwait(false);
+        return new(release, RuntimeInformation.RuntimeIdentifier, entry, files, ["old", "new"]);
     }
 
     /// <summary>対象OSのapphost名を選びます。</summary>
