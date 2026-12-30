@@ -93,10 +93,17 @@ internal sealed class FailingRepository(IDurableRepository inner) : IDurableRepo
     /// <returns>共有版。</returns>
     public ValueTask<string> GetSharedVersionAsync(CancellationToken cancellationToken = default) => inner.GetSharedVersionAsync(cancellationToken);
 
+    /// <summary>既知集合を取り出した後、保存に入る直前に参加通知や障害を差し込みます。</summary>
+    internal Action? WritingSnapshot
+    {
+        get; set;
+    }
+
     /// <summary>ローカル診断の現在値を保存します。</summary>
     /// <returns>保存結果。</returns>
     public ValueTask<EOutcome> WriteLocalSnapshotAsync(string scope, string key, NodeValue value, CancellationToken cancellationToken = default)
     {
+        WritingSnapshot?.Invoke();
         if (string.Equals(scope, FailScope, StringComparison.Ordinal))
         {
             return ValueTask.FromResult(EOutcome.Failed);

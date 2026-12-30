@@ -52,18 +52,33 @@ internal sealed class PeerKnownMembers(ClusterOptions options, IDurableRepositor
         savedRevision = membership.KnownRevision;
     }
 
-    /// <summary>変化した集合だけを原子的に置換し、失敗時は通常参加へ進めません。</summary>
-    /// <returns>現在集合の保存が確認できたか。</returns>
+    /// <summary>最後に保存した集合が、受信済みの参加・離脱をすべて反映しているかを示します。</summary>
+    internal bool IsCurrent => Volatile.Read(ref savedRevision) == membership.KnownRevision;
+
+    /// <summary>最新の参加情報を必要とする処理では、保存に成功しても未反映の変更があれば次の通知を待ちます。</summary>
+    /// <returns>現在の集合まで保存できたかどうかです。</returns>
     public async ValueTask<bool> FlushAsync(CancellationToken cancellationToken = default)
+        => await SaveChangesAsync(cancellationToken).ConfigureAwait(false) && IsCurrent;
+
+    /// <summary>保存先の障害と、保存中に別の参加通知が届いた場合を区別します。</summary>
+    /// <returns>今回の書き込みがすべて成功したかどうかです。最新の集合との一致は IsCurrent で確認します。</returns>
+    internal async ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         await writes.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (Volatile.Read(ref savedRevision) == membership.KnownRevision)
+            // 書き込み中に次の通知が届いても、保存先の障害ではありません。
+            // 追従中の変更は次の受信処理か定期確認に任せ、生存通知を待たせ続けないようにします。
+            for (int attempt = 0; attempt < 2 && !IsCurrent; attempt++)
             {
-                return true;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!await SaveAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    membership.SetLocal(EPeerStatus.Unavailable);
+                    return false;
+                }
             }
-            return await SaveAsync(cancellationToken).ConfigureAwait(false) && Volatile.Read(ref savedRevision) == membership.KnownRevision;
+            return true;
         }
         finally
         {
