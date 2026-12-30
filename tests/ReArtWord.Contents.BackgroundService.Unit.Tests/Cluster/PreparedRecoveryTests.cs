@@ -82,6 +82,116 @@ public sealed class PreparedRecoveryTests
         }
     }
 
+    /// <summary>中止の判断元が一時的に参加できなくても、復旧後は相手の未決準備を解放できます。</summary>
+    /// <param name="crossed">両者に相手の判断を待つ準備を残し、別の稼働中 Peer も参加させます。</param>
+    /// <returns>新実体の参加、元操作の確定、予約の解放と業務値の不変を確認します。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoveredIssuerCanResolvePendingPreparationsBeforeRejoiningAsync(bool crossed)
+    {
+        using MediaTestFiles files = new();
+        string firstPath = Path.Combine(files.Root, "first.db"), secondPath = Path.Combine(files.Root, "second.db");
+        SqliteRepository firstStore = new(firstPath), secondStore = new(secondPath);
+        string cluster = Guid.NewGuid().ToString("N");
+        int port = LargeSynchronizationTests.Port();
+        PeerInfo[] original = await InitializeMembersAsync(firstStore, secondStore, files.Root, cluster, port);
+        firstStore = new(firstPath);
+        secondStore = new(secondPath);
+        await using PeerCluster witness = Create(new(Path.Combine(files.Root, "witness.db")), files.Root, cluster, "witness", port, true);
+        await using PeerCluster second = Create(secondStore, files.Root, cluster, "second", port, false);
+        await using PeerCluster first = Create(firstStore, files.Root, cluster, "first", port, false);
+        bool available = false;
+        first.ReadinessCheck = _ => ValueTask.FromResult(Volatile.Read(ref available));
+        if (crossed)
+        {
+            second.ReadinessCheck = _ => ValueTask.FromResult(Volatile.Read(ref available));
+        }
+
+        // 稼働中の Peer が先にいると、判断元は単独復旧でなく相手との同期が必要になります。
+        PeerCluster observer = crossed ? witness
+                                       : second;
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+        if (crossed)
+        {
+            await witness.StartAsync(timeout.Token);
+        }
+        await second.StartAsync(timeout.Token);
+        await WaitForStatusAsync(observer, observer, EPeerStatus.Ready, timeout.Token);
+        await first.StartAsync(timeout.Token);
+        await WaitForStatusAsync(second, first, EPeerStatus.Unavailable, timeout.Token);
+        await WaitForStatusAsync(first, observer, EPeerStatus.Ready, timeout.Token);
+        if (crossed)
+        {
+            await WaitForStatusAsync(first, second, EPeerStatus.Unavailable, timeout.Token);
+            await WaitForStatusAsync(second, witness, EPeerStatus.Ready, timeout.Token);
+        }
+
+        // 最初の生存通知は参加条件の検査より先に送られることがあります。その通知で準備が
+        // 解消されないよう、判断元の参加不能を両側で観測してから、再起動時に残る記録を再現します。
+        Guid forward = await LeaveAbortDecisionAsync(firstStore, secondStore, original, "forward");
+        Guid reverse = Guid.Empty;
+        if (crossed)
+        {
+            reverse = await LeaveAbortDecisionAsync(secondStore, firstStore, original, "reverse");
+            Assert.NotNull(await firstStore.ReadPreparationAsync(reverse, timeout.Token));
+        }
+        Assert.NotNull(await secondStore.ReadPreparationAsync(forward, timeout.Token));
+
+        // 1回の判断照会の上限は5秒です。参加準備の時間を除き、交差した2件の再照会と同期を待ちます。
+        using CancellationTokenSource recovery = new(TimeSpan.FromSeconds(20));
+        Volatile.Write(ref available, true);
+        await ConfirmAbortAsync(first, second, secondStore, forward, "forward", recovery.Token);
+        if (crossed)
+        {
+            await ConfirmAbortAsync(second, first, firstStore, reverse, "reverse", recovery.Token);
+        }
+    }
+
+    /// <summary>発行元だけが中止を保存し、参加側が準備を残したまま停止した状態を作ります。</summary>
+    /// <returns>再起動後に判断を照会する元の操作 ID です。</returns>
+    private static async Task<Guid> LeaveAbortDecisionAsync(SqliteRepository issuer, SqliteRepository participant, PeerInfo[] members, string key)
+    {
+        Guid operation = Guid.NewGuid();
+        IReadOnlyList<DurableMutation> changes = await issuer.StampAsync([new("workflow:recovery", key, null, NodeValue.FromObject(42))]).ConfigureAwait(false);
+        DurableReceipt prepared = await issuer.PrepareAsync(operation, changes).ConfigureAwait(false);
+        Assert.Equal(EOutcome.Succeeded, prepared.Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await participant.PrepareAsync(operation, changes).ConfigureAwait(false)).Outcome);
+        DurableReceipt pending = new(operation, prepared.Fingerprint, EOutcome.Unknown, [], ReplicationJournal.AbortDecided);
+        Assert.Equal(EOutcome.Succeeded, (await issuer.ApplyBatchAsync(Guid.NewGuid(), [
+            new("cluster:operations", operation.ToString("N"), null, NodeValue.FromObject(pending)),
+            new("cluster:replication-members", operation.ToString("N"), null, NodeValue.FromObject(members)),
+        ]).ConfigureAwait(false)).Outcome);
+        Assert.Equal("Persistence.Aborted", (await issuer.AbortPreparedAsync(operation).ConfigureAwait(false)).Reason);
+        return operation;
+    }
+
+    /// <summary>再起動前の同名 Peer ではなく、起動した実体の通知を待ちます。</summary>
+    /// <returns>指定した実体の状態を観測するまでの処理です。</returns>
+    private static async Task WaitForStatusAsync(PeerCluster observer, PeerCluster peer, EPeerStatus status, CancellationToken cancellationToken)
+    {
+        while (!observer.GetPeers().Any(item => item.InstanceId == peer.LocalInstanceId && item.Status == status))
+        {
+            await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>元の判断を全員が確認し、通常参加に戻っても中止された値を適用していないことを確認します。</summary>
+    /// <returns>中止の確認と予約の検証です。</returns>
+    private static async Task ConfirmAbortAsync(PeerCluster issuer, PeerCluster participant, SqliteRepository store, Guid operation, string key, CancellationToken cancellationToken)
+    {
+        await WaitForStatusAsync(participant, issuer, EPeerStatus.Ready, cancellationToken).ConfigureAwait(false);
+        await WaitForStatusAsync(issuer, participant, EPeerStatus.Ready, cancellationToken).ConfigureAwait(false);
+        while ((await issuer.GetOperationAsync(operation, cancellationToken).ConfigureAwait(false))?.Outcome != EOutcome.Failed)
+        {
+            await Task.Delay(20, cancellationToken).ConfigureAwait(false);
+        }
+        Assert.Equal("Persistence.Aborted", (await store.ReadReceiptAsync(operation, cancellationToken).ConfigureAwait(false))?.Reason);
+        Assert.Null(await store.ReadPreparationAsync(operation, cancellationToken).ConfigureAwait(false));
+        Assert.False(await store.HasPendingWriteAsync("workflow:recovery", key, cancellationToken).ConfigureAwait(false));
+        Assert.Null(await store.ReadAsync("workflow:recovery", key, cancellationToken).ConfigureAwait(false));
+    }
+
     /// <summary>由来不明の旧準備は、時間が過ぎたことだけで破棄しません。</summary>
     /// <returns>元予約を維持し、確認不能な理由を公開することです。</returns>
     [Fact]

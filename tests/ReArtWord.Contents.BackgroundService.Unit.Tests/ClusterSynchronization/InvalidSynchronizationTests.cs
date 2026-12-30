@@ -11,11 +11,12 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 
 /// <summary>片方向の破損・切断・実体不一致では部分ImportもReady移行もしません。</summary>
-public sealed class InvalidSynchronizationTests
+public sealed class InvalidSynchronizationTests(ITestOutputHelper output)
 {
     /// <summary>逆方向の完成していない共有状態を通常参加に使用しません。</summary>
     /// <returns>実UDP上の故障境界確認です。</returns>
@@ -35,6 +36,15 @@ public sealed class InvalidSynchronizationTests
             string clusterId = Guid.NewGuid().ToString("N");
             SqliteRepository repository = new(Path.Combine(root, "state.db"));
             await using PeerCluster target = LargeSynchronizationTests.Create(repository, root, clusterId, "target", port, false);
+
+            // 受け入れ条件が満たされた回数と、同期応答を拒否した時点の参加状態を区別して記録します。
+            int readyChecks = 0;
+            target.ReadinessCheck = _ =>
+            {
+                Interlocked.Increment(ref readyChecks);
+                return ValueTask.FromResult(true);
+            };
+
             await target.StartAsync().ConfigureAwait(true);
             Guid sourceInstance = Guid.NewGuid();
             UdpTransport source = new(new("source", "127.0.0.1", "127.255.255.255", port, clusterId), sourceInstance, TimeProvider.System);
@@ -97,14 +107,27 @@ public sealed class InvalidSynchronizationTests
             source.Start();
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
             long announcementSequence = 0;
+            EPeerStatus? previous = null;
             while (!string.Equals(target.SynchronizationProblem, expectedReason, StringComparison.Ordinal))
             {
+                ReportStatus();
                 PeerInfo peer = new("source", sourceInstance, "source", "127.0.0.1", port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
                 await source.SendAsync(new(Guid.NewGuid(), clusterId, "source", sourceInstance, "hello", null, null, JsonSerializer.SerializeToElement(new PeerAnnouncement(peer, "different", "source", null, ++announcementSequence))), timeout.Token).ConfigureAwait(true);
                 await Task.Delay(100, timeout.Token).ConfigureAwait(true);
             }
+            ReportStatus();
             Assert.Equal(EPeerStatus.Syncing, target.GetPeers().Single(peer => peer.InstanceId == target.LocalInstanceId).Status);
             Assert.Empty(await repository.ListAsync("workflow:incoming", timeout.Token).ConfigureAwait(true));
+
+            void ReportStatus()
+            {
+                EPeerStatus status = target.GetPeers().Single(peer => peer.InstanceId == target.LocalInstanceId).Status;
+                if (previous != status || target.SynchronizationProblem is not null)
+                {
+                    output.WriteLine($"attempt={announcementSequence} localChecksPassed={Volatile.Read(ref readyChecks)} status={status} sync={target.SynchronizationProblem}");
+                    previous = status;
+                }
+            }
         }
         finally
         {
