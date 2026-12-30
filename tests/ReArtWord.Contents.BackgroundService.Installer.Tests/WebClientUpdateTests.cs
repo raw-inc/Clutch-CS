@@ -8,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Updates.Releases;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Installation;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Processes;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Updates.Local;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Installer.Tests;
@@ -42,6 +43,21 @@ public sealed class WebClientUpdateTests
         Assert.Equal(1, fixture.Platform.ClientStops);
         Assert.Single(fixture.Platform.ClientCalls, call => string.Equals(call, "start", StringComparison.Ordinal));
         Assert.Empty(fixture.Platform.Calls);
+    }
+
+    /// <summary>ログイン時に直接起動する ClientHost の実行属性がなければ停止操作も行いません。</summary>
+    /// <returns>停止回数と導入済み配置の確認です。</returns>
+    [LinuxFact]
+    public async Task MissingExecutableDoesNotStopTheInstalledClientAsync()
+    {
+        using SetupFixture fixture = new();
+        WebClientUpdateJob job = await PrepareAsync(fixture).ConfigureAwait(true);
+        ReleaseManifest invalid = job.Manifest with { Files = [job.Manifest.Files.Single() with { Executable = false }] };
+        SetupResult result = await new WebClientUpdateExecutor(fixture.Platform).ExecuteAsync(job with { Manifest = invalid }, Path.Combine(fixture.Root, "update")).ConfigureAwait(true);
+        Assert.Equal(EOutcome.NotExecuted, result.Outcome);
+        Assert.Contains("not executable", result.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, fixture.Platform.ClientStops);
+        Assert.Equal("fixture-v1", (await LocalUpdateExecutor.ReadManifestAsync(WebClientCatalog.ProgramRoot(job.Installation)).ConfigureAwait(true)).ReleaseId);
     }
 
     /// <summary>新しい版の起動に失敗したら、以前のファイル・記録・起動登録を復元します。</summary>
@@ -125,7 +141,7 @@ public sealed class WebClientUpdateTests
         string originalPayload = Path.Combine(fixture.Settings.PackageRoot, "client");
         ReleaseManifest original = await LocalUpdateExecutor.ReadManifestAsync(originalPayload, cancellationToken).ConfigureAwait(false);
         File.Move(Path.Combine(originalPayload, original.EntryPoint), Path.Combine(originalPayload, entry));
-        await LocalUpdateExecutor.WriteManifestAsync(original with { EntryPoint = entry, Files = [original.Files.Single() with { Path = entry }] }, originalPayload, cancellationToken).ConfigureAwait(false);
+        await LocalUpdateExecutor.WriteManifestAsync(original with { EntryPoint = entry, Files = [original.Files.Single() with { Path = entry, Executable = true }] }, originalPayload, cancellationToken).ConfigureAwait(false);
         InstallationSettings settings = fixture.Settings with { WebClient = new(true, 55300, RunAsService: service) };
         InstallationRecord record = new(Guid.NewGuid(), settings, "fixture", "unused-core", "unused-updater", "unused-client", DateTimeOffset.UtcNow);
         WebClientInstallation client = (await new WebClientInstaller(fixture.Platform).InstallAsync(record, cancellationToken).ConfigureAwait(false))!;
@@ -134,7 +150,7 @@ public sealed class WebClientUpdateTests
         byte[] bytes = "new client release"u8.ToArray();
         await File.WriteAllBytesAsync(Path.Combine(payload, entry), bytes, cancellationToken).ConfigureAwait(false);
         ReleaseManifest manifest = new("fixture-v2", RuntimeInformation.RuntimeIdentifier, entry,
-            [new(entry, bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)))], [], "fixture-v2");
+            [new(entry, bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)), Executable: true)], [], "fixture-v2");
         await LocalUpdateExecutor.WriteManifestAsync(manifest, payload, cancellationToken).ConfigureAwait(false);
         return new(Guid.NewGuid(), client, fixture.Platform.ClientProcess, manifest, payload);
     }
