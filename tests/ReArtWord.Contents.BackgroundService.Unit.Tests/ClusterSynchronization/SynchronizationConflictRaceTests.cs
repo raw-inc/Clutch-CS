@@ -102,7 +102,8 @@ public sealed class SynchronizationConflictRaceTests
         Task<bool> importing = download.ImportSnapshotAsync(incoming, timeout.Token);
         try
         {
-            await repository.Imported.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.Imported.Task, importing,
+                result => $"保存先からの通知前に取り込みが終了しました。成功: {result}", timeout.Token).ConfigureAwait(true);
             if (resolve)
             {
                 string[] candidates = (await repository.GetConflictsAsync(scope, timeout.Token).ConfigureAwait(true)).Select(entry => entry.Version).ToArray();

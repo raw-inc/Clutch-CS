@@ -127,7 +127,8 @@ public sealed class RemoteNodeCompletionTests : IDisposable
         NodeResult result;
         try
         {
-            await started.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(started.Task, execution,
+                response => $"リモートノードの開始前に要求が終了しました。{response.Outcome} / {response.ReasonCode}", timeout.Token);
             second.ReadinessCheck = _ => ValueTask.FromResult(false);
             while (first.GetPeers().Single(peer => peer.InstanceId == second.LocalInstanceId).Status != EPeerStatus.Unavailable)
             {
@@ -202,7 +203,8 @@ public sealed class RemoteNodeCompletionTests : IDisposable
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable executionLifetime = new TestTaskLifetime(execution, caller).ConfigureAwait(true);
         try
         {
-            await secondStarted.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(secondStarted.Task, execution,
+                response => $"リモートノードの開始前に要求が終了しました。{response.Outcome} / {response.ReasonCode}", timeout.Token);
             await caller.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await execution.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false));
         }

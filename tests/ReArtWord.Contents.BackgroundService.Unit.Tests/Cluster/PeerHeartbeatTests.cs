@@ -35,7 +35,7 @@ public sealed class PeerHeartbeatTests
         }
         try
         {
-            await published.Task.WaitAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(published.Task, heartbeat, "生存通知", TimeSpan.FromSeconds(3)).ConfigureAwait(true);
         }
         finally
         {
@@ -70,8 +70,8 @@ public sealed class PeerHeartbeatTests
         }, () => Interlocked.Increment(ref unavailable), stopping.Token);
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-            await published.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(started.Task, heartbeat, "状態確認の開始", TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(published.Task, heartbeat, "生存通知", TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             Assert.Equal(1, Volatile.Read(ref refreshes));
             await stopping.CancelAsync().ConfigureAwait(true);
             Assert.False(heartbeat.IsCompleted);
@@ -112,8 +112,8 @@ public sealed class PeerHeartbeatTests
         }, () => Interlocked.Increment(ref unavailable), stopping.Token);
         try
         {
-            await recovered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-            await published.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(recovered.Task, heartbeat, "状態確認の再開", TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(published.Task, heartbeat, "生存通知", TimeSpan.FromSeconds(5)).ConfigureAwait(true);
             Assert.True(0 < Volatile.Read(ref unavailable));
             Assert.True(1 < Volatile.Read(ref sends));
         }

@@ -79,7 +79,9 @@ public sealed class CurrentVersionProbeTests
         Task<SyncVersionComparison> comparison = inspector.CompareVersionAsync(remote, request.Token);
         try
         {
-            string before = await received.Task.WaitAsync(deadline.Token);
+            await TestCheckpoint.WaitAsync(received.Task, comparison,
+                result => $"照会先で版を取得する前に比較が終了しました。同期の要否: {result.RequiresSynchronization}", deadline.Token);
+            string before = await received.Task.ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, (await peer.Repository.ApplyBatchAsync(Guid.NewGuid(),
                 [new("workflow:progress", "delayed", null, NodeValue.FromObject(42))], deadline.Token)).Outcome);
             Assert.NotEqual(before, await peer.Repository.GetSharedVersionAsync(deadline.Token));

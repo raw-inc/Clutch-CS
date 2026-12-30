@@ -40,10 +40,10 @@ public sealed class RuntimeShutdownTests
         using CancellationTokenRegistration registration = lifetime.ApplicationStopped.Register(() => events.Add("stopped"));
         await host.StartAsync(limit.Token).ConfigureAwait(true);
         Assert.False(shutdown.Stopping);
-        ValueTask stopping = new(host.StopAsync(limit.Token));
-        await draining.Task.WaitAsync(limit.Token).ConfigureAwait(true);
+        Task stopping = host.StopAsync(limit.Token);
         try
         {
+            await TestCheckpoint.WaitAsync(draining.Task, stopping, "終了処理の開始", limit.Token).ConfigureAwait(true);
             Assert.True(shutdown.Stopping);
             Assert.False(lifetime.ApplicationStopped.IsCancellationRequested);
             Assert.False(stopping.IsCompleted);
@@ -51,8 +51,8 @@ public sealed class RuntimeShutdownTests
         finally
         {
             release.TrySetResult();
+            await stopping.ConfigureAwait(true);
         }
-        await stopping.ConfigureAwait(true);
         await shutdown.StopAsync(limit.Token).ConfigureAwait(true);
         Assert.Equal(["worker", "drain", "offline", "stopped"], events);
     }

@@ -35,7 +35,8 @@ public sealed class SnapshotMaterializationTests
         Task<SyncManifest>? second = null;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.Entered.Task, first,
+                result => $"保存内容を読み取らずにスナップショットが作成されました。ID: {result.Id}", timeout.Token).ConfigureAwait(true);
             second = exports.CreateAsync(local, true, cancellationToken: queued.Token);
             Assert.Equal(1, repository.Calls);
             if (cancelQueued)

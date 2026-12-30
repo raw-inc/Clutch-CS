@@ -220,6 +220,15 @@ public sealed class PeerClusterTests : IDisposable
             DurableEntry? fixedMembers;
             while ((fixedMembers = await firstStore.ReadAsync(scope, key, timeout.Token)) is null)
             {
+                if (saving.IsCompleted)
+                {
+                    DurableReceipt result = await saving.ConfigureAwait(true);
+
+                    // 最初の読み取りと保存完了が重なった場合は、確定した記録をもう一度確認します。
+                    fixedMembers = await firstStore.ReadAsync(scope, key, timeout.Token);
+                    Assert.True(fixedMembers is not null, $"参加者を記録せずに複製が終了しました。{result.Outcome} / {result.Reason}");
+                    break;
+                }
                 await Task.Delay(50, timeout.Token);
             }
             Assert.Equal(2, fixedMembers.Value!.Json.GetArrayLength());
@@ -304,7 +313,7 @@ public sealed class PeerClusterTests : IDisposable
         Task starting = joining.StartAsync(timeout.Token);
         try
         {
-            await checking.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(checking.Task, starting, "参加前の準備確認", timeout.Token);
             await ready.StartAsync(timeout.Token);
             await WaitAsync(() => joining.GetPeers().Single().Status == EPeerStatus.Conflict);
         }
