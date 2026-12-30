@@ -26,7 +26,20 @@ public sealed class InvalidSynchronizationTests(ITestOutputHelper output)
     [InlineData("instance", "Sync.ManifestMismatch")]
     [InlineData("disconnected", "Sync.ChunkUnconfirmed")]
     [InlineData("reason", "Sync.RemoteRejected")]
-    public async Task InvalidReverseTransferNeverImportsOrBecomesReady(string fault, string expectedReason)
+    public Task InvalidReverseTransferNeverImportsOrBecomesReady(string fault, string expectedReason)
+        => VerifyRejectionAsync(fault, expectedReason, initiallyAvailable: true, availableDuringTransfer: true);
+
+    /// <summary>発行元の実体が一致しない応答を受けても、自分の障害と同期の失敗を区別します。</summary>
+    /// <returns>障害中は参加不能のまま、回復後も同期が成功するまでは同期待ちとなることの確認です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task RejectedManifestPreservesLocalAvailabilityAsync(bool recover)
+        => VerifyRejectionAsync("instance", "Sync.ManifestMismatch", initiallyAvailable: false, availableDuringTransfer: recover);
+
+    /// <summary>参加条件を整えてから不正な同期応答を返し、拒否理由と反映先を確認します。</summary>
+    /// <returns>同期失敗後の参加状態と保存内容です。</returns>
+    private async Task VerifyRejectionAsync(string fault, string expectedReason, bool initiallyAvailable, bool availableDuringTransfer, CancellationToken cancellationToken = default)
     {
         string root = Path.Combine(Path.GetTempPath(), "contents-invalid-sync-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -35,17 +48,41 @@ public sealed class InvalidSynchronizationTests(ITestOutputHelper output)
             int port = LargeSynchronizationTests.Port();
             string clusterId = Guid.NewGuid().ToString("N");
             SqliteRepository repository = new(Path.Combine(root, "state.db"));
-            await using PeerCluster target = LargeSynchronizationTests.Create(repository, root, clusterId, "target", port, false);
+            PeerCluster target = LargeSynchronizationTests.Create(repository, root, clusterId, "target", port, false);
+            await using ConfiguredAsyncDisposable targetLifetime = target.ConfigureAwait(false);
 
-            // 受け入れ条件が満たされた回数と、同期応答を拒否した時点の参加状態を区別して記録します。
+            bool available = initiallyAvailable;
             int readyChecks = 0;
+            long announcementSequence = 0;
+            EPeerStatus? previous = null;
             target.ReadinessCheck = _ =>
             {
-                Interlocked.Increment(ref readyChecks);
-                return ValueTask.FromResult(true);
+                bool ready = Volatile.Read(ref available);
+                if (ready)
+                {
+                    Interlocked.Increment(ref readyChecks);
+                }
+                return ValueTask.FromResult(ready);
             };
 
-            await target.StartAsync().ConfigureAwait(true);
+            await target.StartAsync(cancellationToken).ConfigureAwait(true);
+            if (!initiallyAvailable)
+            {
+                // 参加不能の通知を確認してから回復させます。次の正常確認まで待てば、
+                // 最初の確認結果は既に反映され、不正な同期応答による状態変化だけを調べられます。
+                using CancellationTokenSource setup = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                setup.CancelAfter(TimeSpan.FromSeconds(15));
+                while (LocalStatus() != EPeerStatus.Unavailable)
+                {
+                    await Task.Delay(25, setup.Token).ConfigureAwait(true);
+                }
+                ReportStatus();
+                Volatile.Write(ref available, availableDuringTransfer);
+                while (availableDuringTransfer && Volatile.Read(ref readyChecks) < 2)
+                {
+                    await Task.Delay(25, setup.Token).ConfigureAwait(true);
+                }
+            }
             Guid sourceInstance = Guid.NewGuid();
             UdpTransport source = new(new("source", "127.0.0.1", "127.255.255.255", port, clusterId), sourceInstance, TimeProvider.System);
             await using ConfiguredAsyncDisposable sourceLifetime = ((IAsyncDisposable)source).ConfigureAwait(true);
@@ -105,9 +142,8 @@ public sealed class InvalidSynchronizationTests(ITestOutputHelper output)
             };
 
             source.Start();
-            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
-            long announcementSequence = 0;
-            EPeerStatus? previous = null;
+            using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
             while (!string.Equals(target.SynchronizationProblem, expectedReason, StringComparison.Ordinal))
             {
                 ReportStatus();
@@ -116,15 +152,18 @@ public sealed class InvalidSynchronizationTests(ITestOutputHelper output)
                 await Task.Delay(100, timeout.Token).ConfigureAwait(true);
             }
             ReportStatus();
-            Assert.Equal(EPeerStatus.Syncing, target.GetPeers().Single(peer => peer.InstanceId == target.LocalInstanceId).Status);
+            Assert.Equal(availableDuringTransfer ? EPeerStatus.Syncing
+                                                 : EPeerStatus.Unavailable, LocalStatus());
             Assert.Empty(await repository.ListAsync("workflow:incoming", timeout.Token).ConfigureAwait(true));
+
+            EPeerStatus LocalStatus() => target.GetPeers().Single(peer => peer.InstanceId == target.LocalInstanceId).Status;
 
             void ReportStatus()
             {
-                EPeerStatus status = target.GetPeers().Single(peer => peer.InstanceId == target.LocalInstanceId).Status;
+                EPeerStatus status = LocalStatus();
                 if (previous != status || target.SynchronizationProblem is not null)
                 {
-                    output.WriteLine($"attempt={announcementSequence} localChecksPassed={Volatile.Read(ref readyChecks)} status={status} sync={target.SynchronizationProblem}");
+                    output.WriteLine($"attempt={announcementSequence} localAvailable={Volatile.Read(ref available)} localChecksPassed={Volatile.Read(ref readyChecks)} status={status} sync={target.SynchronizationProblem}");
                     previous = status;
                 }
             }
