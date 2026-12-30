@@ -185,6 +185,8 @@ dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Rele
 
 再起動試験では、停止中の UDP 損失と復帰後の通信を区別します。Ready への復帰、背景同期の完了、共有版の一致、未完了操作の解消、出力の重複がないことをそれぞれ確認します。
 
+この試験では、再合流後に担当が決まるまで受信を止める設定を使います。参加直後は、前の担当が開いたポートがまだ `Listening` と表示されても、次の入力を受け付けられるとは限りません。初回起動後と全台再起動後に、7台で現在の起動実体に対する担当が確定し、同じ Coordinator・担当の保存操作・待受セッションを3回連続で確認できた時点で、確認用の OSC 信号を一度だけ送ります。`random-restarts.json` の `observations` で担当の確定状況を、`probes` と `received` で確認信号ごとの送信と受信を照合できます。
+
 `PreparedSynchronizationCostTests` は準備中の受信側へ同期本文を繰り返し書き出さないこと、`ReplicationCommitTests` は判断と本文の原子的保存・失敗時ロールバック・確認待ち索引の巡回を検証します。`RecoveryReceiptCostTests` は本文検査と小さい結果索引を同じDBで比較し、指紋・同期参照の一致、書込みゼロ、旧索引の有限単位の補完を確認します。
 
 本文列の式索引はSQLiteの増分BLOB書込みを妨げるため使わず、確認待ちの索引表を通常保存と同じ取引で更新します。
