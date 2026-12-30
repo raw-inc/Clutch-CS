@@ -46,13 +46,10 @@ public sealed class ReplicationAcknowledgementTests
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         await first.StartAsync(timeout.Token).ConfigureAwait(true);
         await second.StartAsync(timeout.Token).ConfigureAwait(true);
-        while (first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2)
-        {
-            await Task.Delay(20, timeout.Token).ConfigureAwait(true);
-        }
+        PeerInfo[] participants = await ReplicationParticipants.WaitAsync([first, second], cancellationToken: timeout.Token).ConfigureAwait(true);
         Guid operation = Guid.NewGuid();
         remote.DelayedOperation = operation;
-        PeerInfo[] members = first.GetPeers().OrderByDescending(peer => peer.InstanceId == first.LocalInstanceId).ToArray();
+        PeerInfo[] members = participants.OrderByDescending(peer => peer.InstanceId == first.LocalInstanceId).ToArray();
         NodeValue value = compressed ? NodeValue.FromObject(new string('x', 131072))
                                      : NodeValue.FromObject(42);
         DurableReceipt result;

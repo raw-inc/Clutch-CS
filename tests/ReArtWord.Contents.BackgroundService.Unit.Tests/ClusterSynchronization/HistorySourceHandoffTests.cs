@@ -8,6 +8,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Recovery;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Routing;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Cluster;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
 using Xunit.Abstractions;
@@ -56,8 +57,8 @@ public sealed class HistorySourceHandoffTests(ITestOutputHelper output)
                 await third.StartAsync();
                 await fourth.StartAsync();
                 await sixth.StartAsync();
-                await WaitAsync(source, 4);
-                PeerInfo[] fixedPeers = source.GetPeers().Where(peer => peer.Status == EPeerStatus.Ready).ToArray();
+                using CancellationTokenSource selection = new(TimeSpan.FromSeconds(40));
+                PeerInfo[] fixedPeers = await ReplicationParticipants.WaitAsync([source, third, fourth, sixth], requireCoordinator: true, cancellationToken: selection.Token);
                 original = await source.ReplicateFixedAsync(operation, [new("state:cluster", "cue", null, NodeValue.FromObject(42))], fixedPeers);
                 Assert.Equal(EOutcome.Succeeded, original.Outcome);
                 members = await MembersAsync(a.Repository, key);

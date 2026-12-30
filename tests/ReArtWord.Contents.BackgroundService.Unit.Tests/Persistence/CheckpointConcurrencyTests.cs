@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Retention;
@@ -37,11 +38,11 @@ public sealed class CheckpointConcurrencyTests
         await fixture.StartAsync("a", true);
         await fixture.StartAsync("b");
         PeerCluster first = fixture.Peers["a"], second = fixture.Peers["b"];
-        await ManualSafetyFixture.WaitForPairAsync(first, second);
+        PeerInfo[] members = await ManualSafetyFixture.WaitForPairAsync(first, second);
         RoutedRepository target = Assert.IsType<RoutedRepository>(fixture.Repositories["b"]);
         string path = target.HistoryStore!.HistoryPath;
         AssertJournal(path, "wal");
-        DurableReceipt savedInput = await first.ReplicateFixedAsync(Guid.NewGuid(), [new(Scope, "value", null, NodeValue.FromObject(1))], first.GetPeers());
+        DurableReceipt savedInput = await first.ReplicateFixedAsync(Guid.NewGuid(), [new(Scope, "value", null, NodeValue.FromObject(1))], members);
         Assert.True(savedInput.Outcome == EOutcome.Succeeded, savedInput.ToString());
         await fixture.AssertSharedSaveAsync("a", savedInput.OperationId);
         int effects = 0;

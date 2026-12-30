@@ -146,12 +146,14 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
     }
 
     /// <summary>片側にだけ残った参加記録や、再起動前の同名 Peer を数えて次の操作に進まないようにします。</summary>
-    /// <returns>双方が現在の起動実体と参加状態を確認するまでの待機です。</returns>
-    internal static Task WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)
+    /// <returns>双方で現在の実体と参加状態を確認したときの、先頭の Peer から見た一覧です。</returns>
+    internal static async Task<PeerInfo[]> WaitForPairAsync(PeerCluster first, PeerCluster second, EPeerStatus firstStatus = EPeerStatus.Ready, CancellationToken cancellationToken = default)
     {
         // 履歴整理や離脱の前に届いた Ready ではなく、待機を始めてから双方が受け取った通知を使います。
         Stopwatch waiting = Stopwatch.StartNew();
-        return WaitAsync(() => CurrentPair(first, second, waiting, firstStatus), cancellationToken);
+        IReadOnlyList<PeerInfo> members = [];
+        await WaitAsync(() => CurrentPair(first, second, waiting, firstStatus, out members), cancellationToken).ConfigureAwait(false);
+        return members.ToArray();
     }
 
     /// <summary>再参加した Peer が相手の確定版を取り込んだことを、保存先を変更せずに確認します。</summary>
@@ -168,7 +170,7 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
             // 単独復旧した Peer は Ready のまま同期します。背景取得の件数がまだ登録されていない時点と
             // 取得済みの時点は区別できないため、引き継ぐキーの版を直接確認します。
             observed = await ReadVersionAsync().ConfigureAwait(false);
-            while (!string.Equals(observed, expected.Version, StringComparison.Ordinal) || !CurrentPair(sender, receiver, waiting, EPeerStatus.Ready))
+            while (!string.Equals(observed, expected.Version, StringComparison.Ordinal) || !CurrentPair(sender, receiver, waiting, EPeerStatus.Ready, out _))
             {
                 await Task.Delay(CheckInterval, timeout.Token).ConfigureAwait(false);
                 observed = await ReadVersionAsync().ConfigureAwait(false);
@@ -194,13 +196,13 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
 
     /// <summary>再起動前の同名 Peer や、待機を始める前に受信した参加通知を除きます。</summary>
     /// <returns>現在の実体が互いの状態を確認できていれば true です。</returns>
-    private static bool CurrentPair(PeerCluster first, PeerCluster second, Stopwatch waiting, EPeerStatus firstStatus)
+    private static bool CurrentPair(PeerCluster first, PeerCluster second, Stopwatch waiting, EPeerStatus firstStatus, out IReadOnlyList<PeerInfo> members)
     {
-        return Matches(first) && Matches(second);
+        members = first.GetPeers();
+        return Matches(first, members) && Matches(second, second.GetPeers());
 
-        bool Matches(PeerCluster observer)
+        bool Matches(PeerCluster observer, IReadOnlyList<PeerInfo> peers)
         {
-            IReadOnlyList<PeerInfo> peers = observer.GetPeers();
             return peers.Count == 2 && Current(first, firstStatus) && Current(second, EPeerStatus.Ready);
 
             bool Current(PeerCluster member, EPeerStatus status)

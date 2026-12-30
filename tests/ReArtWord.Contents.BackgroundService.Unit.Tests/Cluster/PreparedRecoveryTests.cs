@@ -227,11 +227,7 @@ public sealed class PreparedRecoveryTests
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(expiry.Token, cancellationToken);
         await first.StartAsync(linked.Token).ConfigureAwait(false);
         await second.StartAsync(linked.Token).ConfigureAwait(false);
-        while (first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2)
-        {
-            await Task.Delay(20, linked.Token).ConfigureAwait(false);
-        }
-        return first.GetPeers().ToArray();
+        return await ReplicationParticipants.WaitAsync([first, second], cancellationToken: linked.Token).ConfigureAwait(false);
     }
 
     /// <summary>隔離したループバック通信と短い確認周期で再参加します。</summary>
