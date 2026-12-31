@@ -281,9 +281,9 @@ public sealed class BoundedProcessRunnerTests
                     return int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
                 }
             }
-            catch (IOException exception) when ((exception.HResult & 0xffff) is 32 or 33)
+            catch (IOException exception) when (PublishedFixtureFile.IsSharingViolation(exception))
             {
-                // renameや別processの一時handleだけを待ち、その他のIO失敗は隠しません。
+                // 起動記録の公開直後に共有違反が起きた場合だけ、元の期限内で再確認します。
             }
         }
         throw new OperationCanceledException(cancellationToken);

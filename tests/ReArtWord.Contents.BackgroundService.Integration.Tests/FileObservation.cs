@@ -1,3 +1,5 @@
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
+
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 
 /// <summary>空の出力先への一回の追記を、書込みを妨げずに観測します。</summary>
@@ -8,17 +10,21 @@ internal static class FileObservation
     internal static async Task<string?> ReadFirstAppendAsync(string path, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        FileInfo file = new(path);
-        if (!file.Exists || file.Length == 0)
-        {
-            // 空ファイルを先に読み取ると、書込み側の排他オープンを妨げます。
-            return null;
-        }
         try
         {
+            // 空のうちに開くと書き手の排他オープンを妨げます。長さが正になっても、
+            // Flush からハンドルを閉じるまでの間はまだ読み取れません。
+            if (new FileInfo(path).Length == 0)
+            {
+                return null;
+            }
             return await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException exception) when ((exception.HResult & 0xFFFF) is 32 or 33)
+        catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException && !Directory.Exists(path))
+        {
+            return null;
+        }
+        catch (IOException exception) when (PublishedFixtureFile.IsSharingViolation(exception))
         {
             return null;
         }

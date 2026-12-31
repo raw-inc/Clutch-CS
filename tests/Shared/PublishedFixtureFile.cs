@@ -1,8 +1,22 @@
 namespace ReArtWord.Contents.BackgroundService.Tests.Shared;
 
-/// <summary>一時ファイルから公開された試験記録を読み取ります。</summary>
+/// <summary>試験用プロセスが公開する記録の読み取りと共有違反の判定をまとめます。</summary>
 internal static class PublishedFixtureFile
 {
+    /// <summary>書き手の排他が解けるまで、読み取り側で待ち直せるかを判定します。</summary>
+    /// <returns>実行中の OS で共有違反またはロック競合を示す場合だけ true です。</returns>
+    internal static bool IsSharingViolation(IOException error)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return (error.HResult & 0xffff) is 32 or 33;
+        }
+
+        // Linux の .NET では FileShare.None と競合すると errno の EAGAIN がそのまま返ります。
+        // Windows のエラー番号を Linux にも適用すると、無関係な入出力障害まで待機扱いになります。
+        return OperatingSystem.IsLinux() && error.HResult == 11;
+    }
+
     /// <summary>末尾の空の引数を含め、記録した各行を読み取ります。</summary>
     /// <returns>公開済みファイルの全行です。</returns>
     internal static string[] ReadAllLines(string path)
