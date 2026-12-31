@@ -52,7 +52,20 @@ public sealed class InstallerTcpUpdateTests(ITestOutputHelper output)
         ClusterUpdateStatus result = await new ClusterUpdateCoordinator(new JsonFileRepository(job.RepositoryPath), transport).ExecuteAsync(request, timeout.Token).ConfigureAwait(true);
         UpdatePeerResult? local = await peer.ReadUpdateResultAsync(operationId).ConfigureAwait(true);
         Assert.True(result.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(new { result.Outcome, result.Reason, result.Peers, Local = local }));
-        Assert.True(File.Exists(Path.Combine(root, cluster, peerId, "staging", "operations", operationId.ToString("N"), "stream-reserved")));
+        string peerRoot = Path.Combine(root, cluster, peerId);
+        string operation = Path.Combine(peerRoot, "staging", "operations", operationId.ToString("N"));
+        Assert.True(File.Exists(Path.Combine(operation, "stream-reserved")));
+        if (!OperatingSystem.IsWindows())
+        {
+            const UnixFileMode execute = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            foreach (string directory in new[] { Path.Combine(operation, "payload"), Path.Combine(peerRoot, "installed") })
+            {
+                UnixFileMode entry = File.GetUnixFileMode(Path.Combine(directory, release.EntryPoint));
+                UnixFileMode data = File.GetUnixFileMode(Path.Combine(directory, "Clutch-CS.CoreService.runtimeconfig.json"));
+                Assert.True((entry & UnixFileMode.UserExecute) != 0, directory);
+                Assert.Equal((UnixFileMode)0, data & execute);
+            }
+        }
         Assert.Contains(progress, value => 0 < value.Sent && value.Sent < value.Total);
         Assert.Equal(progress[^1].Total, progress[^1].Sent);
         JsonElement health = await peer.HealthAsync(timeout.Token).ConfigureAwait(true);

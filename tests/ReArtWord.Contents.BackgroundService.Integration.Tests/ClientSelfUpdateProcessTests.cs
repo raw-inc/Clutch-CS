@@ -36,6 +36,12 @@ public sealed class ClientSelfUpdateProcessTests
         await scope.InitializeAsync(timeout.Token).ConfigureAwait(true);
         ClientUpdateHealth before = await scope.HealthAsync(timeout.Token).ConfigureAwait(true);
         ReleaseManifest release = scope.Manifest;
+        Assert.True(Assert.Single(release.Files, file => string.Equals(file.Path, release.EntryPoint, StringComparison.Ordinal)).Executable);
+        Assert.False(Assert.Single(release.Files, file => file.Path is "Clutch-CS.ClientHost.runtimeconfig.json").Executable);
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.True(Assert.Single(release.Files, file => file.Path is "updater/ReArtWord.Contents.BackgroundService.Updater").Executable);
+        }
         if (failHealth)
         {
             release = release with { ExpectedBuildVersion = "unavailable-test-version" };
