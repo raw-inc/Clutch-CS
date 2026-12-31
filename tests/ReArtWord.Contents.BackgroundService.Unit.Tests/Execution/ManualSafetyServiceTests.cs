@@ -22,12 +22,11 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
     [Fact]
     public async Task DelayedAcceptanceIsConfirmedWithoutRepeatingTheChangeAsync()
     {
-        ManualSafetyFixture fixture = new();
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
         await fixture.StartAsync("a", true).ConfigureAwait(true);
-        await fixture.StartAsync("b").ConfigureAwait(true);
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]).ConfigureAwait(true);
-        await fixture.WaitForStatesAsync("b", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]).ConfigureAwait(true);
+        await fixture.StartAsync("b", requestTimeout: ManualSafetyFixture.ShortRequestTimeout).ConfigureAwait(true);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]).ConfigureAwait(true);
         using ManualResetEventSlim release = new(false);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
         TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -48,16 +47,30 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
             await entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
             DurableReceipt initial = await pending.WaitAsync(timeout.Token).ConfigureAwait(true);
             output.WriteLine(JsonSerializer.Serialize(initial));
+            output.WriteLine(ManualSafetyFixture.Describe(fixture.Peers["a"]));
+            output.WriteLine(ManualSafetyFixture.Describe(fixture.Peers["b"]));
             Assert.Equal(EOutcome.Unknown, initial.Outcome);
+            Assert.Equal("Cluster.ResponseUnconfirmed", initial.Reason);
+            Assert.Equal(request.OperationId, initial.OperationId);
             Assert.False(timeout.IsCancellationRequested);
             Assert.Empty(await fixture.Repositories["a"].ListAsync("execution:safety", timeout.Token).ConfigureAwait(true));
+
+            // 保存先は判定が戻ってから決まります。ここでは保存完了を待たず、両側が今も相手を観測していることだけを確認します。
+            await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"], cancellationToken: timeout.Token).ConfigureAwait(true);
             release.Set();
             DurableReceipt confirmed = await fixture.ConfirmAsync("b", initial, timeout.Token).ConfigureAwait(true);
             Assert.True(confirmed.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(confirmed));
             Assert.Equal(request.OperationId, confirmed.OperationId);
             Assert.Equal(1, Volatile.Read(ref checks));
-            Assert.Single(await fixture.Repositories["a"].ListAsync("execution:safety:operations", timeout.Token).ConfigureAwait(true));
-            Assert.True(Assert.Single(fixture.Safety["b"].Current).Continued);
+            await fixture.AssertSharedSaveAsync("a", request.OperationId, cancellationToken: timeout.Token).ConfigureAwait(true);
+            foreach (IDurableRepository repository in fixture.Repositories.Values)
+            {
+                DurableEntry operation = Assert.Single(await repository.ListAsync("execution:safety:operations", timeout.Token).ConfigureAwait(true));
+                Assert.Equal(request.OperationId.ToString("N"), operation.Key);
+            }
+            ManualSafetyStatus current = Assert.Single(fixture.Safety["b"].Current);
+            Assert.Equal(request.OperationId, current.OperationId);
+            Assert.True(current.Continued, current.ContinuationReason);
         }
         finally
         {
@@ -123,8 +136,10 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         ManualSafetyChange stop = new(Guid.NewGuid(), "workflow", "node", true);
         DurableReceipt first = await fixture.ChangeAndConfirmAsync("b", stop);
         Assert.Equal(EOutcome.Succeeded, first.Outcome);
+        await fixture.AssertSharedSaveAsync("a", stop.OperationId);
         ManualSafetyChange resume = new(Guid.NewGuid(), "workflow", "node", false, "stale-ui-version", Continued: true);
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", resume)).Outcome);
+        await fixture.AssertSharedSaveAsync("a", resume.OperationId);
 
         // 古い要求の再送前に、受信側の保存状態へ再開操作が届いたことを確認します。
         ManualSafetyService receiver = fixture.Safety["b"];
@@ -148,6 +163,10 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         ManualSafetyChange two = new(Guid.NewGuid(), "workflow", "node", false, "old");
         DurableReceipt[] accepted = await Task.WhenAll(fixture.ChangeAndConfirmAsync("a", one), fixture.ChangeAndConfirmAsync("b", two));
         Assert.All(accepted, result => Assert.Equal(EOutcome.Succeeded, result.Outcome));
+        foreach (DurableReceipt result in accepted)
+        {
+            await fixture.AssertSharedSaveAsync("a", result.OperationId);
+        }
         DurableReceipt last = accepted.MaxBy(receipt => receipt.Entries[0].Value!.Json.GetProperty("Acceptance").GetProperty("Sequence").GetInt64())!;
         await fixture.Safety["a"].RefreshAsync();
         Assert.Equal(last.OperationId, Assert.Single(fixture.Safety["a"].Current).OperationId);
@@ -164,7 +183,9 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         ManualSafetyChange continued = new(Guid.NewGuid(), "workflow", "node", false, Continued: true);
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", continued)).Outcome);
         Assert.True(Assert.Single(fixture.Safety["a"].Current).Continued);
-        await fixture.ChangeAndConfirmAsync("a", new(Guid.NewGuid(), "workflow", "manual", true));
+        await fixture.AssertSharedSaveAsync("a", continued.OperationId, ["a", "b"]);
+        DurableReceipt manual = await fixture.ChangeAndConfirmAsync("a", new(Guid.NewGuid(), "workflow", "manual", true));
+        await fixture.AssertSharedSaveAsync("a", manual.OperationId, ["a", "b"]);
         await fixture.StopAsync("b");
         await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Unavailable), ("c", EPeerStatus.Unavailable)]);
         await fixture.StartAsync("b", policyKnown: false);
@@ -197,10 +218,10 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         ManualSafetyChange old = new(Guid.NewGuid(), "workflow", "node", false, Continued: true);
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", old)).Outcome);
         await fixture.StartAsync("c");
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready), ("c", EPeerStatus.Ready)]);
+        await WaitForThirdPeerAsync(fixture, EPeerStatus.Ready);
         Assert.False(Assert.Single(fixture.Safety["a"].Current).Continued);
         await fixture.StopAsync("c");
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready), ("c", EPeerStatus.Unavailable)]);
+        await WaitForThirdPeerAsync(fixture, EPeerStatus.Unavailable);
         Assert.False(Assert.Single(fixture.Safety["a"].Current).Continued);
         ManualSafetyChange renewed = old with { OperationId = Guid.NewGuid() };
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", renewed)).Outcome);
@@ -211,7 +232,9 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", renewed with { OperationId = Guid.NewGuid() })).Outcome);
         Assert.False(Assert.Single(fixture.Safety["a"].Current).Stopped);
         Assert.True(Assert.Single(fixture.Safety["a"].Current).Continued);
-        Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("b", new(Guid.NewGuid(), "workflow", "node", true))).Outcome);
+        DurableReceipt stopped = await fixture.ChangeAndConfirmAsync("b", new(Guid.NewGuid(), "workflow", "node", true));
+        Assert.Equal(EOutcome.Succeeded, stopped.Outcome);
+        await fixture.AssertSharedSaveAsync("a", stopped.OperationId, ["a", "b"]);
         await fixture.Safety["a"].RefreshAsync();
         Assert.True(Assert.Single(fixture.Safety["a"].Current).Stopped);
         Assert.False(Assert.Single(fixture.Safety["a"].Current).Continued);
@@ -226,8 +249,16 @@ public sealed class ManualSafetyServiceTests(ITestOutputHelper output)
         await fixture.StartAsync("a", true).ConfigureAwait(false);
         await fixture.StartAsync("b").ConfigureAwait(false);
         await fixture.StartAsync("c").ConfigureAwait(false);
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready), ("c", EPeerStatus.Ready)]).ConfigureAwait(false);
+        await WaitForThirdPeerAsync(fixture, EPeerStatus.Ready).ConfigureAwait(false);
         await fixture.StopAsync("c").ConfigureAwait(false);
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready), ("c", EPeerStatus.Unavailable)]).ConfigureAwait(false);
+        await WaitForThirdPeerAsync(fixture, EPeerStatus.Unavailable).ConfigureAwait(false);
+    }
+
+    /// <summary>両方の保存先が同じ障害を認識してから、一時続行や失効を検証します。</summary>
+    /// <returns>残る2台から見た3台目の参加状態の確認です。</returns>
+    private static Task WaitForThirdPeerAsync(ManualSafetyFixture fixture, EPeerStatus status)
+    {
+        (string, EPeerStatus)[] expected = [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready), ("c", status)];
+        return Task.WhenAll(fixture.WaitForStatesAsync("a", expected), fixture.WaitForStatesAsync("b", expected));
     }
 }

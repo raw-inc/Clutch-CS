@@ -29,6 +29,9 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
     private readonly string clusterId = Guid.NewGuid().ToString("N");
     private readonly int port = Port();
 
+    /// <summary>処理を止めたまま応答期限を迎える試験に使う、通常より短い待ち時間です。</summary>
+    internal static TimeSpan ShortRequestTimeout => TimeSpan.FromSeconds(3);
+
     /// <summary>通常判断を実際の参加状態から評価するノードです。</summary>
     public static NodeDefinition Node => new("node", "test", JsonSerializer.SerializeToElement(new { }), Safety: new(StopWhenSingleton: true, StopWhenDegraded: true));
 
@@ -50,9 +53,9 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
         get;
     } = new(StringComparer.Ordinal);
 
-    /// <summary>明示新規起点または同じ保存領域の新実体を開始します。</summary>
+    /// <summary>指定した Peer を初期化して起動するか、前回の保存先を引き継いで再起動します。</summary>
     /// <returns>起動処理の完了です。</returns>
-    public async Task StartAsync(string id, bool fresh = false, bool policyKnown = true, int? networkPort = null, CancellationToken cancellationToken = default)
+    public async Task StartAsync(string id, bool fresh = false, bool policyKnown = true, int? networkPort = null, TimeSpan? requestTimeout = null, CancellationToken cancellationToken = default)
     {
         if (!Repositories.TryGetValue(id, out IDurableRepository? repository))
         {
@@ -72,8 +75,14 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
             {
                 HeartbeatInterval = TimeSpan.FromMilliseconds(80),
                 PeerTimeout = TimeSpan.FromMilliseconds(450),
-                RequestTimeout = TimeSpan.FromSeconds(3),
+                RequestTimeout = ShortRequestTimeout,
             };
+        }
+
+        // 応答を遅らせる試験では、相手の生存判定を変えずに要求元の応答待ちだけを設定します。
+        if (requestTimeout is { } responseLimit)
+        {
+            options = options with { RequestTimeout = responseLimit };
         }
 
         PeerCluster peer = new(options, repository) { ReadinessCheck = token => ValueTask.FromResult(true), LocalDetachedExecutionAllowed = command => string.Equals(command.Kind, "safety.change", StringComparison.Ordinal) };
@@ -131,16 +140,20 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
         return result;
     }
 
-    /// <summary>共有成功の前提を、保存開始時の参加者と各保存先に残った操作結果で確認します。</summary>
-    /// <returns>片側だけで成功した保存を引き継ぎ試験の起点にしないための確認です。</returns>
-    internal async Task AssertSharedSaveAsync(string owner, Guid operationId, CancellationToken cancellationToken = default)
+    /// <summary>保存開始時の参加者が試験で想定した実体と一致し、それぞれに成功の記録があることを確認します。</summary>
+    /// <returns>指定がなければ、起動したすべての Peer の保存結果を検証します。</returns>
+    internal async Task AssertSharedSaveAsync(string owner, Guid operationId, IReadOnlyCollection<string>? participants = null, CancellationToken cancellationToken = default)
     {
         DurableEntry? members = await Repositories[owner].ReadAsync("cluster:replication-members", operationId.ToString("N"), cancellationToken).ConfigureAwait(false);
         PeerInfo[] confirmed = Assert.IsType<DurableEntry>(members).Value!.Json.Deserialize<PeerInfo[]>()!;
-        Assert.Equal(Peers.Values.Select(peer => peer.LocalInstanceId).Order(), confirmed.Select(peer => peer.InstanceId).Order());
-        foreach ((string id, IDurableRepository repository) in Repositories)
+
+        // 保存後の Ready 一覧から期待値を作ると、保存中に相手が脱落した場合に見逃します。
+        participants ??= Peers.Keys;
+        Assert.Equal(participants.Select(id => (PeerId: id, InstanceId: Peers[id].LocalInstanceId)).OrderBy(item => item.PeerId, StringComparer.Ordinal),
+            confirmed.Select(peer => (peer.PeerId, peer.InstanceId)).OrderBy(item => item.PeerId, StringComparer.Ordinal));
+        foreach (string id in participants)
         {
-            DurableReceipt? receipt = await repository.ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
+            DurableReceipt? receipt = await Repositories[id].ReadReceiptAsync(operationId, cancellationToken).ConfigureAwait(false);
             Assert.True(receipt?.Outcome == EOutcome.Succeeded, $"operation={operationId:N}, peer={id}, result={receipt?.Outcome}, reason={receipt?.Reason}; {Describe(Peers[id])}");
         }
     }
@@ -218,7 +231,8 @@ internal sealed class ManualSafetyFixture(bool useCoreTimings = false, string? s
         return WaitAsync(() =>
         {
             IReadOnlyList<PeerInfo> peers = Peers[observer].GetPeers();
-            return expected.All(item => peers.Any(peer => string.Equals(peer.PeerId, item.PeerId, StringComparison.Ordinal) && peer.Status == item.Status));
+            return expected.All(item => peers.Any(peer => string.Equals(peer.PeerId, item.PeerId, StringComparison.Ordinal)
+                && peer.Status == item.Status && (item.Status != EPeerStatus.Ready || peer.InstanceId == Peers[item.PeerId].LocalInstanceId)));
         }, cancellationToken);
     }
 
