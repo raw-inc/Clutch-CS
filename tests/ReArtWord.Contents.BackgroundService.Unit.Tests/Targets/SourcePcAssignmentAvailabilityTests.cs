@@ -1,11 +1,11 @@
-using System.Text.Json;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Resources;
-using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
+using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
@@ -24,6 +24,7 @@ using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Targets;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.ClusterSynchronization;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Resources;
+using ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -137,9 +138,21 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
     public Task ReturningPeerIsAssignedAfterAnInitialSaveFailureAsync(bool legacyFailure, bool includeLocal)
         => VerifyReassignmentAsync(legacyFailure, includeLocal, true);
 
+    /// <summary>復帰の準備に時間がかかっても、保存拒否を解除した後に再試行できます。</summary>
+    /// <returns>従来の共通期限を過ぎた時点での再割り当てを確認します。</returns>
+    [Fact]
+    public Task SlowPreparationDoesNotConsumeTheRetryWindowAsync()
+        => VerifyReassignmentAsync(false, true, true, new IterationTestClock());
+
+    /// <summary>初回に続いて再試行も拒否された場合、担当が確定したとはみなしません。</summary>
+    /// <returns>確認期限の到達と、両方の保存先での旧版維持を検証します。</returns>
+    [Fact]
+    public Task PersistentRefusalDoesNotConfirmAnAssignmentAsync()
+        => VerifyReassignmentAsync(false, true, true, keepRejecting: true);
+
     /// <summary>担当候補の離脱から同じ Peer ID の別実体が復帰するまでを実通信で検証します。</summary>
     /// <returns>割り当ての保存と再確認の完了です。</returns>
-    private async Task VerifyReassignmentAsync(bool legacyFailure, bool includeLocal, bool rejectFirstSave)
+    private async Task VerifyReassignmentAsync(bool legacyFailure, bool includeLocal, bool rejectFirstSave, IterationTestClock? slowSetup = null, bool keepRejecting = false)
     {
         string root = Path.Combine(Path.GetTempPath(), "contents-source-availability-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -151,15 +164,18 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
             SqliteRepository remoteRepository = new(Path.Combine(root, "b.db"));
             PeerCluster first = Peer(repository, root, clusterId, "a", port, true);
             await using ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
-            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
-            await first.StartAsync(timeout.Token).ConfigureAwait(true);
+            using ReassignmentWindow window = new(output, slowSetup ?? TimeProvider.System);
+            window.Begin("startup", ReassignmentWindow.Preparation);
+            await first.StartAsync(window.Token).ConfigureAwait(true);
             PeerCluster remote = Peer(remoteRepository, root, clusterId, "b", port, false, priority: 90);
             await using (remote.ConfigureAwait(true))
             {
-                await remote.StartAsync(timeout.Token).ConfigureAwait(true);
-                await WaitForMembershipAsync(first, remote, EPeerStatus.Ready, timeout.Token).ConfigureAwait(true);
+                await remote.StartAsync(window.Token).ConfigureAwait(true);
+                await WaitForMembershipAsync(first, remote, EPeerStatus.Ready, window.Token).ConfigureAwait(true);
             }
-            await WaitForMembershipAsync(first, remote, EPeerStatus.Unavailable, timeout.Token).ConfigureAwait(true);
+
+            window.Begin("departure", ReassignmentWindow.Preparation);
+            await WaitForMembershipAsync(first, remote, EPeerStatus.Unavailable, window.Token).ConfigureAwait(true);
             NodeRegistry registry = new([new PcSelectionNode(), new ScheduleNode()]);
             WorkflowEngine engine = new(registry, first, first);
             SourceSupervisor sources = new(registry, first, engine, new(first));
@@ -176,24 +192,27 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
             CompilationResult compiled = new WorkflowCompiler(registry).Compile(definition);
             Assert.Empty(compiled.Issues);
             CompiledWorkflow plan = Assert.IsType<CompiledWorkflow>(compiled.Workflow);
-            await sources.ApplyAsync(plan, timeout.Token).ConfigureAwait(true);
+            await sources.ApplyAsync(plan, window.Token).ConfigureAwait(true);
             SourcePcAssignments assignments = new(first, repository, sources, registry, static () => new Dictionary<string, ResourceSample>(StringComparer.Ordinal));
             string scope = SourcePcAssignments.ScopePrefix + definition.Id;
-            await assignments.RefreshAsync(timeout.Token).ConfigureAwait(true);
+            await assignments.RefreshAsync(window.Token).ConfigureAwait(true);
             if (includeLocal)
             {
-                DurableEntry partial = Assert.IsType<DurableEntry>(await repository.ReadAsync(scope, "timer", timeout.Token).ConfigureAwait(true));
+                DurableEntry partial = Assert.IsType<DurableEntry>(await repository.ReadAsync(scope, "timer", window.Token).ConfigureAwait(true));
                 SourcePcAssignment assignedPartial = partial.Value!.Json.Deserialize<SourcePcAssignment>(ContractJson.Options)!;
                 Assert.Equal(first.LocalInstanceId, Assert.Single(assignedPartial.Targets).InstanceId);
             }
             else
             {
-                Assert.Null(await repository.ReadAsync(scope, "timer", timeout.Token).ConfigureAwait(true));
+                Assert.Null(await repository.ReadAsync(scope, "timer", window.Token).ConfigureAwait(true));
             }
+            window.Record($"initial assignment checked includeLocal={includeLocal} legacyFailure={legacyFailure}");
+            window.Begin("rejoin", ReassignmentWindow.Preparation);
             PeerCluster returned = Peer(remoteRepository, root, clusterId, "b", port, false, priority: 90);
             await using ConfiguredAsyncDisposable returnedLifetime = returned.ConfigureAwait(true);
-            await returned.StartAsync(timeout.Token).ConfigureAwait(true);
-            IReadOnlyList<PeerInfo> participants = await WaitForMembershipAsync(first, returned, EPeerStatus.Ready, timeout.Token).ConfigureAwait(true);
+            await returned.StartAsync(window.Token).ConfigureAwait(true);
+            IReadOnlyList<PeerInfo> participants = await WaitForMembershipAsync(first, returned, EPeerStatus.Ready, window.Token).ConfigureAwait(true);
+            window.Record(Describe(first, returned));
             if (legacyFailure)
             {
                 PeerInfo[] members = participants.Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
@@ -202,15 +221,27 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
                 SourcePcAssignment failed = new(Guid.NewGuid(), definition.Id, "timer", plan.PcSelectionRevisions!["timer"],
                     choice.Peers.Select(peer => peer with { Status = EPeerStatus.Unavailable, ReadySince = null }).ToArray(),
                     choice.Selection! with { CandidateProblems = new Dictionary<string, string>(StringComparer.Ordinal) { ["host-b"] = "selection.pcUnavailable" } }, members);
-                DurableEntry? current = await repository.ReadAsync(scope, "timer", timeout.Token).ConfigureAwait(true);
-                DurableReceipt saved = await first.ReplicateFixedAsync(failed.OperationId, [new(scope, "timer", current?.Version, NodeValue.FromObject(failed))], members, timeout.Token).ConfigureAwait(true);
+                DurableEntry? current = await repository.ReadAsync(scope, "timer", window.Token).ConfigureAwait(true);
+                DurableReceipt saved = await first.ReplicateFixedAsync(failed.OperationId, [new(scope, "timer", current?.Version, NodeValue.FromObject(failed))], members, window.Token).ConfigureAwait(true);
                 Assert.Equal(EOutcome.Succeeded, saved.Outcome);
             }
             if (rejectFirstSave)
             {
-                await RejectFirstSaveAsync(assignments, scope, repository, remoteRepository, timeout.Token).ConfigureAwait(true);
+                // 製品の再試行や通信の時計は進めず、試験の準備期限だけを残り 1 ms にします。
+                slowSetup?.Advance((int)ReassignmentWindow.Preparation.TotalMilliseconds - 1);
+                await RejectFirstSaveAsync(assignments, scope, repository, remoteRepository, window).ConfigureAwait(true);
             }
-            DurableEntry ready = await WaitForAssignmentAsync(assignments, scope, first, returned, repository, remoteRepository, timeout.Token).ConfigureAwait(true);
+            if (keepRejecting)
+            {
+                window.Begin("persistent refusal", ReassignmentWindow.Confirmation);
+                await VerifyPersistentRefusalAsync(assignments, scope, first, returned, repository, remoteRepository, window, window.Token).ConfigureAwait(true);
+                return;
+            }
+
+            // 予約を解除した時点から、再試行と両方の Peer での確定を待ちます。
+            window.Begin("confirmation", ReassignmentWindow.Confirmation);
+            slowSetup?.Advance(1);
+            DurableEntry ready = await WaitForAssignmentAsync(assignments, scope, first, returned, repository, remoteRepository, window, window.Token).ConfigureAwait(true);
             SourcePcAssignment assigned = ready.Value!.Json.Deserialize<SourcePcAssignment>(ContractJson.Options)!;
             string remotePeer = "b";
             Assert.Equal(returned.LocalInstanceId, Assert.Single(assigned.Targets, peer => string.Equals(peer.PeerId, remotePeer, StringComparison.Ordinal)).InstanceId);
@@ -222,9 +253,13 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
             }
             Assert.All(assigned.Targets, peer => Assert.True(PeerStatusRules.CanParticipate(peer.Status)));
             Assert.Empty(assigned.Decision.CandidateProblems ?? new Dictionary<string, string>(StringComparer.Ordinal));
-            await assignments.RefreshAsync(timeout.Token).ConfigureAwait(true);
-            Assert.Equal(ready.Version, (await repository.ReadAsync(scope, "timer", timeout.Token).ConfigureAwait(true))?.Version);
-            Assert.Equal(ready.Version, (await remoteRepository.ReadAsync(scope, "timer", timeout.Token).ConfigureAwait(true))?.Version);
+
+            // 同じ割り当ての確認だけで新たな共有操作を発行しないことを、保存された操作 ID でも確認します。
+            string[] confirmed = await ReadOperationKeysAsync(repository, window.Token).ConfigureAwait(true);
+            await assignments.RefreshAsync(window.Token).ConfigureAwait(true);
+            Assert.Equal(confirmed, await ReadOperationKeysAsync(repository, window.Token).ConfigureAwait(true));
+            Assert.Equal(ready.Version, (await repository.ReadAsync(scope, "timer", window.Token).ConfigureAwait(true))?.Version);
+            Assert.Equal(ready.Version, (await remoteRepository.ReadAsync(scope, "timer", window.Token).ConfigureAwait(true))?.Version);
         }
         finally
         {
@@ -237,7 +272,7 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
     private static PeerCluster Peer(SqliteRepository repository, string root, string cluster, string peer, int port, bool initialize, int priority = 100) => new(
         new ClusterOptions(cluster, peer, "host-" + peer, "127.0.0.1", "127.255.255.255", port, priority, initialize, root)
         {
-            HeartbeatInterval = TimeSpan.FromMilliseconds(50), PeerTimeout = TimeSpan.FromMilliseconds(500), RequestTimeout = TimeSpan.FromSeconds(1),
+            HeartbeatInterval = TimeSpan.FromMilliseconds(50), PeerTimeout = TimeSpan.FromMilliseconds(500), RequestTimeout = ReassignmentWindow.RequestTimeout,
         }, repository) { ReadinessCheck = _ => ValueTask.FromResult(true) };
 
     /// <summary>参加時は両側で実体と Coordinator の一致を、停止時は残った側で元の実体の離脱を確認します。</summary>
@@ -279,18 +314,22 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
 
     /// <summary>復帰直後の共有保存に失敗しても、Core と同じ周期で担当を確認します。再試行の間隔は製品側で判定します。</summary>
     /// <returns>新しい実体を含み、両方の保存先で同じ版を確認できた担当です。</returns>
-    private async Task<DurableEntry> WaitForAssignmentAsync(SourcePcAssignments assignments, string scope, PeerCluster first, PeerCluster returned,
-        SqliteRepository repository, SqliteRepository remoteRepository, CancellationToken cancellationToken){
+    private static async Task<DurableEntry> WaitForAssignmentAsync(SourcePcAssignments assignments, string scope, PeerCluster first, PeerCluster returned,
+        SqliteRepository repository, SqliteRepository remoteRepository, ReassignmentWindow window, CancellationToken cancellationToken,
+        IterationTestClock? refusalClock = null){
         const string format = "N";
-        using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(250));
+        using PeriodicTimer timer = new(ReassignmentWindow.Poll);
         DurableEntry? local = null, remote = null;
-        string operations = string.Empty;
+        string step = "refresh";
         try
         {
             do
             {
+                step = "refresh";
                 await assignments.RefreshAsync(cancellationToken).ConfigureAwait(true);
+                step = "read local";
                 local = await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
+                step = "read remote";
                 remote = await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
                 SourceAssignmentCheck check = assignments.Checks.SingleOrDefault();
                 if (check is { ReasonCode: null, Assignment: { } current } && MembershipMatches(first, returned, EPeerStatus.Ready, out _)
@@ -300,11 +339,18 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
                     && string.Equals(local.Version, remote.Version, StringComparison.Ordinal))
                 {
                     Assert.Equal(ContractJson.Hash(local.Value), ContractJson.Hash(remote.Value));
+                    window.Record($"confirmed operation={current.OperationId:N} versions={local.Version}/{remote.Version}");
                     return local;
                 }
-                IReadOnlyList<DurableEntry> entries = await repository.ListAsync("cluster:operations", cancellationToken).ConfigureAwait(true);
-                operations = string.Join(", ", entries.Select(entry => entry.Value?.Json.Deserialize<DurableReceipt>())
-                    .OfType<DurableReceipt>().Select(receipt => $"{receipt.OperationId:N}:{receipt.Outcome}/{receipt.Reason}"));
+                step = "inspect saved operations";
+                await window.ObserveOperationsAsync(repository, cancellationToken).ConfigureAwait(true);
+
+                // 負荷の高い環境でも再試行の前に期限切れとならないよう、実際に再度拒否されてから確認期限を進めます。
+                if (2 <= window.Refusals)
+                {
+                    refusalClock?.Advance((int)ReassignmentWindow.Confirmation.TotalMilliseconds);
+                }
+                step = "wait for next poll";
             }
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(true));
         }
@@ -313,7 +359,7 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
             if (cancellationToken.IsCancellationRequested)
             {
                 string reasons = string.Join(", ", assignments.Checks.Select(check => check.ReasonCode ?? $"confirmed:{check.Assignment?.OperationId:N}"));
-                output.WriteLine($"{Describe(first, returned)} versions={local?.Version}/{remote?.Version} checks={reasons} replication={operations}");
+                window.Record($"step={step} {Describe(first, returned)} versions={local?.Version}/{remote?.Version} checks={reasons}");
             }
         }
         throw new InvalidOperationException("担当を確認する前に巡回が終了しました。");
@@ -321,8 +367,9 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
 
     /// <summary>復帰直後の初回だけ、相手が担当の変更を受け付けられない状態を作ります。</summary>
     /// <returns>保存失敗時に従来の版を維持し、新しい担当を確定扱いしないことを確認します。</returns>
-    private static async Task RejectFirstSaveAsync(SourcePcAssignments assignments, string scope, SqliteRepository repository, SqliteRepository remoteRepository, CancellationToken cancellationToken)
+    private static async Task RejectFirstSaveAsync(SourcePcAssignments assignments, string scope, SqliteRepository repository, SqliteRepository remoteRepository, ReassignmentWindow window)
     {
+        CancellationToken cancellationToken = window.Token;
         DurableEntry? before = await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
         DurableEntry? other = await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
         Guid reservation = Guid.NewGuid();
@@ -332,14 +379,65 @@ public sealed class SourcePcAssignmentAvailabilityTests(ITestOutputHelper output
         {
             await assignments.RefreshAsync(cancellationToken).ConfigureAwait(true);
             Assert.Equal("source.assignmentSaveFailed", Assert.Single(assignments.Checks).ReasonCode);
+            window.Record($"source.assignmentSaveFailed reservation={reservation:N} initialVersions={before?.Version}/{other?.Version}");
+            await window.ObserveOperationsAsync(repository, cancellationToken).ConfigureAwait(true);
+            Assert.Equal(1, window.Refusals);
             Assert.Null(assignments.Read("availability", "timer"));
             Assert.Equal(before?.Version, (await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true))?.Version);
             Assert.Equal(other?.Version, (await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true))?.Version);
         }
         finally
         {
-            _ = await remoteRepository.AbortPreparedAsync(reservation, CancellationToken.None).ConfigureAwait(true);
+            await ReleaseAsync(remoteRepository, scope, reservation).ConfigureAwait(true);
+            window.Record($"released reservation={reservation:N}");
         }
+    }
+
+    /// <summary>復帰した Peer の担当をもう一度予約し、再試行でも競合する状態を作ります。</summary>
+    /// <returns>確認期限に達しても、拒否された担当を採用せずに旧版を維持します。</returns>
+    private static async Task VerifyPersistentRefusalAsync(SourcePcAssignments assignments, string scope, PeerCluster first, PeerCluster returned,
+        SqliteRepository repository, SqliteRepository remoteRepository, ReassignmentWindow window, CancellationToken cancellationToken){
+        DurableEntry? local = await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
+        DurableEntry? remote = await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true);
+        Guid reservation = Guid.NewGuid();
+        DurableReceipt held = await remoteRepository.PrepareAsync(reservation, [new(scope, "timer", remote?.Version, null)], cancellationToken).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Succeeded, held.Outcome);
+        try
+        {
+            IterationTestClock clock = new();
+            using CancellationTokenSource deadline = new(ReassignmentWindow.Confirmation, clock);
+            using CancellationTokenSource retry = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                WaitForAssignmentAsync(assignments, scope, first, returned, repository, remoteRepository, window, retry.Token, clock)).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.True(deadline.IsCancellationRequested);
+            Assert.Equal(2, window.Refusals);
+            Assert.Equal("source.assignmentSaveFailed", Assert.Single(assignments.Checks).ReasonCode);
+            Assert.Null(assignments.Read("availability", "timer"));
+            Assert.Equal(local?.Version, (await repository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true))?.Version);
+            Assert.Equal(remote?.Version, (await remoteRepository.ReadAsync(scope, "timer", cancellationToken).ConfigureAwait(true))?.Version);
+        }
+        finally
+        {
+            await ReleaseAsync(remoteRepository, scope, reservation).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>試験用の予約を取り消し、保存先が新しい操作を受け付けられる状態に戻ったことを確認します。</summary>
+    /// <returns>期限が切れた試験でも予約を残さないための後始末です。</returns>
+    private static async Task ReleaseAsync(SqliteRepository repository, string scope, Guid reservation)
+    {
+        DurableReceipt released = await repository.AbortPreparedAsync(reservation, CancellationToken.None).ConfigureAwait(true);
+        Assert.Equal("Persistence.Aborted", released.Reason);
+        Assert.False(await repository.HasPendingWriteAsync(scope, "timer", CancellationToken.None).ConfigureAwait(true));
+    }
+
+    /// <summary>担当を再確認する前後で、保存済みの操作を比較します。</summary>
+    /// <returns>列挙順に依存しない操作 ID の一覧です。</returns>
+    private static async Task<string[]> ReadOperationKeysAsync(SqliteRepository repository, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<DurableEntry> entries = await repository.ListAsync("cluster:operations", cancellationToken).ConfigureAwait(true);
+        return entries.Select(entry => entry.Key).Order(StringComparer.Ordinal).ToArray();
     }
 
     /// <summary>タイムアウト時に、どちらの Peer で参加情報が揃わなかったかを記録します。</summary>
