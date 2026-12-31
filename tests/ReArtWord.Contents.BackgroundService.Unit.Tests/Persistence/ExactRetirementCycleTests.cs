@@ -44,6 +44,8 @@ public sealed class ExactRetirementCycleTests(ITestOutputHelper output)
         ProcessResourceSample initial = ProcessResourceSample.Capture(Environment.ProcessId);
         long allocated = GC.GetTotalAllocatedBytes(true);
         Stopwatch watch = Stopwatch.StartNew();
+        string? progress = Environment.GetEnvironmentVariable("CONTENTS_RETENTION_PROGRESS");
+        ReportDay(progress, 0, watch.Elapsed);
         await archive.MaintainAsync(new(), policy, firstDay).ConfigureAwait(true);
         for (int day = 1; day <= 1095; day++)
         {
@@ -64,6 +66,13 @@ public sealed class ExactRetirementCycleTests(ITestOutputHelper output)
             for (int pass = 0; pass < 3; pass++)
             {
                 await archive.MaintainAsync(new(BatchRecords: 1000), policy, at.AddHours(11)).ConfigureAwait(true);
+            }
+
+            // 既存の測定点だけでは、後半は最長 365 日間、外から進捗を確認できません。
+            // 読み取り中の書き込み量を測る区間を避け、保守を終えた日だけを記録します。
+            if (day % 30 == 0 || day == 1095)
+            {
+                ReportDay(progress, day, watch.Elapsed);
             }
             if (milestones.Contains(day))
             {
@@ -107,6 +116,15 @@ public sealed class ExactRetirementCycleTests(ITestOutputHelper output)
         Assert.Equal(EOutcome.Succeeded, (await reopened.CommitAsync(pending).ConfigureAwait(true)).Outcome);
         Assert.Equal(500, (await reopened.ReadAsync(NodeStateScope.Cluster, "pending").ConfigureAwait(true))!.Value!.Json.GetInt32());
         output.WriteLine(root);
+    }
+
+    /// <summary>専用の試験ランナーに、ダンプの対象となるプロセスと最後に完了した日を伝えます。</summary>
+    private static void ReportDay(string? path, int day, TimeSpan elapsed)
+    {
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            File.AppendAllText(path, FormattableString.Invariant($"{Environment.ProcessId} {day} {(long)elapsed.TotalMilliseconds}\n"));
+        }
     }
 
     /// <summary>期限付き応答、終了したファイル操作とワークフローの診断を、一日分ずつ保存します。</summary>

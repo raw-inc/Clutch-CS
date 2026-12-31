@@ -153,6 +153,7 @@ jobs:
         run: |
           ./eng/versioning/Test-BuildVersion.ps1
           ./eng/testing/Test-ValidationMeasurements.ps1
+          ./eng/testing/Test-UnitPerformance.ps1
           ./.github/scripts/Test-PrepareMediaTools.ps1
           ./tests/ReArtWord.Contents.BackgroundService.Installer.Tests/Test-SourcePackage.ps1
           # 配布先と同じWindows PowerShellで実行し、NetSecurityは試験用の境界へ差し替える。
@@ -248,8 +249,8 @@ jobs:
             if (-not [string]::IsNullOrWhiteSpace($env:PERFORMANCE_TEST_FILTER)) {
               $filter += "&($env:PERFORMANCE_TEST_FILTER)"
             }
-            $matchedTests = 0
-            foreach ($suite in @('Unit', 'Client', 'Integration')) {
+            $matchedTests = ./eng/testing/Invoke-UnitPerformance.ps1 -Filter $env:PERFORMANCE_TEST_FILTER -AllowEmpty
+            foreach ($suite in @('Client', 'Integration')) {
               $results = "artifacts/TestResults/performance-$suite"
               dotnet test "tests/ReArtWord.Contents.BackgroundService.$suite.Tests" -c Release --no-build --no-restore --filter $filter --settings eng/testing/ci.runsettings --logger 'trx;LogFileName=performance.trx' --logger 'console;verbosity=normal' --results-directory $results -- xUnit.ParallelizeTestCollections=false RunConfiguration.TreatNoTestsAsError=false
               if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
