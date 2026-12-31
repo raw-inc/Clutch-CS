@@ -13,6 +13,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
 
@@ -45,10 +46,10 @@ public sealed class ObserverTests : IDisposable
         await peer.StartAsync();
         await using UdpObserver observer = Observer(port);
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().SelectMany(cluster => cluster.Peers).Any(found => found.InstanceId == peer.LocalInstanceId));
+        await WaitForDiscoveryAsync(observer, [peer]);
         ManagementCommand original = Command(peer, "write", NodeValue.FromObject(42));
-        Assert.Equal(EOutcome.Succeeded, (await observer.ExecuteAsync(original)).Outcome);
-        Assert.Equal(EOutcome.Succeeded, (await observer.ExecuteAsync(original)).Outcome);
+        AssertSucceeded(observer, original, await observer.ExecuteAsync(original));
+        AssertSucceeded(observer, original, await observer.ExecuteAsync(original));
         Assert.Equal(1, effects);
         Assert.Equal(EOutcome.Succeeded, (await observer.QueryAsync(original)).Reply!.Outcome);
         Assert.Equal("Execution.RequestMismatch", (await observer.ExecuteAsync(original with { Payload = NodeValue.FromObject(43) })).Reason);
@@ -69,7 +70,7 @@ public sealed class ObserverTests : IDisposable
         await using (PeerCluster first = Peer(options, repository, EchoAsync))
         {
             await first.StartAsync();
-            await WaitAsync(() => observer.GetClusters().Count != 0);
+            await WaitForDiscoveryAsync(observer, [first]);
             original = Command(first, "write", NodeValue.FromObject("original-sensitive-input"));
             ManagementReply accepted = await observer.ExecuteAsync(original);
             if (accepted.Outcome == EOutcome.Unknown)
@@ -87,7 +88,7 @@ public sealed class ObserverTests : IDisposable
                 }
                 accepted = observed.Reply;
             }
-            Assert.Equal(EOutcome.Succeeded, accepted.Outcome);
+            AssertSucceeded(observer, original, accepted);
         }
         int effects = 0;
         Task<ManagementReply> Handler(ManagementCommand command, CancellationToken token)
@@ -97,7 +98,7 @@ public sealed class ObserverTests : IDisposable
         }
         await using PeerCluster restarted = Peer(options, repository, Handler);
         await restarted.StartAsync();
-        await WaitAsync(() => observer.GetClusters().SelectMany(item => item.Peers).Any(peer => peer.InstanceId == restarted.LocalInstanceId));
+        await WaitForDiscoveryAsync(observer, [restarted]);
         ManagementReceiptQuery query = new(original.RequestId, original.ClusterId, original.TargetPeerId, ContractJson.Hash(ManagementWire.Request(original, false)));
         ManagementQueryResult result = await observer.QueryAsync(query);
         Assert.Equal(EOutcome.Succeeded, result.Reply!.Outcome);
@@ -128,7 +129,7 @@ public sealed class ObserverTests : IDisposable
         await peer.StartAsync();
         await using UdpObserver observer = Observer(port);
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().Count != 0);
+        await WaitForDiscoveryAsync(observer, [peer]);
         ManagementReceiptQuery query = new(original.RequestId, original.ClusterId, original.TargetPeerId, fingerprint);
         ManagementQueryResult started = await observer.QueryAsync(query);
         Assert.False(started.Running);
@@ -137,6 +138,40 @@ public sealed class ObserverTests : IDisposable
         Assert.Null((await observer.QueryAsync(query with { RequestId = Guid.NewGuid() })).Reply);
         Assert.Equal(EOutcome.NotExecuted, (await observer.ExecuteAsync(original)).Outcome);
         Assert.Equal(0, effects);
+    }
+
+    /// <summary>両クラスタが見えていても、指定した Peer の通知が届くまでは照会を始めません。</summary>
+    /// <returns>別の Peer を先に発見した後、指定した起動実体にだけ照会した結果です。</returns>
+    [Fact]
+    public async Task InspectionWaitsForTheTargetEvenWhenBothClustersAreVisibleAsync()
+    {
+        int port = Port();
+        string cluster = Guid.NewGuid().ToString("N");
+        await using PeerCluster second = Peer(Options(cluster, "two", port, true), Repository(), EchoAsync);
+        await using PeerCluster other = Peer(Options(Guid.NewGuid().ToString("N"), "one", port, true), Repository(), EchoAsync);
+        await using PeerCluster target = Peer(Options(cluster, "one", port, false), Repository(), (command, _) =>
+            Task.FromResult(new ManagementReply(EOutcome.Succeeded, NodeValue.FromObject(command.TargetInstanceId))));
+        await using UdpObserver observer = Observer(port);
+        await observer.StartAsync();
+        await second.StartAsync();
+        await other.StartAsync();
+        await WaitForDiscoveryAsync(observer, [second, other]);
+        IReadOnlyList<DiscoveredCluster> initial = observer.GetClusters();
+        Assert.Equal(2, initial.Count);
+        Assert.Null(initial.FindInstance(cluster, target.LocalPeerId, other.LocalInstanceId));
+        Assert.Null(initial.FindInstance(cluster, target.LocalPeerId, second.LocalInstanceId));
+
+        // 宛先だけを後から起動すれば、通知の到着順をタイマーで調整する必要がありません。
+        using CancellationTokenSource cancellation = new();
+        Task discovery = WaitForDiscoveryAsync(observer, [target, second, other], cancellationToken: cancellation.Token);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable pending = new TestTaskLifetime(discovery, cancellation).ConfigureAwait(true);
+        Assert.False(discovery.IsCompleted);
+        await target.StartAsync();
+        await discovery.ConfigureAwait(true);
+        ManagementCommand read = Command(target, "status", NodeValue.FromObject(42));
+        ManagementReply reply = await observer.InspectAsync(read);
+        AssertSucceeded(observer, read, reply);
+        Assert.Equal(target.LocalInstanceId, reply.Value!.Json.GetGuid());
     }
 
     /// <summary>複数クラスタを発見してもPeer数を増やさず、読取定期照会に操作記録を残しません。</summary>
@@ -173,7 +208,10 @@ public sealed class ObserverTests : IDisposable
         await other.StartAsync();
         await using UdpObserver observer = Observer(port);
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().Count == 2 && first.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) == 2);
+
+        // Peer 同士が参加を確認しても、後から起動した Observer に同じ通知が届いたとは限りません。
+        await WaitForDiscoveryAsync(observer, [first, second, other], () => SeesReadyPeer(first, second) && SeesReadyPeer(second, first));
+        Assert.Equal(2, observer.GetClusters().Count);
         Assert.Equal(2, first.GetPeers().Count);
         Assert.Equal(2, second.GetPeers().Count);
         Assert.Single(other.GetPeers());
@@ -181,17 +219,18 @@ public sealed class ObserverTests : IDisposable
         int before = (await firstStore.ListAsync("receipts:one")).Count;
         for (int index = 0; index < 20; index++)
         {
-            Assert.Equal(EOutcome.Succeeded, (await observer.InspectAsync(read with { RequestId = Guid.NewGuid() })).Outcome);
+            ManagementCommand request = read with { RequestId = Guid.NewGuid() };
+            AssertSucceeded(observer, request, await observer.InspectAsync(request));
         }
         Assert.Equal(before, (await firstStore.ListAsync("receipts:one")).Count);
         ManagementCommand[] notices = Enumerable.Range(0, 20).Select(_ => read with { RequestId = Guid.NewGuid(), Operation = "presence" }).ToArray();
         foreach (ManagementCommand notice in notices)
         {
-            Assert.Equal(EOutcome.Succeeded, (await observer.NotifyAsync(notice)).Outcome);
+            AssertSucceeded(observer, notice, await observer.NotifyAsync(notice));
         }
 
         // 通知はUDP再送で重複するため、要求ごとの到着と操作記録の非永続性を確認します。
-        Assert.Equal(EOutcome.Succeeded, (await observer.NotifyAsync(notices[0])).Outcome);
+        AssertSucceeded(observer, notices[0], await observer.NotifyAsync(notices[0]));
         Assert.Equal(notices.Length, notifications.Count);
         Assert.All(notices, notice => Assert.True(notifications.ContainsKey(notice.RequestId)));
         Assert.Equal(before, (await firstStore.ListAsync("receipts:one")).Count);
@@ -200,8 +239,8 @@ public sealed class ObserverTests : IDisposable
         Assert.Equal(EOutcome.NotExecuted, (await observer.InspectAsync(read with { Operation = "write" })).Outcome);
         Assert.Equal(0, effects);
         ManagementCommand writeCommand = Command(first, "write", NodeValue.FromObject(new string('x', 50000)));
-        Assert.Equal(EOutcome.Succeeded, (await observer.ExecuteAsync(writeCommand)).Outcome);
-        Assert.Equal(EOutcome.Succeeded, (await observer.ExecuteAsync(writeCommand)).Outcome);
+        AssertSucceeded(observer, writeCommand, await observer.ExecuteAsync(writeCommand));
+        AssertSucceeded(observer, writeCommand, await observer.ExecuteAsync(writeCommand));
         Assert.Equal(1, effects);
         Assert.Equal(EOutcome.Failed, (await observer.ExecuteAsync(writeCommand with { Payload = NodeValue.FromObject("different") })).Outcome);
         Assert.Equal(1, effects);
@@ -230,7 +269,7 @@ public sealed class ObserverTests : IDisposable
         await peer.StartAsync();
         await using UdpObserver observer = Observer(port, TimeSpan.FromMilliseconds(150));
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().Count != 0);
+        await WaitForDiscoveryAsync(observer, [peer]);
         ManagementCommand command = Command(peer, "write", NodeValue.Null);
         using CancellationTokenSource cancellation = new();
         Task<ManagementReply> pending = observer.ExecuteAsync(command, cancellation.Token);
@@ -275,7 +314,7 @@ public sealed class ObserverTests : IDisposable
         await peer.StartAsync();
         await using UdpObserver observer = Observer(port, TimeSpan.FromMilliseconds(150));
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().Count != 0);
+        await WaitForDiscoveryAsync(observer, [peer]);
         PeerManagementClient client = new((_, _) => observer);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(8));
         Task<Contracts.Files.Transfers.FileStageCommitResult> pending = client.SendAsync<Contracts.Files.Transfers.FileStageCommitResult>(
@@ -305,7 +344,7 @@ public sealed class ObserverTests : IDisposable
         await peer.StartAsync();
         await using UdpObserver observer = Observer(port);
         await observer.StartAsync();
-        await WaitAsync(() => observer.GetClusters().Count != 0);
+        await WaitForDiscoveryAsync(observer, [peer]);
         PeerManagementClient client = new((_, _) => observer);
         using ReArtWord.Contents.BackgroundService.ManagementTransport.Files.FileTransferClient transfer = await client.OpenFileTransferAsync(new(peer.LocalClusterId, peer.LocalPeerId, peer.LocalInstanceId));
         Assert.Equal(32768, transfer.ChunkBytes);
@@ -374,15 +413,48 @@ public sealed class ObserverTests : IDisposable
         return ((IPEndPoint)probe.Client.LocalEndPoint!).Port;
     }
 
-    /// <summary>実発見・同期を有限時間だけ待ちます。</summary>
-    /// <returns>条件成立です。</returns>
-    private static async Task WaitAsync(Func<bool> condition, CancellationToken cancellationToken = default)
+    /// <summary>自分と指定した相手が同じ一覧で Ready になっているか確認します。</summary>
+    /// <returns>再起動前の実体を含まない参加確認の結果です。</returns>
+    private static bool SeesReadyPeer(PeerCluster local, PeerCluster remote)
+    {
+        IReadOnlyList<PeerInfo> peers = local.GetPeers();
+        return peers.Any(peer => peer.InstanceId == local.LocalInstanceId && peer.Status == EPeerStatus.Ready)
+            && peers.Any(peer => peer.InstanceId == remote.LocalInstanceId && peer.Status == EPeerStatus.Ready);
+    }
+
+    /// <summary>照会する Observer が全対象を同時に観測するまで、参加確認も含めて同じ期限内で待ちます。</summary>
+    /// <returns>必要な通知がそろった時点で完了します。</returns>
+    private static async Task WaitForDiscoveryAsync(UdpObserver observer, IReadOnlyList<PeerCluster> expected, Func<bool>? joined = null, CancellationToken cancellationToken = default)
     {
         using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        while (!condition())
+        bool Discovered()
         {
-            await Task.Delay(20, timeout.Token).ConfigureAwait(false);
+            IReadOnlyList<DiscoveredCluster> observed = observer.GetClusters();
+            return expected.All(peer => observed.FindInstance(peer.LocalClusterId, peer.LocalPeerId, peer.LocalInstanceId) is not null)
+                && (joined is null || joined());
+        }
+
+        try
+        {
+            while (!Discovered())
+            {
+                await Task.Delay(20, timeout.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            string targets = string.Join(", ", expected.Select(peer => $"{peer.LocalClusterId}/{peer.LocalPeerId}/{peer.LocalInstanceId:N}"));
+            Assert.Fail($"Peer の発見または参加を確認できませんでした。対象: {targets}、観測: {observer.GetClusters().DescribePeers()}");
+        }
+    }
+
+    /// <summary>未配送と応答の失敗を区別できるよう、失敗時に宛先とその時点の観測結果を残します。</summary>
+    private static void AssertSucceeded(UdpObserver observer, ManagementCommand command, ManagementReply reply)
+    {
+        if (reply.Outcome != EOutcome.Succeeded)
+        {
+            Assert.Fail($"{command.Operation} ({command.RequestId:N}): {reply.Outcome} ({reply.Reason})、対象: {command.ClusterId}/{command.TargetPeerId}/{command.TargetInstanceId:N}、観測: {observer.GetClusters().DescribePeers()}");
         }
     }
 

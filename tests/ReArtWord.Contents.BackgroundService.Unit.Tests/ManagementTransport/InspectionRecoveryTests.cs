@@ -10,6 +10,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ManagementTransport;
@@ -17,6 +18,8 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.ManagementTransport;
 /// <summary>管理の参照だけを再照会し、確定失敗・書込み・別実体へ展開しないことを実UDPで検証します。</summary>
 public sealed class InspectionRecoveryTests
 {
+    private const string TargetPeerId = "target";
+
     /// <summary>一往復の欠測後に回復し、連続欠測にも回数上限を適用します。</summary>
     /// <returns>実配送と元要求の同一性の確認です。</returns>
     [Theory]
@@ -33,7 +36,7 @@ public sealed class InspectionRecoveryTests
         string cluster = Guid.NewGuid().ToString("N");
         Guid instance = Guid.NewGuid();
         ClientNetworkBinding binding = new(nic, "127.0.0.1", "127.255.255.255", port);
-        UdpTransport target = new(new("target", binding.BindAddress, binding.BroadcastAddress, port, cluster), instance, TimeProvider.System);
+        UdpTransport target = new(new(TargetPeerId, binding.BindAddress, binding.BroadcastAddress, port, cluster), instance, TimeProvider.System);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable targetLifetime = ((IAsyncDisposable)target).ConfigureAwait(true);
         UdpObserver observer = new(new("test", binding) { RequestTimeout = TimeSpan.FromMilliseconds(500) });
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable observerLifetime = ((IAsyncDisposable)observer).ConfigureAwait(true);
@@ -53,7 +56,7 @@ public sealed class InspectionRecoveryTests
             {
                 // 時計照会には旧Coreと同じ未対応の応答を返します。このテストでは、その後の操作や結果照会の応答だけを失わせます。
                 ClusterResponse unsupported = new(EOutcome.NotExecuted, Reason: "Cluster.InspectionTargetUnavailable");
-                await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(unsupported)), token).ConfigureAwait(false);
+                await target.SendAsync(WireMessage.Reply(message, TargetPeerId, instance, JsonSerializer.SerializeToElement(unsupported)), token).ConfigureAwait(false);
                 return;
             }
             deliveries.TryAdd(message.Id, request);
@@ -76,21 +79,21 @@ public sealed class InspectionRecoveryTests
                 outcome = EOutcome.NotExecuted;
             }
             ClusterResponse response = new(outcome, NodeValue.FromObject(new ManagementReply(outcome, NodeValue.FromObject(true))));
-            await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
+            await target.SendAsync(WireMessage.Reply(message, TargetPeerId, instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
 
         target.Start();
         await observer.StartAsync();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         long sequence = 0;
-        while (observer.GetClusters().Count == 0)
+        while (observer.GetClusters().FindInstance(cluster, TargetPeerId, instance) is null)
         {
-            PeerInfo peer = new("target", instance, "host", binding.BindAddress, port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-            await target.SendAsync(new(Guid.NewGuid(), cluster, "target", instance, "hello", null, null,
-                JsonSerializer.SerializeToElement(new PeerAnnouncement(peer, "digest", "target", null, ++sequence))), timeout.Token);
+            PeerInfo peer = new(TargetPeerId, instance, "host", binding.BindAddress, port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+            await target.SendAsync(new(Guid.NewGuid(), cluster, TargetPeerId, instance, "hello", null, null,
+                JsonSerializer.SerializeToElement(new PeerAnnouncement(peer, "digest", TargetPeerId, null, ++sequence))), timeout.Token);
             await Task.Delay(20, timeout.Token);
         }
-        ManagementCommand command = new(Guid.NewGuid(), cluster, "target", instance, DateTimeOffset.UtcNow.AddSeconds(8), "test", null);
+        ManagementCommand command = new(Guid.NewGuid(), cluster, TargetPeerId, instance, DateTimeOffset.UtcNow.AddSeconds(8), "test", null);
         ManagementReply reply;
         if (readOnly)
         {
@@ -135,7 +138,7 @@ public sealed class InspectionRecoveryTests
         Guid instance = Guid.NewGuid();
         ClientNetworkBinding binding = new(nic, "127.0.0.1", "127.255.255.255", port);
         AdmissionTestClock clock = new();
-        UdpTransport target = new(new("target", binding.BindAddress, binding.BroadcastAddress, port, cluster), instance, TimeProvider.System);
+        UdpTransport target = new(new(TargetPeerId, binding.BindAddress, binding.BroadcastAddress, port, cluster), instance, TimeProvider.System);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable targetLifetime = ((IAsyncDisposable)target).ConfigureAwait(true);
         UdpObserver observer = new(new("test", binding) { RequestTimeout = TimeSpan.FromSeconds(1) }, clock);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable observerLifetime = ((IAsyncDisposable)observer).ConfigureAwait(true);
@@ -169,22 +172,22 @@ public sealed class InspectionRecoveryTests
                 }
             }
             ClusterResponse response = new(EOutcome.Succeeded, NodeValue.FromObject(new ManagementReply(EOutcome.Succeeded, NodeValue.FromObject(true))));
-            await target.SendAsync(WireMessage.Reply(message, "target", instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
+            await target.SendAsync(WireMessage.Reply(message, TargetPeerId, instance, JsonSerializer.SerializeToElement(response)), token).ConfigureAwait(false);
         };
 
         target.Start();
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         await observer.StartAsync(timeout.Token).ConfigureAwait(true);
         long sequence = 0;
-        while (observer.GetClusters().Count == 0)
+        while (observer.GetClusters().FindInstance(cluster, TargetPeerId, instance) is null)
         {
-            PeerInfo peer = new("target", instance, "host", binding.BindAddress, port, EPeerStatus.Ready, 1, clock.GetUtcNow(), clock.GetUtcNow());
-            await target.SendAsync(new(Guid.NewGuid(), cluster, "target", instance, "hello", null, null,
-                JsonSerializer.SerializeToElement(new PeerAnnouncement(peer, "digest", "target", null, ++sequence))), timeout.Token).ConfigureAwait(true);
+            PeerInfo peer = new(TargetPeerId, instance, "host", binding.BindAddress, port, EPeerStatus.Ready, 1, clock.GetUtcNow(), clock.GetUtcNow());
+            await target.SendAsync(new(Guid.NewGuid(), cluster, TargetPeerId, instance, "hello", null, null,
+                JsonSerializer.SerializeToElement(new PeerAnnouncement(peer, "digest", TargetPeerId, null, ++sequence))), timeout.Token).ConfigureAwait(true);
             await Task.Delay(20, timeout.Token).ConfigureAwait(true);
         }
 
-        ManagementCommand command = ManagementCommand.Start(Guid.NewGuid(), cluster, "target", instance, period, "setup.client.info", null, clock);
+        ManagementCommand command = ManagementCommand.Start(Guid.NewGuid(), cluster, TargetPeerId, instance, period, "setup.client.info", null, clock);
         ManagementReply reply = await observer.InspectWithRetryAsync(command, timeout.Token).ConfigureAwait(true);
 
         Assert.Equal(expectedOutcome, reply.Outcome);
