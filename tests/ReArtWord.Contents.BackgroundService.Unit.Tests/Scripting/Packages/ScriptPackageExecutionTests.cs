@@ -5,6 +5,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Scripting.Packages;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 using ReArtWord.Contents.BackgroundService.Nodes.Scripting.Packages;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Data;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Database;
 using Xunit;
@@ -61,9 +62,14 @@ public sealed class ScriptPackageExecutionTests
     {
         ScriptPackageFixture fixture = new();
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        string python = Environment.GetEnvironmentVariable("CONTENTS_TEST_PYTHON")!;
+        ScriptPackageOperation setup = await PreparePipAsync(fixture, python).ConfigureAwait(true);
+        Assert.True(setup.Outcome == EOutcome.Succeeded,
+            $"Python package prerequisites ({setup.Phase}): {setup.Reason}. Check CONTENTS_TEST_PYTHON, venv, ensurepip and pip in the virtual environment.");
+        Assert.Empty(fixture.Store.Current(EScriptPackageKind.Pip)!.Requested);
         fixture.CreateWheels("1.0.0", "first");
         fixture.CreateWheels("2.0.0", "second");
-        Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAsync(EScriptPackageKind.Pip, "1.0.0").ConfigureAwait(true)).Outcome);
+        await InstallPipAsync(fixture, "1.0.0").ConfigureAwait(true);
         string code = "from contents_test_entry import read\ndef run() -> str:\n    return read()";
         string first = await fixture.SettingsAsync("python", code).ConfigureAwait(true);
         Assert.Equal("first", (await fixture.ExecuteSuccessfullyAsync("python", first).ConfigureAwait(true)).Outputs["value"].GetString());
@@ -71,7 +77,7 @@ public sealed class ScriptPackageExecutionTests
         ScriptAnalysis analysis = await ScriptAnalysisService.AnalyzeAsync(unsafeImport, fixture.Store.ForAnalysis(unsafeImport)).ConfigureAwait(true);
         Assert.Empty(analysis.Diagnostics);
         Assert.NotNull(analysis.PackageEnvironmentId);
-        Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAsync(EScriptPackageKind.Pip, "2.0.0").ConfigureAwait(true)).Outcome);
+        await InstallPipAsync(fixture, "2.0.0").ConfigureAwait(true);
         string second = await fixture.SettingsAsync("python", code).ConfigureAwait(true);
         Assert.Equal("second", (await fixture.ExecuteSuccessfullyAsync("python", second).ConfigureAwait(true)).Outputs["value"].GetString());
         Assert.Equal("first", (await fixture.ExecuteSuccessfullyAsync("python", first).ConfigureAwait(true)).Outputs["value"].GetString());
@@ -81,9 +87,61 @@ public sealed class ScriptPackageExecutionTests
         Assert.Equal("script.packages.pipInstallFailed", failed.Reason);
         Assert.Equal(revision, fixture.Store.Current(EScriptPackageKind.Pip)!.Revision);
         int builds = Directory.GetDirectories(Path.Combine(fixture.DirectoryPath, "script-packages", "builds")).Length;
-        Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAsync(EScriptPackageKind.Pip, "1.0.0").ConfigureAwait(true)).Outcome);
+        await InstallPipAsync(fixture, "1.0.0").ConfigureAwait(true);
         Assert.Equal(builds, Directory.GetDirectories(Path.Combine(fixture.DirectoryPath, "script-packages", "builds")).Length);
         Assert.Equal("first", (await fixture.ExecuteSuccessfullyAsync("python", await fixture.SettingsAsync("python", code).ConfigureAwait(true)).ConfigureAwait(true)).Outputs["value"].GetString());
+    }
+
+    /// <summary>Python 本体が起動しても、仮想環境の作成と作成後の pip の失敗は区別します。</summary>
+    /// <returns>外部コマンドの出力を含まない理由コードと、失敗した構成が公開されないことの確認です。</returns>
+    [LinuxTheory]
+    [InlineData(false, "script.packages.venvFailed")]
+    [InlineData(true, "script.packages.pipCheckFailed")]
+    public async Task PipPrerequisiteFailureIdentifiesTheStageAsync(bool createsEnvironment, string reason)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+        ScriptPackageFixture fixture = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+
+        // OS の Python を変更せず、版の確認までは成功する実行ファイルで不足する機能だけを切り替えます。
+        string python = Path.Combine(fixture.DirectoryPath, "python");
+        string prepare = createsEnvironment ? "mkdir -p \"$4/bin\" && ln -s \"$0\" \"$4/bin/python\""
+                                            : "exit 1";
+        string script = $"""
+            #!/bin/sh
+            case "$3" in
+              -c) echo 3.13.5 ;;
+              venv) {prepare} ;;
+              *) echo 'private diagnostic' >&2; exit 1 ;;
+            esac
+            """;
+        await File.WriteAllTextAsync(python, script.ReplaceLineEndings("\n")).ConfigureAwait(true);
+        File.SetUnixFileMode(python, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        ScriptPackageOperation result = await PreparePipAsync(fixture, python).ConfigureAwait(true);
+        Assert.Equal(EOutcome.Failed, result.Outcome);
+        Assert.Equal(reason, result.Reason);
+        Assert.Null(fixture.Store.Current(EScriptPackageKind.Pip));
+    }
+
+    /// <summary>固定版の導入に先立ち、実際の導入経路で venv と pip を確認します。</summary>
+    /// <returns>仮想環境の作成と pip check・list の結果です。</returns>
+    private static Task<ScriptPackageOperation> PreparePipAsync(ScriptPackageFixture fixture, string python, CancellationToken cancellationToken = default)
+    {
+        // 新しい試験用ストアから未登録の名前を削除すると、配布元に接続せず空の環境だけを作成できます。
+        ScriptPackageChangeRequest request = new(Guid.NewGuid(), EScriptPackageKind.Pip, new("contents-test-entry", string.Empty), Remove: true, PythonPath: python);
+        fixture.Manager.Change(request);
+        return fixture.WaitAsync(request.OperationId, cancellationToken);
+    }
+
+    /// <summary>固定版の導入に失敗したときは、対象の版と処理段階を残します。</summary>
+    /// <returns>指定した版の導入結果の確認です。</returns>
+    private static async Task InstallPipAsync(ScriptPackageFixture fixture, string version, CancellationToken cancellationToken = default)
+    {
+        ScriptPackageOperation result = await fixture.ChangeAsync(EScriptPackageKind.Pip, version, cancellationToken: cancellationToken).ConfigureAwait(true);
+        Assert.True(result.Outcome == EOutcome.Succeeded, $"contents-test-entry {version} ({result.Phase}): {result.Reason}");
     }
 
     /// <summary>再起動前の未完了要求を自動実行せず、元のIDに結果不明を残します。</summary>
