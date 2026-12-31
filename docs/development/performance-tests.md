@@ -8,10 +8,15 @@ CIと同じReadyToRun版CoreServiceで検証する場合は、[ビルド・テ�
 
 ```powershell
 dotnet build Clutch-CS.slnx -c Release
+./eng/testing/Invoke-UnitPerformance.ps1
 dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --filter "Category=Performance" --logger "console;verbosity=detailed"
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --no-build --filter "JsonAllocationTests"
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --no-build --filter "SteadyWorkflowHistoryIoTests" --logger "console;verbosity=detailed"
 ```
+
+単体性能試験を一部だけ実行する場合は、`./eng/testing/Invoke-UnitPerformance.ps1 -Filter 'FullyQualifiedName~ExactRetirementCycleTests|FullyQualifiedName~StateAccessGrowthTests'` のように指定してください。`Category=Performance` は自動で追加されます。
+
+Validate と Release も同じスクリプトを使います。スクリプトは引数の異なるケースを含めて対象を列挙し、3 年分の保持試験だけを独立したプロセスで実行します。ほかの単体性能試験には共通の `ci.runsettings` を適用します。結果は `artifacts/TestResults/performance-Unit` に実行ごとに分けて保存されます。TRX に失敗が 0 件と記録されていても、プロセスの異常終了や試験の中断、結果の欠落・重複は失敗として扱います。
 
 共通アナライザーを有効にしたReleaseを使用します。性能用のコレクションは、同じ試験ホストの他fixtureと並列実行しません。各試行は固有のクラスターID、ループバック接続、`.work/performance` または `.work/integration` 内の固有ディレクトリを使います。本番ワークフロー・外部API・本番の保存先は参照しません。失敗時にも所有CoreServiceとHTTP待受を閉じ、調査用の保存先と計測JSONを残します。
 
@@ -216,6 +221,8 @@ dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Rele
 ### 保持境界の反復と実通信
 
 `ExactRetirementCycleTests` は日次件数を縮小し、実SQLiteに要求24件、終了済みファイル操作8件（取得・解放の2記録）、実行診断4件、共有状態データ更新1件を毎日追加します。期限付き応答の送信元を前後31日ずらし、連続した操作IDの途中に未受付と予約中のIDを残します。非圧縮7日・総保持30日の保守を1,095日分繰り返し、60／90／365／730／1,095日目の本文数・削除索引・DB使用量と、固定1,000回の現在値読取りを比較します。
+
+低速なストレージではこの 1 件だけで約 18 分かかることがあります。VSTest は試験中の計測結果の書き込みを進捗とみなさないため、専用の実行では 30 日ごとと最終日の保守完了を `.progress` ファイルに記録し、別プロセスから監視します。15 分間、完了日が進まない場合、または開始から 40 分が経過した場合は、テストホストのミニダンプの採取を試みて実行を打ち切ります。1,095 日目に到達した後も、DB を開き直して未完了操作などの検証を終えるまで成功にはなりません。
 
 時計注入に対応しない保存APIについては、この試験自身が生成した未分類行の記録時刻だけを論理日に合わせます。OS時計・本番DBは変更しません。
 
