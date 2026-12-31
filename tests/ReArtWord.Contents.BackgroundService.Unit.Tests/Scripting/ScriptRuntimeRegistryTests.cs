@@ -93,6 +93,9 @@ public sealed class ScriptRuntimeRegistryTests
             Assert.Contains(detected.Entries, item => ScriptRuntimePaths.Comparer.Equals(item.Path, path) && item.Available);
             ScriptRuntimeCatalog selected = await registry.ChangeAsync(new(language, path, true), cancellationToken).ConfigureAwait(false);
             Assert.Equal(path, selected.DefaultPath);
+            string directory = language switch { "python" => "py", _ => "js" };
+            Assert.Equal(Path.Combine(root, ".clutch-cs", "runtime", directory), selected.InstallDirectory);
+            Assert.Null(selected.InstallProblem);
             ScriptPackageStore packages = new(root);
             ScriptAnalysisRequest request = new(language, code);
             ScriptPackageEnvironment environment = await registry.ForAnalysisAsync(request, packages, cancellationToken).ConfigureAwait(false);

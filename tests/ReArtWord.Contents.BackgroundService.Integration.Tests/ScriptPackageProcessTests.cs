@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration;
 using ReArtWord.Contents.BackgroundService.Contracts.Configuration.Workflows;
@@ -32,8 +33,7 @@ public sealed class ScriptPackageProcessTests
             .Count(peer => peer.GetProperty("status").GetString() is "ready") == 2).ConfigureAwait(true);
         ScriptRuntimeCatalog selected = await first.PostAsync<ScriptRuntimeCatalog>("scripts.runtimes.change", new ScriptRuntimeChange("javascript", nodePath, true)).ConfigureAwait(true);
         Assert.Equal(nodePath, selected.DefaultPath);
-        Assert.NotNull(selected.InstallDirectory);
-        Assert.Null(selected.InstallProblem);
+        AssertInstallTarget(selected);
         Assert.Null((await second.GetAsync<ScriptRuntimeCatalog>("scripts.runtimes.list", new ScriptRuntimeQuery("javascript")).ConfigureAwait(true)).DefaultPath);
         string code = "export function run() { return 'remote'; }";
         ScriptAnalysis analysis = await first.GetAsync<ScriptAnalysis>("scripts.analyze", new ScriptAnalysisRequest("javascript", code)).ConfigureAwait(true);
@@ -45,7 +45,10 @@ public sealed class ScriptPackageProcessTests
         await first.StopAsync().ConfigureAwait(true);
         await first.StartAsync().ConfigureAwait(true);
         await WaitForRejoinAsync(first, second).ConfigureAwait(true);
-        Assert.Equal(selected.Revision, (await first.GetAsync<ScriptRuntimeCatalog>("scripts.runtimes.list", new ScriptRuntimeQuery("javascript")).ConfigureAwait(true)).Revision);
+        ScriptRuntimeCatalog restored = await first.GetAsync<ScriptRuntimeCatalog>("scripts.runtimes.list", new ScriptRuntimeQuery("javascript")).ConfigureAwait(true);
+        Assert.Equal(selected.Revision, restored.Revision);
+        Assert.Equal(nodePath, restored.DefaultPath);
+        AssertInstallTarget(restored);
         await RunAsync(second, workflow.Id).ConfigureAwait(true);
     }
 
@@ -136,6 +139,33 @@ public sealed class ScriptPackageProcessTests
         Assert.Equal(finished.Revision, duplicate.Revision);
         await RunAsync(second, workflow.Id).ConfigureAwait(true);
         Assert.False(File.Exists(marker));
+    }
+
+    /// <summary>既定の Node.js が使用できても、利用者を特定できないときは新規の導入先を提示しません。</summary>
+    private static void AssertInstallTarget(ScriptRuntimeCatalog catalog)
+    {
+        bool noProfile;
+        if (OperatingSystem.IsWindows())
+        {
+            // Session 0 ではコンソール利用者のトークンを取得できない場合があります。
+            // 対話セッションでは、プロファイルの取得失敗を「未ログイン」として見逃さないようにします。
+            using Process current = Process.GetCurrentProcess();
+            noProfile = current.SessionId == 0 && catalog.InstallDirectory is null;
+        }
+        else
+        {
+            string root = "root";
+            noProfile = string.Equals(Environment.UserName, root, StringComparison.Ordinal)
+                || string.IsNullOrEmpty(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        }
+        if (noProfile)
+        {
+            Assert.Null(catalog.InstallDirectory);
+            Assert.Equal("script.runtime.userUnavailable", catalog.InstallProblem);
+            return;
+        }
+        Assert.NotNull(catalog.InstallDirectory);
+        Assert.Null(catalog.InstallProblem);
     }
 
     /// <summary>再起動した実体を、依頼元も通常参加済みとして認識するまで待ちます。</summary>
