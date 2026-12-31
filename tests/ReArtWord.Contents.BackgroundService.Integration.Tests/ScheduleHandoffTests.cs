@@ -180,16 +180,12 @@ public sealed class ScheduleHandoffTests
         ], [new("timer", "value", "tick", "trigger"), new("timer", "source", "complete", "trigger", When: "completed")], Enabled: true);
         WorkflowSaveResult saved = await first.PostAsync<WorkflowSaveResult>("workflows.save", new WorkflowSaveRequest(Guid.NewGuid(), definition, null)).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, saved.Activation.Outcome);
-        ExecutionReport[] reports = [];
         await CorePeer.WaitAsync(async token =>
         {
             ExecutionHistoryPage history = await first.GetAsync<ExecutionHistoryPage>("executions.list", token).ConfigureAwait(true);
-            reports = history.Entries.Select(entry => entry.Report).OfType<ExecutionReport>()
-                .Where(report => string.Equals(report.WorkflowId, definition.Id, StringComparison.Ordinal)).ToArray();
-            return 2 <= reports.Length;
+            return BothAppendsConfirmed(history.Entries.Select(entry => entry.Report).OfType<ExecutionReport>()
+                .Where(report => string.Equals(report.WorkflowId, definition.Id, StringComparison.Ordinal)));
         }).ConfigureAwait(true);
-        Assert.Equal(2, reports.Length);
-        Assert.All(reports, report => Assert.Equal(EOutcome.Succeeded, report.Outcome));
         Assert.Equal("tick\n", await File.ReadAllTextAsync(tick).ConfigureAwait(true));
         Assert.Equal("tick\n", await File.ReadAllTextAsync(completed).ConfigureAwait(true));
         await second.StartAsync().ConfigureAwait(true);
@@ -206,6 +202,43 @@ public sealed class ScheduleHandoffTests
         }).ConfigureAwait(true);
         Assert.Equal("tick\n", await File.ReadAllTextAsync(tick).ConfigureAwait(true));
         Assert.Equal("tick\n", await File.ReadAllTextAsync(completed).ConfigureAwait(true));
+    }
+
+    /// <summary>発火と正常終了で、それぞれの追記が一度だけ成功したことを確認します。</summary>
+    /// <returns>一方の結果しか届いていない場合は、ファイルを開かずに次の照会を待ちます。</returns>
+    internal static bool BothAppendsConfirmed(IEnumerable<ExecutionReport> reports)
+    {
+        const string recheck = "alreadyCompleted";
+        HashSet<string> received = new(StringComparer.Ordinal);
+        foreach (ExecutionReport report in reports)
+        {
+            Assert.Equal(EOutcome.Succeeded, report.Outcome);
+            NodeExecutionReport timer = Assert.Single(report.Nodes, node => node.NodeId is "timer");
+            Assert.Equal(EOutcome.Succeeded, timer.Outcome);
+            NodeResult result = Assert.Single(timer.Targets).Result;
+            Assert.Equal(EOutcome.Succeeded, result.Outcome);
+
+            // 予定を再確認しただけでも alreadyCompleted が履歴に残ります。
+            // その場合は両方とも未実行であることを確認し、発火や正常終了としては数えません。
+            Assert.True(result.Route is "success" or "completed" or recheck, $"Unexpected timer route: {result.Route} ({report.Id})");
+            CheckAppend(report, "tick", result.Route is "success");
+            CheckAppend(report, "complete", result.Route is "completed");
+            if (result.Route is not recheck)
+            {
+                Assert.True(received.Add(result.Route), $"Repeated timer route: {result.Route} ({report.Id})");
+            }
+        }
+        return received.Count == 2;
+    }
+
+    /// <summary>経路ごとに選ばれた追記だけが成功し、他方は開始されていないことを確認します。</summary>
+    private static void CheckAppend(ExecutionReport report, string id, bool selected)
+    {
+        NodeExecutionReport append = Assert.Single(report.Nodes, node => string.Equals(node.NodeId, id, StringComparison.Ordinal));
+        EOutcome expected = selected ? EOutcome.Succeeded
+                                     : EOutcome.NotExecuted;
+        Assert.Equal(expected, append.Outcome);
+        Assert.Equal(expected, Assert.Single(append.Targets).Result.Outcome);
     }
 
     /// <summary>取消要求の受付と、処理・確定保存の完了を区別して確認します。</summary>
