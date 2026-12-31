@@ -5,8 +5,9 @@ using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
-using Xunit;
 using ReArtWord.Contents.BackgroundService.Runtime.Processes;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
+using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Processes;
 
@@ -18,6 +19,7 @@ internal sealed class PowerSchedulePeer : IAsyncDisposable
     private readonly string id;
     private readonly string configuration;
     private Process? process;
+    private Guid instanceId;
 
     /// <summary>保存先とポートを、試験が所有する値に限定します。</summary>
     internal PowerSchedulePeer(string root, string cluster, string id, int port, int destinationPort, UdpObserver observer, bool initialize)
@@ -37,9 +39,8 @@ internal sealed class PowerSchedulePeer : IAsyncDisposable
         get;
     }
 
-    /// <summary>最新の実体識別子を管理輸送の発見情報から取得します。</summary>
-    internal PeerInfo? Current => observer.GetClusters().Where(item => string.Equals(item.ClusterId, cluster, StringComparison.Ordinal))
-        .SelectMany(item => item.Peers).FirstOrDefault(item => string.Equals(item.PeerId, id, StringComparison.Ordinal));
+    /// <summary>起動時に Ready を確認した実体だけを電源操作の宛先にします。</summary>
+    internal PeerInfo? Current => observer.GetClusters().FindInstance(cluster, id, instanceId);
 
     /// <summary>本番Coreを起動せず、同じロジックを持つ電源代替fixtureを開始します。</summary>
     internal void Start()
@@ -65,12 +66,20 @@ internal sealed class PowerSchedulePeer : IAsyncDisposable
     /// <returns>実プロセスがReadyとなるまでの待機です。</returns>
     internal async Task ReadyAsync(Guid? previous = null, CancellationToken cancellationToken = default)
     {
-        while (Current is not { Status: EPeerStatus.Ready } found || found.InstanceId == previous)
+        // 再起動前の通知が一覧の先頭に残っていても、新しい実体の通知を見落とさないようにします。
+        PeerInfo? FindReady() => observer.GetClusters().Where(item => string.Equals(item.ClusterId, cluster, StringComparison.Ordinal))
+            .SelectMany(item => item.Peers).FirstOrDefault(peer => string.Equals(peer.PeerId, id, StringComparison.Ordinal)
+                && peer.InstanceId != previous && peer.Status == EPeerStatus.Ready);
+
+        PeerInfo? ready = FindReady();
+        while (ready is null)
         {
             Assert.NotNull(process);
             Assert.False(process.HasExited, "Power schedule fixture exited before readiness.");
             await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+            ready = FindReady();
         }
+        instanceId = ready.InstanceId;
     }
 
     /// <summary>試験操作も通常の要求と結果変換を通します。</summary>

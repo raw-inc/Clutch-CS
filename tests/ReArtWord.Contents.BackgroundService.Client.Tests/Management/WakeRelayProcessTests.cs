@@ -53,7 +53,9 @@ public sealed class WakeRelayProcessTests
             await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable connectionLifetime = connection.ConfigureAwait(true);
             string nic = NetworkInterface.GetAllNetworkInterfaces().First(item => item.GetIPProperties().UnicastAddresses.Any(value => value.Address.Equals(IPAddress.Loopback))).Id;
             await connection.SelectAsync(new(nic, "127.0.0.1", "127.255.255.255", port), timeout.Token);
-            while (!connection.GetClusters().SelectMany(item => item.Peers).Any(peer => peer.Status == EPeerStatus.Ready))
+            const string Relay = "relay";
+            while (!connection.GetClusters().Where(item => string.Equals(item.ClusterId, cluster, StringComparison.Ordinal))
+                .SelectMany(item => item.Peers).Any(peer => string.Equals(peer.PeerId, Relay, StringComparison.Ordinal) && peer.Status == EPeerStatus.Ready))
             {
                 Assert.False(child.HasExited, "Relay fixture exited before readiness.");
                 await Task.Delay(25, timeout.Token);

@@ -9,6 +9,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
 
@@ -39,14 +40,7 @@ public sealed class ObserverProcessTests
         ObserverCoreProcess second = new(files.Root, clusterId, "b", port, network.InterfaceId, false);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(false);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
-        DiscoveredCluster? discovered = null;
-        while (discovered is null || discovered.Peers.Count(peer => peer.Status == EPeerStatus.Ready) != 2)
-        {
-            first.EnsureRunning();
-            second.EnsureRunning();
-            await Task.Delay(50, timeout.Token);
-            discovered = observer.GetClusters().SingleOrDefault();
-        }
+        DiscoveredCluster discovered = await WaitForPairAsync(observer, clusterId, first, second, timeout.Token);
         PeerInfo a = discovered.Peers.Single(peer => string.Equals(peer.PeerId, "a", StringComparison.Ordinal));
         PeerInfo b = discovered.Peers.Single(peer => string.Equals(peer.PeerId, "b", StringComparison.Ordinal));
         ManagementReply status = await observer.InspectAsync(Command(clusterId, a, "status", NodeValue.Null), timeout.Token);
@@ -98,24 +92,39 @@ public sealed class ObserverProcessTests
         ObserverCoreProcess second = new(files.Root, cluster, "b", port, network.InterfaceId, false);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(false);
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
-        while (observer.GetClusters().SelectMany(value => value.Peers).Count(peer => peer.Status == EPeerStatus.Ready) != 2)
-        {
-            first.EnsureRunning();
-            second.EnsureRunning();
-            await Task.Delay(50, timeout.Token);
-        }
+        DiscoveredCluster before = await WaitForPairAsync(observer, cluster, first, second, timeout.Token);
         foreach (int correction in new[] { 3600, -7200 })
         {
             clock.AdjustUtc(TimeSpan.FromSeconds(correction));
-            PeerInfo[] peers = Assert.Single(observer.GetClusters()).Peers.ToArray();
-            Assert.Equal(2, peers.Length);
-            foreach (PeerInfo peer in peers)
+            IReadOnlyList<DiscoveredCluster> observed = observer.GetClusters();
+            Assert.Equal(2, Assert.Single(observed).Peers.Count);
+            foreach (PeerInfo peer in before.Peers)
             {
-                Assert.Equal(EPeerStatus.Ready, peer.Status);
+                Assert.Equal(EPeerStatus.Ready, observed.FindInstance(cluster, peer.PeerId, peer.InstanceId)?.Status);
                 ManagementCommand inspect = Command(cluster, peer, "status", NodeValue.Null) with { ExpiresAt = clock.GetUtcNow().AddSeconds(30) };
                 Assert.Equal(EOutcome.Succeeded, (await observer.InspectAsync(inspect, timeout.Token)).Outcome);
             }
         }
+    }
+
+    /// <summary>この試験で起動した a と b が、同じクラスタの一覧で同時に Ready になるまで待ちます。</summary>
+    /// <returns>後続の管理要求で宛先を固定するための観測結果です。</returns>
+    private static async Task<DiscoveredCluster> WaitForPairAsync(UdpObserver observer, string clusterId, ObserverCoreProcess first, ObserverCoreProcess second, CancellationToken cancellationToken = default)
+    {
+        string[] expected = ["a", "b"];
+        bool BothReady(DiscoveredCluster cluster) => string.Equals(cluster.ClusterId, clusterId, StringComparison.Ordinal)
+            && cluster.Peers.Count == expected.Length && expected.All(id => cluster.Peers.Any(peer =>
+                string.Equals(peer.PeerId, id, StringComparison.Ordinal) && peer.Status == EPeerStatus.Ready));
+
+        IReadOnlyList<DiscoveredCluster> observed = observer.GetClusters();
+        while (!observed.Any(BothReady))
+        {
+            first.EnsureRunning();
+            second.EnsureRunning();
+            await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            observed = observer.GetClusters();
+        }
+        return Assert.Single(observed);
     }
 
     /// <summary>UI側で明示する元の実体と要求IDを固定します。</summary>

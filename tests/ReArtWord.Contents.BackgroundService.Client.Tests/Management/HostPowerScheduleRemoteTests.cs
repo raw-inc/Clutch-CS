@@ -4,11 +4,14 @@ using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.ClientHost.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.ClientHost.Management;
 using ReArtWord.Contents.BackgroundService.ClientHost.Networking;
+using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.PowerSchedules;
 using ReArtWord.Contents.BackgroundService.Contracts.DeviceManagement.WakeOnLan;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
+using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Processes;
 using Xunit;
 
@@ -43,9 +46,14 @@ public sealed class HostPowerScheduleRemoteTests
             ObserverConnection connection = new(Path.Combine(root, "client"));
             await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable connectionLifetime = connection.ConfigureAwait(true);
             await connection.SelectAsync(new(nic, "127.0.0.1", "127.255.255.255", port), timeout.Token);
-            while (!connection.GetClusters().Any(item => item.CoordinatorCandidates.Count == 1))
+            PeerInfo relay = Assert.IsType<PeerInfo>(peer.Current);
+            IReadOnlyList<DiscoveredCluster> observed = connection.GetClusters();
+            while (observed.FindInstance(cluster, relay.PeerId, relay.InstanceId)?.Status != EPeerStatus.Ready
+                || !observed.Any(item => string.Equals(item.ClusterId, cluster, StringComparison.Ordinal)
+                    && item.CoordinatorCandidates.SequenceEqual([relay.PeerId], StringComparer.Ordinal)))
             {
                 await Task.Delay(25, timeout.Token);
+                observed = connection.GetClusters();
             }
             using ClientCommandLedger ledger = new(Path.Combine(root, "client"));
             using WakeHostCache cache = new(root, connection.GetClusters, new UnusedRemote());
