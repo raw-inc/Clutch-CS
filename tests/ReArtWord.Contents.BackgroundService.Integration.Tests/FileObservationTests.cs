@@ -1,3 +1,4 @@
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -36,6 +37,16 @@ public sealed class FileObservationTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>別の OS のエラー番号やディスク障害を共有違反として扱いません。</summary>
+    [Fact]
+    public void OnlyPlatformSharingErrorsCanBeRetried()
+    {
+        Assert.Equal(OperatingSystem.IsLinux(), PublishedFixtureFile.IsSharingViolation(new IOException("EAGAIN", 11)));
+        Assert.Equal(OperatingSystem.IsWindows(), PublishedFixtureFile.IsSharingViolation(new IOException("sharing", unchecked((int)0x80070020))));
+        Assert.Equal(OperatingSystem.IsWindows(), PublishedFixtureFile.IsSharingViolation(new IOException("lock", unchecked((int)0x80070021))));
+        Assert.False(PublishedFixtureFile.IsSharingViolation(new IOException("I/O error", 5)));
     }
 
     /// <summary>出力先にファイルではなくディレクトリがある場合は、待機を続けず原因を通知します。</summary>
