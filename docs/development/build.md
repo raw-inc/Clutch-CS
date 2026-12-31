@@ -112,6 +112,21 @@ RemoteDesktopの閲覧端末判定・時刻プローブ・正常切断の実プ�
 - 分散処理・負荷・復旧：[性能・復旧試験](performance-tests.md)・[試験の所要時間を比較する](performance-tests.md#試験の所要時間を比較する)
 - 実 NIC を使う疎通：[2 NIC の手動試験](../../tests/ReArtWord.Contents.BackgroundService.Integration.Tests/Networking/README.md)
 
+### Python の固定パッケージを検証する
+
+`CONTENTS_TEST_PYTHON` には、`venv` と `ensurepip` を利用できる Python 3.10 以降の実行ファイルを絶対パスで指定してください。Debian では Python 本体とは別に、対象の版に対応する `python3-venv` などが必要な場合があります。
+
+~~~powershell
+$env:CONTENTS_TEST_PYTHON = (Get-Command python3 -CommandType Application | Select-Object -First 1).Source
+dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --filter PipImportsUsePinnedVirtualEnvironmentAsync
+~~~
+
+Windows で実行ファイル名が `python.exe` の場合は、上記の `python3` を `python.exe` に置き換えてください。未指定の場合、この試験はスキップされます。指定した場合は、試験用フォルダーに `-I -m venv` で空の仮想環境を作り、その環境の pip で依存関係と導入済みパッケージを確認します。OS 側の環境にはインストールしません。
+
+- `script.packages.venvFailed`：仮想環境を作成できません。指定した Python の venv と ensurepip、試験用フォルダーの書き込み権限を確認してください。
+- `script.packages.pipCheckFailed`：仮想環境での `pip check` が失敗しました。
+- `script.packages.pipInstallFailed`：固定版のホイールを導入できません。依存パッケージと指定した版を確認してください。
+
 ### Windowsの権限別に検証する
 
 権限によって動作が変わる機能は、通常のPowerShellと「管理者として実行」したPowerShellの両方で検証してください。管理者権限と、画面・音声・サインインの有無は別の実行条件です。
