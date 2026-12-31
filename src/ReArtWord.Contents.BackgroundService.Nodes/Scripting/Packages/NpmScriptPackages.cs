@@ -60,21 +60,41 @@ internal static class NpmScriptPackages
 
     /// <summary>Node.js配布とOS標準のnpm配置だけを確認し、見つからなければ明示指定を要求します。</summary>
     /// <returns>Node.jsで直接起動できるnpm-cli.jsの絶対パスです。</returns>
-    private static string FindCli(string nodePath, string? npmPath)
+    internal static string FindCli(string nodePath, string? npmPath)
     {
         if (npmPath is not null)
         {
-            if (!File.Exists(npmPath))
+            if (!IsFile(npmPath))
             {
                 throw new InvalidDataException("script.packages.npmPathRequired");
             }
             return npmPath;
         }
+
+        // 既存の配置を優先します。配布先とは別の場所に node だけをリンクした環境では、
+        // PATH 上の別の npm を使わず、その node が指す配布先を調べます。
+        string? cli = FindBundledCli(nodePath);
+        if (cli is null && File.ResolveLinkTarget(nodePath, returnFinalTarget: true) is FileInfo { Exists: true } target)
+        {
+            cli = FindBundledCli(target.FullName);
+        }
+        return cli ?? throw new InvalidDataException("script.packages.npmPathRequired");
+    }
+
+    /// <summary>指定された Node.js から見た配布版と OS 標準の配置を順番に調べます。</summary>
+    /// <returns>最初に見つかった npm-cli.js の絶対パスです。</returns>
+    private static string? FindBundledCli(string nodePath)
+    {
         string directory = Path.GetDirectoryName(nodePath)!;
         string[] candidates = [Path.Combine(directory, "node_modules/npm/bin/npm-cli.js"), Path.Combine(directory, "../lib/node_modules/npm/bin/npm-cli.js"),
             Path.Combine(directory, "../share/nodejs/npm/bin/npm-cli.js")];
-        return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists) ?? throw new InvalidDataException("script.packages.npmPathRequired");
+        return candidates.Select(Path.GetFullPath).FirstOrDefault(IsFile);
     }
+
+    /// <summary>リンク自体が残っていても、リンク先がなければ CLI として使用しません。</summary>
+    /// <returns>読み込み先にファイルが存在するかどうかです。</returns>
+    private static bool IsFile(string path)
+        => File.Exists(path) && File.ResolveLinkTarget(path, returnFinalTarget: true) is null or FileInfo { Exists: true };
 
     /// <summary>導入段階を維持し、外部パッケージの任意の出力は応答へ混ぜません。</summary>
     /// <returns>期限付きのnpm処理完了です。</returns>
