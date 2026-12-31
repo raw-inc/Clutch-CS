@@ -6,8 +6,6 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using ReArtWord.Contents.BackgroundService.Contracts.Execution;
-using ReArtWord.Contents.BackgroundService.Contracts.Management;
 using ReArtWord.Contents.BackgroundService.Contracts.Processes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Updates;
@@ -86,6 +84,18 @@ internal sealed class UpdateTestScope : IDisposable
         get;
     }
 
+    /// <summary>初回だけに指定する、試験用プロセスの起動条件です。</summary>
+    internal string? StartupScenario
+    {
+        get; init;
+    }
+
+    /// <summary>試験準備には通常の起動確認の上限を使い、更新本体で検証する短い期限とは分けます。</summary>
+    internal TimeSpan StartupTimeout
+    {
+        get; init;
+    } = TimeSpan.FromMilliseconds(new UpdatesOptions().StartTimeoutMilliseconds);
+
     /// <summary>build済みstandaloneUpdaterです。</summary>
     internal string UpdaterAssembly
     {
@@ -135,8 +145,14 @@ internal sealed class UpdateTestScope : IDisposable
         }
         start.ArgumentList.Add(Port.ToString(System.Globalization.CultureInfo.InvariantCulture));
         start.ArgumentList.Add("fixture-peer");
-        ProcessIdentity identity = owned.Own(Process.Start(start) ?? throw new IOException("The update fixture did not start."));
-        JsonElement health = await HealthAsync(cancellationToken).ConfigureAwait(false);
+        if (StartupScenario is not null)
+        {
+            start.ArgumentList.Add(StartupScenario);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        Process child = Process.Start(start) ?? throw new IOException("試験用プロセスを起動できませんでした。");
+        ProcessIdentity identity = owned.Own(child);
+        JsonElement health = await UpdateFixtureHealth.ReadAsync(Options, StartupTimeout, child, identity, cancellationToken).ConfigureAwait(false);
         return (health.GetProperty("instanceId").GetGuid(), identity);
     }
 
@@ -151,23 +167,16 @@ internal sealed class UpdateTestScope : IDisposable
     /// <returns>実UDP 稼働確認です。</returns>
     internal async Task<JsonElement> HealthAsync(CancellationToken cancellationToken = default)
     {
-        UpdateObserver observer = new(UpdateObserver.Binding(Options), Options.ClusterId!);
-        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = observer.ConfigureAwait(false);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
-        while (!linked.IsCancellationRequested)
+        JsonElement health = await UpdateFixtureHealth.ReadAsync(Options, TimeSpan.FromSeconds(10), null, null, cancellationToken).ConfigureAwait(false);
+        ProcessIdentity identity = ProcessIdentityReader.FromHealth(health);
+        string directory = Path.Combine(Root, "fixture-processes");
+        const string pattern = "*.json";
+        if (!Directory.EnumerateFiles(directory, pattern).Any(path => JsonSerializer.Deserialize<ProcessIdentity>(File.ReadAllText(path), ContractJson.Options) == identity))
         {
-            Contracts.Cluster.PeerInfo peer = await observer.FindAsync("fixture-peer", cancellationToken: linked.Token).ConfigureAwait(false);
-            ManagementReply reply = await observer.SendAsync("fixture-peer", peer.InstanceId, "health", null, true, linked.Token).ConfigureAwait(false);
-            if (reply.Outcome == EOutcome.Succeeded && reply.Value is not null)
-            {
-                JsonElement health = reply.Value.Json.Clone();
-                owned.Capture(ProcessIdentityReader.FromHealth(health));
-                return health;
-            }
-            await Task.Delay(50, linked.Token).ConfigureAwait(false);
+            throw new InvalidDataException($"この試験の起動記録にないプロセスが応答しました。{identity}");
         }
-        throw new TimeoutException("fixture healthが起動しませんでした。");
+        owned.Capture(identity);
+        return health;
     }
 
     /// <summary>自分の試験用の構成だけを正常停止して継承stdoutを閉じます。</summary>
@@ -176,8 +185,9 @@ internal sealed class UpdateTestScope : IDisposable
     {
         UpdateObserver observer = new(UpdateObserver.Binding(Options), Options.ClusterId!);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = observer.ConfigureAwait(false);
-        Contracts.Cluster.PeerInfo peer = await observer.FindAsync("fixture-peer", cancellationToken: cancellationToken).ConfigureAwait(false);
-        await observer.SendAsync("fixture-peer", peer.InstanceId, "updates.local.stop", null, false, cancellationToken).ConfigureAwait(false);
+        Guid instance = (await HealthAsync(cancellationToken).ConfigureAwait(false)).GetProperty("instanceId").GetGuid();
+        await observer.FindAsync("fixture-peer", instance, cancellationToken).ConfigureAwait(false);
+        await observer.SendAsync("fixture-peer", instance, "updates.local.stop", null, false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>稼働照会前に起動した実体も含め、この試験のプロセスを停止します。</summary>

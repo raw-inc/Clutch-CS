@@ -24,7 +24,9 @@ public sealed class UpdateFixtureLifetimeTests
         string? root = null;
         try
         {
-            IOException failure = await Assert.ThrowsAsync<IOException>(async () =>
+            IOException injected = new("Injected test failure after replacement.");
+            IOException? failure = null;
+            try
             {
                 using UpdateTestScope scope = new();
                 root = scope.Root;
@@ -39,9 +41,13 @@ public sealed class UpdateFixtureLifetimeTests
                 ManagementReply reply = await observer.SendAsync(peer.PeerId, peer.InstanceId, "health", null, true).ConfigureAwait(true);
                 Assert.Equal(EOutcome.Succeeded, reply.Outcome);
                 replacement = ProcessIdentityReader.FromHealth(reply.Value!.Json);
-                throw new IOException("Injected test failure after replacement.");
-            }).ConfigureAwait(true);
-            Assert.Equal("Injected test failure after replacement.", failure.Message);
+                throw injected;
+            }
+            catch (IOException error) when (ReferenceEquals(error, injected))
+            {
+                failure = error;
+            }
+            Assert.Same(injected, failure);
             Assert.NotNull(replacement);
             Assert.False(ProcessOs.IsRunning(replacement));
             Assert.False(Directory.Exists(root));
