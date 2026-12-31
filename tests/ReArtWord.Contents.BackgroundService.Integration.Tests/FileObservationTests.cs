@@ -21,7 +21,8 @@ public sealed class FileObservationTests
                 Assert.Null(await FileObservation.ReadFirstAppendAsync(path).ConfigureAwait(true));
                 writer.Write("tick\n"u8);
                 await writer.FlushAsync().ConfigureAwait(true);
-                if (OperatingSystem.IsWindows())
+                Assert.NotEqual(0, writer.Length);
+                if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
                 {
                     Assert.Null(await FileObservation.ReadFirstAppendAsync(path).ConfigureAwait(true));
                 }
@@ -34,6 +35,22 @@ public sealed class FileObservationTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>出力先にファイルではなくディレクトリがある場合は、待機を続けず原因を通知します。</summary>
+    /// <returns>実行結果の未到着と、誤った出力先の区別です。</returns>
+    [Fact]
+    public async Task InvalidOutputIsNotReportedAsPendingAsync()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            _ = await Assert.ThrowsAnyAsync<IOException>(() => FileObservation.ReadFirstAppendAsync(directory.FullName)).ConfigureAwait(true);
+        }
+        finally
+        {
+            directory.Delete();
         }
     }
 }
