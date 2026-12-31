@@ -53,6 +53,16 @@ $env:CONTENTS_TEST_DOTNET = (Get-Command dotnet -CommandType Application | Selec
 
 Linux では、`CONTENTS_TEST_DOTNET` にシンボリックリンクを指定できます。更新試験は起動前にリンク先を確定し、更新や旧版への復元でも同じ `dotnet` を使用します。リンク切れの場合は試験用アプリを起動する前に失敗します。
 
+Node.js のパッケージ試験では、次のように Node.js 24 以降の実行ファイルを指定してください。単体試験と結合試験で同じ Node.js と npm を使い、依存関係の固定と別の Peer からの実行を確認できます。
+
+~~~powershell
+$env:CONTENTS_TEST_NODE = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --filter NpmScriptPackageTests
+dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --filter ScriptPackageProcessTests
+~~~
+
+`CONTENTS_TEST_NODE` が未指定の場合、実際の npm を使う単体試験はスキップされ、結合試験は `PATH` 上の Node.js を使います。`script.packages.npmPathRequired` が返された場合は、指定した Node.js に npm が付属しているか確認してください。標準配置以外では、選択した Node.js に対応する `npm-cli.js` の絶対パスを `CONTENTS_TEST_NPM_CLI` に指定してください。`npm.cmd` や `PATH` 上の別の npm は使用しません。
+
 ~~~powershell
 dotnet test tests/ReArtWord.Contents.BackgroundService.Unit.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'
 dotnet test tests/ReArtWord.Contents.BackgroundService.Integration.Tests -c Release --no-build --no-restore --filter 'Category!=Performance'
