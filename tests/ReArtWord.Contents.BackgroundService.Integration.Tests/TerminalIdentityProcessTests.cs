@@ -83,11 +83,11 @@ public sealed class TerminalIdentityProcessTests
         TerminalShell[] shells = await core.GetAsync<TerminalShell[]>("terminal.shells", timeout.Token).ConfigureAwait(true);
 
         // 両権限の比較には、ユーザー専用の Store 版ではなく Windows 標準のシェルを使います。
-        TerminalShell shell = shells.First(item => item.Name is "powershell");
+        string shell = TerminalTestRequest.RequireShell(shells, Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"));
         string? sid = null;
         foreach (bool elevated in new[] { false, true })
         {
-            TerminalRequest request = new(Guid.NewGuid(), Guid.NewGuid(), Elevated: elevated, Shell: shell.Path);
+            TerminalRequest request = new(Guid.NewGuid(), Guid.NewGuid(), Elevated: elevated, Shell: shell);
             if (elevated && !capabilities.AdministratorAvailable || !elevated && !capabilities.UserAvailable)
             {
                 Assert.NotNull(elevated ? capabilities.AdministratorReason

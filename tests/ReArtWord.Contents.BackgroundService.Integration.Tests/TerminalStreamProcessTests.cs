@@ -45,16 +45,10 @@ public sealed class TerminalStreamProcessTests
         available.EnsureSuccessStatusCode();
         TerminalShell[] shells = (await available.Content.ReadFromJsonAsync<TerminalShell[]>(ContractJson.Options, timeout.Token).ConfigureAwait(true))!;
         Assert.NotEmpty(shells);
-        string alternative = "sh";
-        if (OperatingSystem.IsWindows())
-        {
-            alternative = "cmd";
-        }
-        TerminalShell choice = shells.First(shell => string.Equals(shell.Name, alternative, StringComparison.OrdinalIgnoreCase));
         string? selectedShell = null;
         if (explicitShell)
         {
-            selectedShell = choice.Path;
+            selectedShell = TerminalTestRequest.RequireShell(shells, TerminalTestRequest.CommandShell);
         }
         TerminalRequest create = await TerminalTestRequest.CreateAsync(core, selectedShell, timeout.Token).ConfigureAwait(true);
         using (HttpResponseMessage rejected = await client.SendAsync(HttpMethod.Post, "api/terminal/create", create with { SessionId = Guid.NewGuid(), Shell = Path.Combine(core.DirectoryPath, "not-a-discovered-shell") }, cluster, "terminal", Guid.NewGuid(), timeout.Token).ConfigureAwait(true))
