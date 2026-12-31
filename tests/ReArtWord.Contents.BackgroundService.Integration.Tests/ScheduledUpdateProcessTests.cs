@@ -57,7 +57,7 @@ public sealed class ScheduledUpdateProcessTests
         {
             await RecordCompletionAsync(Path.Combine(root, cluster, "a"), old, id, timeout.Token).ConfigureAwait(true);
         }
-        await owner.StartAsync(timeout.Token).ConfigureAwait(true);
+        Guid ownerInstance = await owner.StartAsync(timeout.Token).ConfigureAwait(true);
         Guid previous = await target.StartAsync(timeout.Token).ConfigureAwait(true);
         await client.StartAsync(timeout.Token).ConfigureAwait(true);
         using (HttpResponseMessage configured = await client.SendAsync(HttpMethod.Put, "client/networks", new[] { owner.Binding }, cancellationToken: timeout.Token).ConfigureAwait(true))
@@ -74,19 +74,14 @@ public sealed class ScheduledUpdateProcessTests
             JsonElement value = await status.Content.ReadFromJsonAsync<JsonElement>(ContractJson.Options, token).ConfigureAwait(true);
             return value.GetProperty("peers").EnumerateArray().Count(item => string.Equals(item.GetProperty("status").GetString(), "ready", StringComparison.Ordinal)) == 2;
         }, timeout.Token).ConfigureAwait(true);
+        ScheduledUpdateObservation reads = new((path, token) => client.InspectAsync(path, cluster, "a", ownerInstance, token));
         if (prior is Guid previousId)
         {
-            await CorePeer.WaitAsync(async token =>
-            {
-                UpdateScheduleView pending = await GetAsync<UpdateScheduleView>(client, cluster, "api/updates/schedules/" + previousId, token).ConfigureAwait(true);
-                if (pending.Schedule.State != EUpdateScheduleState.Completed)
-                {
-                    return false;
-                }
-                Assert.Equal(previousId, pending.Schedule.Update!.Request.OperationId);
-                Assert.Equal(EOutcome.Succeeded, pending.Schedule.Outcome);
-                return true;
-            }, timeout.Token).ConfigureAwait(true);
+            UpdateScheduleView pending = await reads.WaitAsync<UpdateScheduleView>("api/updates/schedules/" + previousId,
+                IsTerminal, cancellationToken: timeout.Token).ConfigureAwait(true);
+            Assert.Equal(EUpdateScheduleState.Completed, pending.Schedule.State);
+            Assert.Equal(previousId, pending.Schedule.Update!.Request.OperationId);
+            Assert.Equal(EOutcome.Succeeded, pending.Schedule.Outcome);
             Assert.Null(await target.ReadUpdateResultAsync(previousId, timeout.Token).ConfigureAwait(true));
         }
         WorkflowDefinition hook = new("update-hook", "Update completion hook", [
@@ -112,28 +107,24 @@ public sealed class ScheduledUpdateProcessTests
         UpdateScheduleRequest changed = reservation with { OperationId = Guid.NewGuid(), ExpectedVersion = accepted.View.Version, Plan = reservation.Plan with { StartAt = DateTimeOffset.UtcNow.AddSeconds(4) } };
         UpdateScheduleResult modified = await PostAsync<UpdateScheduleResult>(client, cluster, "api/updates/schedules/save", changed, timeout.Token).ConfigureAwait(true);
         Assert.Equal(EOutcome.Succeeded, modified.Outcome);
-        UpdateScheduleView? finished = null;
-        await CorePeer.WaitAsync(async token =>
-        {
-            finished = await GetAsync<UpdateScheduleView>(client, cluster, "api/updates/schedules/" + update.OperationId, token).ConfigureAwait(true);
-            return finished.Schedule.State is EUpdateScheduleState.Completed or EUpdateScheduleState.Expired;
-        }, TimeSpan.FromSeconds(120), timeout.Token).ConfigureAwait(true);
+        UpdateScheduleView finished = await reads.WaitAsync<UpdateScheduleView>("api/updates/schedules/" + update.OperationId,
+            IsTerminal, TimeSpan.FromSeconds(120), timeout.Token).ConfigureAwait(true);
+        Assert.Equal(update.OperationId, finished.Schedule.Plan.Update.OperationId);
         UpdatePeerResult? local = await target.ReadUpdateResultAsync(update.OperationId).ConfigureAwait(true);
-        Assert.True(finished!.Schedule.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(new
+        Assert.True(finished.Schedule.Outcome == EOutcome.Succeeded, JsonSerializer.Serialize(new
         {
             finished.Schedule.State, finished.Schedule.Outcome, finished.Schedule.Reason, Peers = finished.Schedule.Update?.Peers, Local = local,
         }));
 
         Assert.NotEqual(previous, (await target.HealthAsync(timeout.Token).ConfigureAwait(true)).GetProperty("instanceId").GetGuid());
         NodeResult? observed = null;
-        await CorePeer.WaitAsync(async token =>
+        await reads.WaitAsync<ExecutionHistoryPage>("api/executions", history =>
         {
-            ExecutionHistoryPage history = await GetAsync<ExecutionHistoryPage>(client, cluster, "api/executions", token).ConfigureAwait(true);
             observed = history.Entries.Where(entry => string.Equals(entry.Report?.WorkflowId, hook.Id, StringComparison.Ordinal)).SelectMany(entry => entry.Report!.Nodes)
                 .Where(node => string.Equals(node.NodeId, "hook", StringComparison.Ordinal)).SelectMany(node => node.Targets).Select(item => item.Result)
                 .FirstOrDefault(result => result.Outcome == EOutcome.Succeeded && result.Outputs.ContainsKey("value"));
             return observed is not null;
-        }, timeout.Token).ConfigureAwait(true);
+        }, cancellationToken: timeout.Token).ConfigureAwait(true);
         Assert.Equal(update.OperationId, observed!.Outputs["value"].Json.GetProperty("operationId").GetGuid());
         Assert.Equal("succeeded", observed.Outputs["value"].Json.GetProperty("outcome").GetString());
 
@@ -153,6 +144,11 @@ public sealed class ScheduledUpdateProcessTests
         Assert.Equal(update.OperationId, status.GetProperty("operationId").GetGuid());
         Assert.Equal(finished.Version, status.GetProperty("response").Deserialize<UpdateScheduleView>(ContractJson.Options)!.Version);
     }
+
+    /// <summary>応答が未確認の間は元の更新 ID を照会します。完了、取消、失効は待ち直しません。</summary>
+    /// <returns>予約の結果が確定した場合は true です。</returns>
+    private static bool IsTerminal(UpdateScheduleView view)
+        => view.Schedule.State is EUpdateScheduleState.Completed or EUpdateScheduleState.Cancelled or EUpdateScheduleState.Expired;
 
     /// <summary>起点の予約は進行中のまま、独立した更新プロセスの完了結果だけが保存された状態を作ります。</summary>
     /// <returns>起点の起動前に、元の更新 ID だけが期限削除から保護されていることを確認します。</returns>
@@ -192,15 +188,6 @@ public sealed class ScheduledUpdateProcessTests
     {
         Guid operation = JsonSerializer.SerializeToElement(request, ContractJson.Options).GetProperty("operationId").GetGuid();
         using HttpResponseMessage response = await client.SendAsync(HttpMethod.Post, path, request, cluster, "a", operation, cancellationToken).ConfigureAwait(true);
-        response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<T>(ContractJson.Options, cancellationToken).ConfigureAwait(true))!;
-    }
-
-    /// <summary>同じ起点Peerへ結果を照会します。</summary>
-    /// <returns>更新を再実行しない読取りです。</returns>
-    private static async Task<T> GetAsync<T>(ClientHostProcess client, string cluster, string path, CancellationToken cancellationToken = default)
-    {
-        using HttpResponseMessage response = await client.SendAsync(HttpMethod.Get, path, clusterId: cluster, peerId: "a", cancellationToken: cancellationToken).ConfigureAwait(true);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<T>(ContractJson.Options, cancellationToken).ConfigureAwait(true))!;
     }

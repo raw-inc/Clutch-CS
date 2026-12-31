@@ -148,6 +148,16 @@ internal sealed class ClientHostProcess : IAsyncDisposable
         return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>再照会時も同じ起動回を指定し、同名の別プロセスから結果を受け取りません。</summary>
+    /// <returns>指定した Peer への読み取り専用要求の応答です。</returns>
+    internal async Task<HttpResponseMessage> InspectAsync(string path, string clusterId, string peerId, Guid instanceId, CancellationToken cancellationToken = default)
+    {
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(path, UriKind.Relative));
+        SetTargetHeaders(request, clusterId, peerId);
+        request.Headers.Add("X-Contents-Instance", instanceId.ToString("D"));
+        return await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>所有ClientHostだけを終了します。</summary>
     /// <returns>実プロセスの停止です。</returns>
     public async Task StopAsync(CancellationToken cancellationToken = default)
