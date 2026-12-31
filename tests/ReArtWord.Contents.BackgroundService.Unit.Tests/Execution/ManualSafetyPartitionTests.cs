@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution.Safety;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Execution.Safety;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Documents;
 using Xunit;
@@ -31,6 +32,46 @@ public sealed class ManualSafetyPartitionTests
         await fixture.StopAsync("a");
         await fixture.StartAsync("a");
         await fixture.Safety["a"].RefreshAsync();
+        Assert.False(Assert.Single(fixture.Safety["a"].Current).Continued);
+    }
+
+    /// <summary>単独稼働中の一時続行は、同じ操作が復帰側に同期されても再び有効になりません。</summary>
+    /// <returns>保存時の参加者、実際の同期と再合流後の失効を確認します。</returns>
+    [Fact]
+    public async Task SingletonContinuationExpiresWhenTheMissingPeerRejoinsAsync()
+    {
+        ManualSafetyFixture fixture = new(useCoreTimings: true);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(false);
+        await fixture.StartAsync("a", true);
+        await fixture.StartAsync("b");
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
+        await fixture.StopAsync("b");
+        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Unavailable)]);
+
+        ManualSafetyChange request = new(Guid.NewGuid(), "workflow", "node", false, Continued: true);
+        await fixture.ChangeAndConfirmAsync("a", request);
+        await fixture.AssertSharedSaveAsync("a", request.OperationId, ["a"]);
+        Assert.True(Assert.Single(fixture.Safety["a"].Current).Continued);
+        DurableEntry saved = Assert.Single(await fixture.Repositories["a"].ListAsync("execution:safety"));
+        Assert.Empty(await fixture.Repositories["b"].ListAsync("execution:safety"));
+
+        await fixture.StartAsync("b");
+
+        // Ready は同期の完了を保証しないため、保存した操作の版が復帰側に届くまで待ちます。
+        await ManualSafetyFixture.WaitForTransferAsync(fixture.Peers["a"], fixture.Peers["b"], fixture.Repositories["b"],
+            (saved.Scope, saved.Key, saved.Version));
+        foreach (ManualSafetyService service in fixture.Safety.Values)
+        {
+            await service.RefreshAsync();
+            ManualSafetyStatus status = Assert.Single(service.Current);
+            Assert.Equal(request.OperationId, status.OperationId);
+            Assert.True(status.RequestedContinued);
+            Assert.False(status.Continued);
+            Assert.Equal("safety.continuationExpired", status.ContinuationReason);
+        }
+
+        await fixture.StopAsync("b");
+        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Unavailable)]);
         Assert.False(Assert.Single(fixture.Safety["a"].Current).Continued);
     }
 
@@ -68,10 +109,10 @@ public sealed class ManualSafetyPartitionTests
         Assert.Equal(2, unordered.ActiveOperationIds!.Count);
         await fixture.StopAsync("b");
         await fixture.StartAsync("b");
-        await fixture.WaitForStatesAsync("a", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]);
-        await fixture.WaitForStatesAsync("b", [("a", EPeerStatus.Ready), ("b", EPeerStatus.Ready)]);
+        await ManualSafetyFixture.WaitForPairAsync(fixture.Peers["a"], fixture.Peers["b"]);
         ManualSafetyChange release = continued with { OperationId = Guid.NewGuid() };
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", release)).Outcome);
+        await fixture.AssertSharedSaveAsync("a", release.OperationId);
         Assert.Equal(EOutcome.Succeeded, (await fixture.ChangeAndConfirmAsync("a", stopped)).Outcome);
         ManualSafetyStatus current = fixture.Safety["a"].Current.Single(item => string.Equals(item.WorkflowId, "workflow", StringComparison.Ordinal));
         Assert.False(current.Stopped);
