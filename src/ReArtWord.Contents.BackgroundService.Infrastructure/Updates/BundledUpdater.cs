@@ -82,6 +82,11 @@ public static class BundledUpdater
             }
         }
         await ReleaseVerifier.VerifyAsync(updater, destination, cancellationToken).ConfigureAwait(false);
-        return Path.Combine(destination, updater.EntryPoint);
+        string helper = Path.Combine(destination, updater.EntryPoint);
+        if (!UpdateExecutable.CanStart(helper))
+        {
+            throw new InvalidDataException("The bundled updater is not executable. Check the entry point permissions.");
+        }
+        return helper;
     }
 }

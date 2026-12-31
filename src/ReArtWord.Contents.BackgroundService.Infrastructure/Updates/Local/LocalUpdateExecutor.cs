@@ -63,6 +63,27 @@ public static class LocalUpdateExecutor
             }
             layout.ProtectProgram(layout.CandidateRoot);
             await ReleaseVerifier.VerifyAsync(owned.Manifest, layout.CandidateRoot, cancellationToken).ConfigureAwait(false);
+
+            // ハッシュは実行権限を含みません。転送や再開を経た候補を、旧版が動いているうちに確認します。
+            if (owned.Options.ServiceKind == EUpdateServiceKind.DirectProcess
+                && !UpdateExecutable.CanStart(owned.LauncherExecutablePath ?? Path.Combine(layout.CandidateRoot, owned.Manifest.EntryPoint)))
+            {
+                string reason = "update.launcherNotExecutable";
+                if (owned.LauncherExecutablePath is null)
+                {
+                    reason = "update.entryPointNotExecutable";
+                }
+                UpdatePeerResult rejected = Failure(owned, EOutcome.NotExecuted, reason);
+
+                // 準備後に権限が変わった場合、既にワークフローが保留されています。
+                // 旧版の実体を確認できたときだけ、互換性を判定して保留を解除できるようにします。
+                if (await UpdateProcessControl.OwnsAsync(owned with { Manifest = previous }, owned.PreviousProcess, cancellationToken).ConfigureAwait(false))
+                {
+                    rejected = rejected with { ReleaseId = previous.ReleaseId, InstanceId = owned.PreviousInstanceId };
+                }
+                await journal.WriteAsync(owned, rejected, cancellationToken).ConfigureAwait(false);
+                return rejected;
+            }
             await WriteManifestAsync(owned.Manifest, layout.CandidateRoot, cancellationToken).ConfigureAwait(false);
             await journal.WriteAsync(owned, new UpdatePeerResult(owned.OperationId, owned.PeerId, EUpdatePhase.Stopping, EOutcome.Unknown), cancellationToken).ConfigureAwait(false);
             stopStarted = true;
@@ -167,7 +188,19 @@ public static class LocalUpdateExecutor
     {
         await Installation.InstallationRecovery.SynchronizeCoreAsync(layout.InstallationRoot, job.Manifest, cancellationToken).ConfigureAwait(false);
         await journal.WriteAsync(job, new UpdatePeerResult(job.OperationId, job.PeerId, EUpdatePhase.Starting, EOutcome.Unknown, BackupPath: layout.BackupPath), cancellationToken).ConfigureAwait(false);
-        using Process? process = await UpdateProcessControl.StartAsync(job, cancellationToken).ConfigureAwait(false);
+        Process? started;
+        try
+        {
+            started = await UpdateProcessControl.StartAsync(job, cancellationToken).ConfigureAwait(false);
+        }
+        catch (System.ComponentModel.Win32Exception error) when (UpdateExecutable.DirectUnixEntry(job) && UpdateExecutable.Rejected(error))
+        {
+            // 起動要求そのものが拒否されたときだけ、存在しない新版の停止を省略します。
+            // 起動後の照会やサービス管理の例外まで同じ扱いにすると、旧版を重ねて起動しかねません。
+            await journal.WriteAsync(job, new UpdatePeerResult(job.OperationId, job.PeerId, EUpdatePhase.Restoring, EOutcome.Unknown, BackupPath: layout.BackupPath), cancellationToken).ConfigureAwait(false);
+            return await RestoreBackupAsync(job, previous, layout, journal, cancellationToken).ConfigureAwait(false);
+        }
+        using Process? process = started;
         ProcessIdentity? identity = null;
         if (process is not null)
         {
@@ -200,11 +233,31 @@ public static class LocalUpdateExecutor
         {
             stopped = await UpdateProcessControl.StopAsync(job, health.Process, cancellationToken).ConfigureAwait(false);
         }
-        if (stopped != EOutcome.Succeeded || Installation.InstallationProcesses.InUse(Path.Combine(layout.InstallationRoot, job.Manifest.EntryPoint)))
+        if (stopped != EOutcome.Succeeded)
+        {
+            return await RecordFailureAsync(job, journal, EOutcome.Unknown, "update.rollbackStopUnconfirmed", CancellationToken.None).ConfigureAwait(false);
+        }
+        return await RestoreBackupAsync(job, previous, layout, journal, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>新版を使う実体がなく、退避した旧版を検証できる場合だけ配置を戻します。</summary>
+    /// <returns>復元した旧版の稼働確認結果です。</returns>
+    private static async Task<UpdatePeerResult> RestoreBackupAsync(LocalUpdateJob job, ReleaseManifest previous, UpdateLayout layout, UpdateJournal journal, CancellationToken cancellationToken = default)
+    {
+        if (Installation.InstallationProcesses.InUse(Path.Combine(layout.InstallationRoot, job.Manifest.EntryPoint)))
         {
             return await RecordFailureAsync(job, journal, EOutcome.Unknown, "update.rollbackStopUnconfirmed", CancellationToken.None).ConfigureAwait(false);
         }
         await ReleaseVerifier.VerifyAsync(previous, layout.BackupPath, cancellationToken).ConfigureAwait(false);
+        if (UpdateExecutable.DirectUnixEntry(job))
+        {
+            ReleaseManifest saved = await ReadManifestAsync(layout.BackupPath, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(ContractJson.Hash(previous), ContractJson.Hash(saved), StringComparison.Ordinal)
+                || !UpdateExecutable.CanStart(Path.Combine(layout.BackupPath, previous.EntryPoint)))
+            {
+                return await RecordFailureAsync(job, journal, EOutcome.Unknown, "update.backupUnconfirmed", CancellationToken.None).ConfigureAwait(false);
+            }
+        }
         string failedPath = Path.Combine(layout.OperationRoot, "failed-release");
         layout.Validate(failedPath);
         layout.Validate(layout.InstallationRoot, true);

@@ -82,6 +82,10 @@ public sealed class WebClientUpdateExecutor(IInstallationPlatform platform)
         }
         await ReleaseVerifier.VerifyAsync(original, program, cancellationToken).ConfigureAwait(false);
         await ReleaseVerifier.CopyAsync(job.Manifest, job.PayloadRoot, pending, cancellationToken).ConfigureAwait(false);
+        if (!previous.RunAsService && !UpdateExecutable.CanStart(Path.Combine(pending, job.Manifest.EntryPoint)))
+        {
+            throw new InvalidDataException("The web client candidate is not executable. Check the entry point permissions.");
+        }
         await LocalUpdateExecutor.WriteManifestAsync(job.Manifest, pending, cancellationToken).ConfigureAwait(false);
         if ((await platform.InspectWebClientAsync(previous, cancellationToken).ConfigureAwait(false)).Health.Process != job.PreviousProcess)
         {

@@ -31,7 +31,7 @@ public sealed class BundledUpdaterTests
         await File.WriteAllBytesAsync(Path.Combine(installed, "different.dat"), [3]);
         await File.WriteAllBytesAsync(Path.Combine(installed, "updater", entry), [4]);
         await File.WriteAllBytesAsync(Path.Combine(installed, "updater", "different.dat"), [5]);
-        ReleaseManifest updater = new("new", "test", entry, [DeclaredFile(entry, [4]), DeclaredFile("shared.dat", [1, 2]), DeclaredFile("different.dat", [5])], [], "new-build");
+        ReleaseManifest updater = new("new", "test", entry, [DeclaredFile(entry, [4]) with { Executable = true }, DeclaredFile("shared.dat", [1, 2]), DeclaredFile("different.dat", [5])], [], "new-build");
         await LocalUpdateExecutor.WriteManifestAsync(updater, Path.Combine(installed, "updater"));
         ReleaseManifest core = new("new", "test", "core.dat", [DeclaredFile("core.dat", [0]), DeclaredFile("shared.dat", [1, 2]), DeclaredFile("different.dat", [3]),
             DeclaredFile("updater/" + entry, [4]), DeclaredFile("updater/different.dat", [5]), DeclaredFile("updater/release-manifest.json", await System.IO.File.ReadAllBytesAsync(Path.Combine(installed, "updater", "release-manifest.json")))], [], "new-build");
@@ -44,6 +44,13 @@ public sealed class BundledUpdaterTests
         await ReleaseVerifier.VerifyAsync(updater, Path.GetDirectoryName(helper)!);
         Assert.Equal(new byte[] { 3 }, await System.IO.File.ReadAllBytesAsync(Path.Combine(installed, "different.dat")));
         Assert.Equal(helper, await BundledUpdater.ResolveAsync(options, operation));
+        if (!OperatingSystem.IsWindows())
+        {
+            UnixFileMode mode = File.GetUnixFileMode(helper);
+            File.SetUnixFileMode(helper, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            await Assert.ThrowsAsync<InvalidDataException>(() => BundledUpdater.ResolveAsync(options, operation));
+            File.SetUnixFileMode(helper, mode);
+        }
         await System.IO.File.WriteAllBytesAsync(helper, [9]);
         await Assert.ThrowsAsync<InvalidDataException>(() => BundledUpdater.ResolveAsync(options, operation));
     }

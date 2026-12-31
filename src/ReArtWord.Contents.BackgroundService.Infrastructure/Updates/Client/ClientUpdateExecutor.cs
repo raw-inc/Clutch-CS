@@ -54,6 +54,10 @@ public static class ClientUpdateExecutor
             }
             await ReleaseVerifier.VerifyAsync(previous, files.Installation, cancellationToken).ConfigureAwait(false);
             await ReleaseVerifier.VerifyAsync(job.Manifest, files.Candidate, cancellationToken).ConfigureAwait(false);
+            if (!service && !UpdateExecutable.CanStart(Path.Combine(files.Candidate, job.Manifest.EntryPoint)))
+            {
+                return await files.SaveAsync("Failed", true, EOutcome.NotExecuted, "The ClientHost candidate is not executable. Check the entry point permissions.", cancellationToken).ConfigureAwait(false);
+            }
             using Process? original = ProcessOs.Open(job.PreviousProcess);
             if (Directory.Exists(files.Backup) || original is null || original.HasExited
                 || (OperatingSystem.IsLinux() && !InstallationProcesses.TryHold(original, Path.Combine(files.Installation, previous.EntryPoint))))
@@ -105,6 +109,7 @@ public static class ClientUpdateExecutor
             {
                 return await files.SaveAsync("Unconfirmed", true, EOutcome.Unknown, "The new ClientHost could not be stopped for restoration.", cancellationToken).ConfigureAwait(false);
             }
+            await ReleaseVerifier.VerifyAsync(previous, files.Backup, cancellationToken).ConfigureAwait(false);
             await files.SaveAsync("Restoring", false, EOutcome.Unknown, cancellationToken: cancellationToken).ConfigureAwait(false);
             await UpdateDirectorySwitch.MoveAsync(files.Installation, files.Candidate, files.Validate, cancellationToken).ConfigureAwait(false);
             await UpdateDirectorySwitch.MoveAsync(files.Backup, files.Installation, files.Validate, cancellationToken).ConfigureAwait(false);
