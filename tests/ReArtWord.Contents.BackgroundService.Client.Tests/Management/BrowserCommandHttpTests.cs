@@ -17,6 +17,7 @@ using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Tests.Management;
@@ -65,7 +66,7 @@ public sealed class BrowserCommandHttpTests
             string loopback = "127.0.0.1";
             ClientNetworkInterface network = ObserverNetwork.GetInterfaces().Single(item => item.Addresses.Any(address => string.Equals(address.Address, loopback, StringComparison.Ordinal)));
             await connection.SelectAsync(new(network.InterfaceId, loopback, "127.255.255.255", port), timeout.Token).ConfigureAwait(true);
-            while (!connection.GetClusters().SelectMany(cluster => cluster.Peers).Any(item => item.InstanceId == peer.LocalInstanceId && item.Status == EPeerStatus.Ready))
+            while (connection.GetClusters().FindInstance(peer.LocalClusterId, peer.LocalPeerId, peer.LocalInstanceId)?.Status != EPeerStatus.Ready)
             {
                 await Task.Delay(20, timeout.Token).ConfigureAwait(true);
             }

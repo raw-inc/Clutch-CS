@@ -9,6 +9,7 @@ using ReArtWord.Contents.BackgroundService.ManagementTransport.Files;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
 using ReArtWord.Contents.BackgroundService.Runtime.Files;
 using ReArtWord.Contents.BackgroundService.Runtime.Files.Transfers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
@@ -33,9 +34,16 @@ public sealed class FileTransferStreamTests(Xunit.Abstractions.ITestOutputHelper
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable observerLifetime = ((IAsyncDisposable)observer).ConfigureAwait(true);
         await observer.StartAsync().ConfigureAwait(true);
         using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(3));
-        await CorePeer.WaitAsync(_ => Task.FromResult(observer.GetClusters().SelectMany(item => item.Peers).Count() == 2), timeout.Token).ConfigureAwait(true);
         FileTransferPeer from = new(cluster, "source", sourceHealth.GetProperty("instanceId").GetGuid(), port);
         FileTransferPeer to = new(cluster, "destination", destinationHealth.GetProperty("instanceId").GetGuid(), port);
+
+        // 転送用の Observer は Core の起動確認とは別に通知を受け取ります。
+        await CorePeer.WaitAsync(_ =>
+        {
+            IReadOnlyList<DiscoveredCluster> observed = observer.GetClusters();
+            return Task.FromResult(observed.FindInstance(from.ClusterId, from.PeerId, from.InstanceId) is not null
+                && observed.FindInstance(to.ClusterId, to.PeerId, to.InstanceId) is not null);
+        }, timeout.Token).ConfigureAwait(true);
         PeerManagementClient remote = new((_, _) => observer);
         string path = Path.Combine(source.DirectoryPath, "日本語-large.bin");
         byte[] bytes = RandomNumberGenerator.GetBytes(8 * 1024 * 1024 + 17);

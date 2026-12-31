@@ -16,6 +16,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Observers;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Tests.Management;
@@ -82,7 +83,7 @@ public sealed class SharedTransferPollingTests
             await connection.SelectAsync(new(nic, "127.0.0.1", "127.255.255.255", port));
             using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(15));
             long sequence = 0;
-            while (!connection.GetClusters().SelectMany(cluster => cluster.Peers).Any(item => item.InstanceId == instance))
+            while (connection.GetClusters().FindInstance(target.ClusterId, target.PeerId, target.InstanceId) is null)
             {
                 PeerInfo announced = new("p", instance, "host", "127.0.0.1", port, EPeerStatus.Ready, 1, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
                 await peer.SendAsync(new(Guid.NewGuid(), clusterId, "p", instance, "hello", null, null,
