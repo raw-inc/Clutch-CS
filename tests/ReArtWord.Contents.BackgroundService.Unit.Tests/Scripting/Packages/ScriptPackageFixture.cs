@@ -10,6 +10,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Nodes.Scripting;
 using ReArtWord.Contents.BackgroundService.Nodes.Scripting.Packages;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Data;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Observability;
 using Xunit;
@@ -72,7 +73,7 @@ internal sealed class ScriptPackageFixture : IAsyncDisposable
     internal async Task<ScriptPackageOperation> ChangeAsync(EScriptPackageKind kind, string version, bool remove = false, CancellationToken cancellationToken = default)
     {
         string id = "contents.test.entry";
-        string? python = null, node = null;
+        string? python = null, node = null, npm = null;
         if (kind == EScriptPackageKind.Pip)
         {
             id = "contents-test-entry";
@@ -81,9 +82,10 @@ internal sealed class ScriptPackageFixture : IAsyncDisposable
         if (kind == EScriptPackageKind.Npm)
         {
             id = "@contents/entry";
-            node = Environment.GetEnvironmentVariable("CONTENTS_TEST_NODE");
+            node = NodePackageRuntime.NodePath();
+            npm = NodePackageRuntime.NpmPath;
         }
-        ScriptPackageChangeRequest request = new(Guid.NewGuid(), kind, new(id, version), remove, Store.Current(kind)?.Revision, python, NodePath: node);
+        ScriptPackageChangeRequest request = new(Guid.NewGuid(), kind, new(id, version), remove, Store.Current(kind)?.Revision, python, NodePath: node, NpmPath: npm);
         Manager.Change(request);
         return await WaitAsync(request.OperationId, cancellationToken).ConfigureAwait(false);
     }

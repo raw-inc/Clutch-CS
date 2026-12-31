@@ -80,7 +80,7 @@ public sealed class ScriptRuntimeRegistryTests
         }
     }
 
-    /// <summary>Node描画の候補照会と、解析・実行の既定解決で同じ設定を使います。</summary>
+    /// <summary>PATH での候補検出と、明示登録した既定の実行環境での解析・実行を確認します。</summary>
     /// <returns>対応言語の実行結果です。</returns>
     private static async Task DefaultAsync(string language, string variable, string code, CancellationToken cancellationToken = default)
     {
@@ -88,11 +88,24 @@ public sealed class ScriptRuntimeRegistryTests
         try
         {
             string path = Environment.GetEnvironmentVariable(variable)!;
-            using ScriptRuntimeRegistry registry = new(root, () => new("test", "Test", root, Path.GetDirectoryName(path)));
+            string candidate = path;
+            if (!OperatingSystem.IsWindows())
+            {
+                // python3.13 などの版付きの名前も登録できますが、PATH の自動検出は python3・python・node が対象です。
+                // 試験用 PATH に標準名のリンクを置き、登録には元の指定を使って両経路を区別します。
+                string name = language switch { "python" => "python3", _ => "node" };
+                candidate = Path.Combine(Directory.CreateDirectory(root).FullName, name);
+                File.CreateSymbolicLink(candidate, path);
+            }
+            using ScriptRuntimeRegistry registry = new(root, () => new("test", "Test", root, Path.GetDirectoryName(candidate)));
             ScriptRuntimeCatalog detected = await registry.CatalogAsync(new(language), cancellationToken).ConfigureAwait(false);
-            Assert.Contains(detected.Entries, item => ScriptRuntimePaths.Comparer.Equals(item.Path, path) && item.Available);
+            Assert.Contains(detected.Entries, item => ScriptRuntimePaths.Comparer.Equals(item.Path, candidate) && item.Available && !item.Registered);
             ScriptRuntimeCatalog selected = await registry.ChangeAsync(new(language, path, true), cancellationToken).ConfigureAwait(false);
             Assert.Equal(path, selected.DefaultPath);
+            Assert.Contains(selected.Entries, item => ScriptRuntimePaths.Comparer.Equals(item.Path, path) && item.Available && item.Registered);
+            string directory = language switch { "python" => "py", _ => "js" };
+            Assert.Equal(Path.Combine(root, ".clutch-cs", "runtime", directory), selected.InstallDirectory);
+            Assert.Null(selected.InstallProblem);
             ScriptPackageStore packages = new(root);
             ScriptAnalysisRequest request = new(language, code);
             ScriptPackageEnvironment environment = await registry.ForAnalysisAsync(request, packages, cancellationToken).ConfigureAwait(false);
