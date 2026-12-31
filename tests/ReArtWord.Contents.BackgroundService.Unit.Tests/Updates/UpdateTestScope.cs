@@ -29,8 +29,9 @@ internal sealed class UpdateTestScope : IDisposable
     private readonly string fixtureDirectory;
 
     /// <summary>実OSサービスに触れない直接プロセスの配置を作ります。</summary>
-    internal UpdateTestScope()
+    internal UpdateTestScope(string? launcher = null)
     {
+        DotnetPath = ResolveLauncher(launcher ?? Environment.GetEnvironmentVariable("CONTENTS_TEST_DOTNET"));
         Root = Path.Combine(Path.GetTempPath(), "contents-update-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Root);
         using UdpClient reservation = new(new IPEndPoint(IPAddress.Any, 0));
@@ -39,15 +40,32 @@ internal sealed class UpdateTestScope : IDisposable
         string nic = NetworkInterface.GetAllNetworkInterfaces().Single(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id;
         Options = new UpdatesOptions(Path.Combine(Root, "installed"), Path.Combine(Root, "staging"), Path.Combine(Root, "backups"), StopTimeoutMilliseconds: 1000, StartTimeoutMilliseconds: 8000, ForceStopOnTimeout: true, InterfaceId: nic, LocalAddress: "127.0.0.1", ClusterId: "fixture-cluster", BroadcastAddress: "127.255.255.255", ManagementPort: Port);
         Directory.CreateDirectory(Options.StagingRoot!);
-        DotnetPath = Environment.GetEnvironmentVariable("CONTENTS_TEST_DOTNET") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
-        if (!OperatingSystem.IsWindows())
-        {
-            DotnetPath = Environment.GetEnvironmentVariable("CONTENTS_TEST_DOTNET") ?? "/usr/share/dotnet/dotnet";
-        }
         string repository = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
         string configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration ?? "Debug";
         fixtureDirectory = Path.Combine(repository, "tests", "ReArtWord.Contents.BackgroundService.Unit.Tests", "Updates", "FixtureHost", "bin", configuration, "net11.0");
         UpdaterAssembly = Path.Combine(repository, "src", "ReArtWord.Contents.BackgroundService.Updater", "bin", configuration, "net11.0", "ReArtWord.Contents.BackgroundService.Updater.dll");
+    }
+
+    /// <summary>最初の起動、停止時の所有確認、更新、復元に同じ実行パスを渡します。</summary>
+    /// <returns>Linux では親ディレクトリのリンクも解決した、実行ファイルの絶対パスです。</returns>
+    private static string ResolveLauncher(string? path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return path ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe");
+        }
+        path ??= "/usr/share/dotnet/dotnet";
+        if (!OperatingSystem.IsLinux())
+        {
+            return path;
+        }
+
+        // Linux の所有確認は /proc/<pid>/exe が指す実体と照合します。停止時にリンクをたどると、
+        // 起動後に付け替えられた別の dotnet を更新対象のランチャーと取り違えます。
+        using FileStream launcher = File.OpenRead(path);
+        string descriptor = launcher.SafeFileHandle.DangerousGetHandle().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return File.ResolveLinkTarget("/proc/self/fd/" + descriptor, returnFinalTarget: false)?.FullName
+            ?? throw new IOException($"dotnet の実行パスを特定できません。指定先: {path}");
     }
 
     /// <summary>この試験の操作rootです。</summary>
