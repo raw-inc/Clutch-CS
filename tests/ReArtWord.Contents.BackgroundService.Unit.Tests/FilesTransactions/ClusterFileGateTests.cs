@@ -118,7 +118,7 @@ public sealed class ClusterFileGateTests
         FileLease lease;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.Entered.Task, acquiring, result => $"予約の保存前に終了しました。{result.Outcome}/{result.Reason}", timeout.Token).ConfigureAwait(true);
             await Task.Delay(600, timeout.Token).ConfigureAwait(true);
             await caller.CancelAsync().ConfigureAwait(true);
             FileLeaseResult cancelled = await acquiring.ConfigureAwait(true);
@@ -146,11 +146,17 @@ public sealed class ClusterFileGateTests
 
     /// <summary>短い通信期限後も副作用を再発行せず、読取り照会で待っていることを確認します。</summary>
     /// <returns>元の保存を再開できる状態です。</returns>
-    private static async Task AssertWaitingAsync(DelayedGateRepository repository, Task operation, CancellationToken cancellationToken, int pauseMilliseconds = 600)
+    private static async Task AssertWaitingAsync<T>(DelayedGateRepository repository, Task<T> operation, CancellationToken cancellationToken, int pauseMilliseconds = 600)
     {
         try
         {
-            await repository.Entered.Task.WaitAsync(cancellationToken).ConfigureAwait(true);
+            await TestCheckpoint.WaitAsync(repository.Entered.Task, operation, result => result switch
+            {
+                FileLeaseResult acquired => $"予約の保存前に終了しました。{acquired.Outcome}/{acquired.Reason}",
+                FileLeaseResult[] batch => "予約の保存前に終了しました。" + string.Join(", ", batch.Select(item => $"{item.Outcome}/{item.Reason}")),
+                FilePhaseResult released => $"予約解放の保存前に終了しました。{released.PeerId}: {released.Outcome}/{released.Reason}",
+                _ => "ファイル予約の保存開始前に終了しました。",
+            }, cancellationToken).ConfigureAwait(true);
             await Task.Delay(pauseMilliseconds, cancellationToken).ConfigureAwait(true);
             Assert.False(operation.IsCompleted);
         }
@@ -159,7 +165,7 @@ public sealed class ClusterFileGateTests
             repository.Resume.TrySetResult();
 
             // 結果は呼出側で検証し、途中失敗時も要求が終わるまでPeerを保持する。
-            await operation.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+            await ((Task)operation).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         }
     }
 

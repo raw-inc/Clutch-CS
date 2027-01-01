@@ -29,7 +29,36 @@ public sealed class FileTransactionRetentionTests
     [InlineData(EStorageBackend.Json, EStorageBackend.Sqlite, false, true)]
     [InlineData(EStorageBackend.Sqlite, EStorageBackend.Json, true, true)]
     [InlineData(EStorageBackend.Sqlite, EStorageBackend.Sqlite, true, false)]
-    public async Task InterruptedExecutionSurvivesRetirementAsync(EStorageBackend receipts, EStorageBackend runtime, bool bounded, bool fail)
+    public Task InterruptedExecutionSurvivesRetirementAsync(EStorageBackend receipts, EStorageBackend runtime, bool bounded, bool fail)
+        => RunInterruptedAsync(receipts, runtime, bounded, fail, false);
+
+    /// <summary>退避に失敗すると書き込み開始の通知は来ないため、実行結果で待機を終了します。</summary>
+    /// <returns>両方のファイルが未実行で、退避失敗の理由と予約の解放を確認できることを検証します。</returns>
+    [Fact]
+    public Task CaptureFailureEndsCheckpointWithoutStartingEitherWriteAsync()
+        => RunInterruptedAsync(EStorageBackend.Json, EStorageBackend.Json, true, true, true);
+
+    /// <summary>開始前に取り消された操作や例外で終了した操作では、通知待ちの期限に置き換えません。</summary>
+    /// <returns>元のキャンセルと例外がそのまま伝わることを確認します。</returns>
+    [Fact]
+    public async Task CheckpointDoesNotMaskOriginalFailureOrCancellationAsync()
+    {
+        TaskCompletionSource signal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenSource caller = new();
+        await caller.CancelAsync();
+        Task cancelled = FileExecutionCheckpoint.WaitAsync(signal.Task, Task.FromCanceled<FileTransactionResult>(caller.Token));
+        Assert.True(cancelled.IsCompleted);
+        Assert.Equal(caller.Token, (await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled)).CancellationToken);
+        IOException fault = new("test.prepare");
+        Task failed = FileExecutionCheckpoint.WaitAsync(signal.Task, Task.FromException<FileTransactionResult>(fault));
+        Assert.True(failed.IsCompleted);
+        Assert.Same(fault, await Assert.ThrowsAsync<IOException>(() => failed));
+        Assert.False(signal.Task.IsCompleted);
+    }
+
+    /// <summary>同じ二台を使い、退避で止まる場合と、書き込みを中断して履歴整理を行う場合を比較します。</summary>
+    /// <returns>中断した段階に応じた実行回数と復旧結果を検証します。</returns>
+    private static async Task RunInterruptedAsync(EStorageBackend receipts, EStorageBackend runtime, bool bounded, bool fail, bool failCapture, CancellationToken cancellationToken = default)
     {
         string cluster = Guid.NewGuid().ToString("N");
         int port = LargeSynchronizationTests.Port();
@@ -46,6 +75,7 @@ public sealed class FileTransactionRetentionTests
             }
             delayed = new((ICompensableFileNode)node)
             {
+                FailCapture = failCapture,
                 BeforeExecution = async token =>
                 {
                     entered.TrySetResult();
@@ -55,9 +85,9 @@ public sealed class FileTransactionRetentionTests
             };
 
             return delayed;
-        }).ConfigureAwait(true);
+        }, cancellationToken: cancellationToken).ConfigureAwait(true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(true);
-        await first.Cluster.StartAsync().ConfigureAwait(true);
+        await first.Cluster.StartAsync(cancellationToken).ConfigureAwait(true);
         FileTestPeer second = await FileTestPeer.CreateWithStorageAsync(cluster, "b", port, false, storage, node =>
         {
             if (!string.Equals(node.Descriptor.Type, upsert, StringComparison.Ordinal))
@@ -70,10 +100,11 @@ public sealed class FileTransactionRetentionTests
                 other.BeforeExecution = _ => Task.FromResult<NodeResult?>(NodeResult.Failure("test.failed", "書き込み失敗"));
             }
             return other;
-        }).ConfigureAwait(true);
+        }, cancellationToken: cancellationToken).ConfigureAwait(true);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable secondLifetime = second.ConfigureAwait(true);
-        await second.Cluster.StartAsync().ConfigureAwait(true);
-        using CancellationTokenSource timeout = new(TimeSpan.FromMinutes(2));
+        await second.Cluster.StartAsync(cancellationToken).ConfigureAwait(true);
+        using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
         while (first.Cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2 || second.Cluster.GetPeers().Count(peer => peer.Status == EPeerStatus.Ready) != 2)
         {
             await Task.Delay(20, timeout.Token).ConfigureAwait(true);
@@ -85,11 +116,31 @@ public sealed class FileTransactionRetentionTests
         Task<FileTransactionResult> run = first.Transactions.ExecuteAsync(request, caller.Token);
         try
         {
-            await entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            if (failCapture)
+            {
+                Xunit.Sdk.XunitException error = await Assert.ThrowsAsync<Xunit.Sdk.XunitException>(() => FileExecutionCheckpoint.WaitAsync(entered.Task, run, timeout.Token)).ConfigureAwait(true);
+                FileTransactionResult rejected = await run.ConfigureAwait(true);
+                Assert.False(entered.Task.IsCompleted);
+                Assert.Equal(EOutcome.NotExecuted, rejected.Outcome);
+                Assert.Equal("File.PreparationFailed", rejected.Reason);
+                Assert.Equal(EOutcome.Failed, rejected.Targets[0].Preparation.Outcome);
+                Assert.Equal("File.CaptureFailed", rejected.Targets[0].Preparation.Reason);
+                Assert.Contains("File.CaptureFailed", error.Message, StringComparison.Ordinal);
+                Assert.Equal(EOutcome.Succeeded, rejected.ReservationRelease!.Outcome);
+                Assert.All(rejected.Targets, target => Assert.Equal(EOutcome.NotExecuted, target.Execution.Outcome));
+                Assert.Equal(0, delayed!.Executions);
+                Assert.Equal(0, other!.Executions);
+                Assert.Contains("File.PreparationFailed", error.Message, StringComparison.Ordinal);
+                Assert.Empty((await FileReservationLedger.ReadAsync(first.Repository, "file:reservations", timeout.Token).ConfigureAwait(true)).Active);
+                return;
+            }
+            await FileExecutionCheckpoint.WaitAsync(entered.Task, run, timeout.Token).ConfigureAwait(true);
             await FinishedAsync(first, b, timeout.Token).ConfigureAwait(true);
             await caller.CancelAsync().ConfigureAwait(true);
-            Assert.Equal(EOutcome.Unknown, (await run.ConfigureAwait(true)).Outcome);
-            Assert.Equal(EOutcome.Unknown, (await first.Transactions.RecoverAsync(request.OperationId, timeout.Token).ConfigureAwait(true))!.Outcome);
+            FileTransactionResult interrupted = await run.ConfigureAwait(true);
+            Assert.True(interrupted.Outcome == EOutcome.Unknown, FileExecutionCheckpoint.Describe(interrupted));
+            FileTransactionResult recovering = (await first.Transactions.RecoverAsync(request.OperationId, timeout.Token).ConfigureAwait(true))!;
+            Assert.True(recovering.Outcome == EOutcome.Unknown, FileExecutionCheckpoint.Describe(recovering));
             Assert.Single((await FileReservationLedger.ReadAsync(first.Repository, "file:reservations", timeout.Token).ConfigureAwait(true)).Active);
         }
         finally
@@ -113,11 +164,8 @@ public sealed class FileTransactionRetentionTests
         await CheckReceiptsAsync(first.Repository, a, true).ConfigureAwait(true);
         await CheckReceiptsAsync(second.Repository, b, true).ConfigureAwait(true);
         FileTransactionResult result = (await first.Transactions.RecoverAsync(request.OperationId, timeout.Token).ConfigureAwait(true))!;
-        Assert.Equal(fail ? EOutcome.Failed
-                          : EOutcome.Succeeded, result.Outcome);
-        Assert.All(result.Targets, target => Assert.Equal(fail ? EOutcome.Succeeded
-                                                               : EOutcome.NotExecuted, target.Compensation.Outcome));
-        Assert.All(result.Targets, target => Assert.Equal(EOutcome.Succeeded, target.Release.Outcome));
+        FileExecutionCheckpoint.AssertRecovered(result, fail ? EOutcome.Failed
+                                                             : EOutcome.Succeeded);
         Assert.Equal(fail ? "original"
                           : "after", await File.ReadAllTextAsync(path, timeout.Token).ConfigureAwait(true));
         Assert.Empty((await FileReservationLedger.ReadAsync(first.Repository, "file:reservations", timeout.Token).ConfigureAwait(true)).Active);

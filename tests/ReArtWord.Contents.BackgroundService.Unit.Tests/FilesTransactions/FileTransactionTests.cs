@@ -101,7 +101,7 @@ public sealed class FileTransactionTests
         Task<FileTransactionResult> pending = first.Transactions.ExecuteAsync(request, caller.Token);
         try
         {
-            await Task.WhenAll(entered.Task, secondEntered.Task).WaitAsync(timeout.Token);
+            await FileExecutionCheckpoint.WaitAsync(Task.WhenAll(entered.Task, secondEntered.Task), pending, timeout.Token);
             await caller.CancelAsync();
             Assert.Equal(EOutcome.Unknown, (await pending.ConfigureAwait(true)).Outcome);
             Assert.Single((await FileReservationLedger.ReadAsync(first.Repository, "file:reservations")).Active);
@@ -125,8 +125,7 @@ public sealed class FileTransactionTests
             }
         }
         FileTransactionResult recovered = (await first.Transactions.RecoverAsync(request.OperationId, timeout.Token))!;
-        Assert.True(recovered.Outcome == EOutcome.Failed, JsonSerializer.Serialize(recovered));
-        Assert.All(recovered.Targets, target => Assert.Equal(EOutcome.Succeeded, target.Compensation.Outcome));
+        FileExecutionCheckpoint.AssertRecovered(recovered, EOutcome.Failed);
         Assert.Equal("original", await File.ReadAllTextAsync(firstPath));
         Assert.Equal(1, firstNode!.Executions);
         Assert.Empty((await FileReservationLedger.ReadAsync(first.Repository, "file:reservations")).Active);
