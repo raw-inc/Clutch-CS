@@ -258,35 +258,46 @@ public sealed class PeerClusterTests : IDisposable
     /// <summary>通常参加前に同名の生存通知を受けた側だけが参加を見送ります。</summary>
     /// <returns>先行する参加者の稼働と、参加前の実体の競合を確認します。</returns>
     [Fact]
-    public async Task DuplicateObservedBeforeAdmissionKeepsEstablishedParticipantAsync()
+    public Task DuplicateObservedBeforeAdmissionKeepsEstablishedParticipantAsync() => ObserveBeforeAdmissionAsync(false);
+
+    /// <summary>後発の保存先を準備する間に先行側の監視期限が切れても、同名通知を検証します。</summary>
+    /// <returns>先行側の監視を終えた後も、後発の起動と参加判定が独立していることを確認します。</returns>
+    [Fact]
+    public Task EarlierDeadlineDoesNotCancelDuplicateDiscoveryAsync() => ObserveBeforeAdmissionAsync(true);
+
+    /// <summary>通常参加の前に同名通知を受信した実体は、単独復旧を許可する記録を残せません。</summary>
+    /// <returns>参加できた実体と保存済みの復旧点を検査します。</returns>
+    private async Task ObserveBeforeAdmissionAsync(bool expireEarlierDeadline, CancellationToken cancellationToken = default)
     {
         int port = GetPort();
         string id = Guid.NewGuid().ToString("N");
         string path = Path.Combine(files.Root, id);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(12));
-        await using PeerCluster first = Create(id, "same", port, true, new SqliteRepository(Path.Combine(path, "first.db")));
-        await first.StartAsync(timeout.Token);
+        using CancellationTokenSource preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using PeerAdmissionWatch established = new("先行側");
+        PeerCluster first = Create(id, "same", port, true, new SqliteRepository(Path.Combine(path, "first.db")));
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable firstLifetime = first.ConfigureAwait(false);
+        await established.StartAsync(first, preparation.Token).ConfigureAwait(false);
         Assert.Equal(EPeerStatus.Ready, Assert.Single(first.GetPeers()).Status);
-        await using PeerCluster later = Create(id, "same", port, true, new SqliteRepository(Path.Combine(path, "second.db")));
 
-        // 通知が一周期以内に届く保証はないため、後発側の準備完了を保留し、実際の UDP 受信を待ちます。
-        // 両者が先に参加した場合は RejoinedParticipantsWithTheSameIdentityHoldBothInstances で別に検証します。
+        SqliteRepository store = new(Path.Combine(path, "second.db"));
+        if (expireEarlierDeadline)
+        {
+            // 実時間で期限切れを待たず、準備が長引いて先行側の監視が満了した状態を作ります。
+            await preparation.CancelAsync().ConfigureAwait(false);
+        }
+        using PeerAdmissionWatch pending = new("後発側");
+        PeerCluster later = Create(id, "same", port, true, store);
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable laterLifetime = later.ConfigureAwait(false);
+
+        // 最初の受信周期で同名通知が届くと、準備確認は呼ばれません。届かなければ確認を保留して受信を待ちます。
         later.ReadinessCheck = async token =>
         {
-            while (later.GetPeers().Single().Status == EPeerStatus.Syncing)
-            {
-                await Task.Delay(50, token).ConfigureAwait(false);
-            }
+            await pending.ObserveConflictAsync(later, token).ConfigureAwait(false);
             return true;
         };
 
-        await later.StartAsync(timeout.Token);
-        PeerInfo rejected = Assert.Single(later.GetPeers());
-        Assert.Equal(later.LocalInstanceId, rejected.InstanceId);
-        Assert.Equal(EPeerStatus.Conflict, rejected.Status);
-        PeerInfo established = Assert.Single(first.GetPeers());
-        Assert.Equal(first.LocalInstanceId, established.InstanceId);
-        Assert.Equal(EPeerStatus.Ready, established.Status);
+        await pending.StartAsync(later, cancellationToken).ConfigureAwait(false);
+        await AssertDuplicateAsync(first, later, store, id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>参加可否の確認中に同名の実体が見つかったとき、通常参加の記録を残しません。</summary>
@@ -300,31 +311,48 @@ public sealed class PeerClusterTests : IDisposable
         SqliteRepository joiningStore = new(Path.Combine(path, "joining.db"));
         await using PeerCluster ready = Create(id, "same", port, true, new SqliteRepository(Path.Combine(path, "ready.db")));
         await using PeerCluster joining = Create(id, "same", port, true, joiningStore);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(12));
+        using PeerAdmissionWatch pending = new("準備確認中の Peer");
+        using PeerAdmissionWatch established = new("通常参加する Peer");
         TaskCompletionSource checking = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
         joining.ReadinessCheck = async token =>
         {
+            pending.PauseForOtherPeer();
             checking.TrySetResult();
             await resume.Task.WaitAsync(token).ConfigureAwait(false);
             return true;
         };
 
-        Task starting = joining.StartAsync(timeout.Token);
+        Task starting = pending.StartAsync(joining);
         try
         {
-            await TestCheckpoint.WaitAsync(checking.Task, starting, "参加前の準備確認", timeout.Token);
-            await ready.StartAsync(timeout.Token);
-            await WaitAsync(() => joining.GetPeers().Single().Status == EPeerStatus.Conflict);
+            await TestCheckpoint.WaitAsync(checking.Task, starting, "参加前の準備確認", PeerAdmissionWatch.Limit);
+            await established.StartAsync(ready);
+            await pending.ObserveConflictAsync(joining);
         }
         finally
         {
+            pending.ResumeAdmission();
             resume.TrySetResult();
             await starting.ConfigureAwait(true);
         }
-        Assert.Equal(EPeerStatus.Ready, Assert.Single(ready.GetPeers()).Status);
-        Assert.Equal(EPeerStatus.Conflict, Assert.Single(joining.GetPeers()).Status);
-        Assert.Null(await joiningStore.ReadAsync("cluster:" + id, "same", timeout.Token));
+        await AssertDuplicateAsync(ready, joining, joiningStore, id);
+    }
+
+    /// <summary>両者が既に参加していた場合と区別するため、後発側には通常参加の記録がないことも確認します。</summary>
+    /// <returns>各実体の最終状態と復旧点の確認です。</returns>
+    private static async Task AssertDuplicateAsync(PeerCluster first, PeerCluster later, SqliteRepository store, string id, CancellationToken cancellationToken = default)
+    {
+        PeerInfo rejected = Assert.Single(later.GetPeers());
+        Assert.Equal(later.LocalInstanceId, rejected.InstanceId);
+        Assert.Equal(EPeerStatus.Conflict, rejected.Status);
+        PeerInfo established = Assert.Single(first.GetPeers());
+        Assert.Equal(first.LocalInstanceId, established.InstanceId);
+        Assert.Equal(EPeerStatus.Ready, established.Status);
+        Assert.NotEqual(established.InstanceId, rejected.InstanceId);
+        using CancellationTokenSource inspection = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        inspection.CancelAfter(PeerAdmissionWatch.Limit);
+        Assert.Null(await store.ReadAsync("cluster:" + id, "same", inspection.Token).ConfigureAwait(false));
     }
 
     /// <summary>生存する同Identityを後発起動で上書きしません。</summary>
