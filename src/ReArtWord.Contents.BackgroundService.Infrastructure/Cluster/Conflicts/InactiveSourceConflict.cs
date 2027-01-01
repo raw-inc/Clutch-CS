@@ -5,15 +5,14 @@ using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Contracts.Targets;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Configuration.Workflows;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Causality;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Resources;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Conflicts;
 
-/// <summary>無効な入力には担当を選ばず、同じ選択条件から分岐した担当の記録だけを閉じます。</summary>
-internal sealed class InactiveSourceConflict(IDurableRepository repository, PeerCluster cluster, WorkflowStore workflows, NodeRegistry registry)
+/// <summary>無効な入力について、すべての担当候補が現在の反映版と選択条件に対応するかを調べます。</summary>
+internal sealed class InactiveSourceConflict(IDurableRepository repository, WorkflowStore workflows, NodeRegistry registry)
 {
     private static string Activation => "workflow.activation";
     private static string Definitions => "workflows";
@@ -70,26 +69,6 @@ internal sealed class InactiveSourceConflict(IDurableRepository repository, Peer
             return "source.inactiveWorkflow";
         }
         return null;
-    }
-
-    /// <summary>元の操作は再送せず、全候補版を親とする削除を現在の参加者に保存します。</summary>
-    /// <returns>担当の合意がない間や保存が競合したときは、次の巡回で改めて候補を検査します。</returns>
-    internal async Task RetireAsync(IReadOnlyList<DurableEntry> candidates, CompiledWorkflow plan, CancellationToken cancellationToken = default)
-    {
-        StateConflict conflict = ConflictInspection.Describe(candidates);
-        if (await CheckAsync(conflict, plan, cancellationToken).ConfigureAwait(false) is not null)
-        {
-            return;
-        }
-        string id = plan.Definition.Id;
-        SourceAssignmentMembership view = new(cluster);
-        string[] versions = conflict.Candidates.Select(item => item.Version).Order(StringComparer.Ordinal).ToArray();
-        string hash = ContractJson.Hash(new { Kind = "source.retire", conflict.Id, versions, plan.Revision });
-        Guid operation = await DerivedRootIdentity.CreateAsync(repository, candidates, hash, cancellationToken).ConfigureAwait(false);
-        if (!view.Detached && view.CanAssign([]) && ReferenceEquals(workflows.GetEffective?.Invoke(id), plan))
-        {
-            await cluster.ReplicateFixedAsync(operation, [new(conflict.Scope, conflict.Key, null, null, versions)], view.Members, cancellationToken).ConfigureAwait(false);
-        }
     }
 
     /// <summary>削除の根拠となる反映版が、照合中も同じ内容で保存されているか確認します。</summary>

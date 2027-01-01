@@ -33,6 +33,7 @@ public sealed class ClusterConflictService : IDisposable
     private readonly NodeRegistry registry;
     private readonly WorkflowCompiler compiler;
     private readonly InactiveSourceConflict inactive;
+    private readonly AutomaticConflictAttempts automatic;
     private readonly ConfigurationOperationJournal journal;
     private readonly SemaphoreSlim changes = new(1, 1);
     private readonly Lock publication = new();
@@ -54,7 +55,9 @@ public sealed class ClusterConflictService : IDisposable
         this.operational = operational;
         this.registry = registry;
         compiler = new(registry);
-        inactive = new(repository, cluster, workflows, registry);
+        inactive = new(repository, workflows, registry);
+        automatic = new(cluster, repository, inactive);
+        cluster.RegisterInspection(AutomaticConflictAttempts.Kind, automatic.CheckAsync);
         journal = new(repository);
         operational.ConflictProjection = ProjectOperational;
     }
@@ -157,25 +160,11 @@ public sealed class ClusterConflictService : IDisposable
         foreach (StateConflict conflict in Volatile.Read(ref current).Items.OrderBy(item => item.Scope, StringComparer.Ordinal))
         {
             IReadOnlyList<DurableEntry> candidates = await FindCandidatesAsync(conflict.Id, cancellationToken).ConfigureAwait(false);
-            if (candidates.Count == 0 || !conflict.Resolvable)
+            SourceAssignmentMembership view = new(cluster);
+            if (candidates.Count != 0 && conflict.Resolvable && await automatic.MergeAsync(candidates, view, cancellationToken).ConfigureAwait(false) is { } request)
             {
-                continue;
+                await ResolveCoreAsync(request, view, cancellationToken).ConfigureAwait(false);
             }
-            if (inactive.Find(conflict) is { } plan)
-            {
-                await inactive.RetireAsync(candidates, plan, cancellationToken).ConfigureAwait(false);
-                continue;
-            }
-            (bool safe, NodeValue? value) = await ConflictAutoMerge.CreateAsync(candidates, repository, cancellationToken).ConfigureAwait(false);
-            if (!safe)
-            {
-                continue;
-            }
-            string[] versions = candidates.Select(entry => entry.Version).Order(StringComparer.Ordinal).ToArray();
-            string identity = ContractJson.Hash(new { conflict.Id, versions, value });
-            Guid operation = await Persistence.Causality.DerivedRootIdentity.CreateAsync(repository, candidates, identity, cancellationToken).ConfigureAwait(false);
-            DurableEntry? selected = candidates.FirstOrDefault(entry => string.Equals(ContractJson.Hash(entry.Value), ContractJson.Hash(value), StringComparison.Ordinal));
-            await ResolveAsync(new(operation, conflict.Id, versions, selected?.Version, value, selected is null), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -245,7 +234,12 @@ public sealed class ClusterConflictService : IDisposable
 
     /// <summary>全候補集合を原子比較し、全固定参加者の永続ACK後だけ共有済みとします。</summary>
     /// <returns>元要求に固定した解消結果です。</returns>
-    public async Task<ConflictResolveResult> ResolveAsync(ConflictResolveRequest request, CancellationToken cancellationToken = default)
+    public Task<ConflictResolveResult> ResolveAsync(ConflictResolveRequest request, CancellationToken cancellationToken = default)
+        => ResolveCoreAsync(request, null, cancellationToken);
+
+    /// <summary>自動解消時だけ、照会中に Coordinator や確認先が変わっていないことを確認します。</summary>
+    /// <returns>手動操作の再照会には従来どおり指定された操作 ID の結果を返します。</returns>
+    private async Task<ConflictResolveResult> ResolveCoreAsync(ConflictResolveRequest request, SourceAssignmentMembership? view, CancellationToken cancellationToken = default)
     {
         using DerivedIdentityScope identities = new(EDerivedIdFormat.Uuid8);
         ArgumentNullException.ThrowIfNull(request);
@@ -303,6 +297,10 @@ public sealed class ClusterConflictService : IDisposable
             {
                 return Rejected(request.OperationId, "Conflict.RestoreLocked");
             }
+            if (view is not null && !view.IsCurrent())
+            {
+                return Rejected(request.OperationId, "Conflict.SourceMembershipChanged");
+            }
             if (!await journal.BeginAsync(JournalKind, request.OperationId, request, cancellationToken: cancellationToken).ConfigureAwait(false))
             {
                 return Rejected(request.OperationId, "Conflict.BeginUnconfirmed", EOutcome.Unknown);
@@ -313,7 +311,7 @@ public sealed class ClusterConflictService : IDisposable
                 await journal.CompleteAsync(JournalKind, request.OperationId, changed, cancellationToken).ConfigureAwait(false);
                 return changed;
             }
-            PeerInfo[] members = assignmentView?.Members ?? cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
+            PeerInfo[] members = view?.Members ?? assignmentView?.Members ?? cluster.GetPeers().Where(peer => PeerStatusRules.CanParticipate(peer.Status)).ToArray();
             DurableReceipt receipt = await cluster.ReplicateFixedAsync(request.OperationId, mutations, members, cancellationToken).ConfigureAwait(false);
             ConfigurationPhaseResult saved = new(receipt.Outcome, receipt.Reason);
             ConfigurationPhaseResult applied = new(EOutcome.NotExecuted);
