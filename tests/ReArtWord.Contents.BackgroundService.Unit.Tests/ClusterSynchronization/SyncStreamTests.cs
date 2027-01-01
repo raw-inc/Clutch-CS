@@ -139,6 +139,48 @@ public sealed class SyncStreamTests
         Assert.Equal("Sync.ChunkMismatch", error.Code);
     }
 
+    /// <summary>同期の接続後、相手がヘッダーを受信してから応答を返さず停止した場合を再現します。</summary>
+    /// <returns>別の相手の転送完了では警告が消えず、同じ相手の再同期で解消することを確認します。</returns>
+    [Fact]
+    public async Task InterruptedTransferRemainsAttributedToTheStoppedInstanceAsync()
+    {
+        Fixture fixture = new();
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
+        SyncManifest manifest = await fixture.CreateAsync().ConfigureAwait(true);
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        SyncStreamTicket ticket = manifest.Stream! with { Port = ((IPEndPoint)listener.LocalEndpoint).Port };
+        using MemoryStream received = new();
+        IOException failure = await Assert.ThrowsAnyAsync<IOException>(() => Task.WhenAll(
+            SyncStreamDownload.CopyAsync(manifest with { Stream = ticket }, fixture.Binding, "127.0.0.1", received, TimeSpan.FromSeconds(2), timeout.Token),
+            ReceiveHeaderAndStopAsync(listener, manifest, timeout.Token))).ConfigureAwait(true);
+
+        Assert.Equal(0, received.Length);
+        SyncRecovery recovery = new(TimeProvider.System);
+        PeerInfo remote = new(manifest.SourcePeerId, manifest.SourceInstanceId, "host-c", "127.0.0.1", ticket.Port, EPeerStatus.Ready, 1, null, DateTimeOffset.UtcNow);
+        recovery.Failed(remote, SyncFailureException.CodeFor(failure));
+        recovery.Confirmed("unrelated", Guid.NewGuid(), recovery.Revision);
+        Assert.Equal(new PeerSynchronizationFailure(remote.PeerId, remote.InstanceId, "Sync.TransferUnavailable"), Assert.Single(recovery.Failures));
+        Assert.Equal("Sync.TransferUnavailable", recovery.Problem);
+        Assert.True(await SyncStreamDownload.CopyAsync(manifest, fixture.Binding, "127.0.0.1", received, TimeSpan.FromSeconds(2), timeout.Token).ConfigureAwait(true));
+        Assert.Equal(manifest.Hash, Convert.ToHexString(SHA256.HashData(received.ToArray())));
+        recovery.Confirmed(remote.PeerId, remote.InstanceId, recovery.Revision);
+        Assert.Empty(recovery.Failures);
+        Assert.Null(recovery.Problem);
+    }
+
+    /// <summary>ヘッダー全体を受け取ったことを確認してから接続を閉じます。切断時点は通信速度に依存しません。</summary>
+    /// <returns>接続確認後、本文を一度も送らずに終了します。</returns>
+    private static async Task ReceiveHeaderAndStopAsync(TcpListener listener, SyncManifest manifest, CancellationToken cancellationToken = default)
+    {
+        using TcpClient source = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false);
+        byte[] expected = Header(manifest);
+        byte[] actual = new byte[expected.Length];
+        await source.GetStream().ReadExactlyAsync(actual, cancellationToken).ConfigureAwait(false);
+        Assert.Equal(expected, actual);
+    }
+
     /// <summary>固定長の接続許可を作ります。</summary>
     /// <returns>元要求・相手実体・許可が揃ったヘッダーです。</returns>
     private static byte[] Header(SyncManifest manifest)

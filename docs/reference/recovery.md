@@ -8,6 +8,8 @@
 
 同じクラスターでも、各ピアへ直接照会して比較してください。ClientHostの発見一覧だけで判断せず、`/health` の版・実体・Ready・maintenance、`/api/status` の同期理由・待受・実行中処理・待受ノードキューを確認してください。APIには対象の `X-Contents-Cluster` と `X-Contents-Peer` を付けます。日時はoffsetを残し、表示用タイムゾーンと混同しません。
 
+`/api/status` の `synchronizationProblem` は代表の理由を 1 件だけ返します。複数の Peer との同期に失敗した場合は、`synchronizationFailures` の `peerId`、`instanceId`、`reason` を照合してください。停止した Peer との転送エラーは、残りの Peer が稼働していても、その相手との同期を再確認するまで残ることがあります。同期した内容をこの Peer に適用できなかった場合は、`readinessProblem` で理由を確認できます。
+
 | 観測 | 意味と次の確認 |
 | --- | --- |
 | TCP接続は成功するが同期が進まない | 接続成功は、そのポートへの到達確認だけです。更新用TCPと同期用TCPは用途が異なり、固定スナップショットの作成・転送・ハッシュ検証・双方向取込みの完了は別に確認してください。UDPの生存通知・管理応答も確認してください。 |

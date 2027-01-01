@@ -35,6 +35,23 @@ public sealed class SyncRecoveryTests
         Assert.Null(recovery.Problem);
     }
 
+    /// <summary>最新の転送エラーの陰にある、別の相手の競合も個別に照会できます。</summary>
+    [Fact]
+    public void LatestTransferFailureDoesNotHideAnotherConflict()
+    {
+        SyncRecovery recovery = new(TimeProvider.System);
+        PeerInfo live = Peer("b"), stopped = Peer("c");
+        recovery.Failed(live, "Sync.Conflict");
+        recovery.Failed(stopped, "Sync.TransferUnavailable");
+        Assert.Equal("Sync.TransferUnavailable", recovery.Problem);
+        IReadOnlyList<PeerSynchronizationFailure> observed = recovery.Failures;
+        Assert.Contains(new PeerSynchronizationFailure(live.PeerId, live.InstanceId, "Sync.Conflict"), observed);
+        Assert.Contains(new PeerSynchronizationFailure(stopped.PeerId, stopped.InstanceId, "Sync.TransferUnavailable"), observed);
+        recovery.Confirmed(stopped.PeerId, stopped.InstanceId, recovery.Revision);
+        Assert.Equal(2, observed.Count);
+        Assert.Equal("Sync.Conflict", Assert.Single(recovery.Failures).Reason);
+    }
+
     /// <summary>未確定準備の能力応答を受けたら、履歴再書出しを抑え、準備の終了後に確認を再開します。</summary>
     [Fact]
     public void PendingPreparationsDeferTheNextProbeWithoutCreatingAPermanentSyncFailure()
