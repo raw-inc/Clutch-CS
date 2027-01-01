@@ -29,21 +29,21 @@ public sealed class BridgeHandoffTests(ITestOutputHelper output)
         FailoverState parent = await FailoverState.WriteAsync(cluster, "a", "branch", 0);
         await cluster.StopAsync("c");
         await cluster.StopAsync(first);
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         FailoverState two = await FailoverState.WriteAsync(cluster, second, "branch", 2, parent.Version);
         FailoverState right = await FailoverState.WriteAsync(cluster, second, "right", 22);
         await cluster.StopAsync(second);
         await cluster.StartAsync(first);
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await parent.CheckAsync(cluster);
         FailoverState one = await FailoverState.WriteAsync(cluster, first, "branch", 1, parent.Version);
         FailoverState left = await FailoverState.WriteAsync(cluster, first, "left", 11);
         await cluster.StartAsync("c");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await left.CheckAsync(cluster);
         await one.CheckAsync(cluster);
         await cluster.StopAsync(first);
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
 
         // 反対側の版を既に確定した Peer に接続できるのは、ここでは中継役の C だけです。
         await cluster.StartAsync(second);
@@ -86,7 +86,7 @@ public sealed class BridgeHandoffTests(ITestOutputHelper output)
         Assert.Equal(2, resolved.Value!.Json.GetInt32());
 
         await cluster.StartAsync("c");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await cluster.StartAsync(first);
         await cluster.JoinAsync();
         await FailoverState.CheckMaintenanceAsync(cluster);

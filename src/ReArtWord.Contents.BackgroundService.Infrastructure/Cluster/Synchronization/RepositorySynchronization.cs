@@ -61,6 +61,13 @@ internal sealed class RepositorySynchronization : IAsyncDisposable
     /// <summary>最新の同期確認不能理由です。実値やローカルパスは含みません。</summary>
     internal string? Problem => recovery.Problem;
 
+    /// <summary>同じ Peer の再起動前後を区別できる転送診断です。</summary>
+    internal IReadOnlyList<PeerSynchronizationFailure> Failures => recovery.Failures;
+
+    /// <summary>通常の操作と同期専用の要求を振り分けます。</summary>
+    /// <returns>同期処理が担当する要求かどうかです。</returns>
+    internal static bool Handles(string kind) => kind.StartsWith("sync.", StringComparison.Ordinal);
+
     /// <summary>通常参加を止めない背景履歴の取得状態です。</summary>
     internal HistorySynchronizationStatus? HistoryStatus => history?.Status;
 

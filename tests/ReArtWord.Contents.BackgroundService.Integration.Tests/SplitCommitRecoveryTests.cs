@@ -55,7 +55,7 @@ public sealed class SplitCommitRecoveryTests(ITestOutputHelper output)
         {
             await cluster.StopAsync("g").ConfigureAwait(true);
         }
-        PeerInfo[] fixedPeers = (await cluster.JoinAsync().ConfigureAwait(true))[0].Peers.Where(peer => peer.Status == EPeerStatus.Ready).ToArray();
+        PeerInfo[] fixedPeers = (await cluster.SurvivorsAsync().ConfigureAwait(true))[0].Peers.Where(peer => peer.Status == EPeerStatus.Ready).ToArray();
         Assert.Equal(6 + Convert.ToInt32(required), fixedPeers.Length);
         SplitCommit operation = new(cluster, fixedPeers);
         foreach (string peer in cluster.Live.Reverse().ToArray())

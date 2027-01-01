@@ -88,6 +88,7 @@ internal static class CoreManagement
         events = service.Events.Statistics,
         runtimeReceipts = service.Cluster.RuntimeStatistics,
         historySynchronization = service.Cluster.HistorySynchronization,
+        synchronizationFailures = service.Cluster.SynchronizationFailures, readinessProblem = service.ReadinessProblem,
         executionHistoryProblem = service.ExecutionJournal.Problem,
         scheduleProblem = service.ScheduledInputs.LastProblem,
         schedules = new { service.ScheduledInputs.LocallyManagedInputs, service.ScheduledInputs.UnconfirmedResults },

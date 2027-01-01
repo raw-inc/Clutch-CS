@@ -12,6 +12,19 @@ internal sealed class SyncRecovery(TimeProvider clock)
     private readonly Dictionary<string, (Guid Instance, long Started)> preparing = new(StringComparer.Ordinal);
     private long revision;
 
+    /// <summary>相手ごとに記録した未確認理由を返します。後から別の相手との転送に失敗しても、先に残った問題を識別できます。</summary>
+    internal IReadOnlyList<PeerSynchronizationFailure> Failures
+    {
+        get
+        {
+            using (gate.EnterScope())
+            {
+                return failures.Count == 0 ? []
+                                           : failures.Select(item => new PeerSynchronizationFailure(item.Key, item.Value.Instance, item.Value.Reason)).ToArray();
+            }
+        }
+    }
+
     /// <summary>全相手のうち最後に確認できなかった理由です。</summary>
     internal string? Problem
     {

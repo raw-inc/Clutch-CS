@@ -98,6 +98,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>Readyを維持したまま行う背景履歴の取得状態です。</summary>
     public HistorySynchronizationStatus? HistorySynchronization => repositorySync.HistoryStatus;
 
+    /// <summary>再同期を確認できるまで残している、相手の実体ごとの未確認理由です。</summary>
+    public IReadOnlyList<PeerSynchronizationFailure> SynchronizationFailures => repositorySync.Failures;
+
     /// <summary>取込み後に全候補を確認できた場合だけ、競合の影響範囲を判定します。</summary>
     internal void MarkSynchronizationConflict(IReadOnlyList<DurableEntry>? candidates = null) => recovery.MarkSynchronizationConflict(candidates);
 
@@ -300,12 +303,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <summary>参加確認を通過したメッセージを同期・通常要求に振り分けます。</summary>
     /// <returns>要求に対応する応答本文です。</returns>
     private Task<JsonElement> ReceiveRequestAsync(WireMessage message, CancellationToken cancellationToken = default)
-    {
-        string sync = "sync.";
-        return message.Kind.StartsWith(sync, StringComparison.Ordinal) ? repositorySync.ReceiveAsync(message, cancellationToken)
-                                                                       : IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
-                                                                          (request, token) => ExecuteLocalAsync(request, false, token), replication, cancellationToken);
-    }
+        => RepositorySynchronization.Handles(message.Kind) ? repositorySync.ReceiveAsync(message, cancellationToken)
+                                                           : IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
+                                                              (request, token) => ExecuteLocalAsync(request, false, token), replication, cancellationToken);
 
     /// <summary>期限検査と実状態の通知を続けます。参加者の発見猶予は日時補正で満了させず、起動後の経過時間で測ります。</summary>
     /// <returns>停止までの監視。</returns>
