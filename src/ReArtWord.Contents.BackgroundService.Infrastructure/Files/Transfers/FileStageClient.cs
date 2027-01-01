@@ -5,14 +5,13 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Cluster.Requests;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
-using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transactions;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Datagrams;
 
 namespace ReArtWord.Contents.BackgroundService.Infrastructure.Files.Transfers;
 
 /// <summary>補償段階の初回要求を保存し、再開時は操作記録だけを照会します。</summary>
-internal sealed class FileStageClient(PeerCluster cluster, IDurableRepository repository)
+internal sealed class FileStageClient(PeerCluster cluster, FileStageRequests requests)
 {
     /// <summary>副作用のない実行地点の検証を一度問い合わせます。</summary>
     /// <returns>検証応答です。</returns>
@@ -44,45 +43,24 @@ internal sealed class FileStageClient(PeerCluster cluster, IDurableRepository re
 
     /// <summary>固定実体と期限を記録して一度だけ要求本体を送ります。</summary>
     /// <returns>元段階の完了結果または確認不能。</returns>
-    public async Task<ClusterResponse> InvokeAsync(Guid id, string kind, PeerInfo target, NodeValue payload, IReadOnlyList<PeerInfo> members, CancellationToken cancellationToken = default)
-    {
-        bool local = members.Count == 1 && members[0].Status == EPeerStatus.Detached;
-        string scope = "file:requests";
-        if (local)
+    public async Task<ClusterResponse> InvokeAsync(Guid id, string kind, PeerInfo target, NodeValue payload, FileTransactionOperation operation,
+        bool abandonUnsent = false, CancellationToken cancellationToken = default){
+        try
         {
-            scope = "peer:" + cluster.LocalPeerId + ":file-requests";
-        }
-        DurableEntry? entry = await repository.ReadAsync(scope, id.ToString("N"), cancellationToken).ConfigureAwait(false);
-        ClusterRequest? request = entry?.Value?.Json.Deserialize<ClusterRequest>();
-        bool created = request is null;
-        if (request is null)
-        {
-            request = ClusterRequest.Start(id, kind, target.PeerId, target.InstanceId, TimeSpan.FromMinutes(5), payload.Copy());
-            DurableMutation[] mutation = [new(scope, id.ToString("N"), null, NodeValue.FromObject(request))];
-            DurableReceipt saved;
-            if (local)
+            ClusterResponse result = await requests.InvokeAsync(id, kind, target, payload, operation, abandonUnsent, cancellationToken).ConfigureAwait(false);
+            if (result.Outcome == EOutcome.Unknown)
             {
-                saved = await repository.ApplyBatchAsync(Identity(id, "request"), mutation, cancellationToken).ConfigureAwait(false);
+                System.Diagnostics.Trace.TraceWarning("File stage {0} for {1}/{2} ({3}), save {4}: {5}",
+                    kind, target.PeerId, target.InstanceId, id, operation.PendingSaves.GetValueOrDefault(id)?.SaveId, result.Reason);
             }
-            else
-            {
-                saved = await cluster.ReplicateFixedAsync(Identity(id, "request"), mutation, members, cancellationToken).ConfigureAwait(false);
-            }
-            if (saved.Outcome != EOutcome.Succeeded)
-            {
-                return new ClusterResponse(EOutcome.Unknown, Reason: "File.StageRequestUnconfirmed");
-            }
+            return result;
         }
-        if (!string.Equals(request.Kind, kind, StringComparison.Ordinal) || request.TargetInstanceId != target.InstanceId || !string.Equals(ContractJson.Hash(request.Payload), ContractJson.Hash(payload), StringComparison.Ordinal))
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Data.Common.DbException or InvalidDataException or JsonException)
         {
-            return new ClusterResponse(EOutcome.Failed, Reason: "File.StageMismatch");
+            System.Diagnostics.Trace.TraceWarning("File stage {0} for {1}/{2} ({3}), save {4} could not be confirmed: {5}",
+                kind, target.PeerId, target.InstanceId, id, operation.PendingSaves.GetValueOrDefault(id)?.SaveId, error.GetType().Name);
+            return new(EOutcome.Unknown, Reason: "File.StageStorageInterrupted");
         }
-        ClusterResponse response = new(EOutcome.Unknown, Reason: "Cluster.ResponseUnconfirmed");
-        if (created)
-        {
-            response = await cluster.RequestAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        return await RemoteNodeCompletion.ConfirmAsync(cluster, request, response, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>段階の一件識別子を元の実行IDから固定します。</summary>
