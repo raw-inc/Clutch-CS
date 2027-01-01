@@ -87,7 +87,7 @@ internal static class ReplicationHold
         cancellationToken.ThrowIfCancellationRequested();
         if (store is JsonFileRepository json)
         {
-            return json.ReleaseConfirmations(releases, settlement);
+            return json.ReleaseConfirmations(releases, settlement, cancellationToken);
         }
         if (store is not SqliteRepository sqlite)
         {

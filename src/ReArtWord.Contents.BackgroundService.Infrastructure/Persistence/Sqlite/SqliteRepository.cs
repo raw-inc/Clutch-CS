@@ -249,7 +249,7 @@ public sealed class SqliteRepository : DurableRepository, ILocalJsonSnapshots, I
     /// <returns>永続確定の結果です。</returns>
     ValueTask<EOutcome> ILocalJsonSnapshots.WriteJsonAsync(string scope, string key, Action<System.Text.Json.Utf8JsonWriter> writeValue, CancellationToken cancellationToken)
     {
-        ValidateLocalSnapshotScope(scope);
+        LocalSnapshotBatches.ValidateScope(scope);
         return SqliteLocalSnapshots.WriteJsonAsync(path, scope, key, writeValue, cancellationToken);
     }
 

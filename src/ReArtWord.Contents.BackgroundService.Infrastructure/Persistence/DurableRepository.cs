@@ -35,7 +35,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     public virtual ValueTask<IReadOnlyList<DurableMutation>> StampAsync(IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access<IReadOnlyList<DurableMutation>>(document => RepositoryCausality.Stamp(document, mutations), true));
+        return ValueTask.FromResult(Write<IReadOnlyList<DurableMutation>>(document => RepositoryCausality.Stamp(document, mutations), cancellationToken));
     }
 
     /// <summary>保存済み項目と版を読み取ります。</summary>
@@ -97,12 +97,16 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
         }
         DurableMutation[] copy = DurableMutationOwnership.Copy(mutations);
         string fingerprint = RepositoryCausality.Fingerprint(copy);
-        return ValueTask.FromResult(Access(document => Apply(document, operationId, copy, fingerprint), true));
+        return ValueTask.FromResult(Write(document => Apply(document, operationId, copy, fingerprint), cancellationToken));
     }
 
     /// <summary>保存文書を検証して取引内でアクセスします。</summary>
     /// <returns>取引の結果。</returns>
     private protected abstract T Access<T>(Func<RepositoryDocument, T> operation, bool write);
+
+    /// <summary>書き込みの確定を待つ媒体へ、呼び出し元の取り消しを伝えます。</summary>
+    /// <returns>同じ取引内で計算した結果です。</returns>
+    private protected virtual T Write<T>(Func<RepositoryDocument, T> operation, CancellationToken cancellationToken) => Access(operation, true);
 
     /// <summary>ローカル診断の現在値だけを原子的に置換します。</summary>
     /// <returns>保存確認結果。</returns>
@@ -112,18 +116,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     /// <summary>ローカルの複数診断を、文書媒体でも同じ原子的な置換として保存します。</summary>
     /// <returns>一度の保存で確定した結果です。</returns>
     public virtual ValueTask<EOutcome> WriteSnapshotsAsync(IReadOnlyList<LocalSnapshotWrite> snapshots, CancellationToken cancellationToken = default)
-        => ValueTask.FromResult(LocalSnapshotBatches.Apply(snapshots, operation => Access(operation, true), cancellationToken));
-
-    /// <summary>従来値と直接JSON保存に同じローカルスコープ制約を適用します。</summary>
-    internal static void ValidateLocalSnapshotScope(string scope)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
-        string prefix = "peer:";
-        if (!scope.StartsWith(prefix, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("局所診断snapshotはpeer範囲に限ります。", nameof(scope));
-        }
-    }
+        => ValueTask.FromResult(LocalSnapshotBatches.Apply(snapshots, operation => Write(operation, cancellationToken), cancellationToken));
 
     /// <summary>変更対象を永続予約し、別操作の割込みを防ぎます。</summary>
     /// <returns>予約確認結果。</returns>
@@ -137,7 +130,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
         }
         cancellationToken.ThrowIfCancellationRequested();
         string fingerprint = RepositoryCausality.Fingerprint(mutations);
-        return ValueTask.FromResult(Access(document => Prepare(document, operationId, mutations, fingerprint), true));
+        return ValueTask.FromResult(Write(document => Prepare(document, operationId, mutations, fingerprint), cancellationToken));
     }
 
     /// <summary>準備応答を失った元操作の内容だけを読み、予約を再作成しません。</summary>
@@ -153,7 +146,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     public virtual ValueTask<DurableReceipt> CommitAsync(Guid operationId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access(document => Commit(document, operationId), true));
+        return ValueTask.FromResult(Write(document => Commit(document, operationId), cancellationToken));
     }
 
     /// <summary>共有可能な用途だけを同期用に取得します。</summary>
@@ -178,7 +171,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access(document => RepositoryMerge.Merge(document, snapshot), true));
+        return ValueTask.FromResult(Write(document => RepositoryMerge.Merge(document, snapshot), cancellationToken));
     }
 
     /// <summary>予約を確認または新規作成します。</summary>
@@ -233,7 +226,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     public virtual ValueTask<DurableReceipt> AbortPreparedAsync(Guid operationId, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access(document => Abort(document, operationId), true));
+        return ValueTask.FromResult(Write(document => Abort(document, operationId), cancellationToken));
     }
 
     /// <summary>確定済み結果を壊さず予約を中止します。</summary>
@@ -290,7 +283,7 @@ public abstract class DurableRepository : IDurableRepository, ILocalSnapshotBatc
     {
         ArgumentNullException.ThrowIfNull(expectedVersions);
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access(document => RepositoryMerge.Resolve(document, operationId, scope, key, expectedVersions, value), true));
+        return ValueTask.FromResult(Write(document => RepositoryMerge.Resolve(document, operationId, scope, key, expectedVersions, value), cancellationToken));
     }
 
     /// <summary>一取引の比較と操作重複を検査します。</summary>
