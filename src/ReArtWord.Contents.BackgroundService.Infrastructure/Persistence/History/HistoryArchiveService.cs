@@ -58,7 +58,7 @@ public sealed class HistoryArchiveService : IDisposable
             int jsonRemoved = 0;
             if (json is not null)
             {
-                jsonRemoved = await AccessAsync(() => json.MaintainHistory(retention, now, options.BatchRecords, routed?.FileTransactionStore as SqliteRepository), cancellationToken).ConfigureAwait(false);
+                jsonRemoved = await AccessAsync(() => json.MaintainHistory(retention, now, options.BatchRecords, routed?.FileTransactionStore as SqliteRepository, cancellationToken), cancellationToken).ConfigureAwait(false);
             }
             if (sqlite is null)
             {

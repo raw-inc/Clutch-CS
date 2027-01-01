@@ -15,7 +15,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 
     /// <summary>元の要求が一致する保護だけを一回の置換で解除します。</summary>
     /// <returns>解除済みを含む全件の確認結果です。</returns>
-    internal bool ReleaseConfirmations(IReadOnlyList<ReplicationRelease> releases, bool settlement) => Access(document =>
+    internal bool ReleaseConfirmations(IReadOnlyList<ReplicationRelease> releases, bool settlement, CancellationToken cancellationToken = default) => Write(document =>
     {
         if (releases.Any(item => document.Entries.TryGetValue(item.Address(settlement), out DurableEntry? hold)
             && (!item.Matches(hold, settlement) || document.Prepared.ContainsKey(item.Id))))
@@ -27,7 +27,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
             document.Entries.Remove(item.Address(settlement));
         }
         return true;
-    }, true);
+    }, cancellationToken);
 
     /// <summary>JSONの開始処理は既存の順序を維持します。</summary>
     /// <returns>開始前の未対応を示すnullです。</returns>
@@ -39,7 +39,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
     ValueTask<DurableReceipt?> IReplicationTransactionStore.TryCommitAsync(ReplicationCommit commit, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult<DurableReceipt?>(Access(commit.Apply, true));
+        return ValueTask.FromResult<DurableReceipt?>(Write(commit.Apply, cancellationToken));
     }
 
     /// <summary>この保存先の確定した状態変更だけを購読します。</summary>
@@ -65,8 +65,8 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 
     /// <summary>JSON本文と圧縮履歴を同じ原子的保存で保守します。</summary>
     /// <returns>削除した確定本文の件数です。</returns>
-    internal int MaintainHistory(Contracts.Retention.DataRetentionSettings policy, DateTimeOffset now, int maximum, Sqlite.SqliteRepository? runtime)
-        => Access(document => JsonHistoryMaintenance.Run(document, policy, now, maximum, new HistoryDeletionProtection(document, runtime)), true);
+    internal int MaintainHistory(Contracts.Retention.DataRetentionSettings policy, DateTimeOffset now, int maximum, Sqlite.SqliteRepository? runtime, CancellationToken cancellationToken = default)
+        => Write(document => JsonHistoryMaintenance.Run(document, policy, now, maximum, new HistoryDeletionProtection(document, runtime)), cancellationToken);
 
     /// <summary>要求履歴が SQLite の場合に、実行用の JSON から復旧中の要求を読み取ります。</summary>
     /// <returns>予約を保持している操作の要求 ID です。</returns>
@@ -93,7 +93,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
     {
         RequestReceiptPersistence.Validate(scope, key, value);
         cancellationToken.ThrowIfCancellationRequested();
-        return ValueTask.FromResult(Access<DurableEntry?>(document =>
+        return ValueTask.FromResult(Write<DurableEntry?>(document =>
         {
             string address = GetAddress(scope, key);
             DurableEntry? previous = document.Entries.GetValueOrDefault(address) ?? JsonHistoryAccess.Read<DurableEntry>(document, "entry", address);
@@ -105,7 +105,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
             DurableEntry entry = new(scope, key, Guid.NewGuid().ToString("N"), value.Copy(), expectedVersion);
             document.Entries[address] = entry;
             return entry;
-        }, true));
+        }, cancellationToken));
     }
 
     /// <summary>同期履歴の照合で保存JSON全体を項目ごとに再読込みしません。</summary>
@@ -131,7 +131,15 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 
     /// <summary>別プロセスの保存操作と排他して文書を読み書きします。</summary>
     /// <returns>確認した保存結果です。</returns>
-    private protected override T Access<T>(Func<RepositoryDocument, T> operation, bool write)
+    private protected override T Access<T>(Func<RepositoryDocument, T> operation, bool write) => AccessCore(operation, write, default);
+
+    /// <summary>置換待ちを取り消せるようにし、計算した変更をやり直しません。</summary>
+    /// <returns>今回の取引結果です。</returns>
+    private protected override T Write<T>(Func<RepositoryDocument, T> operation, CancellationToken cancellationToken) => AccessCore(operation, true, cancellationToken);
+
+    /// <summary>読み取りから置き換えまで同じスレッドで排他を保持します。</summary>
+    /// <returns>確認した保存結果です。</returns>
+    private T AccessCore<T>(Func<RepositoryDocument, T> operation, bool write, CancellationToken cancellationToken)
     {
         string identity = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)));
         using Mutex mutex = new(false, "ContentsStore-" + identity);
@@ -150,7 +158,8 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
         }
         try
         {
-            return AccessLocked(operation, write);
+            cancellationToken.ThrowIfCancellationRequested();
+            return AccessLocked(operation, write, cancellationToken);
         }
         finally
         {
@@ -160,7 +169,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
 
     /// <summary>別プロセスを含む排他区間で比較更新します。</summary>
     /// <returns>取引結果。</returns>
-    private T AccessLocked<T>(Func<RepositoryDocument, T> operation, bool write)
+    private T AccessLocked<T>(Func<RepositoryDocument, T> operation, bool write, CancellationToken cancellationToken)
     {
         // 別インスタンス・別プロセスも同じロックを使い、CASをread/writeに分断しません。
         using FileStream guard = new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -195,6 +204,7 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
             byte[] content = RepositoryCodec.Encode(document);
             if (previous is not null && content.AsSpan().SequenceEqual(previous))
             {
+                EnsureMarker(markerPath);
                 return result;
             }
             string staging = path + ".staging";
@@ -203,11 +213,39 @@ public sealed class JsonFileRepository : DurableRepository, IRequestReceiptStore
                 output.Write(content);
                 output.Flush(true);
             }
-            File.Move(staging, path, true);
-            using FileStream marker = new(path + ".initialized", FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.WriteThrough);
-            marker.Flush(true);
-            State.DurableStateNotifications.Publish(path, document, observed);
+            RepositoryFileReplacement.Move(staging, path, cancellationToken);
+
+            // 本体の置換が確定点です。以降の初期化記録に失敗しても、確定済みの変更は一度だけ通知します。
+            try
+            {
+                EnsureMarker(markerPath);
+            }
+            finally
+            {
+                State.DurableStateNotifications.Publish(path, document, observed);
+            }
         }
         return result;
+    }
+
+    /// <summary>初期化済みの印は本体の消失を検出するためのものです。再保存時は欠落した印だけを補います。</summary>
+    private static void EnsureMarker(string markerPath)
+    {
+        if (File.Exists(markerPath))
+        {
+            return;
+        }
+        Exception failure;
+        try
+        {
+            using FileStream marker = new(markerPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read, 1, FileOptions.WriteThrough);
+            marker.Flush(true);
+            return;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            failure = error;
+        }
+        throw new IOException("JSON 本体は保存されましたが、初期化済みの記録を作成できませんでした。", failure);
     }
 }

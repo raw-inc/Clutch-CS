@@ -95,7 +95,7 @@ internal sealed class RoutingSynchronization(string directory, RepositoryRoutes 
         }
         if (pending is null)
         {
-            File.Move(candidate, path, true);
+            RepositoryFileReplacement.Move(candidate, path, cancellationToken);
             await state.WriteAsync("import", NodeValue.FromObject(hash), cancellationToken).ConfigureAwait(false);
         }
         else

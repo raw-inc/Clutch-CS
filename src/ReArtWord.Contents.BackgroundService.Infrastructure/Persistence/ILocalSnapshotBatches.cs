@@ -15,6 +15,17 @@ public interface ILocalSnapshotBatches
 /// <summary>所有値・範囲・重複の検証を媒体間で揃えます。</summary>
 internal static class LocalSnapshotBatches
 {
+    /// <summary>従来値と直接JSON保存に同じローカルスコープ制約を適用します。</summary>
+    internal static void ValidateScope(string scope)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scope);
+        string prefix = "peer:";
+        if (!scope.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("局所診断snapshotはpeer範囲に限ります。", nameof(scope));
+        }
+    }
+
     /// <summary>取引へ入る前に全入力を検証し、値の所有権を切り離します。</summary>
     /// <returns>履歴や予約を含まないローカル置換文書です。</returns>
     internal static RepositoryDocument Own(IReadOnlyList<LocalSnapshotWrite> snapshots, CancellationToken cancellationToken)
@@ -30,7 +41,7 @@ internal static class LocalSnapshotBatches
             cancellationToken.ThrowIfCancellationRequested();
             ArgumentNullException.ThrowIfNull(item);
             ArgumentNullException.ThrowIfNull(item.Value);
-            DurableRepository.ValidateLocalSnapshotScope(item.Scope);
+            ValidateScope(item.Scope);
             string address = DurableRepository.GetAddress(item.Scope, item.Key);
             DurableEntry entry = new(item.Scope, item.Key, Guid.NewGuid().ToString("N"), item.Value.Copy());
             if (!result.Entries.TryAdd(address, entry))
