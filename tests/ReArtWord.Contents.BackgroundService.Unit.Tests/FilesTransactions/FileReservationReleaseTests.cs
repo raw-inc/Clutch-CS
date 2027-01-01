@@ -35,7 +35,7 @@ public sealed class FileReservationReleaseTests
         Task<ClusterResponse>[] releasing;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(repository.Entered.Task, acquiring, result => $"予約の保存前に終了しました。{result.Outcome}/{result.Reason}", timeout.Token);
             releasing = leases.Select((lease, index) => coordinator.ReleaseAsync(Request(peer, "file.gate.release",
                 new FileGateRelease(index == 0 ? lease with { OwnerInstanceId = Guid.NewGuid() }
                                                : lease, [peer])), timeout.Token)).ToArray();
@@ -86,7 +86,7 @@ public sealed class FileReservationReleaseTests
         Task<ClusterResponse> released, unconfirmed;
         try
         {
-            await repository.Entered.Task.WaitAsync(timeout.Token);
+            await TestCheckpoint.WaitAsync(repository.Entered.Task, acquiring, result => $"予約の保存前に終了しました。{result.Outcome}/{result.Reason}", timeout.Token);
             released = coordinator.ReleaseAsync(Request(peer, "file.gate.release", new FileGateRelease(first, [peer])), timeout.Token);
             running.Add(released);
             PeerInfo missing = peer with { PeerId = "missing", InstanceId = Guid.NewGuid(), HostId = "other" };
