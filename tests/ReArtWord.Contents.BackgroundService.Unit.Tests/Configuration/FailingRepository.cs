@@ -13,6 +13,24 @@ internal sealed class FailingRepository(IDurableRepository inner) : IDurableRepo
     /// <returns>実保存先の予約状態です。</returns>
     public ValueTask<bool> HasPendingWriteAsync(string scope, string key, CancellationToken cancellationToken = default) => inner.HasPendingWriteAsync(scope, key, cancellationToken);
 
+    /// <summary>開始記録が確定し、参加者の準備を始める前の中断を再現します。</summary>
+    internal Action<IReadOnlyList<DurableMutation>>? Stamping
+    {
+        get; init;
+    }
+
+    /// <summary>記録後の失敗を指定した場合だけ、実保存先の因果情報を使います。</summary>
+    /// <returns>参加者へ送る変更候補です。</returns>
+    public ValueTask<IReadOnlyList<DurableMutation>> StampAsync(IReadOnlyList<DurableMutation> mutations, CancellationToken cancellationToken = default)
+    {
+        if (Stamping is null)
+        {
+            return ValueTask.FromResult(mutations);
+        }
+        Stamping(mutations);
+        return inner.StampAsync(mutations, cancellationToken);
+    }
+
     /// <summary>失敗させる用途です。</summary>
     public string? FailScope
     {

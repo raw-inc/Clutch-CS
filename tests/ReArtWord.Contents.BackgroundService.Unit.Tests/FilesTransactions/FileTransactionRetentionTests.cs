@@ -232,7 +232,7 @@ public sealed class FileTransactionRetentionTests
 
     /// <summary>従来の実行 ID と、受付用の ID を別に発行する要求を使い分けます。</summary>
     /// <returns>実ファイルに書き込む要求です。</returns>
-    private static async Task<RemoteExecutionRequest> RequestAsync(FileTestPeer peer, bool bounded, CancellationToken cancellationToken = default)
+    internal static async Task<RemoteExecutionRequest> RequestAsync(FileTestPeer peer, bool bounded, CancellationToken cancellationToken = default)
     {
         string path = Path.Combine(peer.Root, "value.txt");
         await File.WriteAllTextAsync(path, "original", cancellationToken).ConfigureAwait(false);
@@ -256,7 +256,7 @@ public sealed class FileTransactionRetentionTests
 
     /// <summary>保守の基準日だけを進め、通常の圧縮と期限削除を実行します。</summary>
     /// <returns>要求の保持期限を過ぎた保存先です。</returns>
-    private static async Task MaintainAsync(IDurableRepository store, DateTimeOffset now, CancellationToken cancellationToken = default)
+    internal static async Task MaintainAsync(IDurableRepository store, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         using HistoryArchiveService archive = new(store);
         DataRetentionSettings policy = new(7, 30);
@@ -271,7 +271,7 @@ public sealed class FileTransactionRetentionTests
 
     /// <summary>元のノードと退避の応答だけが予約中に残り、予約の解放後には整理されることを確認します。</summary>
     /// <returns>実行先の要求記録の照合です。</returns>
-    private static async Task CheckReceiptsAsync(IDurableRepository store, RemoteExecutionRequest request, bool expected)
+    internal static async Task CheckReceiptsAsync(IDurableRepository store, RemoteExecutionRequest request, bool expected)
     {
         using DerivedIdentityScope identities = new(EDerivedIdFormat.Uuid8);
         string scope = "receipts:" + request.TargetPeerId;
