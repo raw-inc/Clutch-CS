@@ -20,6 +20,11 @@ internal sealed class ClusterReplication : IDisposable
     private readonly ReplicationCapabilities preparationCapabilities;
     private readonly ReplicationJournal journal;
     private readonly ReplicationRecovery recovery;
+    internal ReplicationAbort Abort
+    {
+        get;
+    }
+
     internal ReplicationSettlements Settlements
     {
         get;
@@ -36,6 +41,7 @@ internal sealed class ClusterReplication : IDisposable
         this.maximumBytes = maximumBytes;
         preparationCapabilities = new(cluster, ReplicationPreparationPayload.Capability);
         journal = new(repository);
+        Abort = new(cluster, repository, journal, gate);
         recovery = new(cluster, repository, journal, gate, timeProvider ?? TimeProvider.System);
         Settlements = new(cluster, repository, journal, timeProvider ?? TimeProvider.System);
     }
@@ -131,7 +137,7 @@ internal sealed class ClusterReplication : IDisposable
                     if (confirm is not null && !await confirm(cancellationToken).ConfigureAwait(false))
                     {
                         await journal.SaveAsync(pending with { Reason = ReplicationJournal.AbortDecided }, cancellationToken).ConfigureAwait(false);
-                        bool released = await AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
+                        bool released = await Abort.AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
                         DurableReceipt stopped = pending with { Reason = "retire.changed", Outcome = released ? EOutcome.NotExecuted
                                                                                                               : EOutcome.Unknown };
 
@@ -146,7 +152,7 @@ internal sealed class ClusterReplication : IDisposable
                         if (string.Equals(decision?.Reason, ReplicationJournal.Preparing, StringComparison.Ordinal))
                         {
                             await journal.SaveAsync(pending with { Reason = ReplicationJournal.AbortDecided }, cancellationToken).ConfigureAwait(false);
-                            _ = await AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
+                            _ = await Abort.AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
                         }
                         return ReplicationJournal.PublicResult(await GetOperationAsync(operationId, cancellationToken).ConfigureAwait(false))!;
                     }
@@ -164,7 +170,7 @@ internal sealed class ClusterReplication : IDisposable
                         {
                             unknown = pending with { Reason = ReplicationJournal.AbortDecided };
                             await journal.SaveAsync(unknown, cancellationToken).ConfigureAwait(false);
-                            bool aborted = await AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
+                            bool aborted = await Abort.AbortTargetsAsync(request, targets, cancellationToken).ConfigureAwait(false);
                             if (aborted && result?.Outcome == EOutcome.Failed)
                             {
                                 unknown = pending with { Outcome = EOutcome.Failed, Reason = result.Reason };
@@ -331,29 +337,6 @@ internal sealed class ClusterReplication : IDisposable
             return repository.AbortPreparedAsync(request.Id, cancellationToken);
         }
         return ValueTask.FromResult(new DurableReceipt(request.Id, string.Empty, EOutcome.NotExecuted, [], "Replication.UnknownPhase"));
-    }
-
-    /// <summary>コミット未送信の操作だけを全固定対象で中止します。</summary>
-    /// <returns>中止要求の確認完了。</returns>
-    private async Task<bool> AbortTargetsAsync(ReplicationRequest request, IReadOnlyList<PeerInfo> targets, CancellationToken cancellationToken = default)
-    {
-        bool confirmed = true;
-        string aborted = "Persistence.Aborted";
-        foreach (PeerInfo target in targets)
-        {
-            DurableReceipt? result;
-            if (target.InstanceId == cluster.LocalInstanceId)
-            {
-                result = await repository.AbortPreparedAsync(request.Id, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                WireMessage? response = await cluster.ExchangeAsync("abort", target.PeerId, target.InstanceId, JsonSerializer.SerializeToElement(new ReplicationRequest(request.Id, [])), cancellationToken).ConfigureAwait(false);
-                result = response?.Body.Deserialize<DurableReceipt>();
-            }
-            confirmed &= string.Equals(result?.Reason, aborted, StringComparison.Ordinal);
-        }
-        return confirmed;
     }
 
     /// <summary>操作直列化の資源を解放します。</summary>

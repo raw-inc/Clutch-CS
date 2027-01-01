@@ -281,6 +281,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     /// <returns>元操作の再確認結果。</returns>
     public ValueTask<DurableReceipt?> ConfirmReplicationAsync(Guid operationId, IReadOnlyList<PeerInfo> originalMembers, CancellationToken cancellationToken = default) => replication.ConfirmAsync(operationId, originalMembers, cancellationToken);
 
+    /// <summary>複製元で確認できる保存の中止判断です。</summary>
+    internal ReplicationAbort ReplicationAbort => replication.Abort;
+
     /// <summary>保存・実行要求をTCPへ送り、未配送または未対応の場合だけ従来UDPへ戻します。</summary>
     /// <returns>対象実体からの応答。</returns>
     internal Task<WireMessage?> ExchangeAsync(string kind, string peerId, Guid instanceId, JsonElement body, CancellationToken cancellationToken = default) => requestStream.ExchangeAsync(CreateMessage(kind, peerId, body) with { TargetInstanceId = instanceId }, cancellationToken);
@@ -299,12 +302,9 @@ public sealed class PeerCluster : IPeerDirectory, IRemoteNodeDispatcher, IAsyncD
     private Task<JsonElement> ReceiveRequestAsync(WireMessage message, CancellationToken cancellationToken = default)
     {
         string sync = "sync.";
-        if (message.Kind.StartsWith(sync, StringComparison.Ordinal))
-        {
-            return repositorySync.ReceiveAsync(message, cancellationToken);
-        }
-        return IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
-            (request, token) => ExecuteLocalAsync(request, false, token), replication, cancellationToken);
+        return message.Kind.StartsWith(sync, StringComparison.Ordinal) ? repositorySync.ReceiveAsync(message, cancellationToken)
+                                                                       : IncomingClusterRequests.ReceiveAsync(message.Kind, message.Body, executor, LocalInstanceId, AdmissionClock,
+                                                                          (request, token) => ExecuteLocalAsync(request, false, token), replication, cancellationToken);
     }
 
     /// <summary>期限検査と実状態の通知を続けます。参加者の発見猶予は日時補正で満了させず、起動後の経過時間で測ります。</summary>

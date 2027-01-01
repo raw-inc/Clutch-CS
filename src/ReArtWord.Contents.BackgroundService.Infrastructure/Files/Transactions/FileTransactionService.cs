@@ -43,7 +43,7 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         journal = new FileTransactionJournal(repository, cluster);
         policy = options.ConflictPolicy;
         gate = new ClusterFileGate(cluster, repository);
-        client = new FileStageClient(cluster, repository);
+        client = new FileStageClient(cluster, new FileStageRequests(cluster, repository, journal));
         endpoint = new(registry, cluster, repository, new FileAccessPolicy(options));
         execution = new FileExecutionBoundary(cluster, repository, gate, endpoint, client, policy);
     }
@@ -221,8 +221,11 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
                 RemoteExecutionRequest request = operation.Request.Targets[index];
                 if (results[index].Preparation.Outcome != EOutcome.Succeeded)
                 {
-                    ClusterResponse captured = await client.InvokeAsync(FileStageClient.Identity(request.Id, "capture"), "file.transaction.capture", Target(operation, request), NodeValue.FromObject(new FileCaptureCommand(request, operation.Lease!)), operation.Members, cancellationToken).ConfigureAwait(false);
-                    results[index] = results[index] with { Preparation = new FilePhaseResult(captured.Outcome, captured.Reason), Backup = captured.Value?.Json.Deserialize<FileCompensationToken>() };
+                    Guid stage = FileStageClient.Identity(request.Id, "capture");
+                    ClusterResponse captured = await client.InvokeAsync(stage, "file.transaction.capture", Target(operation, request),
+                        NodeValue.FromObject(new FileCaptureCommand(request, operation.Lease!)), operation, recover, cancellationToken).ConfigureAwait(false);
+                    FilePhaseResult preparation = new(captured.Outcome, captured.Reason, stage, request.TargetPeerId, request.TargetInstanceId);
+                    results[index] = results[index] with { Preparation = preparation, Backup = captured.Value?.Json.Deserialize<FileCompensationToken>() };
                     operation = operation with { Result = operation.Result with { Targets = results.ToArray() } };
                     await journal.SaveAsync(operation, cancellationToken).ConfigureAwait(false);
                     if (captured.Outcome != EOutcome.Succeeded)
@@ -275,6 +278,7 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
+            System.Diagnostics.Trace.TraceWarning("File transaction {0} interrupted: {1}", operation.Request.OperationId, exception.GetType().Name);
             return operation.Result with { Outcome = EOutcome.Unknown, Reason = "File.TransactionInterrupted" };
         }
     }
@@ -294,8 +298,10 @@ public sealed class FileTransactionService : IFileTransactionDispatcher, IDispos
                 continue;
             }
             RemoteExecutionRequest request = operation.Request.Targets[index];
-            ClusterResponse response = await client.InvokeAsync(FileStageClient.Identity(request.Id, phase), "file.transaction." + phase, Target(operation, request), NodeValue.FromObject(new FileTokenCommand(request, results[index].Backup!)), operation.Members, cancellationToken).ConfigureAwait(false);
-            FilePhaseResult result = new(response.Outcome, response.Reason, FileStageClient.Identity(request.Id, phase));
+            Guid stage = FileStageClient.Identity(request.Id, phase);
+            ClusterResponse response = await client.InvokeAsync(stage, "file.transaction." + phase, Target(operation, request),
+                NodeValue.FromObject(new FileTokenCommand(request, results[index].Backup!)), operation, cancellationToken: cancellationToken).ConfigureAwait(false);
+            FilePhaseResult result = new(response.Outcome, response.Reason, stage, request.TargetPeerId, request.TargetInstanceId);
             if (string.Equals(phase, restore, StringComparison.Ordinal))
             {
                 results[index] = results[index] with { Compensation = result };
