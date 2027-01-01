@@ -32,12 +32,12 @@ public sealed class ListenerHandoffProcessTests(ITestOutputHelper output)
         await probe.InstallAsync("ab", waitForAssignment: false);
         await probe.OwnerAsync("a", "ab");
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         SourceExecutionInfo survivor = await probe.OwnerAsync("b", "b");
         await probe.SendAsync(survivor, "before", "b");
 
         await CheckUnavailableOwnerAsync(cluster, probe, survivor);
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         Assert.Equal(survivor.Id, (await probe.OwnerAsync("b", "b")).Id);
         await cluster.StartAsync("a");
 

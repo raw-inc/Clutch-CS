@@ -33,7 +33,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
             await cluster.StopAsync("c");
         }
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         SourceExecutionInfo second = await probe.OwnerAsync("b", survivors);
         await probe.SendAsync(second, "same", "b");
         FailoverState during = await FailoverState.WriteAsync(cluster, "b", "handoff", 1);
@@ -47,13 +47,13 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         {
             Assert.Empty(cluster.Live);
             await cluster.StartAsync("a");
-            await cluster.JoinAsync();
+            await cluster.SurvivorsAsync();
             Assert.Null(await cluster.Store("a").ReadReceiptAsync(Guid.Parse(during.Version)));
         }
         else
         {
             Assert.Equal("c", Assert.Single(cluster.Live));
-            await cluster.JoinAsync();
+            await cluster.SurvivorsAsync();
             await during.CheckAsync(cluster);
         }
         await baseline.CheckAsync(cluster);
@@ -65,7 +65,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         {
             // C は B の変更前から停止していました。A・C だけの合意を B の操作の確認には使えません。
             await cluster.StartAsync("c");
-            await cluster.JoinAsync();
+            await cluster.SurvivorsAsync();
             await independent.CheckAsync(cluster);
             foreach (string id in cluster.Live)
             {
@@ -78,7 +78,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         else if (!outage)
         {
             await cluster.StartAsync("a");
-            await cluster.JoinAsync();
+            await cluster.SurvivorsAsync();
             await during.CheckAsync(cluster);
             await independent.CheckAsync(cluster);
             await probe.SendAsync(await probe.OwnerAsync("a", "ac"), "without-b", "a");
@@ -96,7 +96,7 @@ public sealed class CoordinatorHandoffTests(ITestOutputHelper output)
         await probe.SendAsync(joined, "after-maintenance", "a");
 
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await probe.SendAsync(await probe.OwnerAsync("b", members[1..]), "next-handoff", "b");
         await cluster.StartAsync("a");
         await cluster.JoinAsync();

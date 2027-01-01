@@ -23,20 +23,20 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         SourceExecutionInfo before = await probe.OwnerAsync("b", "b");
         await probe.SendAsync(before, "first", "c");
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         Assert.Equal(before.Id, (await probe.OwnerAsync("b", "b")).Id);
         await probe.SendAsync(before, "second", "c");
         await cluster.StartAsync("a");
         await cluster.JoinAsync();
         await cluster.StopAsync("b");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await cluster.StartAsync("b");
         await cluster.JoinAsync();
         SourceExecutionInfo current = await probe.OwnerAsync("b", "b");
         Assert.NotEqual(before.Id, current.Id);
         await probe.SendAsync(current, "receiver-restarted", "c");
         await cluster.StopAsync("c");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         FailoverState independent = await FailoverState.WriteAsync(cluster, "b", "independent", 1);
         await cluster.StartAsync("c");
         await cluster.JoinAsync();
@@ -80,7 +80,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         if (!applied)
         {
             await cluster.StopAsync(affected);
-            await cluster.JoinAsync();
+            await cluster.SurvivorsAsync();
         }
         await dispatch.SendAsync("partial");
         if (two)
@@ -103,7 +103,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
             AssertTarget(partial, affected, EOutcome.NotExecuted);
         }
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         Assert.Equal(listener.Id, (await control.OwnerAsync("b", "b")).Id);
         await control.SendAsync(listener, "independent", independent);
         if (partial is null)
@@ -117,7 +117,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         }
         await cluster.StartAsync(ownerFirst ? "a"
                                             : affected);
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await cluster.StartAsync(ownerFirst ? affected
                                             : "a");
         await cluster.JoinAsync();
@@ -186,7 +186,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
 
         cluster.Trace(new { lostReply = request.OperationId, lost });
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         Assert.Equal(before.Id, (await control.OwnerAsync("b", "b")).Id);
         WorkflowRunStatus known = await cluster["b"].GetAsync<WorkflowRunStatus>("runs.read", request.OperationId.ToString("D"));
         Assert.Equal(lost, ContractJson.Hash(known.Report));
@@ -228,7 +228,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         await dispatch.SendAsync("selected");
         await dispatch.AcceptAsync("c", "selected");
         await cluster.StopAsync("a");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         if (replyAfterRejoin)
         {
             await cluster.StartAsync("a");
@@ -238,7 +238,7 @@ public sealed class TargetHandoffTests(ITestOutputHelper output)
         ExecutionReport confirmed = await dispatch.CompleteAsync("selected");
         AssertTarget(confirmed, "c", EOutcome.Succeeded);
         await cluster.StopAsync("c");
-        await cluster.JoinAsync();
+        await cluster.SurvivorsAsync();
         await dispatch.SendAsync("next");
         await dispatch.AcceptAsync("d", "next");
         await dispatch.ReplyAsync("d", "next");

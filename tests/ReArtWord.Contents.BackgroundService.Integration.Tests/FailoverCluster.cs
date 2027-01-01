@@ -14,7 +14,6 @@ namespace ReArtWord.Contents.BackgroundService.Integration.Tests;
 /// <summary>同じ DB で起動し直す実 Core と、停止しても残る試験側の観測記録を管理します。</summary>
 internal sealed class FailoverCluster : IAsyncDisposable
 {
-    private const string Origin = "a";
     private readonly ITestOutputHelper output;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private TimeSpan launch;
@@ -108,25 +107,47 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>通知・現在値・背景同期の完了を分けて観測し、古い実体の Ready を数えません。</summary>
     /// <returns>全員が同じ参加実体と Coordinator を確認したときの状態です。</returns>
-    internal async Task<Observation[]> JoinAsync(bool waitingForConfirmation = false)
+    internal Task<Observation[]> JoinAsync(bool waitingForConfirmation = false) => WaitForMembersAsync(false, waitingForConfirmation);
+
+    /// <summary>次の入力を送るために、稼働中の全実体と共有版を確認します。</summary>
+    /// <returns>停止中の相手がいなければ、全員復帰時と同じ条件で確認します。</returns>
+    internal Task<Observation[]> SurvivorsAsync() => WaitForMembersAsync(live.Count < previous.Count, false);
+
+    /// <summary>欠員中と全員復帰後で、確認すべき転送を区別します。</summary>
+    /// <returns>全稼働実体から見た参加状態です。</returns>
+    private async Task<Observation[]> WaitForMembersAsync(bool survivors, bool waitingForConfirmation, CancellationToken cancellationToken = default)
     {
         TimeSpan start = elapsed.Elapsed;
         Observation[] observed = [];
-        await UntilAsync("join " + string.Join(',', Live), async token =>
+        string phase = survivors ? "survivors "
+                                 : "join ";
+        await UntilAsync(phase + string.Join(',', Live), async token =>
         {
             observed = await ObserveAsync(token).ConfigureAwait(false);
-            if (!observed.All(view => Participating(view, waitingForConfirmation)))
+            if (!observed.All(view => FailoverParticipation.Matches(view, live, previous, survivors, waitingForConfirmation)))
             {
                 return false;
             }
             string[] versions = await Task.WhenAll(Live.Select(id => stores[id].GetSharedVersionAsync(token).AsTask())).ConfigureAwait(false);
-            if (versions.Distinct(StringComparer.Ordinal).Count() != 1)
+            if (!FailoverParticipation.VersionsMatch(versions, live.Count))
             {
                 return false;
             }
+            if (survivors)
+            {
+                foreach (string id in Live)
+                {
+                    IDurableRepository store = stores[id];
+                    if ((await store.GetConflictsAsync(string.Empty, token).ConfigureAwait(false)).Count != 0
+                        || 0 < (await store.ReadCurrentStateAsync(token).ConfigureAwait(false)).PendingOperations?.Count)
+                    {
+                        return false;
+                    }
+                }
+            }
             Trace(new { shared = versions[0] });
             return true;
-        }).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
         convergence += elapsed.Elapsed - start;
         return observed;
     }
@@ -137,12 +158,8 @@ internal sealed class FailoverCluster : IAsyncDisposable
 
     /// <summary>元の参加者が欠けている区間だけ、複製元にその未確認理由があることを要求します。</summary>
     /// <returns>今回の参加状況と、以前の操作の確認状況がともに期待どおりかです。</returns>
-    internal bool Participating(Observation view, bool waitingForConfirmation) => view.State == EPeerStatus.Ready && view.Pending == 0
-        && (waitingForConfirmation && view.Id is Origin ? view.Problem is "Replication.RequiredAcknowledgementMissing"
-                                                        : view.Problem is null)
-        && string.Equals(view.Owner, Live.First(), StringComparison.Ordinal)
-        && view.Peers.Count(peer => peer.Status == EPeerStatus.Ready) == live.Count
-        && live.All(item => view.Peers.Any(peer => peer.InstanceId == item.Value && peer.Status == EPeerStatus.Ready && string.Equals(peer.PeerId, item.Key, StringComparison.Ordinal)));
+    internal bool Participating(Observation view, bool waitingForConfirmation)
+        => FailoverParticipation.Matches(view, live, previous, live.Count < previous.Count && !waitingForConfirmation, waitingForConfirmation);
 
     /// <summary>同じ時期に各 Peer を直接照会します。待受ポートの排他を単一担当の根拠にはしません。</summary>
     /// <returns>起動実体・選出結果・実際の待受・補完状況です。</returns>
@@ -153,7 +170,7 @@ internal sealed class FailoverCluster : IAsyncDisposable
         {
             string description = JsonSerializer.Serialize(new
             {
-                view.Id, view.Instance, view.Owner, view.State, view.Problem, view.Pending, view.SourceProblems,
+                view.Id, view.Instance, view.Owner, view.State, view.Problem, view.Failures, view.ReadinessProblem, view.Pending, view.SourceProblems,
                 peers = view.Peers.Select(peer => new { peer.PeerId, peer.InstanceId, peer.Status }),
                 listeners = view.Listening.Select(source => new { source.NodeId, source.Id, source.Status.Message }),
             }, ContractJson.Options);
@@ -221,10 +238,11 @@ internal sealed class FailoverCluster : IAsyncDisposable
             state.GetProperty("peers").Deserialize<PeerInfo[]>(ContractJson.Options)!,
             state.GetProperty("sources").Deserialize<SourceExecutionInfo[]>(ContractJson.Options)!.Where(source => source.Status.State == ESourceState.Listening).ToArray(),
             state.GetProperty("historySynchronization").GetProperty("pending").GetInt64(), state.GetProperty("synchronizationProblem").GetString(),
-            state.GetProperty("automaticSourceProblems"));
+            state.GetProperty("automaticSourceProblems"), state.GetProperty("synchronizationFailures").Deserialize<PeerSynchronizationFailure[]>(ContractJson.Options)!,
+            state.GetProperty("readinessProblem").GetString());
     }
 
     /// <summary>過去のセッションと区別した、現在の稼働状況です。</summary>
     internal sealed record Observation(string Id, Guid Instance, string? Owner, EPeerStatus State, PeerInfo[] Peers, SourceExecutionInfo[] Listening,
-        long Pending, string? Problem, JsonElement SourceProblems);
+        long Pending, string? Problem, JsonElement SourceProblems, PeerSynchronizationFailure[] Failures, string? ReadinessProblem);
 }
