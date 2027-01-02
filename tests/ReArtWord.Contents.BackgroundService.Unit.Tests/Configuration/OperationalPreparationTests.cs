@@ -15,6 +15,39 @@ namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Configuration;
 /// <summary>有効版の確認に不要な保存候補を読まず、反映希望の変更は毎回検証します。</summary>
 public sealed class OperationalPreparationTests
 {
+    /// <summary>未保存の設定を利用できても、再起動時に読み戻せるのは最後に保存した設定だけです。</summary>
+    /// <returns>初回の保存前と保存後での、運用中の設定と再起動時の設定の照合です。</returns>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnsavedSettingsDoNotChangeWhatCanBeRestoredAsync(bool previouslySaved)
+    {
+        using MediaTestFiles files = new();
+        string path = Path.Combine(files.Root, "state.db");
+        ClusterOperationalEffective current = new(new SqliteRepository(path), "peer");
+        ClusterOperationalSnapshot persisted = Snapshot("UTC");
+        ClusterOperationalSnapshot pending = Snapshot("Asia/Tokyo");
+        if (previouslySaved)
+        {
+            Assert.Equal(EOutcome.Succeeded, (await current.ApplyAsync(persisted)).Outcome);
+        }
+        Assert.Equal(EOutcome.Succeeded, (await current.ApplyUnsavedAsync(pending)).Outcome);
+        Assert.Equal(pending.Revision, current.Capture()!.Revision);
+        Assert.Equal(previouslySaved, current.HasPersistedSettings);
+
+        ClusterOperationalEffective restarted = new(new SqliteRepository(path), "peer");
+        await restarted.ReadRetainedAsync();
+        Assert.Equal(previouslySaved, restarted.HasPersistedSettings);
+        if (previouslySaved)
+        {
+            Assert.Equal(persisted.Revision, restarted.Capture()!.Revision);
+        }
+        else
+        {
+            Assert.Null(restarted.Capture());
+        }
+    }
+
     /// <summary>反映希望がある場合、未反映の保存候補の読取りに依存しません。</summary>
     /// <returns>同じ確認済み設定を継続できることです。</returns>
     [Fact]
