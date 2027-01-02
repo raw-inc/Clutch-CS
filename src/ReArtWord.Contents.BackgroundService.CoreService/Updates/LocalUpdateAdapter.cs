@@ -57,7 +57,7 @@ internal sealed class LocalUpdateAdapter
             runtime.Cluster.LocalInstanceId);
         Launcher = new(runtime, this);
         Schedules = new(runtime.Repository, runtime.Cluster.LocalPeerId, Launcher);
-        Scheduler = new(Schedules, Launcher, () => runtime.Status == Contracts.Cluster.EPeerStatus.Ready && !runtime.Maintenance.IsClosed);
+        Scheduler = new(Schedules, Launcher, () => runtime.Readiness.CanConfirmStartup(runtime.Status) && !runtime.Maintenance.IsClosed);
     }
 
     /// <summary>即時開始と予約開始で共用するUpdater入口です。</summary>

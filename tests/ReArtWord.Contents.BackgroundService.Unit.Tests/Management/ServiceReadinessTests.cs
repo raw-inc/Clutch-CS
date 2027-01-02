@@ -39,6 +39,7 @@ public sealed class ServiceReadinessTests
         Assert.Equal(EOutcome.Unknown, (await peer.Runtime.Readiness.InitializeOperationalAsync(true, reconcileOnly: true)).Outcome);
         Assert.Equal(revision, peer.Runtime.Operational.Capture()!.Revision);
         Assert.True(await peer.Runtime.Readiness.CheckAsync());
+        Assert.True((await StartupHealthTests.ReadHealthAsync(peer, "health")).GetProperty("ready").GetBoolean());
     }
 
     /// <summary>初期保存のどの段階でも未確認Peerを実行候補のまま残しません。</summary>
@@ -64,11 +65,13 @@ public sealed class ServiceReadinessTests
         await ManualSafetyFixture.WaitAsync(() => peer.Runtime.Status == EPeerStatus.Unavailable);
         Assert.Null(peer.Cluster.CoordinatorId);
         Assert.Null(peer.Runtime.Operational.Capture());
+        Assert.False((await StartupHealthTests.ReadHealthAsync(peer, "health")).GetProperty("ready").GetBoolean());
         failing!.FailScope = null;
         if (canPrepare)
         {
             await ManualSafetyFixture.WaitAsync(() => peer.Runtime.Status == EPeerStatus.Ready);
             Assert.NotNull(peer.Runtime.Operational.Capture());
+            Assert.True((await StartupHealthTests.ReadHealthAsync(peer, "health")).GetProperty("ready").GetBoolean());
             failing.FailScope = failingScope;
             Assert.True(await peer.Runtime.Readiness.CheckAsync());
         }

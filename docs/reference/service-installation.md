@@ -45,7 +45,7 @@ Linuxのunitは `Restart=on-failure`、`RestartSec=10s`、`StartLimitIntervalSec
 
 macOSのplistは `RunAtLoad=true`、`KeepAlive={SuccessfulExit:false}`、`ThrottleInterval=10` を使用します。既存plistを更新する場合は、停止可能なタイミングにその登録を `launchctl bootout`／`bootstrap` し直します。いずれもサービス登録に必要な権限で実施してください。
 
-登録前に Updater の `--verify-install` で、TOML、実行環境（RID）、配布ファイル、NIC・IP、パスを確認します。登録後は、配置したプロセスの PID・起動時刻・実行パス・バージョンと、クラスターへの参加状態を照合します。Ready を確認してから導入成功とします。待ち時間は `-ReadyTimeoutMilliseconds` で指定し、既定は 60,000 ms です。
+登録前に Updater の `--verify-install` で、TOML、実行環境（RID）、配布ファイル、NIC・IP、パスを確認します。登録後は、配置したプロセスの PID・起動時刻・実行パス・バージョンと、クラスターへの参加状態を照合します。クラスタの新規作成時は、初期設定を保存する前に Coordinator の選出が始まります。このとき、参加状態が `Ready` でも導入はまだ完了していません。Updater は、CoreService が共通設定を保存して採用し、`health` の `ready` が `true` になったことを確認してから、導入成功を通知します。待ち時間は `-ReadyTimeoutMilliseconds` で指定し、既定は 60,000 ms です。
 
 登録・開始後の失敗は `installation-result.json` に段階を記録します。配置済みファイルと登録済みサービスは保持し、自動で再登録・再起動・削除しません。失敗箇所を確認してから明示的に対処してください。
 
