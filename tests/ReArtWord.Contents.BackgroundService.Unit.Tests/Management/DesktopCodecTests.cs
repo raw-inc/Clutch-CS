@@ -62,14 +62,7 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
     {
         string path = Path.Combine(files.Root, Guid.NewGuid().ToString("N") + ".mkv");
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 320, 180, true), encoder, 20000, duplication: false, settings: settings);
-        string[] original = production.ArgumentList.ToArray();
-        int start = Array.IndexOf(original, "-an"), end = Array.IndexOf(original, "-flush_packets");
-        production.ArgumentList.Clear();
-        string[] source = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=1"];
-        foreach (string argument in source.Concat(original[start..end]).Concat([path]))
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.Encode(production, "testsrc2=size=320x180:rate=30:duration=1", path);
         await RunAsync(production, cancellationToken).ConfigureAwait(false);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_packets", "-show_entries", "packet=size,data_hash", "-show_data_hash", "sha256", "-of", "json", path })
@@ -150,18 +143,12 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
         string path = Path.Combine(files.Root, "details.mkv");
         DesktopVideoSettings settings = new(30, 6000, CodecDetails: new(12, p, b, quality));
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 128, 128, true), encoder, 20000, duplication: false, settings: settings);
-        string[] original = production.ArgumentList.ToArray();
-        int start = Array.IndexOf(original, "-an"), end = Array.IndexOf(original, "-flush_packets");
-        production.ArgumentList.Clear();
-        string[] source = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=128x128:rate=30:duration=2"];
+        string source = "testsrc2=size=128x128:rate=30:duration=2";
         if (staticScreen)
         {
-            source[^1] = "color=black:size=128x128:rate=30:duration=2";
+            source = "color=black:size=128x128:rate=30:duration=2";
         }
-        foreach (string argument in source.Concat(original[start..end]).Concat([path]))
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.Encode(production, source, path);
         await RunAsync(production, timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_frames", "-show_entries", "frame=key_frame,pict_type", "-of", "json", path })
@@ -219,20 +206,9 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
         string path = Path.Combine(files.Root, "vbr.mkv");
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 256, 256, true), encoder, 20000,
             duplication: false, settings: new(30, 2000, VariableBitrate: true));
-        string[] original = production.ArgumentList.ToArray();
-        int start = Array.IndexOf(original, "-an"), end = Array.IndexOf(original, "-flush_packets");
-        production.ArgumentList.Clear();
-        string[] input = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=256x256:rate=30:duration=1"];
-        foreach (string argument in input.Concat(original[start..end]).Concat([path]))
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.Encode(production, "testsrc2=size=256x256:rate=30:duration=1", path);
         await RunAsync(production, timeout.Token).ConfigureAwait(true);
-        production.ArgumentList.Clear();
-        foreach (string argument in new[] { "-nostdin", "-v", "error", "-i", path, "-f", "framemd5", "-" })
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.HashDecodedFrames(production, path);
         string decoded = await RunAsync(production, timeout.Token).ConfigureAwait(true);
         Assert.Equal(30, decoded.Split('\n').Count(line => line.StartsWith("0,", StringComparison.Ordinal)));
         output.WriteLine("{0}: VBR encode and 30 decoded frames verified", encoder);
@@ -256,14 +232,8 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
         DesktopVideoSettings settings = new(fps, bitrate, CodecDetails: new(interval, null, 0, null), VariableBitrate: true);
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 320, 180, true), "libx264", 20000,
             duplication: false, settings: settings);
-        string[] original = production.ArgumentList.ToArray();
-        int start = Array.IndexOf(original, "-an"), end = Array.IndexOf(original, "-flush_packets");
-        production.ArgumentList.Clear();
-        string[] input = ["-nostdin", "-v", "error", "-f", "lavfi", "-i", FormattableString.Invariant($"testsrc2=size=320x180:rate={fps}")];
-        foreach (string argument in input.Concat(original[start..end]).Concat(["-frames:v", frameCount.ToString(System.Globalization.CultureInfo.InvariantCulture), path]))
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.Encode(production, FormattableString.Invariant($"testsrc2=size=320x180:rate={fps}"),
+            "-frames:v", frameCount.ToString(System.Globalization.CultureInfo.InvariantCulture), path);
         await RunAsync(production, timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_frames", "-show_entries", "frame=key_frame", "-of", "json", path })

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using ReArtWord.Contents.BackgroundService.Contracts.Desktop;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Video;
@@ -30,6 +31,45 @@ public sealed class DesktopVideoSettingsTests
         Assert.Equal("-100", arguments[Array.IndexOf(arguments, "-offset_y") + 1]);
     }
 
+    /// <summary>画面取得を試験映像に差し替えても、端末操作を無効にしたまま製品のフィルターを使います。</summary>
+    [Fact]
+    public void FilterProbeKeepsTheDesktopFilterWithoutReadingTerminalInput()
+    {
+        const string source = "color=black:size=64x64";
+        DesktopMonitor monitor = new(0, "test", 0, 0, 64, 64, true);
+        ProcessStartInfo start = DesktopEncoder.StartInfo("ffmpeg", monitor, "libx264", 20000, duplication: false);
+        Assert.Contains("-nostdin", start.ArgumentList);
+        string filter = start.ArgumentList[start.ArgumentList.IndexOf("-vf") + 1];
+        DesktopTestVideo.HashFilteredFrames(start, source);
+        AssertNonInteractiveSource(start, source);
+        Assert.Equal(filter, start.ArgumentList[start.ArgumentList.IndexOf("-vf") + 1]);
+    }
+
+    /// <summary>同じ起動設定で符号化と復号を続けた場合も、前の入力や対話モードを引き継ぎません。</summary>
+    [Fact]
+    public void EncodeAndDecodeUseOnlyTheSelectedInput()
+    {
+        const string source = "testsrc2=size=64x64";
+        const string path = "test video.mkv";
+        DesktopMonitor monitor = new(0, "test", 0, 0, 64, 64, true);
+        ProcessStartInfo start = DesktopEncoder.StartInfo("ffmpeg", monitor, "libx264", 20000, duplication: false);
+        DesktopTestVideo.Encode(start, source, path);
+        AssertNonInteractiveSource(start, source);
+        Assert.Equal(path, start.ArgumentList[^1]);
+        DesktopTestVideo.HashDecodedFrames(start, path);
+        AssertNonInteractiveSource(start, path);
+        Assert.DoesNotContain(source, start.ArgumentList);
+    }
+
+    /// <summary>試験映像以外の入力とキーボード操作を受け付けないことを確認します。</summary>
+    private static void AssertNonInteractiveSource(ProcessStartInfo start, string input)
+    {
+        Assert.Single(start.ArgumentList, value => string.Equals(value, "-nostdin", StringComparison.Ordinal));
+        Assert.DoesNotContain("-stdin", start.ArgumentList);
+        Assert.Single(start.ArgumentList, value => string.Equals(value, "-i", StringComparison.Ordinal));
+        Assert.Equal(input, start.ArgumentList[start.ArgumentList.IndexOf("-i") + 1]);
+    }
+
     /// <summary>画面端の2px変化を最後のframeへ残し、同一frameだけを間引きます。</summary>
     /// <returns>実FFmpegのfilter出力の確認です。</returns>
     [ConfiguredToolTheory("CONTENTS_TEST_FFMPEG"), InlineData(0), InlineData(30), InlineData(62)]
@@ -38,16 +78,9 @@ public sealed class DesktopVideoSettingsTests
         string executable = Environment.GetEnvironmentVariable("CONTENTS_TEST_FFMPEG")
             ?? throw new InvalidOperationException("The configured FFmpeg path is no longer available.");
         DesktopMonitor monitor = new(0, "test", 0, 0, 64, 64, true);
-        System.Diagnostics.ProcessStartInfo start = DesktopEncoder.StartInfo(executable, monitor, "libx264", 20000, duplication: false);
-        string filter = start.ArgumentList[start.ArgumentList.IndexOf("-vf") + 1];
-        start.ArgumentList.Clear();
-        string[] arguments = ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-            FormattableString.Invariant($"color=black:size=64x64:rate=30:duration=0.2,drawbox=x={x}:y=30:w=2:h=2:color=white:t=fill:enable='gte(n,3)'"),
-            "-vf", filter, "-fps_mode", "vfr", "-f", "framemd5", "-"];
-        foreach (string argument in arguments)
-        {
-            start.ArgumentList.Add(argument);
-        }
+        ProcessStartInfo start = DesktopEncoder.StartInfo(executable, monitor, "libx264", 20000, duplication: false);
+        DesktopTestVideo.HashFilteredFrames(start,
+            FormattableString.Invariant($"color=black:size=64x64:rate=30:duration=0.2,drawbox=x={x}:y=30:w=2:h=2:color=white:t=fill:enable='gte(n,3)'"));
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         using System.Diagnostics.Process process = new() { StartInfo = start };
         Assert.True(process.Start());
@@ -103,7 +136,7 @@ public sealed class DesktopVideoSettingsTests
     public void EveryEncoderReceivesRequestedLimits(string encoder)
     {
         DesktopMonitor monitor = new(0, "test", 0, 0, 1920, 1080, true);
-        System.Diagnostics.ProcessStartInfo start = DesktopEncoder.StartInfo("ffmpeg", monitor, encoder, 20000, duplication: false, settings: new(30, 2500));
+        ProcessStartInfo start = DesktopEncoder.StartInfo("ffmpeg", monitor, encoder, 20000, duplication: false, settings: new(30, 2500));
         string[] arguments = start.ArgumentList.ToArray();
         Assert.Equal("30", arguments[Array.IndexOf(arguments, "-framerate") + 1]);
         Assert.Equal("8", arguments[Array.IndexOf(arguments, "-g") + 1]);

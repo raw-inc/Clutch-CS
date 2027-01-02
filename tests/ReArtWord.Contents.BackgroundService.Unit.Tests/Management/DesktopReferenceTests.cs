@@ -93,18 +93,12 @@ public sealed class DesktopReferenceTests
         string path = Path.Combine(files.Root, "desktop.mkv");
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new DesktopMonitor(0, "test", 0, 0, 64, 64, true),
             encoder, 20000, duplication: false, settings: new(30, 6000));
-        string[] original = production.ArgumentList.ToArray();
-        int start = Array.IndexOf(original, "-an"), end = Array.IndexOf(original, "-flush_packets");
-        production.ArgumentList.Clear();
         string source = "testsrc2=size=64x64:rate=1:duration=4";
         if (unchanged)
         {
             source = "color=black:size=64x64:rate=30:duration=4";
         }
-        foreach (string argument in new[] { "-nostdin", "-v", "error", "-f", "lavfi", "-i", source }.Concat(original[start..end]).Concat([path]))
-        {
-            production.ArgumentList.Add(argument);
-        }
+        DesktopTestVideo.Encode(production, source, path);
         await RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_packets", "-show_entries", "packet=pts_time,flags", "-of", "json", path })
