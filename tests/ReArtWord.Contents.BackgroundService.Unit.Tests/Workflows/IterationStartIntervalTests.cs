@@ -32,13 +32,13 @@ public sealed class IterationStartIntervalTests
         Task<ExecutionReport> running = engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(100, "[1,2,3]")), cancellationToken: cancellation.Token);
         try
         {
-            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(350);
-            await UntilAsync(() => starts.Count == 2 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 2 && clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(49);
             Assert.Equal(2, starts.Count);
             clock.Advance(1);
-            await UntilAsync(() => starts.Count == 3).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 3, running).ConfigureAwait(true);
             Assert.Equal(new long[] { 0, 350, 400 }, starts);
             release.TrySetResult();
             Assert.Equal(EOutcome.Succeeded, (await running.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true)).Outcome);
@@ -74,14 +74,14 @@ public sealed class IterationStartIntervalTests
         Task<ExecutionReport>? second = null;
         try
         {
-            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1, first).ConfigureAwait(true);
             clock.Advance(50);
             second = engine.ExecuteAsync(compiled, cancellationToken: cancellation.Token);
-            await UntilAsync(() => starts.Count == 2 && clock.Pending == 2).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 2 && clock.Pending == 2, first, second).ConfigureAwait(true);
             clock.Advance(50);
-            await UntilAsync(() => starts.Values.Sum(values => values.Count) == 3).ConfigureAwait(true);
+            await UntilAsync(() => starts.Values.Sum(values => values.Count) == 3, first, second).ConfigureAwait(true);
             clock.Advance(50);
-            await UntilAsync(() => starts.Values.Sum(values => values.Count) == 4).ConfigureAwait(true);
+            await UntilAsync(() => starts.Values.Sum(values => values.Count) == 4, first, second).ConfigureAwait(true);
             long[][] times = starts.Values.Select(values => values.ToArray()).OrderBy(values => values[0]).ToArray();
             Assert.Equal(new long[] { 0, 100 }, times[0]);
             Assert.Equal(new long[] { 50, 150 }, times[1]);
@@ -124,27 +124,27 @@ public sealed class IterationStartIntervalTests
         Task<ExecutionReport> running = engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(100)), cancellationToken: cancellation.Token);
         try
         {
-            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 1 && clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(99);
             Assert.Single(starts);
             clock.Advance(1);
-            await UntilAsync(() => starts.Count == 2 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 2 && clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(100);
-            await UntilAsync(() => starts.Count == 3).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 3, running).ConfigureAwait(true);
             clock.Advance(150);
             Assert.Equal(3, starts.Count);
             finish[2].TrySetResult();
-            await UntilAsync(() => clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(25);
             finish[0].TrySetResult();
             clock.Advance(24);
             Assert.Equal(3, starts.Count);
             clock.Advance(1);
-            await UntilAsync(() => starts.Count == 4 && clock.Pending == 1).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 4 && clock.Pending == 1, running).ConfigureAwait(true);
             clock.Advance(99);
             Assert.Equal(4, starts.Count);
             clock.Advance(1);
-            await UntilAsync(() => starts.Count == 5).ConfigureAwait(true);
+            await UntilAsync(() => starts.Count == 5, running).ConfigureAwait(true);
             Assert.Equal(new long[] { 0, 100, 200, 400, 500 }, starts.OrderBy(pair => pair.Key).Select(pair => pair.Value / TimeSpan.TicksPerMillisecond));
             Assert.Equal(3, concurrency.Max());
             foreach (TaskCompletionSource item in finish)
@@ -199,7 +199,7 @@ public sealed class IterationStartIntervalTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: cancellation.Token);
         try
         {
-            await UntilAsync(() => Volatile.Read(ref calls) == 1).ConfigureAwait(true);
+            await UntilAsync(() => Volatile.Read(ref calls) == 1, running).ConfigureAwait(true);
             if (string.Equals(mode, cancelMode, StringComparison.Ordinal))
             {
                 await cancellation.CancelAsync().ConfigureAwait(true);
@@ -240,7 +240,7 @@ public sealed class IterationStartIntervalTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Definition(interval)), cancellationToken: cancellation.Token);
         try
         {
-            await UntilAsync(() => Volatile.Read(ref started) == 3).ConfigureAwait(true);
+            await UntilAsync(() => Volatile.Read(ref started) == 3, running).ConfigureAwait(true);
             Assert.Equal(3, started);
             release.TrySetResult();
             Assert.Equal(EOutcome.Succeeded, (await running.ConfigureAwait(true)).Outcome);
@@ -281,11 +281,16 @@ public sealed class IterationStartIntervalTests
 
     /// <summary>実行通知やタイマー登録が整うまで有限時間だけ待ちます。</summary>
     /// <returns>次の時計操作を行える状態です。</returns>
-    private static async Task UntilAsync(Func<bool> condition)
+    private static async Task UntilAsync(Func<bool> condition, params Task<ExecutionReport>[] runs)
     {
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(IterationCheckpoint.Guard);
         while (!condition())
         {
+            if (runs.FirstOrDefault(run => run.IsCompleted) is { } finished)
+            {
+                ExecutionReport report = await finished.ConfigureAwait(false);
+                Assert.Fail($"次の要素の開始またはタイマーの登録を待つ間に反復が終了しました。{IterationCheckpoint.Describe(report)}");
+            }
             await Task.Delay(1, timeout.Token).ConfigureAwait(false);
         }
     }

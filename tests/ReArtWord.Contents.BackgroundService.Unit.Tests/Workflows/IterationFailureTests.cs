@@ -1,16 +1,43 @@
+using System.Collections.Concurrent;
 using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Execution;
 using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
+using ReArtWord.Contents.BackgroundService.Nodes.Control;
+using ReArtWord.Contents.BackgroundService.Nodes.Control.Iteration;
 using ReArtWord.Contents.BackgroundService.Runtime.Configuration;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows;
 using Xunit;
+using Xunit.Sdk;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
 
 /// <summary>失敗、取消、上限、対象変更が反復の成功や暗黙再実行にならないことを確認します。</summary>
 public sealed class IterationFailureTests
 {
+    /// <summary>二件目の開始より先に反復が失敗した場合は、待機のタイムアウトではなく元の理由を返します。</summary>
+    /// <returns>実行結果から取得した失敗理由です。</returns>
+    [Fact]
+    public async Task MissingEntryReportsTheActualIterationFailureAsync()
+    {
+        TaskCompletionSource missing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        WorkflowFixture fixture = IterationTests.Create((context, _) =>
+        {
+            int value = context.Inputs["value"].Json.GetInt32();
+            if (value == 2)
+            {
+                missing.TrySetResult();
+            }
+            return ValueTask.FromResult(NodeResult.Failure("test.failure", "fixture"));
+        });
+
+        await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
+        Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(end: false)));
+        XunitException error = await Assert.ThrowsAsync<XunitException>(() => IterationCheckpoint.WaitAsync(missing.Task, running, "二件目の開始")).ConfigureAwait(true);
+        Assert.Contains("test.failure", error.Message, StringComparison.Ordinal);
+        Assert.False(missing.Task.IsCompleted);
+    }
+
     /// <summary>非成功後は残りを開始せず、不明結果を失敗へ読み替えません。</summary>
     /// <returns>一要素だけを開始した集約です。</returns>
     [Theory]
@@ -43,38 +70,74 @@ public sealed class IterationFailureTests
     public async Task ParallelFailureAwaitsAlreadyStartedBodyAsync()
     {
         using CancellationTokenSource cancellation = new();
+        TaskCompletionSource first = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource completed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        int calls = 0;
-        WorkflowFixture fixture = IterationTests.Create(async (context, token) =>
+        ConcurrentQueue<int> calls = new();
+        WorkflowFixture.ActionNode body = new(async (context, token) =>
         {
-            Interlocked.Increment(ref calls);
-            string valuePort = "value";
-            if (context.Inputs[valuePort].Json.GetInt32() == 1)
+            int value = context.Inputs["value"].Json.GetInt32();
+            calls.Enqueue(value);
+            first.TrySetResult();
+            if (calls.Count == 2)
+            {
+                both.TrySetResult();
+            }
+            if (value == 1)
             {
                 await both.Task.WaitAsync(token).ConfigureAwait(false);
                 return NodeResult.Failure("test.failure", "fixture");
             }
-            both.TrySetResult();
             await release.Task.WaitAsync(token).ConfigureAwait(false);
             return NodeResult.Success(context.Inputs["value"]);
-        });
+        }, required: true);
 
+        // 失敗を返した直後は、反復側がまだその結果を集計していないことがあります。
+        // 二番目を止めたまま、先頭の要素の進捗表示が回収されるまで待ちます。
+        WorkflowFixture fixture = new(new ForEachNode(true), new ForEachEndNode(), body, new ProgressBarNode(new()));
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable cleanup = fixture.ConfigureAwait(true);
-        Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, IterationTests.Definition(parallel: true)), cancellationToken: cancellation.Token);
+        fixture.Engine.CompleteProgress = (session, _, _) =>
+        {
+            if (session.ScopeId != Guid.Empty)
+            {
+                completed.TrySetResult();
+            }
+            return Task.CompletedTask;
+        };
+
+        WorkflowDefinition definition = IterationTests.Definition(parallel: true);
+        NodeDefinition progress = WorkflowFixture.Definition("progress", "control.progress", """{"progressScope":"iteration"}""") with
+        {
+            Inputs = new Dictionary<string, NodeValue> { ["total"] = NodeValue.FromObject(3) },
+        };
+
+        definition = definition with
+        {
+            Nodes = [.. definition.Nodes, progress],
+            Wires = [.. definition.Wires, new("each", "item", "progress", "current")],
+        };
+
+        Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, definition), cancellationToken: cancellation.Token);
         try
         {
-            await both.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
-            await Task.Delay(30).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(first.Task, running, "最初の要素の開始").ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(both.Task, running, "二件の並走").ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(completed.Task, running, "失敗した要素の終了").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
             release.TrySetResult();
             ExecutionReport report = await running.ConfigureAwait(true);
             Assert.Equal(EOutcome.Failed, report.Outcome);
-            Assert.Equal(2, calls);
-            Assert.Equal(2, IterationTests.Loop(report).Iteration!.Started);
+            Assert.Equal([1, 2], calls.Order());
+            IterationExecutionSummary summary = IterationTests.Loop(report).Iteration!;
+            Assert.Equal(2, summary.Started);
+            Assert.Equal([EOutcome.Failed, EOutcome.Succeeded], summary.Items.Select(item => item.Execution.Report!.Outcome));
+            NodeExecutionReport failed = Assert.Single(summary.Items[0].Execution.Report!.Nodes, node => node.NodeId is "body");
+            Assert.Equal("test.failure", Assert.Single(failed.Targets).Result.ReasonCode);
         }
         finally
         {
+            both.TrySetCanceled();
             release.TrySetResult();
             await cancellation.CancelAsync().ConfigureAwait(true);
             await running.ConfigureAwait(true);

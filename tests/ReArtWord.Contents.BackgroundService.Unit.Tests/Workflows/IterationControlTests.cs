@@ -95,7 +95,7 @@ public sealed class IterationControlTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document), cancellationToken: cancellation.Token);
         try
         {
-            await controlled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(controlled.Task, running, "反復の制御信号の受信").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
             Assert.DoesNotContain(2, late);
             release.TrySetResult();
@@ -123,6 +123,7 @@ public sealed class IterationControlTests
         }
         finally
         {
+            gateStarted.TrySetCanceled();
             release.TrySetResult();
             await cancellation.CancelAsync().ConfigureAwait(true);
             await running.ConfigureAwait(true);
@@ -167,7 +168,7 @@ public sealed class IterationControlTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, document), cancellationToken: cancellation.Token);
         try
         {
-            await controlled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(controlled.Task, running, "反復の制御信号の受信").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
             Assert.Equal([1, 2], started.Order());
             release.TrySetResult();
@@ -179,6 +180,7 @@ public sealed class IterationControlTests
         }
         finally
         {
+            secondStarted.TrySetCanceled();
             release.TrySetResult();
             await cancellation.CancelAsync().ConfigureAwait(true);
             await running.ConfigureAwait(true);
@@ -239,7 +241,7 @@ public sealed class IterationControlTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(IterationTests.Compile(fixture, Controlled("break", false)), cancellationToken: cancellation.Token);
         try
         {
-            await controlled.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(controlled.Task, running, "反復の制御信号の受信").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
             release.TrySetResult();
             ExecutionReport report = await running.ConfigureAwait(true);
@@ -248,6 +250,7 @@ public sealed class IterationControlTests
         }
         finally
         {
+            gateStarted.TrySetCanceled();
             release.TrySetResult();
             await cancellation.CancelAsync().ConfigureAwait(true);
             await running.ConfigureAwait(true);

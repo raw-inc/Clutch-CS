@@ -52,7 +52,7 @@ public sealed class IterationEventContextTests
         Task<ExecutionReport> first = fixture.Engine.ExecuteAsync(workflow, "source", Input(1), cancellationToken: timeout.Token);
         try
         {
-            await entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(entered.Task, first, "一件目の要求の処理開始", timeout.Token).ConfigureAwait(true);
             ExecutionReport second = await fixture.Engine.ExecuteAsync(workflow, "source", Input(2), cancellationToken: timeout.Token).ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, second.Outcome);
             Assert.Equal(3, observed.Count);
