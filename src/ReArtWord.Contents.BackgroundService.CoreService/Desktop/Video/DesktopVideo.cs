@@ -19,57 +19,47 @@ internal static class DesktopVideo
     /// <returns>指定コーデックで利用可能なエンコーダです。</returns>
     internal static async Task<DesktopEncoding> SelectEncoderAsync(string executable, DesktopMonitor monitor, EDesktopVideoCodec codec = EDesktopVideoCodec.H264, DesktopVideoSettings? settings = null, CancellationToken cancellationToken = default)
     {
-        bool[] captures = [false];
-        if (OperatingSystem.IsWindows() && DesktopDuplication.FindOutput(monitor.Name) is not null)
-        {
-            captures = [true, false];
-        }
-        foreach (string encoder in DesktopEncoder.CandidatesFor(codec, settings))
-        {
-            foreach (bool duplication in captures)
-            {
-                string? desktop = await WaitForDesktopAsync(cancellationToken).ConfigureAwait(false);
-                DesktopEncoding selected = new(encoder, duplication, codec);
-                if (!await ProbeAsync(executable, monitor, selected, settings, desktop, cancellationToken).ConfigureAwait(false))
-                {
-                    continue;
-                }
+        bool duplication = OperatingSystem.IsWindows() && DesktopDuplication.FindOutput(monitor.Name) is not null;
+        string? desktop = null;
+        return await DesktopEncoderSelection.SelectAsync(codec, settings, duplication, OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134),
+            ProbeCandidateAsync, TimeProvider.System, cancellationToken).ConfigureAwait(false);
 
-                // 標準の取得に成功した組合せだけを追加確認し、未対応の FFmpeg でも同じ取得方式を使います。
-                if (duplication && 30 < settings?.FramesPerSecond && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17134))
-                {
-                    DesktopEncoding paced = selected with { Paced = true };
-                    if (await ProbeAsync(executable, monitor, paced, settings, desktop, cancellationToken).ConfigureAwait(false))
-                    {
-                        return paced;
-                    }
-                }
-                return selected;
+        async Task<int?> ProbeCandidateAsync(DesktopEncoding encoder, TimeSpan limit, CancellationToken token)
+        {
+            if (!encoder.Paced)
+            {
+                desktop = await WaitForDesktopAsync(token).ConfigureAwait(false);
             }
+            return await ProbeAsync(executable, monitor, encoder, settings, desktop, limit, token).ConfigureAwait(false);
         }
-        throw new InvalidOperationException("No encoder for the selected codec could capture this interactive desktop.");
     }
 
     /// <summary>配信と同じ取得グラフで一枚の符号化を試します。</summary>
-    /// <returns>指定した組合せで映像を取得できたかです。</returns>
+    /// <returns>FFmpeg の終了コードです。時間切れ、または高頻度取得の初期化を確認できなかった場合は null です。</returns>
     // 抑制理由: 出力の読取りと取得の合図は finally の StopAsync で回収してからプロセスを解放します。
     [SuppressMessage("Reliability", "CA2025", Justification = "finally でプロセスと入出力の終了を待ちます。")]
-    private static async Task<bool> ProbeAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder,
-        DesktopVideoSettings? settings, string? desktop, CancellationToken cancellationToken = default){
+    private static async Task<int?> ProbeAsync(string executable, DesktopMonitor monitor, DesktopEncoding encoder,
+        DesktopVideoSettings? settings, string? desktop, TimeSpan limit, CancellationToken cancellationToken = default){
         try
         {
             using DesktopCaptureClock? clock = encoder.Paced ? new()
                                                              : null;
             using Process process = StartEncoder(DesktopEncoder.StartInfo(executable, monitor, encoder.Name, 0, true, encoder.Duplication, settings, clock), desktop);
             using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            timeout.CancelAfter(limit);
             Task error = DrainAsync(process, true, timeout.Token);
             Task output = DrainAsync(process, false, timeout.Token);
             Task ticks = clock?.RunAsync(process, null, timeout.Token) ?? Task.CompletedTask;
             try
             {
                 await ProcessCompletion.WaitAsync(process, timeout.Token).ConfigureAwait(false);
-                return process.ExitCode == 0;
+                return process.ExitCode;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // 通知の処理が期限をまたいでも、すでに終了したプロセスの結果は取りこぼしません。
+                return ProcessCompletion.HasExited(process) ? process.ExitCode
+                                                            : null;
             }
             finally
             {
@@ -77,13 +67,9 @@ internal static class DesktopVideo
                 await StopAsync(process, error, output, ticks, CancellationToken.None).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
         catch (Exception exception) when (encoder.Paced && exception is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 

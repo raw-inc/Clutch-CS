@@ -60,6 +60,7 @@ internal static class DesktopWorker
         DesktopAnnotations? annotations = null;
         bool cursorRequested = false;
         DesktopCodecSettings? codecDetails = null;
+        string stage = "session";
         try
         {
             while (!lifetime.IsCancellationRequested)
@@ -172,10 +173,12 @@ internal static class DesktopWorker
                 capture = null;
                 video = Task.CompletedTask;
                 List<DesktopMonitor> active = monitors.Where(monitor => selected == -1 || monitor.Id == selected).ToList();
+                stage = "encoder.probe";
                 foreach (DesktopMonitor monitor in active)
                 {
                     encoders[monitor.Id] ??= await DesktopVideo.SelectEncoderAsync(executable, monitor, (EDesktopVideoCodec)codec, settings, lifetime.Token).ConfigureAwait(false);
                 }
+                stage = "session";
                 byte[] status = JsonSerializer.SerializeToUtf8Bytes(active.Select(monitor => new { monitor.Id, Encoder = encoders[monitor.Id]!.Name, DesktopDuplication = encoders[monitor.Id]!.Duplication,
                     PacedCapture = encoders[monitor.Id]!.Paced, Codec = codec, Selection = selection, Heartbeat = heartbeatRequested,
                     settings.FramesPerSecond, MaximumBitrateKbps = settings.CodecDetails?.Quality is null ? settings.MaximumBitrateKbps
@@ -196,9 +199,9 @@ internal static class DesktopWorker
                 video = CaptureAsync(active, encoders, executable, pipe, send, capture, lifetime, fault, settings, capture.Token);
             }
         }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or ArgumentException or OperationCanceledException or TimeoutException or System.ComponentModel.Win32Exception)
         {
-            fault.Record("session", exception);
+            fault.Record(stage, exception);
         }
         finally
         {
