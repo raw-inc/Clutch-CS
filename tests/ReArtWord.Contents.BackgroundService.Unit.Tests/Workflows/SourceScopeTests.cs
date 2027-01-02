@@ -7,6 +7,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Workflow;
 using ReArtWord.Contents.BackgroundService.Nodes.Control;
 using ReArtWord.Contents.BackgroundService.Runtime.Nodes;
 using ReArtWord.Contents.BackgroundService.Runtime.Workflows.Compilation;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Workflows;
@@ -185,11 +186,11 @@ public sealed class SourceScopeTests
     [Fact]
     public async Task RecoveryDuringSynchronousSourceStartupCannotMissTheNewListenerAsync()
     {
-        using ManualResetEventSlim hold = new(false);
+        using BlockingCheckpoint hold = new();
         ProbeSource source = new() { StartHold = hold };
         WorkflowFixture fixture = new(source);
         await using System.Runtime.CompilerServices.ConfiguredAsyncDisposable lifetime = fixture.ConfigureAwait(true);
-        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource timeout = new(BlockingCheckpoint.Guard);
         ScopeControl control = new();
         fixture.Sources.Scopes = control;
         CompiledWorkflow plan = ValueMergeFixture.Compile(fixture, new("w", "Startup race", [WorkflowFixture.Definition("listener", "test.source")], []));
@@ -199,20 +200,21 @@ public sealed class SourceScopeTests
         Task<NodeResult> starting = Task.Run(() => fixture.Sources.StartAsync(Request(fixture, plan, listener, scope), timeout.Token), timeout.Token);
         try
         {
-            while (!source.Started.ContainsKey(listener))
+            // 開始処理を止めた状態で終了を要求し、開始側を解放してから終了を待ちます。
+            Task<bool> ending = await hold.ObserveAsync(starting, (started, _) =>
             {
-                await Task.Delay(1, timeout.Token).ConfigureAwait(true);
-            }
-            control.Closed.Add(scope);
-            Task<bool> ending = fixture.Sources.EndScopeAsync(scope, timeout.Token).AsTask();
-            hold.Set();
+                Assert.True(started && source.Started.ContainsKey(listener), "待ち受けの開始を確認できませんでした。");
+                control.Closed.Add(scope);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                return fixture.Sources.EndScopeAsync(scope, timeout.Token).AsTask();
+            }).ConfigureAwait(true);
+
             Assert.True(await ending.ConfigureAwait(true));
             _ = await starting.ConfigureAwait(true);
             Assert.Equal(ESourceState.Completed, Assert.Single(fixture.Sources.GetSources()).Status.State);
         }
         finally
         {
-            hold.Set();
             _ = await starting.ConfigureAwait(true);
         }
     }
@@ -226,7 +228,7 @@ public sealed class SourceScopeTests
     /// <summary>入力本体を試験から通知し、通常停止にも反応する実Sourceです。</summary>
     private sealed class ProbeSource : ISourceNode
     {
-        internal ManualResetEventSlim? StartHold
+        internal BlockingCheckpoint? StartHold
         {
             get; init;
         }
@@ -247,7 +249,7 @@ public sealed class SourceScopeTests
         public async Task<NodeResult> RunAsync(NodeSourceContext context, CancellationToken cancellationToken = default)
         {
             Started[context.Initial.NodeId] = context;
-            StartHold?.Wait(cancellationToken);
+            StartHold?.Hold();
             using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.StopToken);
             await context.ReportStatusAsync(new(ESourceState.Listening), lifetime.Token).ConfigureAwait(false);
             await Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token).ConfigureAwait(false);

@@ -61,21 +61,30 @@ public sealed class IterationTests
     public async Task ParallelBodiesAreBoundedAndCollectedInInputOrderAsync()
     {
         using CancellationTokenSource cancellation = new();
-        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource both = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource third = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseFirst = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource releaseSecond = new(TaskCreationOptions.RunContinuationsAsynchronously);
         int active = 0;
         ConcurrentBag<int> concurrency = [];
         WorkflowFixture fixture = Create(async (context, token) =>
         {
             int current = Interlocked.Increment(ref active);
             concurrency.Add(current);
+            first.TrySetResult();
             if (current == 2)
             {
-                entered.TrySetResult();
+                both.TrySetResult();
             }
-            await release.Task.WaitAsync(token).ConfigureAwait(false);
             int value = context.Inputs["value"].Json.GetInt32();
-            await Task.Delay((4 - value) * 10, token).ConfigureAwait(false);
+            if (value == 3)
+            {
+                third.TrySetResult();
+            }
+            Task release = value == 2 ? releaseSecond.Task
+                                      : releaseFirst.Task;
+            await release.WaitAsync(token).ConfigureAwait(false);
             Interlocked.Decrement(ref active);
             return NodeResult.Success(NodeValue.FromObject(value));
         });
@@ -84,9 +93,15 @@ public sealed class IterationTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(Compile(fixture, Definition(parallel: true)), cancellationToken: cancellation.Token);
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(first.Task, running, "最初の要素の開始").ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(both.Task, running, "二件の並走").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
-            release.TrySetResult();
+            Assert.False(third.Task.IsCompleted);
+
+            // 先頭を止めたまま二番目の枠で三番目を開始し、完了順と入力順が必ず異なるようにします。
+            releaseSecond.TrySetResult();
+            await IterationCheckpoint.WaitAsync(third.Task, running, "三番目の要素の開始").ConfigureAwait(true);
+            releaseFirst.TrySetResult();
             ExecutionReport report = await running.ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, report.Outcome);
             Assert.Equal(2, concurrency.Max());
@@ -94,7 +109,8 @@ public sealed class IterationTests
         }
         finally
         {
-            release.TrySetResult();
+            releaseSecond.TrySetResult();
+            releaseFirst.TrySetResult();
             await cancellation.CancelAsync().ConfigureAwait(true);
             await running.ConfigureAwait(true);
         }
@@ -239,5 +255,5 @@ public sealed class IterationTests
 
     /// <summary>成功した終了の配列を取得します。</summary>
     /// <returns>入力順の値です。</returns>
-    private static NodeValue Collected(ExecutionReport report) => Assert.Single(Assert.Single(report.Nodes, node => string.Equals(node.NodeId, "end", StringComparison.Ordinal)).Targets).Result.Outputs["value"];
+    internal static NodeValue Collected(ExecutionReport report) => Assert.Single(Assert.Single(report.Nodes, node => string.Equals(node.NodeId, "end", StringComparison.Ordinal)).Targets).Result.Outputs["value"];
 }

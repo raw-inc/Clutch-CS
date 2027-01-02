@@ -104,7 +104,7 @@ public sealed class IterationValueLifetimeTests
         Task<ExecutionReport> running = fixture.Engine.ExecuteAsync(ValueMergeFixture.Compile(fixture, definition));
         try
         {
-            await produced.Task.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(produced.Task, running, "三件分の値の生成").ConfigureAwait(true);
             Assert.False(running.IsCompleted);
         }
         finally

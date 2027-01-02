@@ -4,6 +4,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Cluster;
 using ReArtWord.Contents.BackgroundService.Contracts.Files.Transfers;
 using ReArtWord.Contents.BackgroundService.Contracts.Management.Discovery;
 using ReArtWord.Contents.BackgroundService.Contracts.Observability.Logging;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Client.Tests.Management;
@@ -16,8 +17,7 @@ public sealed class LogExportJobTests
     [Fact]
     public async Task StartupWaitsForShutdownRegistrationAsync()
     {
-        using ManualResetEventSlim release = new();
-        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using BlockingCheckpoint checkpoint = new();
         int deferred = 0;
 
         // ExecuteAsyncの開始だけを遅らせ、ThreadPool全体の設定や製品コードの試験用フックを使いません。
@@ -25,8 +25,7 @@ public sealed class LogExportJobTests
         {
             if (change.ThreadContextChanged && change.CurrentValue && Interlocked.CompareExchange(ref deferred, 1, 0) == 0)
             {
-                entered.TrySetResult();
-                release.Wait();
+                checkpoint.Hold();
             }
         });
 
@@ -43,15 +42,13 @@ public sealed class LogExportJobTests
         }
         try
         {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(startup.IsCompleted);
-            release.Set();
+            bool pending = await checkpoint.ObserveAsync(startup, (started, _) => started && !startup.IsCompleted);
+            Assert.True(pending, "停止通知を登録する前に起動完了が返されたか、バックグラウンド処理が開始されませんでした。");
             await startup.WaitAsync(TimeSpan.FromSeconds(5));
             await jobs.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
         }
         finally
         {
-            release.Set();
             await jobs.StopAsync(CancellationToken.None);
             await startup.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
         }

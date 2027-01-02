@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/BlockingCheckpoint.cs" Link="Shared/BlockingCheckpoint.cs" />
     <Compile Include="../Shared/PeerDiscovery.cs" Link="Shared/PeerDiscovery.cs" />
     <Compile Include="../Shared/WindowsFactAttribute.cs" Link="Shared/WindowsFactAttribute.cs" />
     <Compile Include="../ReArtWord.Contents.BackgroundService.Unit.Tests/Processes/PowerSchedulePeer.cs" Link="Management/PowerSchedulePeer.cs" />

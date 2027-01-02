@@ -1,6 +1,8 @@
 using System.Globalization;
 using ReArtWord.Contents.BackgroundService.SignalCapture.Packets;
 using ReArtWord.Contents.BackgroundService.SignalCapture.Protocol;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
+using ReArtWord.Contents.BackgroundService.Unit.Tests;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.SignalCapture.Capture.Tests;
@@ -54,12 +56,12 @@ public sealed class SessionTests
     [Fact]
     public async Task EncodesAndReportsWhileAnotherSourceIsOpeningAsync()
     {
-        using var opening = new ManualResetEventSlim();
+        TaskCompletionSource opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
         using var first = new TestCapture();
         using var second = new TestCapture(beforeEnumeration: () =>
         {
-            opening.Set();
+            opening.TrySetResult();
             resume.Wait(CancellationToken.None);
         });
 
@@ -74,11 +76,11 @@ public sealed class SessionTests
             return second;
         });
 
-        Task<PipeEvent> starting = Task.Run(() => session.Start(new PipeCommand("start", new[] { new SourceRequest("demo", "demo0"), new SourceRequest("demo", "demo1") })));
+        Task<PipeEvent> starting = BlockingCheckpoint.RunDedicated(() => session.Start(new PipeCommand("start", new[] { new SourceRequest("demo", "demo0"), new SourceRequest("demo", "demo1") })));
         List<Task> operations = [starting];
         try
         {
-            Assert.True(await Task.Run(() => opening.Wait(TimeSpan.FromSeconds(5))));
+            await TestCheckpoint.WaitAsync(opening.Task, starting, "二つ目の NIC の列挙開始", BlockingCheckpoint.Guard).ConfigureAwait(true);
             first.Emit(DemoCapture.Create(0));
             QueuedPacket packet = Assert.IsType<QueuedPacket>(queue.Read());
             Task<byte[]?> encoding = Task.Run(() => session.Encode(packet));
@@ -111,11 +113,11 @@ public sealed class SessionTests
     [Fact]
     public async Task RejectsPendingPacketsWhileNativeStopIsWaitingAsync()
     {
-        using var stopping = new ManualResetEventSlim();
+        TaskCompletionSource stopping = new(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
         using var capture = new TestCapture(beforeStop: () =>
         {
-            stopping.Set();
+            stopping.TrySetResult();
             resume.Wait(CancellationToken.None);
         });
 
@@ -124,11 +126,11 @@ public sealed class SessionTests
         session.Start(new PipeCommand("start", new[] { new SourceRequest("demo", "demo0") }));
         capture.Emit(DemoCapture.Create(0));
         QueuedPacket pending = Assert.IsType<QueuedPacket>(queue.Read());
-        Task<PipeEvent> ending = Task.Run(session.Stop);
+        Task<PipeEvent> ending = BlockingCheckpoint.RunDedicated(session.Stop);
         Task<byte[]?> encoding = Task.FromResult<byte[]?>(null);
         try
         {
-            Assert.True(await Task.Run(() => stopping.Wait(TimeSpan.FromSeconds(5))));
+            await TestCheckpoint.WaitAsync(stopping.Task, ending, "キャプチャーの停止開始", BlockingCheckpoint.Guard).ConfigureAwait(true);
             encoding = Task.Run(() => session.Encode(pending));
             Assert.Null(await encoding.WaitAsync(TimeSpan.FromSeconds(2)));
             Assert.False(ending.IsCompleted);

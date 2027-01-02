@@ -65,7 +65,7 @@ public sealed class IterationValueMergeTests
         Task<ExecutionReport> first = fixture.Engine.ExecuteAsync(compiled, "button", Input("first"), firstId, timeout.Token);
         try
         {
-            await entered.Task.WaitAsync(timeout.Token).ConfigureAwait(true);
+            await IterationCheckpoint.WaitAsync(entered.Task, first, "一件目の要求の先頭要素の処理開始", timeout.Token).ConfigureAwait(true);
             ExecutionReport second = await fixture.Engine.ExecuteAsync(compiled, "button", Input("second"), secondId, timeout.Token).ConfigureAwait(true);
             Assert.Equal(EOutcome.Succeeded, second.Outcome);
             Assert.Equal(4, received.Count(item => item.Request is "second"));
