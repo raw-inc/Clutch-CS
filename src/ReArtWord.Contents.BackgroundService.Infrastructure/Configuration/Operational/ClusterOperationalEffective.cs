@@ -18,6 +18,9 @@ internal sealed class ClusterOperationalEffective(IDurableRepository repository,
     private ClusterOperationalSnapshot? effective;
     private ClusterOperationalSnapshot? unsaved;
 
+    /// <summary>未保存の候補とは別に、再起動後も使える設定をこの Peer が保持しているかを返します。</summary>
+    internal bool HasPersistedSettings => Volatile.Read(ref effective) is not null;
+
     /// <summary>明示未保存候補を旧反映マーカーで上書きしない境界です。</summary>
     internal Func<ClusterOperationalSnapshot, bool>? PreserveUnsaved
     {

@@ -62,7 +62,7 @@ internal static class CoreManagement
         EPeerStatus status = service.Status;
         var health = new
         {
-            status, clusterId = service.Configuration.Cluster.Id, ready = status == EPeerStatus.Ready, participating = PeerStatusRules.CanParticipate(status),
+            status, clusterId = service.Configuration.Cluster.Id, ready = service.Readiness.CanConfirmStartup(status), participating = PeerStatusRules.CanParticipate(status),
             peerId = service.Cluster.LocalPeerId, instanceId = service.Cluster.LocalInstanceId,
             ServiceIdentity.Current.ProcessId, ServiceIdentity.Current.ProcessStartedAt, ServiceIdentity.Current.BuildVersion,
             service.StartupProblem, synchronizationProblem = service.Cluster.SynchronizationProblem ?? service.ReadinessProblem, historySynchronization = service.Cluster.HistorySynchronization, maintenance = service.Maintenance.State,

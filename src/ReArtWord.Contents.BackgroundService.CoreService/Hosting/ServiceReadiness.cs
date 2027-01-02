@@ -14,6 +14,15 @@ internal sealed class ServiceReadiness(ServiceRuntime runtime) : IDisposable
     private readonly SemaphoreSlim preparation = new(1, 1);
     private string? initialFailure;
 
+    /// <summary>導入や更新の完了を通知できるかを判定します。</summary>
+    /// <returns>クラスタに参加し、再起動後に使える共通設定を保存していれば true。</returns>
+    internal bool CanConfirmStartup(EPeerStatus status)
+    {
+        // 新規クラスタでは、初期設定を書き込む Coordinator を選ぶために、保存前の Peer も Ready になります。
+        // この段階で導入成功を返すと、直後の修復が初期設定の保存を中断し、再起動後に参加できなくなります。
+        return status == EPeerStatus.Ready && runtime.Operational.HasPersistedSettings;
+    }
+
     /// <summary>終了状態と初期設定の確認前に新たな実行を許可しません。</summary>
     /// <returns>実行を保留する理由です。</returns>
     internal string? MaintenanceReason(bool stopping)

@@ -74,6 +74,9 @@ public sealed class ClusterConfigurationStore : IClusterOperationalProvider, IDi
         get; set;
     }
 
+    /// <summary>この Peer が保存して採用した共通設定があるかを返します。</summary>
+    public bool HasPersistedSettings => effective.HasPersistedSettings;
+
     /// <summary>一件の所有コピーを返します。</summary>
     /// <returns>このPeerの実有効設定です。</returns>
     public ClusterOperationalSnapshot? Capture() => effective.Capture();

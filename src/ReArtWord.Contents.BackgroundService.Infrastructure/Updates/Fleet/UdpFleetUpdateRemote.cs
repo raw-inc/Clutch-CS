@@ -78,19 +78,26 @@ public sealed class UdpFleetUpdateRemote(Func<string, string, UdpObserver?> find
             PeerInfo peer = peers[0];
             ManagementReply reply = await observer.InspectAsync(new(Guid.NewGuid(), target.ClusterId, peer.PeerId, peer.InstanceId,
                 DateTimeOffset.UtcNow.AddSeconds(4), "health", null), timeout.Token).ConfigureAwait(false);
-            Health? health = reply.Value?.Json.Deserialize<Health>(healthOptions);
-            if (reply.Outcome != EOutcome.Succeeded || health?.InstanceId != peer.InstanceId
-                || !string.Equals(health.PeerId, peer.PeerId, StringComparison.Ordinal) || !string.Equals(health.ClusterId, target.ClusterId, StringComparison.Ordinal))
-            {
-                return null;
-            }
-            return new(peer, health.Status == EPeerStatus.Ready && health.Maintenance is null, health.BuildVersion);
+            return ReadObservation(reply, target.ClusterId, peer);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or OperationCanceledException)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return null;
         }
+    }
+
+    /// <summary>対象の実体を照合し、初期設定の保存前や保守中の Peer は更新可能な台数に含めません。</summary>
+    /// <returns>更新対象の稼働状態。応答元を確認できない場合は null。</returns>
+    internal static FleetPeerObservation? ReadObservation(ManagementReply reply, string clusterId, PeerInfo peer)
+    {
+        Health? health = reply.Value?.Json.Deserialize<Health>(healthOptions);
+        if (reply.Outcome != EOutcome.Succeeded || health?.InstanceId != peer.InstanceId
+            || !string.Equals(health.PeerId, peer.PeerId, StringComparison.Ordinal) || !string.Equals(health.ClusterId, clusterId, StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return new(peer, health.Ready && health.Status == EPeerStatus.Ready && health.Maintenance is null, health.BuildVersion);
     }
 
     /// <summary>送信元のCoreの有無にかかわらず、TCP転送を優先します。</summary>
@@ -107,7 +114,7 @@ public sealed class UdpFleetUpdateRemote(Func<string, string, UdpObserver?> find
     }
 
     /// <summary>health応答のうち、稼働判定に使用する項目。</summary>
-    private sealed record Health(string ClusterId, string PeerId, Guid InstanceId, EPeerStatus Status, string? BuildVersion, JsonElement? Maintenance);
+    private sealed record Health(string ClusterId, string PeerId, Guid InstanceId, EPeerStatus Status, bool Ready, string? BuildVersion, JsonElement? Maintenance);
 
     /// <summary>status応答に含まれるクラスターの所属情報。</summary>
     private sealed record Membership(string ClusterId, string PeerId, Guid InstanceId, IReadOnlyList<PeerInfo> Peers);
