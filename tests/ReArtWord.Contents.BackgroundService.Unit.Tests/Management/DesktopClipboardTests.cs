@@ -6,6 +6,7 @@ using System.Text;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Clipboard;
 using ReArtWord.Contents.BackgroundService.ManagementTransport.Desktop;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
@@ -127,17 +128,13 @@ public sealed class DesktopClipboardTests
     public async Task DelayedClipboardRenderingDoesNotBlockDisablingAsync()
     {
         uint version = 1;
-        TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        using ManualResetEventSlim release = new();
+        using BlockingCheckpoint reading = new();
         DesktopClipboard clipboard = new(() => Volatile.Read(ref version), () =>
         {
-            entered.TrySetResult();
-
-            // 保留中のOS応答は、試験のfinallyで解放するまで完了させません。
-            release.Wait();
+            reading.Hold();
             return "late owner text";
         }, _ => throw new InvalidOperationException("Disabled clipboard must not be written."));
-        using CancellationTokenSource lifetime = new(TimeSpan.FromSeconds(5));
+        using CancellationTokenSource lifetime = new();
         using SemaphoreSlim send = new(1, 1);
         using MemoryStream stream = new();
         clipboard.Configure(true);
@@ -146,15 +143,26 @@ public sealed class DesktopClipboardTests
         Task? disable = null;
         try
         {
-            await entered.Task.WaitAsync(lifetime.Token).ConfigureAwait(true);
-            disable = Task.Run(() => clipboard.Configure(false), lifetime.Token);
-            await disable.WaitAsync(TimeSpan.FromSeconds(2), lifetime.Token).ConfigureAwait(true);
-            await clipboard.WriteAsync(9, Encoding.UTF8.GetBytes("ignored"), stream, send, lifetime.Token).ConfigureAwait(true);
+            bool completed = await reading.ObserveAsync(publisher, (started, _) =>
+            {
+                Assert.True(started, "クリップボードの読み取りが始まりませんでした。");
+
+                // OS の応答を待つスレッドを使わずに同期を止め、読み取りが戻る前に書き込みも拒否されることを確認します。
+                disable = BlockingCheckpoint.RunDedicated(async () =>
+                {
+                    clipboard.Configure(false);
+                    await clipboard.WriteAsync(9, Encoding.UTF8.GetBytes("ignored"), stream, send, lifetime.Token).ConfigureAwait(false);
+                }).Unwrap();
+
+                return ((IAsyncResult)disable).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(2));
+            }).ConfigureAwait(true);
+
+            Assert.True(completed, "クリップボードの読み取り中に同期を停止できませんでした。");
+            await disable!.ConfigureAwait(true);
             Assert.Equal(2, Mode(stream));
         }
         finally
         {
-            release.Set();
             await lifetime.CancelAsync().ConfigureAwait(true);
             await publisher.ConfigureAwait(true);
             if (disable is not null)
