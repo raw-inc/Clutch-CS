@@ -3,6 +3,7 @@ using ReArtWord.Contents.BackgroundService.Contracts.Nodes;
 using ReArtWord.Contents.BackgroundService.Contracts.Serialization;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Json;
+using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Receipts;
 using ReArtWord.Contents.BackgroundService.Infrastructure.Persistence.Sqlite;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
@@ -68,6 +69,37 @@ public sealed class PreparedCommitSynchronizationTests
         Assert.Equal(successor.Version, (await second.ReadAsync(committed.Scope, committed.Key))!.Version);
         Assert.Null(await second.ReadPreparationAsync(operation));
         Assert.Empty(await second.GetConflictsAsync(string.Empty));
+    }
+
+    /// <summary>予約は新しい書き込みを拒否しますが、離脱中に相手が確定した値の同期は妨げません。</summary>
+    /// <returns>同期の前後での予約の保持と、予約を解除した後の更新結果です。</returns>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ImportWhileReservedPreservesTheIncomingVersionAndBlocksNewWritesAsync(bool sqlite)
+    {
+        using MediaTestFiles files = new();
+        IDurableRepository first = Create(files.Root, "first", sqlite);
+        IDurableRepository returning = Create(files.Root, "returning", sqlite);
+        DurableEntry baseline = Assert.Single((await first.ApplyBatchAsync(Guid.NewGuid(), [new("workflow:test", "value", null, NodeValue.FromObject(1))])).Entries);
+        Assert.Null(await returning.ReadAsync(baseline.Scope, baseline.Key));
+        Guid reservation = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await returning.PrepareAsync(reservation, [new(baseline.Scope, baseline.Key, null, null)])).Outcome);
+
+        Assert.True(await returning.ImportAsync(await first.ReadCurrentStateAsync()));
+        Assert.True(await returning.HasPendingWriteAsync(baseline.Scope, baseline.Key));
+        DurableMutation next = new(baseline.Scope, baseline.Key, baseline.Version, NodeValue.FromObject(2));
+        DurableReceipt refused = await returning.PrepareAsync(Guid.NewGuid(), [next]);
+        Assert.Equal(EOutcome.Failed, refused.Outcome);
+        Assert.Equal("Persistence.VersionConflict", refused.Reason);
+        Assert.Equal("Persistence.Aborted", (await returning.AbortPreparedAsync(reservation)).Reason);
+        Assert.False(await returning.HasPendingWriteAsync(baseline.Scope, baseline.Key));
+        Assert.Equal(ContractJson.Hash(baseline), ContractJson.Hash(await returning.ReadAsync(baseline.Scope, baseline.Key)));
+
+        Guid retry = Guid.NewGuid();
+        Assert.Equal(EOutcome.Succeeded, (await returning.PrepareAsync(retry, [next])).Outcome);
+        Assert.Equal(EOutcome.Succeeded, (await returning.CommitAsync(retry)).Outcome);
+        Assert.Equal(retry.ToString("N"), (await returning.ReadAsync(baseline.Scope, baseline.Key))!.Version);
     }
 
     /// <summary>各試験で独立した実保存媒体を作ります。</summary>
