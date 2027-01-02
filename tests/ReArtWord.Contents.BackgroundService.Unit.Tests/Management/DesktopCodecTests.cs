@@ -7,7 +7,6 @@ using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Video;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
 
@@ -63,13 +62,13 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
         string path = Path.Combine(files.Root, Guid.NewGuid().ToString("N") + ".mkv");
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 320, 180, true), encoder, 20000, duplication: false, settings: settings);
         DesktopTestVideo.Encode(production, "testsrc2=size=320x180:rate=30:duration=1", path);
-        await RunAsync(production, cancellationToken).ConfigureAwait(false);
+        await DesktopMediaProcess.RunAsync(production, cancellationToken: cancellationToken).ConfigureAwait(false);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_packets", "-show_entries", "packet=size,data_hash", "-show_data_hash", "sha256", "-of", "json", path })
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument result = JsonDocument.Parse(await RunAsync(probe, cancellationToken).ConfigureAwait(false));
+        using JsonDocument result = JsonDocument.Parse(await DesktopMediaProcess.RunAsync(probe, cancellationToken: cancellationToken).ConfigureAwait(false));
         JsonElement[] packets = result.RootElement.GetProperty("packets").EnumerateArray().ToArray();
         Assert.Equal(30, packets.Length);
         return (string.Join(',', packets.Select(packet => packet.GetProperty("data_hash").GetString())), packets.Sum(packet => long.Parse(packet.GetProperty("size").GetString()!, System.Globalization.CultureInfo.InvariantCulture)));
@@ -149,13 +148,13 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
             source = "color=black:size=128x128:rate=30:duration=2";
         }
         DesktopTestVideo.Encode(production, source, path);
-        await RunAsync(production, timeout.Token).ConfigureAwait(true);
+        await DesktopMediaProcess.RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_frames", "-show_entries", "frame=key_frame,pict_type", "-of", "json", path })
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await DesktopMediaProcess.RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement[] frames = metadata.RootElement.GetProperty("frames").EnumerateArray().ToArray();
         int expectedFrames = 60;
         if (staticScreen && b == 0)
@@ -207,9 +206,9 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
         ProcessStartInfo production = DesktopEncoder.StartInfo(files.Options.FfmpegPath, new(0, "test", 0, 0, 256, 256, true), encoder, 20000,
             duplication: false, settings: new(30, 2000, VariableBitrate: true));
         DesktopTestVideo.Encode(production, "testsrc2=size=256x256:rate=30:duration=1", path);
-        await RunAsync(production, timeout.Token).ConfigureAwait(true);
+        await DesktopMediaProcess.RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         DesktopTestVideo.HashDecodedFrames(production, path);
-        string decoded = await RunAsync(production, timeout.Token).ConfigureAwait(true);
+        string decoded = await DesktopMediaProcess.RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         Assert.Equal(30, decoded.Split('\n').Count(line => line.StartsWith("0,", StringComparison.Ordinal)));
         output.WriteLine("{0}: VBR encode and 30 decoded frames verified", encoder);
     }
@@ -234,42 +233,17 @@ public sealed class DesktopCodecTests(Xunit.Abstractions.ITestOutputHelper outpu
             duplication: false, settings: settings);
         DesktopTestVideo.Encode(production, FormattableString.Invariant($"testsrc2=size=320x180:rate={fps}"),
             "-frames:v", frameCount.ToString(System.Globalization.CultureInfo.InvariantCulture), path);
-        await RunAsync(production, timeout.Token).ConfigureAwait(true);
+        await DesktopMediaProcess.RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_frames", "-show_entries", "frame=key_frame", "-of", "json", path })
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await DesktopMediaProcess.RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement frames = metadata.RootElement.GetProperty("frames");
         Assert.Equal(frameCount, frames.GetArrayLength());
         IEnumerable<int> keys = frames.EnumerateArray().Select((frame, index) => (frame, index)).Where(item => item.frame.GetProperty("key_frame").GetInt32() == 1).Select(item => item.index);
         Assert.Equal(Enumerable.Range(0, 3).Select(index => index * interval), keys);
         output.WriteLine("{0} fps / {1} kbps / GOP {2}: {3} decoded frames verified", fps, bitrate, interval, frameCount);
-    }
-
-    /// <summary>有限時間で子を回収し、encoder診断を失敗理由に残します。</summary>
-    /// <returns>標準出力です。</returns>
-    private static async Task<string> RunAsync(ProcessStartInfo start, CancellationToken cancellationToken = default)
-    {
-        using Process process = new() { StartInfo = start };
-        Assert.True(process.Start());
-        Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
-        try
-        {
-            await ProcessCompletion.WaitAsync(process, cancellationToken).ConfigureAwait(false);
-            Assert.True(process.ExitCode == 0, await error.ConfigureAwait(false));
-            return await output.ConfigureAwait(false);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
-            await ProcessCompletion.WaitAsync(process, CancellationToken.None).ConfigureAwait(false);
-            await Task.WhenAll(output, error).ConfigureAwait(false);
-        }
     }
 }

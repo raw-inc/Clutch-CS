@@ -4,7 +4,6 @@ using ReArtWord.Contents.BackgroundService.CoreService.Desktop;
 using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Video;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using Xunit;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
 
@@ -82,29 +81,10 @@ public sealed class DesktopVideoSettingsTests
         DesktopTestVideo.HashFilteredFrames(start,
             FormattableString.Invariant($"color=black:size=64x64:rate=30:duration=0.2,drawbox=x={x}:y=30:w=2:h=2:color=white:t=fill:enable='gte(n,3)'"));
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
-        using System.Diagnostics.Process process = new() { StartInfo = start };
-        Assert.True(process.Start());
-        Task<string> output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        Task<string> error = process.StandardError.ReadToEndAsync(timeout.Token);
-        try
-        {
-            await ProcessCompletion.WaitAsync(process, timeout.Token).ConfigureAwait(true);
-            string text = await output.ConfigureAwait(true);
-            Assert.Equal(string.Empty, await error.ConfigureAwait(true));
-            Assert.Equal(0, process.ExitCode);
-            string[] frames = text.Split('\n').Where(line => line.StartsWith("0,", StringComparison.Ordinal)).ToArray();
-            Assert.Equal(2, frames.Length);
-            Assert.NotEqual(frames[0].Split(',')[^1], frames[1].Split(',')[^1]);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
-            await ProcessCompletion.WaitAsync(process, CancellationToken.None).ConfigureAwait(true);
-            await Task.WhenAll(output, error).ConfigureAwait(true);
-        }
+        string text = await DesktopMediaProcess.RunAsync(start, requireEmptyError: true, cancellationToken: timeout.Token).ConfigureAwait(true);
+        string[] frames = text.Split('\n').Where(line => line.StartsWith("0,", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, frames.Length);
+        Assert.NotEqual(frames[0].Split(',')[^1], frames[1].Split(',')[^1]);
     }
 
     /// <summary>旧入力の既定値と、新しい固定長入力の設定を確認します。</summary>

@@ -6,7 +6,6 @@ using ReArtWord.Contents.BackgroundService.CoreService.Desktop.Video;
 using ReArtWord.Contents.BackgroundService.Unit.Tests.Media;
 using ReArtWord.Contents.BackgroundService.Tests.Shared;
 using Xunit;
-using ReArtWord.Contents.BackgroundService.Runtime.Processes;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.Management;
 
@@ -33,7 +32,7 @@ public sealed class DesktopReferenceTests
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await DesktopMediaProcess.RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement stream = Assert.Single(metadata.RootElement.GetProperty("streams").EnumerateArray());
         Assert.Equal("wrapped_avframe", stream.GetProperty("codec_name").GetString());
         Assert.Equal("bgra", stream.GetProperty("pix_fmt").GetString());
@@ -69,7 +68,7 @@ public sealed class DesktopReferenceTests
         start.ArgumentList.Add("-f");
         start.ArgumentList.Add("framehash");
         start.ArgumentList.Add("-");
-        string result = await RunAsync(start, clock, timeout.Token).ConfigureAwait(true);
+        string result = await DesktopMediaProcess.RunAsync(start, clock, cancellationToken: timeout.Token).ConfigureAwait(true);
         string[] packets = result.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(line => line.StartsWith('0', StringComparison.Ordinal)).ToArray();
         Assert.Equal(10, packets.Length);
         long[] timestamps = packets.Select(line => long.Parse(line.Split(',')[2], System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -99,13 +98,13 @@ public sealed class DesktopReferenceTests
             source = "color=black:size=64x64:rate=30:duration=4";
         }
         DesktopTestVideo.Encode(production, source, path);
-        await RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
+        await DesktopMediaProcess.RunAsync(production, cancellationToken: timeout.Token).ConfigureAwait(true);
         ProcessStartInfo probe = new(files.Options.FfprobePath) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (string argument in new[] { "-v", "error", "-select_streams", "v", "-show_packets", "-show_entries", "packet=pts_time,flags", "-of", "json", path })
         {
             probe.ArgumentList.Add(argument);
         }
-        using JsonDocument metadata = JsonDocument.Parse(await RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
+        using JsonDocument metadata = JsonDocument.Parse(await DesktopMediaProcess.RunAsync(probe, cancellationToken: timeout.Token).ConfigureAwait(true));
         JsonElement[] packets = metadata.RootElement.GetProperty("packets").EnumerateArray().ToArray();
         int expected = 4;
         if (unchanged)
@@ -114,38 +113,5 @@ public sealed class DesktopReferenceTests
         }
         Assert.Equal(expected, packets.Length);
         Assert.All(packets, packet => Assert.Contains('K', packet.GetProperty("flags").GetString()!));
-    }
-
-    /// <summary>実プロセスを有限時間で待ち、取消時も所有する子だけを回収します。</summary>
-    /// <returns>標準出力です。</returns>
-    private static async Task<string> RunAsync(ProcessStartInfo start, DesktopCaptureClock? clock = null, CancellationToken cancellationToken = default)
-    {
-        using Process process = new() { StartInfo = start };
-        Assert.True(process.Start());
-        return await CollectAsync(process, clock, cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>プロセスの終了で書き込み待ちも解除してから、全入出力を回収します。</summary>
-    /// <returns>標準出力です。</returns>
-    private static async Task<string> CollectAsync(Process process, DesktopCaptureClock? clock, CancellationToken cancellationToken = default)
-    {
-        Task<string> output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> error = process.StandardError.ReadToEndAsync(cancellationToken);
-        Task ticks = clock?.RunAsync(process, null, cancellationToken) ?? Task.CompletedTask;
-        try
-        {
-            await ProcessCompletion.WaitAsync(process, cancellationToken).ConfigureAwait(false);
-            Assert.True(process.ExitCode == 0, await error.ConfigureAwait(false));
-            return await output.ConfigureAwait(false);
-        }
-        finally
-        {
-            if (!process.HasExited)
-            {
-                process.Kill(true);
-            }
-            await ProcessCompletion.WaitAsync(process, CancellationToken.None).ConfigureAwait(false);
-            await Task.WhenAll(output, error, ticks).ConfigureAwait(false);
-        }
     }
 }
