@@ -1,15 +1,15 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Text;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 
 namespace ReArtWord.Contents.BackgroundService.Unit.Tests.AI;
 
 /// <summary>外部課金なしで公式APIの接続線を観測するlocalhostサーバーです。</summary>
 internal sealed class AiWireFixture : IAsyncDisposable
 {
-    private readonly HttpListener listener = new();
+    private readonly LoopbackHttpListener listener;
     private readonly CancellationTokenSource stop = new();
     private readonly Func<AiWireRequest, CancellationToken, Task<AiWireResponse>> respond;
     private readonly Task run;
@@ -18,22 +18,13 @@ internal sealed class AiWireFixture : IAsyncDisposable
     internal AiWireFixture(Func<AiWireRequest, CancellationToken, Task<AiWireResponse>> respond)
     {
         this.respond = respond;
-        using TcpListener reservation = new(IPAddress.Loopback, 0);
-        reservation.Start();
-        int port = ((IPEndPoint)reservation.LocalEndpoint).Port;
-        reservation.Stop();
-        BaseUri = new Uri("http://127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/");
-        listener.Prefixes.Add(BaseUri.AbsoluteUri);
-        listener.Start();
+        listener = new();
         InterfaceId = NetworkInterface.GetAllNetworkInterfaces().First(item => item.GetIPProperties().UnicastAddresses.Any(address => address.Address.Equals(IPAddress.Loopback))).Id;
         run = RunAsync(stop.Token);
     }
 
     /// <summary>試験用の構成の接続先です。</summary>
-    internal Uri BaseUri
-    {
-        get;
-    }
+    internal Uri BaseUri => listener.BaseUri;
 
     /// <summary>実HTTP ソケットにbindするNICです。</summary>
     internal string InterfaceId
@@ -52,7 +43,7 @@ internal sealed class AiWireFixture : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await stop.CancelAsync().ConfigureAwait(false);
-        listener.Close();
+        listener.Dispose();
         try
         {
             await run.ConfigureAwait(false);
@@ -61,7 +52,10 @@ internal sealed class AiWireFixture : IAsyncDisposable
         {
             // 試験用の構成の終了で中断された受信・応答は期待した終了です。
         }
-        stop.Dispose();
+        finally
+        {
+            stop.Dispose();
+        }
     }
 
     /// <summary>一件ずつ受信し、試験で指定した終端応答を返します。</summary>
@@ -70,21 +64,15 @@ internal sealed class AiWireFixture : IAsyncDisposable
     {
         while (!cancellationToken.IsCancellationRequested)
         {
-            HttpListenerContext context = await listener.GetContextAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+            HttpListenerContext context = await listener.GetContextAsync().ConfigureAwait(false);
             using StreamReader reader = new(context.Request.InputStream, Encoding.UTF8);
             string body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             AiWireRequest request = new(context.Request.HttpMethod, context.Request.Url!.AbsolutePath, body, context.Request.Headers["Authorization"], context.Request.Headers["X-DashScope-Async"], context.Request.Headers["xi-api-key"], context.Request.Url.Query);
             Requests.Enqueue(request);
             AiWireResponse response = await respond(request, cancellationToken).ConfigureAwait(false);
-            context.Response.StatusCode = response.Status;
-            context.Response.ContentType = response.ContentType;
-            context.Response.ContentLength64 = response.Body.Length;
-            if (response.Headers is not null)
+            if (!listener.TryPrepare(context.Response, response.Status, response.ContentType, response.Body.Length, response.Headers))
             {
-                foreach ((string name, string value) in response.Headers)
-                {
-                    context.Response.Headers[name] = value;
-                }
+                return;
             }
             try
             {
@@ -94,7 +82,10 @@ internal sealed class AiWireFixture : IAsyncDisposable
             {
                 // タイムアウト試験で先に切断されたクライアントへの書込失敗を許します。
             }
-            context.Response.Close();
+            finally
+            {
+                context.Response.Close();
+            }
         }
     }
 }

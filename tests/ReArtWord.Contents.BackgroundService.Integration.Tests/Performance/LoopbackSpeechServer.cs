@@ -2,13 +2,14 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ReArtWord.Contents.BackgroundService.Tests.Shared;
 
 namespace ReArtWord.Contents.BackgroundService.Integration.Tests.Performance;
 
 /// <summary>外部APIへ接続せず、合成・WAV取得・遅延・失敗を実HTTPで再現します。</summary>
 internal sealed class LoopbackSpeechServer : IAsyncDisposable
 {
-    private readonly HttpListener listener = new();
+    private readonly LoopbackHttpListener listener;
     private readonly CancellationTokenSource stop = new();
     private readonly Task serving;
     private readonly ConcurrentDictionary<string, int> requests = new(StringComparer.Ordinal);
@@ -18,17 +19,12 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("SourceQuality", "RAW511", Justification = "所有タスクをDisposeAsyncで停止して回収します。")]
     internal LoopbackSpeechServer()
     {
-        Url = "http://127.0.0.1:" + CorePeer.AvailablePort(tcp: true).ToString(System.Globalization.CultureInfo.InvariantCulture) + "/";
-        listener.Prefixes.Add(Url);
-        listener.Start();
+        listener = new();
         serving = ServeAsync(stop.Token);
     }
 
     /// <summary>このfixtureだけの接続先です。</summary>
-    internal string Url
-    {
-        get;
-    }
+    internal string Url => listener.BaseUri.AbsoluteUri;
 
     /// <summary>自動再送の有無を確認する生成要求回数です。</summary>
     internal IReadOnlyDictionary<string, int> Requests => requests;
@@ -66,7 +62,7 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                HttpListenerContext context = await listener.GetContextAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+                HttpListenerContext context = await listener.GetContextAsync().ConfigureAwait(false);
                 foreach (Task completed in active.Where(task => task.IsCompleted).ToArray())
                 {
                     await completed.ConfigureAwait(false);
@@ -94,6 +90,8 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
         try
         {
             byte[] body;
+            int status = 200;
+            string contentType;
             const string postMethod = "POST", failureKey = "error";
             if (string.Equals(context.Request.HttpMethod, postMethod, StringComparison.Ordinal))
             {
@@ -104,10 +102,10 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
                 // 期限切れのケースは応答を返さず、準備や通信が特定の短時間で終わることを要求しません。
                 int delay = key switch { "timeout" => Timeout.Infinite, _ => 40 };
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-                context.Response.ContentType = "application/json";
+                contentType = "application/json";
                 if (string.Equals(key, failureKey, StringComparison.Ordinal))
                 {
-                    context.Response.StatusCode = 500;
+                    status = 500;
                     body = "{\"code\":\"fixture.failed\"}"u8.ToArray();
                 }
                 else
@@ -119,10 +117,12 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
             {
                 string key = Uri.UnescapeDataString(context.Request.Url!.AbsolutePath.TrimStart('/'))[..^4];
                 body = Wave(key);
-                context.Response.ContentType = "audio/wav";
+                contentType = "audio/wav";
             }
-            context.Response.ContentLength64 = body.Length;
-            await context.Response.OutputStream.WriteAsync(body, cancellationToken).ConfigureAwait(false);
+            if (listener.TryPrepare(context.Response, status, contentType, body.Length))
+            {
+                await context.Response.OutputStream.WriteAsync(body, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (HttpListenerException)
         {
@@ -139,7 +139,7 @@ internal sealed class LoopbackSpeechServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await stop.CancelAsync().ConfigureAwait(false);
-        listener.Close();
+        listener.Dispose();
         try
         {
             await serving.ConfigureAwait(false);
